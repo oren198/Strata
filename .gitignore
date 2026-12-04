@@ -51,3 +51,6 @@ fleet.yaml
 
 # Local fleet work area (handoffs, reviews, scratch tooling, outside reports) — never committed or packaged
 .work/
+
+# Local agent review scratch (never committed or packaged)
+.superpowers/
