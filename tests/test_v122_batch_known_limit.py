@@ -4,7 +4,7 @@ CHANGELOG pointer say what was measured, and nothing claims batch judgment match
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-README = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+README = " ".join((ROOT / "REFERENCE.md").read_text(encoding="utf-8").split())
 ADR = " ".join((ROOT / "docs/adr/0011-judgment-economics.md").read_text(encoding="utf-8").split())
 CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 

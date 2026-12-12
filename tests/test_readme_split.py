@@ -1,0 +1,79 @@
+"""The short README: its links work, old section links still land, and it states the limits."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+REFERENCE = (ROOT / "REFERENCE.md").read_text(encoding="utf-8")
+BLOB = "https://github.com/oren198/Strata/blob/main/"
+
+
+def _anchors(text: str) -> set[str]:
+    """GitHub's anchors for the headings outside code blocks, plus explicit ids."""
+    prose = re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)
+    anchors = set(re.findall(r'<a id="([^"]+)"', prose))
+    for heading in re.findall(r"^#{1,6} (.+)$", prose, flags=re.M):
+        anchors.add(re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-"))
+    return anchors
+
+
+def test_every_readme_link_into_the_repository_resolves() -> None:
+    links = re.findall(r"\]\(" + re.escape(BLOB) + r"([^)#]+)(?:#([^)]+))?\)", README)
+    assert links
+    for path, anchor in links:
+        assert (ROOT / path).is_file(), path
+        if anchor:
+            assert anchor in _anchors((ROOT / path).read_text(encoding="utf-8")), anchor
+
+
+def test_readme_links_are_absolute_because_pypi_shows_this_page() -> None:
+    assert not [t for t in re.findall(r"\]\(([^)]+)\)", README) if not t.startswith("https://")]
+
+
+def test_every_link_inside_the_reference_resolves() -> None:
+    inner = re.findall(r"\]\(#([^)]+)\)", REFERENCE)
+    assert inner
+    assert not set(inner) - _anchors(REFERENCE)
+
+
+@pytest.mark.parametrize(
+    "anchor",
+    [
+        "core-concepts",
+        "install-and-run",
+        "quick-start-two-agents-one-memory",  # the MCP server's error text names this section
+        "troubleshooting",
+        "judge-models",
+        "environment-variables",
+        "using-strata-with-codex-cli",
+        "using-strata-with-hermes-agent-the-strata-memory-provider",
+        "console",
+        "the-http-api",
+        "human-review",
+        "forgetting",
+    ],
+)
+def test_an_old_link_to_a_main_section_still_lands(anchor: str) -> None:
+    assert anchor in _anchors(README)
+
+
+def test_the_readme_states_the_limits_itself() -> None:
+    limits = " ".join(README[README.index("## Limits") : README.index("## Reference")].split())
+    for text in (
+        "not a security boundary",
+        "6 of 279 adversarial attempts got through",
+        "Anyone who can reach the Console's port acts as the operator",
+        "An agent with a shell can open the files directly",
+    ):
+        assert text in limits
+
+
+def test_the_registry_marker_is_only_in_the_readme() -> None:
+    marker = "<!-- mcp-name: io.github.oren198/strata -->"
+    assert README.splitlines().count(marker) == 1
+    assert marker not in REFERENCE
