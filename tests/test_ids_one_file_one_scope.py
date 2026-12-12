@@ -86,9 +86,19 @@ def test_ids_that_differ_only_by_case_on_a_case_insensitive_file_system(
         "path_for",
         lambda self, scope_id: original(self, scope_id.casefold()),
     )
+    monkeypatch.setattr("strata.safe_paths._fs_ignores_case", lambda directory: True)
     store = SummaryStore(str(root))
     store.write("Team", _summary("Team", "the first scope"))
     with pytest.raises(ScopeFileConflict) as raised:
         store.write("team", _summary("team", "the second scope"))
     assert "'Team'" in str(raised.value) and "'team'" in str(raised.value)
     assert (root / "team.md").read_text("utf-8").count("the first scope") == 1
+
+
+def test_a_file_that_merely_names_another_scope_is_not_a_collision(tmp_path: Path) -> None:
+    """Unchanged behaviour: a relabelled or copied file is overwritten as it always was."""
+    root = tmp_path / "summaries"
+    store = SummaryStore(str(root))
+    store.write("g_backend", _summary("g_arch", "mislabelled"))
+    store.write("g_backend", _summary("g_backend", "now correct"))
+    assert store.read("g_backend").context == "now correct"

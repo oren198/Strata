@@ -95,7 +95,13 @@ def check_file_owner(path: Path, scope_id: str) -> None:
     if not path.exists():
         return
     owner = file_owner(path)
-    if owner is not None and owner != scope_id:
+    if owner is None or owner == scope_id:
+        return
+    # a collision is two ids that lead to the SAME file name. A file that merely names another scope
+    # (a copied or relabelled file) is not one, and keeps working as it does today.
+    fold = (lambda n: n.casefold()) if _fs_ignores_case(path.parent) else (lambda n: n)
+    names = {fold(f"{owner}.md"), fold(f"{owner}.pub.md")}
+    if fold(path.name) in names:
         raise ScopeFileConflict(
             f"{path.name} already belongs to scope {owner!r}; it was not overwritten for "
             f"scope {scope_id!r}. The two ids lead to the same file name."
