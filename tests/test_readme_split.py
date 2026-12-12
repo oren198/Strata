@@ -107,3 +107,8 @@ def test_the_registry_marker_is_only_in_the_readme() -> None:
     marker = "<!-- mcp-name: io.github.oren198/strata -->"
     assert README.splitlines().count(marker) == 1
     assert marker not in REFERENCE
+
+
+def test_the_readme_says_an_anthropic_key_never_goes_to_openrouter() -> None:
+    """Enforced by tests/test_judge_key_pairing.py; kept as its own sentence on the page."""
+    assert "\nAn Anthropic key (`sk-ant-...`) is never sent to OpenRouter.\n" in README

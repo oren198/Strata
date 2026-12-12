@@ -196,10 +196,17 @@ def _check_anthropic_api_key() -> Check:
     a project's ``.env`` file — which :class:`strata.settings.Settings`
     already honors for every accepted spelling — satisfies this check too.
     """
-    from strata.settings import get_settings
+    from strata.settings import JUDGE_REASON_REFUSED, REFUSED_KEY_MESSAGE, get_settings  # noqa: PLC0415
 
     settings = get_settings()
-    key = settings.judge_api_key or settings.anthropic_api_key
+    if settings.resolved_judge.reason == JUDGE_REASON_REFUSED:
+        return Check(
+            name="ANTHROPIC_API_KEY",
+            kind="soft",
+            passed=False,
+            message=f"{REFUSED_KEY_MESSAGE} Contributions wait unjudged until then.",
+        )
+    key = settings.effective_judge_key
     if not key:
         return Check(
             name="ANTHROPIC_API_KEY",

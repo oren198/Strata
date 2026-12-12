@@ -267,7 +267,12 @@ def _drain_for_read(fleet, scope_id: str) -> tuple[int, list]:
     # drain that has one. Nothing is attempted, so no attempt row is written
     # — a judge that was never configured is not a judge outage
     # (implementation pin 4).
-    if not (_settings.judge_api_key or _settings.anthropic_api_key):
+    # a refused key is "no key": use the resolved key whenever the settings object has one
+    if hasattr(_settings, "effective_judge_key"):
+        usable_key = _settings.effective_judge_key
+    else:
+        usable_key = _settings.judge_api_key or _settings.anthropic_api_key
+    if not usable_key:
         outcome = drain_scope(
             scope_id,
             fleet=fleet,

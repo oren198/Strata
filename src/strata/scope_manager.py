@@ -9735,10 +9735,15 @@ class ScopeManager:
         # Fail with an actionable message when no API key is available — the
         # SDK's own error never names the env var the user needs.
         if getattr(self._client, "api_key", None) is None:
+            from strata.settings import judge_no_key_message  # noqa: PLC0415
+
             raise RuntimeError(
-                "JUDGE_API_KEY is not set (ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY "
-                "also work, deprecated) — export it or add it to .env. "
-                "The scope-manager cannot judge contributions without it."
+                judge_no_key_message(self._client)
+                or (
+                    "JUDGE_API_KEY is not set (ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY "
+                    "also work, deprecated) — export it or add it to .env. "
+                    "The scope-manager cannot judge contributions without it."
+                )
             )
 
         user_message = _build_user_message(
@@ -13873,10 +13878,15 @@ class ScopeManager:
 
     def _check_api_key(self) -> None:
         if getattr(self._client, "api_key", None) is None:
+            from strata.settings import judge_no_key_message  # noqa: PLC0415
+
             raise RuntimeError(
-                "JUDGE_API_KEY is not set (ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY "
-                "also work, deprecated) — export it or add it to .env. "
-                "The scope-manager cannot judge without it."
+                judge_no_key_message(self._client)
+                or (
+                    "JUDGE_API_KEY is not set (ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY "
+                    "also work, deprecated) — export it or add it to .env. "
+                    "The scope-manager cannot judge without it."
+                )
             )
 
     def judge_publication(
