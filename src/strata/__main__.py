@@ -2065,15 +2065,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             )
         )
     else:
+        from strata.settings import (  # noqa: PLC0415
+            JUDGE_REASON_REFUSED,
+            REFUSED_KEY_MESSAGE,
+            Settings,
+        )
+
+        refused = (
+            Settings(_env_file=project_root / ".env").resolved_judge.reason == JUDGE_REASON_REFUSED
+        )
         checks.append(
             Check(
                 name="Judge key",
                 kind="soft",
                 passed=False,
                 message=(
-                    "no judge key found — add JUDGE_API_KEY=... to .env in this "
-                    "project (or export it); contributions wait unjudged until "
-                    "then. `strata register` offers to capture it."
+                    f"{REFUSED_KEY_MESSAGE} Contributions wait unjudged until then."
+                    if refused
+                    else (
+                        "no judge key found — add JUDGE_API_KEY=... to .env in this "
+                        "project (or export it); contributions wait unjudged until "
+                        "then. `strata register` offers to capture it."
+                    )
                 ),
             )
         )
@@ -3173,6 +3186,15 @@ def _refresh_order(fleet_config: FleetConfig) -> list[str]:
     ]
 
 
+def _no_key_text(settings, why: str) -> str:  # noqa: ANN001
+    """The "no judge key" line for a command; names the cause when a key was REFUSED."""
+    from strata.settings import JUDGE_REASON_REFUSED, REFUSED_KEY_MESSAGE  # noqa: PLC0415
+
+    if settings.resolved_judge.reason == JUDGE_REASON_REFUSED:
+        return REFUSED_KEY_MESSAGE
+    return f"JUDGE_API_KEY is not set — {why}."
+
+
 def _refresh_stores(settings):  # noqa: ANN001, ANN201
     """Open the fleet, record store, summary store and judge for a refresh run."""
     from strata.fleet_config import FleetConfig
@@ -3211,9 +3233,9 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     from strata.settings import get_settings
 
     settings = get_settings()
-    if not (settings.judge_api_key or settings.anthropic_api_key):
+    if not settings.effective_judge_key:
         print(
-            "JUDGE_API_KEY is not set — a refresh judges, so it cannot run without one.",
+            _no_key_text(settings, "a refresh judges, so it cannot run without one"),
             file=sys.stderr,
         )
         return 1
@@ -3295,11 +3317,9 @@ def _run_manager_refresh(scope_id: str, *, skip: bool = False) -> None:
 
     settings = get_settings()
 
-    if not (settings.judge_api_key or settings.anthropic_api_key):
-        print(
-            "  [refresh] JUDGE_API_KEY not set — skipping manager refresh",
-            file=sys.stderr,
-        )
+    if not settings.effective_judge_key:
+        cause = _no_key_text(settings, "").removesuffix(" — .")
+        print(f"  [refresh] {cause} — skipping manager refresh", file=sys.stderr)
         return
 
     paths = _storage_paths()
@@ -3677,7 +3697,7 @@ def _judge_key_visible(project_root: Path) -> bool:
     from strata.settings import Settings  # noqa: PLC0415
 
     settings = Settings(_env_file=project_root / ".env")
-    return bool(settings.judge_api_key or settings.anthropic_api_key)
+    return bool(settings.effective_judge_key)
 
 
 _JUDGE_MEASURED_DATE = "2026-09-20"
@@ -3732,12 +3752,14 @@ def _judge_provider_suffix(resolved: object) -> str:
 
 def _build_probe_client(resolved: object):  # -> anthropic.Anthropic
     """A one-shot client for the doctor probe: short timeout, no retries."""
-    import anthropic  # noqa: PLC0415
+    from strata.settings import construct_judge_client  # noqa: PLC0415
 
-    kwargs: dict = {"api_key": resolved.api_key, "max_retries": 0, "timeout": 10.0}  # type: ignore[attr-defined]
-    if resolved.base_url:  # type: ignore[attr-defined]
-        kwargs["base_url"] = resolved.base_url  # type: ignore[attr-defined]
-    return anthropic.Anthropic(**kwargs)
+    return construct_judge_client(
+        api_key=resolved.api_key,  # type: ignore[attr-defined]
+        base_url=resolved.base_url,  # type: ignore[attr-defined]
+        max_retries=0,
+        timeout=10.0,
+    )
 
 
 def _probe_judge_live(resolved: object) -> str | None:
@@ -3801,7 +3823,13 @@ def _check_judge(project_root: Path) -> Check:
     """
     from strata.judge_usage import cap_status_text  # noqa: PLC0415
     from strata.project_config import resolve_storage_paths  # noqa: PLC0415
-    from strata.settings import Settings  # noqa: PLC0415
+    from strata.settings import (  # noqa: PLC0415
+        JUDGE_REASON_REFUSED,
+        REFUSED_KEY_MESSAGE,
+        Settings,
+        _base_url_host,
+        _is_openrouter_host,
+    )
 
     settings = Settings(_env_file=project_root / ".env")
     resolved = settings.resolved_judge
@@ -3815,7 +3843,16 @@ def _check_judge(project_root: Path) -> Check:
         + cap_status_text(db_path, cap=settings.judge_daily_token_cap)
     )
     if not resolved.api_key:
+        if resolved.reason == JUDGE_REASON_REFUSED:
+            line += f"\n    {REFUSED_KEY_MESSAGE}"
         return Check(name="Judge", kind="soft", passed=True, message=line)
+    host = _base_url_host(resolved.base_url)
+    if host and host != "api.anthropic.com" and not _is_openrouter_host(host):
+        # a company gateway may take an Anthropic key, so this is allowed: only named
+        line += (
+            f"\n    The judge endpoint is {host}, not api.anthropic.com or openrouter.ai: "
+            "whatever key you set is sent there."
+        )
     failure = _probe_judge(resolved)
     if failure is None:
         return Check(name="Judge", kind="soft", passed=True, message=line)

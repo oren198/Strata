@@ -21,6 +21,7 @@ Usage::
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
 from collections.abc import Mapping
@@ -43,8 +44,42 @@ KEPT_JUDGE_MODEL = "claude-haiku-4-5"
 JUDGE_REASON_DEFAULT = "default"
 JUDGE_REASON_KEPT = "kept_anthropic"
 JUDGE_REASON_OVERRIDE = "override"
+#: An Anthropic key (``sk-ant-``) with the judge pointed at OpenRouter: the key is never sent.
+JUDGE_REASON_REFUSED = "refused_key"
+
+#: What a user sees when :data:`JUDGE_REASON_REFUSED` applies. Never carries any part of the key.
+REFUSED_KEY_MESSAGE = (
+    "JUDGE_BASE_URL points at OpenRouter, but the key is an Anthropic key (sk-ant-...). Strata did "
+    "not send it. Set JUDGE_API_KEY to an OpenRouter key, or unset JUDGE_BASE_URL."
+)
 
 _ANTHROPIC_KEY_PREFIX = "sk-ant-"
+
+
+def _looks_anthropic(key: str | None) -> bool:
+    """Whether *key* is an ``sk-ant-`` key, for the comparison only: leading spaces and quotes are
+    ignored here (they are often pasted along), and the key that is SENT is never altered."""
+    return bool(key) and key.lstrip(" \t\r\n\"'").startswith(_ANTHROPIC_KEY_PREFIX)
+
+
+def _is_openrouter_host(host: str) -> bool:
+    """Whether *host* is ``openrouter.ai`` or a subdomain of it (a parsed host, not a substring)."""
+    return host == "openrouter.ai" or host.endswith(".openrouter.ai")
+
+
+def _base_url_host(base_url: str | None) -> str | None:
+    """The lowercased host of *base_url* (port and path ignored); a bare ``host/path`` works too."""
+    if not base_url:
+        return None
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    text = base_url.strip()
+    try:
+        host = urlsplit(text if "://" in text else f"//{text}").hostname
+    except ValueError:
+        return None
+    # a trailing dot names the same host ("openrouter.ai.")
+    return host.lower().rstrip(".") if host else None
 
 
 @dataclass(frozen=True)
@@ -101,9 +136,7 @@ def resolve_judge(
       ``https://openrouter.ai/api``, each half replaced by its explicit setting.
     """
     key = judge_api_key or anthropic_api_key
-    key_is_anthropic = bool(key) and (
-        not judge_api_key or judge_api_key.startswith(_ANTHROPIC_KEY_PREFIX)
-    )
+    key_is_anthropic = bool(key) and (not judge_api_key or _looks_anthropic(judge_api_key))
     if not base_url and key_is_anthropic:
         model = model or KEPT_JUDGE_MODEL
         reason = JUDGE_REASON_KEPT if model == KEPT_JUDGE_MODEL else JUDGE_REASON_OVERRIDE
@@ -113,6 +146,11 @@ def resolve_judge(
     # Explicit lines that just restate the default (what `strata register` writes beside
     # a captured key) are still the default judge — "configured" only when they differ.
     is_default = model == DEFAULT_JUDGE_MODEL and base_url == DEFAULT_JUDGE_BASE_URL
+    host = _base_url_host(base_url)
+    if _looks_anthropic(key) and host and _is_openrouter_host(host):
+        # An Anthropic key is never sent to OpenRouter. The result carries NO key, so every
+        # caller treats it as "no key" (reads work, contributions wait unjudged).
+        return ResolvedJudge(model, base_url, None, JUDGE_REASON_REFUSED, judge_provider)
     return ResolvedJudge(
         model,
         base_url,
@@ -286,6 +324,14 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def effective_judge_key(self) -> str | None:
+        """The key a judge client may carry: ``JUDGE_API_KEY`` else the Anthropic key, and None when
+        :func:`resolve_judge` refused it (an Anthropic key for an OpenRouter endpoint)."""
+        if self.resolved_judge.reason == JUDGE_REASON_REFUSED:
+            return None
+        return self.judge_api_key or self.anthropic_api_key
+
+    @property
     def resolved_judge(self) -> ResolvedJudge:
         """The judge in effect, and why (:func:`resolve_judge`)."""
         assert self._resolved_judge is not None
@@ -301,14 +347,20 @@ class Settings(BaseSettings):
         docstring for why it, not this method, is the single construction
         site.
         """
-        return construct_judge_client(
-            api_key=self.judge_api_key or self.anthropic_api_key,
-            base_url=self.judge_base_url,
+        client = construct_judge_client(
+            api_key=self.effective_judge_key, base_url=self.judge_base_url
         )
+        if self.resolved_judge.reason == JUDGE_REASON_REFUSED:
+            _set_attr(client, "_strata_key_refused", True)  # the judge's own error names the cause
+        return client
 
 
 def construct_judge_client(
-    *, api_key: str | None, base_url: str | None = None
+    *,
+    api_key: str | None,
+    base_url: str | None = None,
+    max_retries: int | None = None,
+    timeout: float | None = None,
 ):  # -> anthropic.Anthropic
     """Construct the judge's Anthropic-Messages-API client from a resolved
     ``(api_key, base_url)`` pair.
@@ -326,10 +378,40 @@ def construct_judge_client(
     """
     import anthropic  # noqa: PLC0415
 
-    kwargs: dict = {"api_key": api_key}
+    host = _base_url_host(base_url)
+    to_openrouter = bool(host) and _is_openrouter_host(host)
+    kwargs: dict = {}
     if base_url:
         kwargs["base_url"] = base_url
-    return anthropic.Anthropic(**kwargs)
+    if max_retries is not None:
+        kwargs["max_retries"] = max_retries
+    if timeout is not None:
+        kwargs["timeout"] = timeout
+    # Toward OpenRouter only: the SDK reads ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN from the
+    # environment whenever a credential is None, and would send them to OpenRouter. So it is never
+    # handed None there: a placeholder goes in, then the credentials are set explicitly. Every
+    # other endpoint is constructed exactly as before: the key is passed through unchanged.
+    if to_openrouter and api_key is None:
+        client = anthropic.Anthropic(api_key="placeholder", **kwargs)
+        _set_attr(client, "api_key", None)
+        _set_attr(client, "auth_token", None)
+        return client
+    client = anthropic.Anthropic(api_key=api_key, **kwargs)
+    token = getattr(client, "auth_token", None) or ""
+    if to_openrouter and _looks_anthropic(token):
+        _set_attr(client, "auth_token", None)
+    return client
+
+
+def _set_attr(client: object, name: str, value: object) -> None:
+    """Set a client attribute; a stand-in client (tests, a patched SDK) may not take one."""
+    with contextlib.suppress(AttributeError, TypeError):
+        setattr(client, name, value)
+
+
+def judge_no_key_message(client: object) -> str | None:
+    """The cause to show when *client* carries no key because the pairing refused it, else None."""
+    return REFUSED_KEY_MESSAGE if getattr(client, "_strata_key_refused", False) is True else None
 
 
 def _is_openrouter_client(client: object) -> bool:
