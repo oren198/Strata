@@ -75,7 +75,7 @@ function FleetChangesView({ onFlash }) {
                 {row.change_type} · {row.id}
               </div>
               <div style={{ color: "var(--at-muted)", fontSize: 12, marginTop: 4 }}>
-                proposer {row.proposer_position} · owner {row.owner_scope_id || "operator"}
+                proposer {row.proposer_position} · owner {row.owner_scope_id == null ? "the operator" : (row.owner_scope_id === "operator" ? "scope:operator" : row.owner_scope_id)}
               </div>
               <div style={{ fontSize: 12, marginTop: 4 }}>
                 {(row.flags && row.flags.length) ? row.flags.join("; ") : "flags: none"}

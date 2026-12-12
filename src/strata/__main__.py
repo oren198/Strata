@@ -2016,6 +2016,23 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     checks.append(_check_strata_on_path(project_root))
 
     # -----------------------------------------------------------------------
+    # 8b2. Ids that work but are outside the recommended form (ADR 0002 addendum D1). Soft.
+    # -----------------------------------------------------------------------
+    if fleet_config is not None:
+        from strata.ids import unusual_id_warnings  # noqa: PLC0415
+
+        id_warnings = unusual_id_warnings(fleet_config)
+        if id_warnings:
+            checks.append(
+                Check(
+                    name="Scope ids",
+                    kind="soft",
+                    passed=False,
+                    message="\n    ".join(id_warnings),
+                )
+            )
+
+    # -----------------------------------------------------------------------
     # 8c. Every active scope states its purpose (#210). Soft: a scope without a
     # description works, but the judge can only fall back to "the project's work"
     # and cannot tell what is irrelevant to it. One warning per scope (the scope's own
@@ -3137,6 +3154,14 @@ def _refresh_scope(
         )
         return
 
+    from strata.safe_paths import ScopeFileConflict, ensure_scope_files_free  # noqa: PLC0415
+
+    try:
+        ensure_scope_files_free(fleet_config, scope_id, summary_store.summaries_dir, ("summary",))
+    except ScopeFileConflict as exc:
+        print(f"  [refresh] {scope_id}: {exc}", file=sys.stderr)
+        return
+
     try:
         outcome = drain_scope(
             scope_id,
@@ -3429,6 +3454,21 @@ def _resolve_launch_harness(args: argparse.Namespace, project_root: Path | None)
     return "claude-code"
 
 
+def _unsafe_session_message(session_id: str) -> str | None:
+    """Why *session_id* can't be used (a file outside the sessions folder), or None."""
+    from strata.safe_paths import UnsafeIdError, contained_path  # noqa: PLC0415
+
+    try:
+        contained_path("sessions", f"{session_id}.json")
+        contained_path("sessions", f"{session_id}.binding")
+    except UnsafeIdError:
+        return (
+            f"The session id {session_id!r} (from --session) would name a file outside the "
+            "sessions folder. Use a plain id such as 'my-session'."
+        )
+    return None
+
+
 def cmd_launch(args: argparse.Namespace) -> int:
     """Validate scope, resolve skill, and exec ``claude`` with STRATA_AGENT_* set.
 
@@ -3571,6 +3611,10 @@ def cmd_launch(args: argparse.Namespace) -> int:
     # Step 5: Build session ID.
     # -----------------------------------------------------------------------
     session_id: str = args.session if args.session else make_session_id(scope_data["id"], skill)
+    unsafe_session = _unsafe_session_message(session_id)
+    if unsafe_session is not None:
+        print(unsafe_session, file=sys.stderr)
+        return 1
 
     # -----------------------------------------------------------------------
     # Step 5a: Manager-refresh (ADR 0004 D4) — before execvp. A refresh
@@ -5782,9 +5826,17 @@ def cmd_freshness_hook(args: argparse.Namespace) -> int:
     any strict-mode decision rides on stdout.
     """
     from strata.freshness import run_stop_hook  # noqa: PLC0415
+    from strata.safe_paths import UnsafeIdError  # noqa: PLC0415
 
     stdin_text = sys.stdin.read() if not sys.stdin.isatty() else ""
-    run_stop_hook(stdin_text, out=sys.stdout)
+    try:
+        run_stop_hook(stdin_text, out=sys.stdout)
+    except UnsafeIdError as exc:
+        # never break or block the session: say why nothing was recorded, and exit 0
+        print(
+            f"strata: the Stop hook did nothing: the session id is not safe ({exc})",
+            file=sys.stderr,
+        )
     return 0
 
 

@@ -93,7 +93,9 @@ def _lock_file_path(scope_id: str, suffix: str) -> Path:
     """Return ``<lock_dir>/<sanitised scope_id>.<suffix>.lock`` (no I/O)."""
     assert _lock_dir is not None  # noqa: S101 — only called when configured
     safe = _UNSAFE_FOR_FILENAME.sub("_", scope_id)
-    return _lock_dir / f"{safe}.{suffix}.lock"
+    from strata.safe_paths import contained_path  # noqa: PLC0415
+
+    return contained_path(_lock_dir, f"{safe}.{suffix}.lock")
 
 
 def configure_lock_dir(path: Path) -> None:

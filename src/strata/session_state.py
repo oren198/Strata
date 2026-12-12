@@ -56,6 +56,8 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
+from strata.safe_paths import UnsafeIdError, contained_path
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -345,7 +347,7 @@ class SessionStateStore:
 
     def path_for(self, session_id: str) -> Path:
         """Return the deterministic path for *session_id*'s state file (no I/O)."""
-        return self._dir / f"{session_id}.json"
+        return contained_path(self._dir, f"{session_id}.json")
 
     def lock_path_for(self, session_id: str) -> Path:
         """Return the path of *session_id*'s advisory lock file (no I/O).
@@ -356,7 +358,7 @@ class SessionStateStore:
         keeps it out of :meth:`all_states`' ``*.json`` scan and distinct from the
         evaluator's own ``.json.eval.lock`` (:mod:`strata.freshness`).
         """
-        return self._dir / f"{session_id}.json.lock"
+        return contained_path(self._dir, f"{session_id}.json.lock")
 
     @contextmanager
     def _locked(self, session_id: str) -> Iterator[None]:
@@ -393,7 +395,10 @@ class SessionStateStore:
         raised — this store is a best-effort measurement substrate, never a
         source of truth that a read or contribution should fail on.
         """
-        path = self.path_for(session_id)
+        try:
+            path = self.path_for(session_id)
+        except UnsafeIdError:  # an id that names no file inside the folder has no state
+            return None
         if not path.exists():
             return None
         try:
@@ -626,7 +631,7 @@ class SessionStateStore:
     def _next_archive_path(self, session_id: str) -> Path:
         """First unused ``<id>.rolled-<n>.json`` path (matched by the ``*.json`` scan)."""
         n = 1
-        while (path := self._dir / f"{session_id}.rolled-{n}.json").exists():
+        while (path := contained_path(self._dir, f"{session_id}.rolled-{n}.json")).exists():
             n += 1
         return path
 

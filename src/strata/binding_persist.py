@@ -62,7 +62,9 @@ def _start_time(pid: int) -> str:
 
 
 def binding_path(sessions_dir: str | Path, session_id: str) -> Path:
-    return Path(sessions_dir) / f"{session_id}{BINDING_SUFFIX}"
+    from strata.safe_paths import contained_path  # noqa: PLC0415
+
+    return contained_path(sessions_dir, f"{session_id}{BINDING_SUFFIX}")
 
 
 def write_binding(

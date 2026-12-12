@@ -213,7 +213,13 @@ _BLOCKQUOTE_RE = re.compile(r"^>\s*(.*)")
 
 
 def _publication_path(summaries_dir: str, scope_id: str) -> Path:
-    return Path(summaries_dir) / f"{scope_id}{_PUBLICATION_SUFFIX}"
+    from strata.safe_paths import contained_path  # noqa: PLC0415
+
+    return contained_path(
+        summaries_dir,
+        f"{scope_id}{_PUBLICATION_SUFFIX}",
+        keep_out=[Path(summaries_dir) / "operator"],
+    )
 
 
 def _render_publication(scope_id: str, items: list[PublishedItem]) -> str:
@@ -371,9 +377,9 @@ def _write_publication(scope_id: str, items: list[PublishedItem], *, summaries_d
     a partial file visible to readers.
     """
     directory = Path(summaries_dir)
+    final = _publication_path(summaries_dir, scope_id)  # refuses a path outside the directory first
     directory.mkdir(parents=True, exist_ok=True)
-    final = _publication_path(summaries_dir, scope_id)
-    tmp = directory / f"{scope_id}{_PUBLICATION_SUFFIX}.tmp"
+    tmp = final.with_name(final.name + ".tmp")
     tmp.write_text(_render_publication(scope_id, items), encoding="utf-8")
     os.replace(tmp, final)
 
@@ -763,6 +769,12 @@ def propose_publish(
             not present in *relay_source_scope_id*'s current publication (no
             act row is appended in any of these cases).
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope_id, summary_store.summaries_dir, ("publication",)
+    )  # one file, one scope (ADR 0002 D5)
+
     scope = fleet.get_scope(scope_id)
     if scope is None:
         raise ValueError(f"Scope not found: {scope_id!r}")
@@ -986,6 +998,12 @@ def propose_withdraw(
         KeyError: *item_id* is not in *scope_id*'s current publication — a
             structural check; no act row is appended.
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope_id, summary_store.summaries_dir, ("publication",)
+    )  # one file, one scope (ADR 0002 D5)
+
     scope = fleet.get_scope(scope_id)
     if scope is None:
         raise ValueError(f"Scope not found: {scope_id!r}")
@@ -1567,6 +1585,12 @@ def propose_restore(
             claim (should always exist by design point 2 — a missing row is
             a bug upstream, not a user error).
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope_id, summary_store.summaries_dir, ("publication",)
+    )  # one file, one scope (ADR 0002 D5)
+
     scope = fleet.get_scope(scope_id)
     if scope is None:
         raise ValueError(f"Scope not found: {scope_id!r}")
@@ -1731,6 +1755,12 @@ def operator_restore(
             :class:`~strata.record_store.ClaimCorrection` row exists for its
             claim.
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope_id, summaries_dir, ("publication",)
+    )  # one file, one scope (ADR 0002 D5)
+
     scope = fleet.get_scope(scope_id)
     if scope is None:
         raise ValueError(f"Scope not found: {scope_id!r}")
@@ -2142,6 +2172,13 @@ def propagate_claim_correction(
     Returns:
         The published items actually withdrawn (empty if none carried the claim).
     """
+    from strata.safe_paths import scope_files_conflict  # noqa: PLC0415
+
+    # The publication file belongs to another scope of the fleet: this scope has none, and these
+    # run after a summary is already written, so they must not raise (ADR 0002 D5).
+    if scope_files_conflict(fleet, scope_id, summaries_dir, ("publication",)) is not None:
+        return []
+
     current_publication = read_publication(scope_id, summaries_dir=summaries_dir)
     if not current_publication:
         return []
@@ -3078,6 +3115,13 @@ def apply_judged_withdrawals(
     Returns:
         The published items actually withdrawn.
     """
+    from strata.safe_paths import scope_files_conflict  # noqa: PLC0415
+
+    # The publication file belongs to another scope of the fleet: this scope has none, and these
+    # run after a summary is already written, so they must not raise (ADR 0002 D5).
+    if scope_files_conflict(fleet, scope_id, summaries_dir, ("publication",)) is not None:
+        return []
+
     if not item_ids:
         return []
 
@@ -3211,6 +3255,12 @@ def bootstrap_publication(
     Raises:
         ValueError: *scope_id* is not found in *fleet*.
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope_id, summary_store.summaries_dir, ("publication",)
+    )  # one file, one scope (ADR 0002 D5)
+
     scope = fleet.get_scope(scope_id)
     if scope is None:
         raise ValueError(f"Scope not found: {scope_id!r}")

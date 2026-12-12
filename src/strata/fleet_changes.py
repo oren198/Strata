@@ -36,6 +36,8 @@ from strata.fleet_config import (
     fleet_file_lock,
     replace_fleet_bytes,
 )
+from strata.ids import check_added_ids as _id_report
+from strata.ids import check_new_id
 from strata.operator import record_fleet_structure_act
 from strata.record_store import FleetChangeProposal, RecordStore
 
@@ -107,6 +109,13 @@ class FleetChangeError(Exception):
         self.message = message
 
 
+def owner_label(owner_scope_id: str | None) -> str:
+    """How an owner is shown: no owner is the operator; a scope CALLED operator is a scope."""
+    if owner_scope_id is None:
+        return "the operator"
+    return f"scope:{owner_scope_id}" if owner_scope_id == "operator" else owner_scope_id
+
+
 @dataclass(frozen=True)
 class Actor:
     """Who is acting. ``scope_id is None`` is the operator, never a scope."""
@@ -115,7 +124,11 @@ class Actor:
 
     @property
     def position(self) -> str:
-        return "operator" if self.scope_id is None else self.scope_id
+        if self.scope_id is None:
+            return "operator"
+        if self.scope_id == "operator" or self.scope_id.startswith("scope:"):
+            return f"scope:{self.scope_id}"  # never the operator's own position
+        return self.scope_id
 
 
 @dataclass(frozen=True)
@@ -352,15 +365,13 @@ def approve(
         proposal = _require_pending(record_store, proposal_id)
         _refuse_self_resolution(approver, proposal, verb="approve")
         change = FleetChange(change_type=proposal.change_type, payload=proposal.payload)  # type: ignore[arg-type]
-        proposer_scope = (
-            None if proposal.proposer_position == "operator" else proposal.proposer_position
-        )
+        proposer_scope = _scope_of_position(proposal.proposer_position)
         preview = _preview(fleet, change, Actor(proposer_scope))
         if not actor_qualifies(fleet, approver, preview.owner):
             raise FleetChangeError(
                 "not_authorized",
                 f"{approver.position} cannot approve {proposal_id}, owned by "
-                f"{preview.owner or 'the operator'}.",
+                f"{owner_label(preview.owner)}.",
             )
         if not record_store.claim_fleet_change_proposal(proposal_id, resolved_by=approver.position):
             raise FleetChangeError("not_pending", f"{proposal_id} is not pending.")
@@ -428,8 +439,7 @@ def reject(
         if not actor_qualifies(fleet, approver, owner):
             raise FleetChangeError(
                 "not_authorized",
-                f"{approver.position} cannot reject {proposal_id}, owned by "
-                f"{owner or 'the operator'}.",
+                f"{approver.position} cannot reject {proposal_id}, owned by {owner_label(owner)}.",
             )
         if not record_store.reject_fleet_change_proposal(
             proposal_id, resolved_by=approver.position
@@ -462,6 +472,7 @@ class _Preview:
     owner: str | None
     widens: bool
     binds: bool
+    warnings: tuple[str, ...] = ()
 
 
 def _normalize_payload(change_type: str, payload: dict) -> dict:
@@ -532,9 +543,12 @@ def _preview(fleet: FleetConfig, change: FleetChange, proposer: Actor) -> _Previ
     raw = _read_raw(fleet)
     updated = _transform(copy.deepcopy(raw), change)
     _validate_document(updated)
+    report = _id_report(raw, updated)  # only the ids this change ADDS are checked (ADR 0002 D2)
+    if report.refusals:
+        raise FleetChangeError("invalid_id", " ".join(report.refusals))
     owner = owner_scope(fleet, change)
     widens, binds = change_flags(fleet, change, proposer.scope_id)
-    return _Preview(owner=owner, widens=widens, binds=binds)
+    return _Preview(owner=owner, widens=widens, binds=binds, warnings=report.warnings)
 
 
 # Tests set this to pause inside an apply while the fleet file lock is held,
@@ -580,7 +594,7 @@ def _apply(
     # caller of _apply already holds. StructureEmissionError does not roll
     # the file or the act back: those are the truth, and the core records
     # the failure.
-    notices: tuple[str, ...] = ()
+    notices: tuple[str, ...] = preview.warnings
     try:
         change_events.emit_structure_change(act.id, record_store=record_store)
     except change_events.StructureEmissionError:
@@ -589,7 +603,7 @@ def _apply(
             act.id,
             exc_info=True,
         )
-        notices = (_emission_failed_notice(act.id),)
+        notices = (*preview.warnings, _emission_failed_notice(act.id))
     return FleetChangeResult(
         status="applied",
         proposal_id=proposal_id,
@@ -638,9 +652,18 @@ def _rollback(fleet: FleetConfig, backup: Path) -> None:
     fleet.reload_from_disk()
 
 
+def _scope_of_position(position: str) -> str:
+    """The scope a PENDING proposal came from. The operator's own changes never wait, so a pending
+    proposal always came from a scope: ``scope:<id>`` is that scope, and a bare ``operator`` written
+    before positions were tagged was a scope called ``operator``."""
+    return position.removeprefix("scope:") if position.startswith("scope:") else position
+
+
 def _refuse_self_resolution(approver: Actor, proposal: FleetChangeProposal, *, verb: str) -> None:
     """The scope that proposed a change cannot be the one that decides it."""
-    if approver.position == proposal.proposer_position:
+    if approver.scope_id is not None and approver.scope_id == _scope_of_position(
+        proposal.proposer_position
+    ):
         raise FleetChangeError(
             "approver_is_proposer",
             f"{approver.position} proposed {proposal.id} and cannot {verb} it.",
@@ -712,6 +735,9 @@ def _transform(raw: dict, change: FleetChange) -> dict:
 def _transform_add(raw: dict, payload: dict) -> dict:
     config, _resolutions = _document(raw)
     scope_id = payload["id"]
+    early = check_new_id(scope_id)  # first, so the answer is about the id, not a lookalike
+    if early.refusals:
+        raise FleetChangeError("invalid_id", " ".join(early.refusals))
     if config.get_scope(scope_id) is not None:
         raise FleetChangeError("duplicate_scope_id", f"Scope {scope_id!r} already exists.")
     entry: dict = {"id": scope_id, "name": payload["name"], "stratum_id": payload["stratum_id"]}
@@ -992,7 +1018,7 @@ def _print_pending(proposals: list[FleetChangeProposal]) -> None:
         print("No pending fleet changes.")
         return
     for proposal in proposals:
-        owner = proposal.owner_scope_id or "operator"
+        owner = owner_label(proposal.owner_scope_id)
         phrases = flag_phrases(
             widens=proposal.widens_proposer_reach,
             binds=proposal.changes_proposer_binding,

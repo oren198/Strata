@@ -353,6 +353,36 @@ def _fleet_etag(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _added_id_report(old_text: str | bytes, new_text: str, last_good: FleetConfig | None = None):  # noqa: ANN202
+    """ADR 0002 D2 for a whole-file save or dry run: only ids the new text ADDS are checked.
+
+    When the file on disk can't be read as YAML, the ids it had are those of *last_good*, the
+    fleet the server still holds; otherwise a save that REPAIRS the file would see every id as new.
+    """
+    import yaml  # noqa: PLC0415
+
+    from strata.ids import check_added_ids  # noqa: PLC0415
+
+    def parse(text: str | bytes) -> dict | None:
+        try:
+            loaded = yaml.safe_load(text)
+        except yaml.YAMLError:
+            return None
+        return loaded if isinstance(loaded, dict) else {}
+
+    before = parse(old_text)
+    if before is None:
+        before = (
+            {
+                "strata": [{"id": s.id} for s in last_good.strata],
+                "scopes": [{"id": s.id} for s in last_good.scopes],
+            }
+            if last_good is not None
+            else {}
+        )
+    return check_added_ids(before, parse(new_text) or {})
+
+
 def _load_fleet_from_text(text: str) -> FleetConfig:
     """Validate *text* as a fleet.yaml body through the engine's OWN load path.
 
@@ -2741,6 +2771,12 @@ def run_contribution(
             message; this is the backstop for every caller of this shared
             choke point, not the primary check.
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope.id, summary_store.summaries_dir, ("summary",)
+    )  # one file, one scope (ADR 0002 D5)
+
     if acted_on is not None and supersedes is not None:
         raise ValueError("acted_on and supersedes cannot both be set on one contribution.")
     if adopted_from is not None and acted_on is not None:
@@ -2944,6 +2980,9 @@ def rejudge_contribution(
             f"Stratum {scope.stratum_id!r} for scope {scope.id!r} not found in fleet config."
         )
 
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(fleet, scope.id, summary_store.summaries_dir, ("summary",))  # D5
     with _scope_lock(scope.id):
         existing = record_store.get_judgment(contribution_id)
         if existing is not None:
@@ -3817,7 +3856,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         }
 
     @application.post("/fleet/validate")
-    def validate_fleet(body: FleetYamlBody) -> dict:
+    def validate_fleet(body: FleetYamlBody, request: Request) -> dict:
         """Dry-run validate submitted fleet.yaml text. Never writes anything.
 
         200 on a loadable fleet; 422 ``invalid_fleet`` with a plain-language
@@ -3831,7 +3870,20 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 status_code=422,
                 detail={"error": "invalid_fleet", "detail": exc.detail},
             ) from exc
-        return {"ok": True, "scopes": len(fleet.scopes), "edges": len(fleet.edges)}
+        try:
+            current = request.app.state.fleet_reloader.path.read_bytes()
+        except OSError:
+            current = b""
+        report = _added_id_report(current, body.yaml, request.app.state.fleet_reloader.get())
+        if report.refusals:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "invalid_id", "detail": " ".join(report.refusals)},
+            )
+        answer = {"ok": True, "scopes": len(fleet.scopes), "edges": len(fleet.edges)}
+        if report.warnings:
+            answer["warnings"] = list(report.warnings)
+        return answer
 
     @application.put("/fleet")
     def save_fleet(body: FleetSaveBody, request: Request) -> dict:
@@ -3873,6 +3925,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                             ),
                         },
                     )
+                id_report = _added_id_report(current_bytes, body.yaml, reloader.get())
+                if id_report.refusals:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={"error": "invalid_id", "detail": " ".join(id_report.refusals)},
+                    )
                 backup_path = fleet_path.with_name(fleet_path.name + ".bak")
                 backup_path.write_bytes(current_bytes)
                 replace_fleet_bytes(fleet_path, body.yaml.encode("utf-8"))
@@ -3884,7 +3942,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         fresh_fleet = reloader.get()
 
-        return {
+        saved = {
             "saved": True,
             "backup": str(backup_path),
             "scopes": len(fresh_fleet.scopes),
@@ -3894,6 +3952,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 "restart them to pick this up"
             ),
         }
+        if id_report.warnings:
+            saved["warnings"] = list(id_report.warnings)
+        return saved
 
     # -----------------------------------------------------------------------
     # Fleet structure changes (#247). Operator-only over HTTP: a request
