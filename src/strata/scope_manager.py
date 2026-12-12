@@ -2171,6 +2171,110 @@ def _partition_ops(
     return applicable, invalid
 
 
+def _kept_context_note(directive_id: str) -> str:
+    return (
+        f"Engine: the contribution was accepted as context, so the directive {directive_id} "
+        "was kept."
+    )
+
+
+def _kept_publish_note(reference: str) -> str:
+    return (
+        "Engine: the new directive was stored; its reference to "
+        f"{reference} was removed, because {reference} is not a directive of this scope."
+    )
+
+
+def _clean_repeated_removals(
+    ops: Sequence[DirectiveOp],
+    *,
+    directive_of: Callable[[DirectiveOp], bool | None],
+) -> tuple[list[DirectiveOp], list[tuple[DirectiveOp, str | None]], list[tuple[str | None, str]]]:
+    """Read one contribution's removal said twice (spec 10), once, when the answer is read.
+
+    The judge sends ``supersede(old)`` and ``publish(new, supersedes old)`` for one replacement,
+    although the prompt asks it to name each id once. When an earlier ``supersede`` or ``retire``
+    of the same contribution already removes the directive a ``publish`` names in ``supersedes``:
+
+    * if the contribution was accepted as a directive, the ``publish`` loses its ``supersedes``
+      (the removal is already listed, once);
+    * if it was accepted as context, nothing here may become binding that was not before: both
+      operations are dropped and the old directive stays.
+
+    *directive_of* says whether an op's contribution was accepted as a directive (``True``), as
+    context (``False``), or is unknown (``None``: left alone). Returns the operations to go on
+    with, the dropped ones with their owner, and the ``(owner, note)`` engine notes.
+    """
+    removed_at: dict[tuple[str | None, str], int] = {}
+    cleared: dict[int, DirectiveOp] = {}
+    dropped_at: set[int] = set()
+    kept: list[tuple[str | None, str]] = []
+    for index, op in enumerate(ops):
+        owner = op.contribution_id
+        if op.op in _ID_ADDRESSED_OPS and op.id is not None:
+            removed_at.setdefault((owner, op.id), index)
+            continue
+        if op.op != "publish" or op.supersedes is None:
+            continue
+        earlier = removed_at.get((owner, op.supersedes))
+        accepted_as_directive = directive_of(op)
+        if earlier is None or accepted_as_directive is None:
+            continue
+        if accepted_as_directive:
+            cleared[index] = op.model_copy(update={"supersedes": None})
+        else:
+            dropped_at.update((earlier, index))
+            kept.append((owner, _kept_context_note(op.supersedes)))
+    result = [cleared.get(i, op) for i, op in enumerate(ops) if i not in dropped_at]
+    dropped = [(ops[i], ops[i].contribution_id) for i in sorted(dropped_at)]
+    return result, dropped, kept
+
+
+def _resolve_after_reask(
+    ops: Sequence[DirectiveOp],
+    invalid: Sequence[DirectiveOp],
+    *,
+    directive_of: Callable[[DirectiveOp], bool | None],
+    member_ids: Collection[str] | None = None,
+) -> tuple[list[DirectiveOp], list[DirectiveOp], list[tuple[str | None, str]]]:
+    """What stands after the one corrective re-ask failed (spec 10, ADR 0011 D1).
+
+    A ``publish`` of a contribution accepted as a directive, whose only fault is a ``supersedes``
+    that is not in the summary, keeps its directive and loses the reference. Every other
+    invalid op is dropped, as before, and a ``supersede`` whose owner is left with no
+    ``append`` or ``publish`` is dropped too: supersession replaces, so the old directive stays.
+    *member_ids*, in a batch, are the members an op may name; a ``publish`` naming none stays
+    dropped. Returns ``(ops to apply, ops dropped, [(owner, engine note)])``.
+    """
+    invalid_ids = {id(op) for op in invalid}
+    standing: list[DirectiveOp] = []
+    dropped: list[DirectiveOp] = []
+    notes: list[tuple[str | None, str]] = []
+    for op in ops:
+        if id(op) not in invalid_ids:
+            standing.append(op)
+        elif (
+            op.op == "publish"
+            and op.supersedes is not None
+            and (member_ids is None or op.contribution_id in member_ids)
+            and directive_of(op) is True
+        ):
+            standing.append(op.model_copy(update={"supersedes": None}))
+            notes.append((op.contribution_id, _kept_publish_note(op.supersedes)))
+        else:
+            dropped.append(op)
+    admitting = {op.contribution_id for op in standing if op.op in _ADMITTING_OPS}
+    final: list[DirectiveOp] = []
+    for op in standing:
+        if op.op == "supersede" and op.contribution_id not in admitting:
+            dropped.append(op)
+            if directive_of(op) is False and op.id is not None:
+                notes.append((op.contribution_id, _kept_context_note(op.id)))
+        else:
+            final.append(op)
+    return final, dropped, notes
+
+
 def _contribution_end_condition(contribution: Contribution) -> EndCondition | None:
     """The end condition a contribution carries for the directive it creates (validated at the
     write boundary; an unreadable value is dropped rather than failing the judgment)."""
@@ -2436,6 +2540,12 @@ class _AmendmentJudgment(BaseModel):
     remained after the one corrective re-ask: the judge returned the amendment unchanged and the
     engine kept it (the judge's call). Never repaired mechanically: a label the engine inserted on
     a false match would be a false attribution."""
+
+    engine_notes: list[str] = Field(default_factory=list)
+    """Engine-written notes about what became of a directive operation (spec 10), without the
+    brackets: a directive stored with its reference removed, or an old directive kept because
+    the contribution was accepted as context. Kept apart from :attr:`dropped_ops`, which names
+    only operations that were NOT applied, because people search the record for those."""
 
     protocol_notes: list[str] = Field(default_factory=list)
     """What the engine repaired about the judge's PROTOCOL, not its judgment.
@@ -2982,6 +3092,11 @@ def _with_protocol_notes(reasoning: str, protocol_notes: Sequence[str]) -> str:
     return "".join([reasoning, *(f" [{note}]" for note in protocol_notes)])
 
 
+def _with_engine_notes(reasoning: str, notes: Sequence[str]) -> str:
+    """Return *reasoning* plus one bracketed engine note per entry (spec 10)."""
+    return "".join([reasoning, *(f" [{note}]" for note in notes)])
+
+
 def _with_dropped_note(reasoning: str, dropped_ops: Sequence[str]) -> str:
     """Return *reasoning* plus the mechanical note naming the dropped ops.
 
@@ -3247,7 +3362,10 @@ class ScopeManagerJudgment(_AmendmentJudgment):
                         _with_superseded_context_note(
                             _with_dropped_context_note(
                                 _with_dropped_sources_note(
-                                    _with_dropped_note(self.reasoning, self.dropped_ops),
+                                    _with_engine_notes(
+                                        _with_dropped_note(self.reasoning, self.dropped_ops),
+                                        self.engine_notes,
+                                    ),
                                     self.dropped_context_sources,
                                 ),
                                 self.dropped_new_context,
@@ -3337,6 +3455,9 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
     dropped_ops_by_contribution: dict[str, list[str]] = Field(default_factory=dict)
     """Dropped ops (rendered) keyed by the contribution whose record notes them."""
 
+    engine_notes_by_contribution: dict[str, list[str]] = Field(default_factory=dict)
+    """:attr:`engine_notes`, keyed by the member whose record carries each one."""
+
     inherited_relations: list[dict] = Field(default_factory=list)
     """#242: one outcome dict per member the context re-ask fired for (same
     shape as :attr:`ScopeManagerJudgment.inherited_relation`)."""
@@ -3399,7 +3520,10 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
         verdict = next((v for v in self.verdicts if v.contribution_id == contribution_id), None)
         reasoning = verdict.reasoning if verdict is not None else ""
         dropped = self.dropped_ops_by_contribution.get(contribution_id, [])
-        notes = _with_dropped_note(reasoning, dropped)
+        notes = _with_engine_notes(
+            _with_dropped_note(reasoning, dropped),
+            self.engine_notes_by_contribution.get(contribution_id, []),
+        )
         if verdict is not None and verdict.decision != "decline":
             notes = _with_dropped_sources_note(notes, self.dropped_context_sources)
             # Same rule, same reason: the amendment is the batch's one
@@ -13011,6 +13135,9 @@ class ScopeManager:
                 dropped_ops_by_contribution=(
                     {only.id: list(judgment.dropped_ops)} if judgment.dropped_ops else {}
                 ),
+                engine_notes_by_contribution=(
+                    {only.id: list(judgment.engine_notes)} if judgment.engine_notes else {}
+                ),
                 inherited_holds=judgment.inherited_holds,
                 inherited_relations=(
                     [judgment.inherited_relation] if judgment.inherited_relation else []
@@ -13469,6 +13596,23 @@ class ScopeManager:
         ops, structure_notes = _drop_structure_ops(ops, structure)
         protocol_notes = [*protocol_notes, *structure_notes]
 
+        # Spec 10, exactly as on the single path, member by member.
+        decisions = {v.contribution_id: v.decision for v in verdicts}
+        ops, repeated, kept = _clean_repeated_removals(
+            ops,
+            directive_of=lambda op: (
+                None
+                if decisions.get(op.contribution_id or "") is None
+                else decisions[op.contribution_id or ""] == "accept_as_directive"
+            ),
+        )
+        engine_notes_by_contribution: dict[str, list[str]] = {}
+        for op, owner in repeated:
+            dropped.append(op.describe())
+            dropped_by_contribution.setdefault(owner or "", []).append(op.describe())
+        for owner, note in kept:
+            engine_notes_by_contribution.setdefault(owner or "", []).append(note)
+
         # ADR 0014 D2 (amended 2026-09-08, #198 third form), exactly as on the
         # single path: a refresh on additions alone has nothing of this
         # scope's own to reconcile, so its context is locked.
@@ -13492,6 +13636,7 @@ class ScopeManager:
             dropped_ops=dropped,
             dropped_new_context=dropped_new_context,
             dropped_ops_by_contribution=dropped_by_contribution,
+            engine_notes_by_contribution=engine_notes_by_contribution,
             withdraw_published=withdraw_published,
             change_ids=list(change_ids),
             hop=hop,
@@ -13519,11 +13664,25 @@ class ScopeManager:
         shows the drop, and no contribution is falsely named as its owner. No
         verdict is touched.
         """
-        applicable, invalid = _partition_ops(
+        _, invalid = _partition_ops(
             judgment.directive_ops, current_summary, batch_ids=list(contributions)
         )
         if not invalid:
             return judgment
+        decisions = {v.contribution_id: v.decision for v in judgment.verdicts}
+        applicable, invalid, notes = _resolve_after_reask(
+            judgment.directive_ops,
+            invalid,
+            directive_of=lambda op: (
+                None
+                if decisions.get(op.contribution_id or "") is None
+                else decisions[op.contribution_id or ""] == "accept_as_directive"
+            ),
+            member_ids=list(contributions),
+        )
+        engine_notes = {cid: list(n) for cid, n in judgment.engine_notes_by_contribution.items()}
+        for owner, note in notes:
+            engine_notes.setdefault(owner or "", []).append(note)
 
         owners = {cid: list(ops) for cid, ops in judgment.dropped_ops_by_contribution.items()}
         for op in invalid:
@@ -13539,6 +13698,7 @@ class ScopeManager:
                 "directive_ops": applicable,
                 "dropped_ops": [*judgment.dropped_ops, *(op.describe() for op in invalid)],
                 "dropped_ops_by_contribution": owners,
+                "engine_notes_by_contribution": engine_notes,
                 "new_summary": _apply_batch_amendment(
                     scope=scope,
                     current_summary=current_summary,
@@ -13564,13 +13724,22 @@ class ScopeManager:
         judgment record (:attr:`ScopeManagerJudgment.record_notes`). The
         verdict itself is untouched.
         """
-        applicable, invalid = _partition_ops(judgment.directive_ops, current_summary)
+        _, invalid = _partition_ops(judgment.directive_ops, current_summary)
         if not invalid:
             return judgment
+        # Spec 10: a publish whose only fault is a reference to a directive this scope does not
+        # have keeps its directive and loses the reference; the verdict decides, and a context
+        # verdict is never rescued.
+        applicable, invalid, notes = _resolve_after_reask(
+            judgment.directive_ops,
+            invalid,
+            directive_of=lambda _op: judgment.decision == "accept_as_directive",
+        )
         return judgment.model_copy(
             update={
                 "directive_ops": applicable,
                 "dropped_ops": [*judgment.dropped_ops, *(op.describe() for op in invalid)],
+                "engine_notes": [*judgment.engine_notes, *(note for _owner, note in notes)],
                 "new_summary": _apply_amendment(
                     scope=scope,
                     current_summary=current_summary,
@@ -13835,6 +14004,16 @@ class ScopeManager:
         ops, structure_notes = _drop_structure_ops(ops, structure)
         protocol_notes = [*protocol_notes, *structure_notes]
 
+        # Spec 10: a replacement said twice (`supersede(old)` and `publish(supersedes old)`) is
+        # read once, here, before anything else uses the operations.
+        engine_notes: list[str] = []
+        if decision in ("accept_as_directive", "accept_as_context"):
+            ops, repeated, kept = _clean_repeated_removals(
+                ops, directive_of=lambda _op: decision == "accept_as_directive"
+            )
+            dropped = [*dropped, *(op.describe() for op, _owner in repeated)]
+            engine_notes = [note for _owner, note in kept]
+
         # ADR 0014 D2 (amended 2026-09-08, #198 third form): on a refresh whose
         # events are all additions the context is locked. A prompt obligation
         # was not enough — a judge told never to restate the changed input
@@ -13858,6 +14037,7 @@ class ScopeManager:
             directive_ops=ops,
             new_context=new_context,
             dropped_ops=dropped,
+            engine_notes=engine_notes,
             dropped_new_context=dropped_new_context,
             withdraw_published=withdraw_published,
             change_id=change_id,
