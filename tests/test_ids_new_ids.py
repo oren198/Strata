@@ -259,3 +259,34 @@ def test_a_trailing_newline_in_a_saved_id_is_refused(tmp_path: Path) -> None:
         etag = client.get("/fleet").json()["etag"]
         put = client.put("/fleet", json={"yaml": yaml.safe_dump(document), "etag": etag})
     assert put.status_code == 422 and put.json()["detail"]["error"] == "invalid_id"
+
+
+def test_a_save_that_repairs_a_broken_file_does_not_treat_existing_ids_as_new(
+    tmp_path: Path,
+) -> None:
+    """The file can't be parsed, so its ids are those of the last good fleet the server holds."""
+    from strata.app import _fleet_etag
+
+    with_operator = _with_scope("operator")
+    client, path = _client(tmp_path, with_operator)  # a fleet that already has a scope `operator`
+    with client:
+        assert client.get("/fleet").status_code == 200  # the server holds this fleet
+        path.write_text("scopes: [unclosed\n", encoding="utf-8")  # then the file is broken
+        etag = _fleet_etag(path.read_bytes())
+        validate = client.post("/fleet/validate", json={"yaml": with_operator})
+        put = client.put("/fleet", json={"yaml": with_operator, "etag": etag})
+    assert validate.status_code == 200, validate.text
+    assert put.status_code == 200, put.text
+    assert yaml.safe_load(path.read_text("utf-8")) == yaml.safe_load(with_operator)
+
+
+def test_a_save_that_adds_operator_to_a_broken_file_is_still_refused(tmp_path: Path) -> None:
+    from strata.app import _fleet_etag
+
+    client, path = _client(tmp_path)
+    with client:
+        assert client.get("/fleet").status_code == 200
+        path.write_text("scopes: [unclosed\n", encoding="utf-8")
+        etag = _fleet_etag(path.read_bytes())
+        put = client.put("/fleet", json={"yaml": _with_scope("operator"), "etag": etag})
+    assert put.status_code == 422 and put.json()["detail"]["error"] == "invalid_id"

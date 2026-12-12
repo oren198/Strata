@@ -3154,6 +3154,14 @@ def _refresh_scope(
         )
         return
 
+    from strata.safe_paths import ScopeFileConflict, ensure_scope_files_free  # noqa: PLC0415
+
+    try:
+        ensure_scope_files_free(fleet_config, scope_id, summary_store.summaries_dir)
+    except ScopeFileConflict as exc:
+        print(f"  [refresh] {scope_id}: {exc}", file=sys.stderr)
+        return
+
     try:
         outcome = drain_scope(
             scope_id,

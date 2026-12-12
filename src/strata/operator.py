@@ -268,9 +268,6 @@ def _write_operator_layer(scope_id: str, items: list[OperatorItem], *, summaries
     """
     directory = _operator_layer_dir(summaries_dir)
     final = _operator_layer_path(summaries_dir, scope_id)  # refuses a path outside first
-    from strata.safe_paths import check_file_owner  # noqa: PLC0415
-
-    check_file_owner(final, scope_id)  # one file, one scope (ADR 0002 D5)
     directory.mkdir(parents=True, exist_ok=True)
     tmp = final.with_name(final.name + ".tmp")
     tmp.write_text(_render_operator_layer(scope_id, items), encoding="utf-8")
@@ -458,6 +455,11 @@ def operator_publish(
     Returns:
         The newly published :class:`OperatorItem` (``kind="directive"``).
     """
+    if fleet is not None:
+        from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+        ensure_scope_files_free(fleet, target_scope_id, summaries_dir)  # ADR 0002 D5
+
     fleet = _resolve_operator_fleet(fleet, record_store)  # before any write
     end_condition = validate_ends(ends)
     with scope_lock(_operator_layer_lock_key(target_scope_id)):
@@ -540,6 +542,11 @@ def operator_supersede_item(
         ValueError: *item_id* is a legacy ``context``-kind item — retire it
             instead of superseding it.
     """
+    if fleet is not None:
+        from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+        ensure_scope_files_free(fleet, target_scope_id, summaries_dir)  # ADR 0002 D5
+
     fleet = _resolve_operator_fleet(fleet, record_store)  # before any write
     end_condition = validate_ends(ends)  # a replacement may carry its own; it never inherits one
     with scope_lock(_operator_layer_lock_key(target_scope_id)):
@@ -631,6 +638,11 @@ def operator_retire_item(
         KeyError: *item_id* is not in *target_scope_id*'s current operator layer.
         ValueError: only one of *kind* and *notice* given, an unknown kind, or a blank notice.
     """
+    if fleet is not None:
+        from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+        ensure_scope_files_free(fleet, target_scope_id, summaries_dir)  # ADR 0002 D5
+
     if (kind is None) != (notice is None):
         raise ValueError("kind and notice go together: give both or neither.")
     if kind is not None:
@@ -945,6 +957,12 @@ def operator_supersede(
         ValueError: *scope_id* is not found in *fleet*.
         KeyError: *directive_id* is not in *scope_id*'s current summary.
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope_id, summary_store.summaries_dir
+    )  # one file, one scope (ADR 0002 D5)
+
     scope = fleet.get_scope(scope_id)
     if scope is None:
         raise ValueError(f"Scope not found: {scope_id!r}")
@@ -1058,6 +1076,12 @@ def operator_retire(
         ValueError: *scope_id* is not found in *fleet*.
         KeyError: *directive_id* is not in *scope_id*'s current summary.
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope_id, summary_store.summaries_dir
+    )  # one file, one scope (ADR 0002 D5)
+
     scope = fleet.get_scope(scope_id)
     if scope is None:
         raise ValueError(f"Scope not found: {scope_id!r}")

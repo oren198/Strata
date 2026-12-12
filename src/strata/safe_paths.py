@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 
 class UnsafeIdError(ValueError, OSError):
@@ -90,19 +91,44 @@ def file_owner(path: Path) -> str | None:
     return owner if isinstance(owner, str) else None
 
 
-def check_file_owner(path: Path, scope_id: str) -> None:
-    """Refuse to overwrite *path* when it exists and names another scope (ADR 0002 D5)."""
-    if not path.exists():
+def _file_names(scope_id: str) -> list[tuple[str, str]]:
+    """(folder, file name) of every file a scope owns inside the summaries directory."""
+    return [("", f"{scope_id}.md"), ("", f"{scope_id}.pub.md"), ("operator", f"{scope_id}.md")]
+
+
+def _existing(folder: Path, name: str, fold: Any) -> Path | None:
+    """The file in *folder* whose name equals *name* once *fold* is applied, if there is one."""
+    try:
+        return next((p for p in folder.iterdir() if fold(p.name) == fold(name)), None)
+    except OSError:
+        return None
+
+
+def ensure_scope_files_free(fleet: Any, scope_id: str, summaries_dir: str | Path) -> None:
+    """Refuse, BEFORE anything is recorded or judged, when a file *scope_id* would write holds the
+    memory of another scope of *fleet* (archived ones included). ADR 0002 addendum D5.
+
+    Two ids lead to the same file name (``x``'s publication and ``x.pub``'s summary; ids that
+    differ only by case where the file system ignores it). The file already there is the other
+    scope's; overwriting it would destroy that memory. A file that names a scope no longer in the
+    fleet (a rename by case, a removed ``x.pub``) is this scope's to carry on with, as before.
+    Needs no disk access unless two scopes of the fleet really share a file name.
+    """
+    directory = Path(summaries_dir)
+    others = [s.id for s in getattr(fleet, "scopes", []) if s.id != scope_id]
+    if not others:
         return
-    owner = file_owner(path)
-    if owner is None or owner == scope_id:
-        return
-    # a collision is two ids that lead to the SAME file name. A file that merely names another scope
-    # (a copied or relabelled file) is not one, and keeps working as it does today.
-    fold = (lambda n: n.casefold()) if _fs_ignores_case(path.parent) else (lambda n: n)
-    names = {fold(f"{owner}.md"), fold(f"{owner}.pub.md")}
-    if fold(path.name) in names:
-        raise ScopeFileConflict(
-            f"{path.name} already belongs to scope {owner!r}; it was not overwritten for "
-            f"scope {scope_id!r}. The two ids lead to the same file name."
-        )
+    fold = (lambda n: n.casefold()) if _fs_ignores_case(directory) else (lambda n: n)
+    mine = _file_names(scope_id)
+    for other in others:
+        theirs = {(folder, fold(name)) for folder, name in _file_names(other)}
+        for folder, name in mine:
+            if (folder, fold(name)) not in theirs:
+                continue
+            path = _existing(directory / folder, name, fold)
+            if path is not None and file_owner(path) == other:
+                raise ScopeFileConflict(
+                    f"{path.name} already holds the memory of scope {other!r}; scope "
+                    f"{scope_id!r} was not allowed to overwrite it, and nothing was recorded. "
+                    "The two ids lead to the same file name; rename one of them in fleet.yaml."
+                )

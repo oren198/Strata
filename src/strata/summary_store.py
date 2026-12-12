@@ -564,7 +564,19 @@ class SummaryStore:
         path = self.path_for(scope_id)
         if not path.exists():
             return None
-        return _parse_summary(path.read_text(encoding="utf-8"))
+        try:
+            return _parse_summary(path.read_text(encoding="utf-8"))
+        except (KeyError, ValueError):
+            from strata.safe_paths import ScopeFileConflict, file_owner  # noqa: PLC0415
+
+            owner = file_owner(path)
+            if owner is not None and owner != scope_id:
+                raise ScopeFileConflict(
+                    f"{path.name} holds the memory of scope {owner!r}, not a summary of "
+                    f"{scope_id!r}: the two ids lead to the same file name. Rename one of them "
+                    "in fleet.yaml."
+                ) from None
+            raise
 
     def write(self, scope_id: str, summary: ScopeSummary) -> ScopeSummary:
         """Persist *summary* to disk, overwriting any existing file.
@@ -582,9 +594,6 @@ class SummaryStore:
         observe a partial write.
         """
         final = self.path_for(scope_id)
-        from strata.safe_paths import check_file_owner  # noqa: PLC0415
-
-        check_file_owner(final, scope_id)  # one file, one scope (ADR 0002 D5)
         final.parent.mkdir(parents=True, exist_ok=True)
 
         # Determine the next version.

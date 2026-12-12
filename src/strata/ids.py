@@ -137,6 +137,11 @@ def unusual_id_warnings(config: object) -> list[str]:
     for scope in getattr(config, "scopes", []):
         report = check_new_id(scope.id)
         warnings.extend(report.warnings)
+        if scope.id.startswith("operator, "):
+            warnings.append(
+                f"scope id {scope.id!r} starts with 'operator, '; the record reads an origin "
+                "written that way as the operator's own. Rename it."
+            )
         if scope.id.casefold() in REFUSED_NEW_SCOPE_IDS:
             warnings.append(
                 f"scope id {scope.id!r} is the operator's own name; the record writes this scope "

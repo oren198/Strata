@@ -129,3 +129,10 @@ def test_the_notices_that_name_a_scope_keep_it_on_one_line() -> None:
     )
     notice = channel_removed_notice(own_id="c_1", source_scope="g\nS", scope_id="g\nX")
     assert "\n" not in line and "\n" not in notice
+
+
+def test_the_doctor_warns_about_a_scope_id_that_starts_like_the_operators_origin(
+    tmp_path: Path,
+) -> None:
+    fleet = FleetConfig.load(_fleet(tmp_path, "operator, x"))
+    assert any("'operator, x'" in w and "operator, " in w for w in unusual_id_warnings(fleet))

@@ -353,20 +353,34 @@ def _fleet_etag(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _added_id_report(old_text: str | bytes, new_text: str):  # noqa: ANN202
-    """ADR 0002 D2 for a whole-file save or dry run: only ids the new text ADDS are checked."""
+def _added_id_report(old_text: str | bytes, new_text: str, last_good: FleetConfig | None = None):  # noqa: ANN202
+    """ADR 0002 D2 for a whole-file save or dry run: only ids the new text ADDS are checked.
+
+    When the file on disk can't be read as YAML, the ids it had are those of *last_good*, the
+    fleet the server still holds; otherwise a save that REPAIRS the file would see every id as new.
+    """
     import yaml  # noqa: PLC0415
 
     from strata.ids import check_added_ids  # noqa: PLC0415
 
-    def parse(text: str | bytes) -> dict:
+    def parse(text: str | bytes) -> dict | None:
         try:
             loaded = yaml.safe_load(text)
         except yaml.YAMLError:
-            return {}
+            return None
         return loaded if isinstance(loaded, dict) else {}
 
-    return check_added_ids(parse(old_text), parse(new_text))
+    before = parse(old_text)
+    if before is None:
+        before = (
+            {
+                "strata": [{"id": s.id} for s in last_good.strata],
+                "scopes": [{"id": s.id} for s in last_good.scopes],
+            }
+            if last_good is not None
+            else {}
+        )
+    return check_added_ids(before, parse(new_text) or {})
 
 
 def _load_fleet_from_text(text: str) -> FleetConfig:
@@ -2757,6 +2771,12 @@ def run_contribution(
             message; this is the backstop for every caller of this shared
             choke point, not the primary check.
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope.id, summary_store.summaries_dir
+    )  # one file, one scope (ADR 0002 D5)
+
     if acted_on is not None and supersedes is not None:
         raise ValueError("acted_on and supersedes cannot both be set on one contribution.")
     if adopted_from is not None and acted_on is not None:
@@ -3851,7 +3871,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             current = request.app.state.fleet_reloader.path.read_bytes()
         except OSError:
             current = b""
-        report = _added_id_report(current, body.yaml)
+        report = _added_id_report(current, body.yaml, request.app.state.fleet_reloader.get())
         if report.refusals:
             raise HTTPException(
                 status_code=422,
@@ -3902,7 +3922,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                             ),
                         },
                     )
-                id_report = _added_id_report(current_bytes, body.yaml)
+                id_report = _added_id_report(current_bytes, body.yaml, reloader.get())
                 if id_report.refusals:
                     raise HTTPException(
                         status_code=422,
