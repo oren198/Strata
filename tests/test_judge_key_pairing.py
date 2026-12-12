@@ -336,14 +336,6 @@ def test_the_doctor_names_the_cause_and_warns_about_other_hosts(tmp_path: Path) 
     assert ANT not in gateway.message
 
 
-def test_the_mcp_server_treats_a_refused_key_as_no_key() -> None:
-    import inspect
-
-    from strata.mcp import server
-
-    assert "effective_judge_key" in inspect.getsource(server)
-
-
 async def test_a_read_works_and_a_contribution_waits_unjudged_with_the_cause_named(
     tmp_path: Path,
 ) -> None:
@@ -414,3 +406,119 @@ def test_a_gateway_client_sends_exactly_what_the_sdk_sent_before(monkeypatch) ->
     )
     assert first == second  # whatever this SDK version sends, the client sends the same
     assert second["X-Api-Key"] == ANT
+
+
+# -- review fixes: reads, the None-key client elsewhere, three more spellings ---------------------
+
+
+@pytest.mark.parametrize(
+    ("label", "key", "base", "judged"),
+    [
+        ("no key", None, None, False),
+        ("refused key", ANT, "https://openrouter.ai/api", False),
+        ("valid key", OR_KEY, "https://openrouter.ai/api", True),
+    ],
+)
+async def test_a_read_drains_mechanically_unless_a_usable_key_exists(  # noqa: ANN201
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    label: str,
+    key,
+    base,
+    judged: bool,  # noqa: ANN001
+):
+    import strata.app as app_module
+    import strata.forgetting as forgetting
+    from strata.fleet_config import FleetConfig
+    from tests.test_mcp_server import _load_mcp_module, _make_db, _make_fleet_yaml
+
+    db_path = _make_db(tmp_path)
+    fleet_path = _make_fleet_yaml(tmp_path)
+    mod = _load_mcp_module(db_path, str(tmp_path / "sum"), str(fleet_path))
+    mod._settings = Settings(
+        _env_file=None,
+        db_path=db_path,
+        summaries_dir=str(tmp_path / "sum"),
+        fleet_yaml_path=str(fleet_path),
+        judge_api_key=key,
+        judge_base_url=base,
+    )
+    seen: list[object] = []
+    monkeypatch.setattr(app_module, "drain_is_noop", lambda *a, **k: False)
+    monkeypatch.setattr(forgetting, "sweep_for_read", lambda *a, **k: None)
+    monkeypatch.setattr(
+        app_module,
+        "drain_scope",
+        lambda *a, **kw: (
+            seen.append(kw["scope_manager"]),
+            MagicMock(processed_events=[], events_processed=0),
+        )[1],
+    )
+    mod._record_store = MagicMock()
+    mod._record_store.list_change_events.return_value = []
+    fleet = FleetConfig.load(fleet_path)
+    mod._drain_for_read(fleet, fleet.scopes[0].id)
+    assert [m is not None for m in seen] == [judged], label
+
+
+def _client_credentials(client: object) -> tuple[object, object]:
+    return getattr(client, "api_key", None), getattr(client, "auth_token", None)
+
+
+@pytest.mark.parametrize("key", [None, ANT, OR_KEY])
+@pytest.mark.parametrize("where", ["no-base", "gateway"])
+@pytest.mark.parametrize("env", ["none", "api-key", "auth-token", "both"])
+def test_a_client_for_any_other_endpoint_is_exactly_the_plain_sdk_client(
+    monkeypatch: pytest.MonkeyPatch, key: str | None, where: str, env: str
+) -> None:
+    import anthropic
+
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    if env in ("api-key", "both"):
+        monkeypatch.setenv("ANTHROPIC_API_KEY", ENV_KEY)
+    if env in ("auth-token", "both"):
+        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", ENV_TOKEN)
+    base = None if where == "no-base" else "https://gateway.example.com/v1"
+    plain_kwargs = {"api_key": key, **({"base_url": base} if base else {})}
+    plain = anthropic.Anthropic(**plain_kwargs)
+    ours = construct_judge_client(api_key=key, base_url=base)
+    assert _client_credentials(ours) == _client_credentials(plain)
+    assert str(ours.base_url) == str(plain.base_url)
+
+
+@pytest.mark.parametrize("env", ["none", "api-key", "auth-token", "both"])
+def test_a_none_key_toward_openrouter_carries_no_environment_credential(
+    monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    if env in ("api-key", "both"):
+        monkeypatch.setenv("ANTHROPIC_API_KEY", ENV_KEY)
+    if env in ("auth-token", "both"):
+        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", ENV_TOKEN)
+    client = construct_judge_client(api_key=None, base_url="https://openrouter.ai/api")
+    assert client.api_key is None and client.auth_token is None
+
+
+@pytest.mark.parametrize(
+    "url", ["https://openrouter.ai./api", "https://eu.openrouter.ai./api", "openrouter.ai./api"]
+)
+def test_a_trailing_dot_in_the_host_is_still_openrouter(url: str) -> None:
+    assert _resolve(url, judge=ANT).reason == JUDGE_REASON_REFUSED
+    assert _resolve(url, anthropic=ANT).api_key is None
+
+
+@pytest.mark.parametrize("decorated", [" " + ANT, '"' + ANT, "'" + ANT, "\t" + ANT, ' "' + ANT])
+@pytest.mark.parametrize("which", ["judge", "anthropic"])
+def test_a_key_with_a_leading_space_or_quote_is_still_an_anthropic_key(
+    decorated: str, which: str
+) -> None:
+    resolved = _resolve("https://openrouter.ai/api", **{which: decorated})
+    assert resolved.api_key is None and resolved.reason == JUDGE_REASON_REFUSED
+
+
+def test_the_key_that_is_sent_is_never_altered() -> None:
+    odd = " " + OR_KEY
+    assert _resolve("https://openrouter.ai/api", judge=odd).api_key == odd
+    assert _resolve("https://gateway.example.com", judge=" " + ANT).api_key == " " + ANT

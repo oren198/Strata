@@ -56,6 +56,12 @@ REFUSED_KEY_MESSAGE = (
 _ANTHROPIC_KEY_PREFIX = "sk-ant-"
 
 
+def _looks_anthropic(key: str | None) -> bool:
+    """Whether *key* is an ``sk-ant-`` key, for the comparison only: leading spaces and quotes are
+    ignored here (they are often pasted along), and the key that is SENT is never altered."""
+    return bool(key) and key.lstrip(" \t\r\n\"'").startswith(_ANTHROPIC_KEY_PREFIX)
+
+
 def _is_openrouter_host(host: str) -> bool:
     """Whether *host* is ``openrouter.ai`` or a subdomain of it (a parsed host, not a substring)."""
     return host == "openrouter.ai" or host.endswith(".openrouter.ai")
@@ -72,7 +78,8 @@ def _base_url_host(base_url: str | None) -> str | None:
         host = urlsplit(text if "://" in text else f"//{text}").hostname
     except ValueError:
         return None
-    return host.lower() if host else None
+    # a trailing dot names the same host ("openrouter.ai.")
+    return host.lower().rstrip(".") if host else None
 
 
 @dataclass(frozen=True)
@@ -129,9 +136,7 @@ def resolve_judge(
       ``https://openrouter.ai/api``, each half replaced by its explicit setting.
     """
     key = judge_api_key or anthropic_api_key
-    key_is_anthropic = bool(key) and (
-        not judge_api_key or judge_api_key.startswith(_ANTHROPIC_KEY_PREFIX)
-    )
+    key_is_anthropic = bool(key) and (not judge_api_key or _looks_anthropic(judge_api_key))
     if not base_url and key_is_anthropic:
         model = model or KEPT_JUDGE_MODEL
         reason = JUDGE_REASON_KEPT if model == KEPT_JUDGE_MODEL else JUDGE_REASON_OVERRIDE
@@ -142,7 +147,7 @@ def resolve_judge(
     # a captured key) are still the default judge — "configured" only when they differ.
     is_default = model == DEFAULT_JUDGE_MODEL and base_url == DEFAULT_JUDGE_BASE_URL
     host = _base_url_host(base_url)
-    if key and key.startswith(_ANTHROPIC_KEY_PREFIX) and host and _is_openrouter_host(host):
+    if _looks_anthropic(key) and host and _is_openrouter_host(host):
         # An Anthropic key is never sent to OpenRouter. The result carries NO key, so every
         # caller treats it as "no key" (reads work, contributions wait unjudged).
         return ResolvedJudge(model, base_url, None, JUDGE_REASON_REFUSED, judge_provider)
@@ -373,24 +378,27 @@ def construct_judge_client(
     """
     import anthropic  # noqa: PLC0415
 
-    # The SDK reads ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN from the environment whenever a
-    # credential is None, and sends them to whatever base_url is set. So it is never handed None:
-    # a placeholder goes in, then both credentials are set explicitly, and the client carries
-    # exactly the resolved key (or none).
-    kwargs: dict = {"api_key": api_key or "placeholder"}
+    host = _base_url_host(base_url)
+    to_openrouter = bool(host) and _is_openrouter_host(host)
+    kwargs: dict = {}
     if base_url:
         kwargs["base_url"] = base_url
     if max_retries is not None:
         kwargs["max_retries"] = max_retries
     if timeout is not None:
         kwargs["timeout"] = timeout
-    client = anthropic.Anthropic(**kwargs)
-    _set_attr(client, "api_key", api_key or None)
-    # Only toward OpenRouter is the env token cleared (an Anthropic token, or no key at all): any
-    # other endpoint, a company gateway included, gets exactly what the SDK sends today.
-    host = _base_url_host(base_url)
+    # Toward OpenRouter only: the SDK reads ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN from the
+    # environment whenever a credential is None, and would send them to OpenRouter. So it is never
+    # handed None there: a placeholder goes in, then the credentials are set explicitly. Every
+    # other endpoint is constructed exactly as before: the key is passed through unchanged.
+    if to_openrouter and api_key is None:
+        client = anthropic.Anthropic(api_key="placeholder", **kwargs)
+        _set_attr(client, "api_key", None)
+        _set_attr(client, "auth_token", None)
+        return client
+    client = anthropic.Anthropic(api_key=api_key, **kwargs)
     token = getattr(client, "auth_token", None) or ""
-    if host and _is_openrouter_host(host) and (api_key is None or token.startswith("sk-ant-")):
+    if to_openrouter and _looks_anthropic(token):
         _set_attr(client, "auth_token", None)
     return client
 
