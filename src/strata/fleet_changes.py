@@ -36,6 +36,8 @@ from strata.fleet_config import (
     fleet_file_lock,
     replace_fleet_bytes,
 )
+from strata.ids import check_added_ids as _id_report
+from strata.ids import check_new_id
 from strata.operator import record_fleet_structure_act
 from strata.record_store import FleetChangeProposal, RecordStore
 
@@ -464,6 +466,7 @@ class _Preview:
     owner: str | None
     widens: bool
     binds: bool
+    warnings: tuple[str, ...] = ()
 
 
 def _normalize_payload(change_type: str, payload: dict) -> dict:
@@ -534,9 +537,12 @@ def _preview(fleet: FleetConfig, change: FleetChange, proposer: Actor) -> _Previ
     raw = _read_raw(fleet)
     updated = _transform(copy.deepcopy(raw), change)
     _validate_document(updated)
+    report = _id_report(raw, updated)  # only the ids this change ADDS are checked (ADR 0002 D2)
+    if report.refusals:
+        raise FleetChangeError("invalid_id", " ".join(report.refusals))
     owner = owner_scope(fleet, change)
     widens, binds = change_flags(fleet, change, proposer.scope_id)
-    return _Preview(owner=owner, widens=widens, binds=binds)
+    return _Preview(owner=owner, widens=widens, binds=binds, warnings=report.warnings)
 
 
 # Tests set this to pause inside an apply while the fleet file lock is held,
@@ -582,7 +588,7 @@ def _apply(
     # caller of _apply already holds. StructureEmissionError does not roll
     # the file or the act back: those are the truth, and the core records
     # the failure.
-    notices: tuple[str, ...] = ()
+    notices: tuple[str, ...] = preview.warnings
     try:
         change_events.emit_structure_change(act.id, record_store=record_store)
     except change_events.StructureEmissionError:
@@ -591,7 +597,7 @@ def _apply(
             act.id,
             exc_info=True,
         )
-        notices = (_emission_failed_notice(act.id),)
+        notices = (*preview.warnings, _emission_failed_notice(act.id))
     return FleetChangeResult(
         status="applied",
         proposal_id=proposal_id,
@@ -723,6 +729,9 @@ def _transform(raw: dict, change: FleetChange) -> dict:
 def _transform_add(raw: dict, payload: dict) -> dict:
     config, _resolutions = _document(raw)
     scope_id = payload["id"]
+    early = check_new_id(scope_id)  # first, so the answer is about the id, not a lookalike
+    if early.refusals:
+        raise FleetChangeError("invalid_id", " ".join(early.refusals))
     if config.get_scope(scope_id) is not None:
         raise FleetChangeError("duplicate_scope_id", f"Scope {scope_id!r} already exists.")
     entry: dict = {"id": scope_id, "name": payload["name"], "stratum_id": payload["stratum_id"]}

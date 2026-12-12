@@ -353,6 +353,22 @@ def _fleet_etag(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _added_id_report(old_text: str | bytes, new_text: str):  # noqa: ANN202
+    """ADR 0002 D2 for a whole-file save or dry run: only ids the new text ADDS are checked."""
+    import yaml  # noqa: PLC0415
+
+    from strata.ids import check_added_ids  # noqa: PLC0415
+
+    def parse(text: str | bytes) -> dict:
+        try:
+            loaded = yaml.safe_load(text)
+        except yaml.YAMLError:
+            return {}
+        return loaded if isinstance(loaded, dict) else {}
+
+    return check_added_ids(parse(old_text), parse(new_text))
+
+
 def _load_fleet_from_text(text: str) -> FleetConfig:
     """Validate *text* as a fleet.yaml body through the engine's OWN load path.
 
@@ -3817,7 +3833,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         }
 
     @application.post("/fleet/validate")
-    def validate_fleet(body: FleetYamlBody) -> dict:
+    def validate_fleet(body: FleetYamlBody, request: Request) -> dict:
         """Dry-run validate submitted fleet.yaml text. Never writes anything.
 
         200 on a loadable fleet; 422 ``invalid_fleet`` with a plain-language
@@ -3831,7 +3847,20 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 status_code=422,
                 detail={"error": "invalid_fleet", "detail": exc.detail},
             ) from exc
-        return {"ok": True, "scopes": len(fleet.scopes), "edges": len(fleet.edges)}
+        try:
+            current = request.app.state.fleet_reloader.path.read_bytes()
+        except OSError:
+            current = b""
+        report = _added_id_report(current, body.yaml)
+        if report.refusals:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "invalid_id", "detail": " ".join(report.refusals)},
+            )
+        answer = {"ok": True, "scopes": len(fleet.scopes), "edges": len(fleet.edges)}
+        if report.warnings:
+            answer["warnings"] = list(report.warnings)
+        return answer
 
     @application.put("/fleet")
     def save_fleet(body: FleetSaveBody, request: Request) -> dict:
@@ -3873,6 +3902,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                             ),
                         },
                     )
+                id_report = _added_id_report(current_bytes, body.yaml)
+                if id_report.refusals:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={"error": "invalid_id", "detail": " ".join(id_report.refusals)},
+                    )
                 backup_path = fleet_path.with_name(fleet_path.name + ".bak")
                 backup_path.write_bytes(current_bytes)
                 replace_fleet_bytes(fleet_path, body.yaml.encode("utf-8"))
@@ -3884,7 +3919,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         fresh_fleet = reloader.get()
 
-        return {
+        saved = {
             "saved": True,
             "backup": str(backup_path),
             "scopes": len(fresh_fleet.scopes),
@@ -3894,6 +3929,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 "restart them to pick this up"
             ),
         }
+        if id_report.warnings:
+            saved["warnings"] = list(id_report.warnings)
+        return saved
 
     # -----------------------------------------------------------------------
     # Fleet structure changes (#247). Operator-only over HTTP: a request
