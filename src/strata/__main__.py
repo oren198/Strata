@@ -3176,11 +3176,15 @@ def _refresh_order(fleet_config: FleetConfig) -> list[str]:
 def _refresh_stores(settings):  # noqa: ANN001, ANN201
     """Open the fleet, record store, summary store and judge for a refresh run."""
     from strata.fleet_config import FleetConfig
+    from strata.locks import configure_lock_dir
     from strata.record_store import RecordStore
     from strata.scope_manager import ScopeManager
     from strata.summary_store import SummaryStore
 
     paths = _storage_paths()
+    # ADR 0012: the same cross-process lock directory every other summary writer uses, set before
+    # the stores are opened, so a refresh cannot overwrite a running session's summary
+    configure_lock_dir(Path(paths.db_path).parent / ".locks")
     fleet_config = FleetConfig.load(Path(paths.fleet_yaml_path))
     record_store = RecordStore(paths.db_path)
     summary_store = SummaryStore(paths.summaries_dir)
