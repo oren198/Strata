@@ -180,8 +180,10 @@ def test_put_and_validate_refuse_a_new_unsafe_id(tmp_path: Path, bad: str) -> No
         body = _with_scope(bad)
         validate = c.post("/fleet/validate", json={"yaml": body})
         put = c.put("/fleet", json={"yaml": body, "etag": etag})
-    assert validate.status_code == 422 and validate.json()["detail"]["error"] == "invalid_id"
-    assert put.status_code == 422 and put.json()["detail"]["error"] == "invalid_id"
+    # an id whose files leave the store is refused by the load check itself ("invalid_fleet")
+    expected = "invalid_fleet" if bad == "../x" else "invalid_id"
+    assert validate.status_code == 422 and validate.json()["detail"]["error"] == expected
+    assert put.status_code == 422 and put.json()["detail"]["error"] == expected
     assert path.read_bytes() == before
 
 
