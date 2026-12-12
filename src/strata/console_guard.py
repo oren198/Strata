@@ -28,6 +28,11 @@ Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
 Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
+#: How ``strata start`` hands its settings to the module uvicorn imports (``--reload`` needs an
+#: import string). The token is read once and taken out of the environment of the server.
+ALLOWED_HOSTS_ENV = "STRATA_CONSOLE_ALLOWED_HOSTS"
+TOKEN_ENV = "STRATA_CONSOLE_TOKEN"  # noqa: S105 (a variable name, not a secret)
+
 #: The scope key the guard sets, on a request that carried the right token. A client cannot set it:
 #: it is not a header. ``POST /contribute`` reads it for the record's HTTP mark.
 TOKEN_VERIFIED_KEY = "strata.console_token_verified"
@@ -252,3 +257,52 @@ def protect_console(
     An app that is not wrapped, an embedding host included, is not checked.
     """
     return _ProtectedConsole(app, normalize_allowed_hosts(allowed_hosts), token or None)
+
+
+# ---------------------------------------------------------------------------
+# The warning `strata start` prints when --host is not a loopback address (ADR 0019 D3).
+# The README's limits quote NETWORK_RISK_SENTENCE; a test keeps the two the same.
+# ---------------------------------------------------------------------------
+
+NETWORK_RISK_SENTENCE = (
+    "Anyone who can reach that port can read every scope, change directives and rewrite the fleet."
+)
+NETWORK_UNENCRYPTED_SENTENCE = "Traffic is not encrypted."
+NETWORK_TOKEN_SENTENCE = "Traffic, the token included, is not encrypted."
+
+
+def is_loopback_host(host: str) -> bool:
+    """Whether a ``--host`` value binds only this machine (``127.0.0.0/8``, ``::1``, localhost)."""
+    name = host.strip().strip("[]").lower()
+    return _is_loopback(name)
+
+
+def network_warning(
+    host: str, port: int, *, token_required: bool = False, accept_risk: bool = False
+) -> list[str]:
+    """The lines printed for a non-loopback *host*; empty for a loopback one.
+
+    ``accept_risk`` (``--accept-network-risk``) makes it one line; it never removes it, changes no
+    check. With the token on, the warning says only that traffic, the token included, is not
+    encrypted.
+    """
+    if is_loopback_host(host):
+        return []
+    where = f"{host}:{port}"
+    if token_required:
+        return [
+            f"WARNING: the Console is reachable from the network on {where}. "
+            f"{NETWORK_TOKEN_SENTENCE}"
+        ]
+    if accept_risk:
+        return [
+            f"WARNING: the Console is reachable from the network on {where}. "
+            f"{NETWORK_RISK_SENTENCE} {NETWORK_UNENCRYPTED_SENTENCE}"
+        ]
+    return [
+        f"WARNING: the Console is reachable from the network on {where}.",
+        f"  {NETWORK_RISK_SENTENCE}",
+        f"  {NETWORK_UNENCRYPTED_SENTENCE}",
+        "  --require-token makes the Console ask for a token; --accept-network-risk shortens "
+        "this warning to one line.",
+    ]
