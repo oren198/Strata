@@ -20,6 +20,7 @@ from strata.console_guard import (
     TOKEN_ENV,
     is_loopback_host,
     network_warning,
+    url_host,
 )
 
 
@@ -36,7 +37,7 @@ def test_any_other_host_has_the_full_warning(host):
     lines = network_warning(host, 8000)
     text = "\n".join(lines)
     assert len(lines) > 1
-    assert f"{host}:8000" in text
+    assert f"{url_host(host)}:8000" in text
     assert NETWORK_RISK_SENTENCE in text and NETWORK_UNENCRYPTED_SENTENCE in text
     assert "--require-token" in text and "--accept-network-risk" in text
 
@@ -254,3 +255,29 @@ def test_the_page_words_for_the_mark_are_the_ones_the_record_uses():
 
     root = Path(__file__).parent.parent
     assert RECEIVED_OVER_HTTP in " ".join((root / "README.md").read_text("utf-8").split())
+
+
+# -- fixes from the review of bcc02f0 -----------------------------------------------------
+def test_a_leftover_token_in_the_environment_does_not_lock_the_console(
+    tmp_path, monkeypatch, capsys
+):
+    _project(tmp_path, monkeypatch)
+    monkeypatch.setenv(TOKEN_ENV, "left-over-from-another-run")
+    rc, _ = _start()
+    assert rc == 0 and TOKEN_ENV not in os.environ
+    assert "#token=" not in capsys.readouterr().out
+
+
+def test_an_ipv6_host_is_printed_in_brackets_in_every_line(tmp_path, monkeypatch, capsys):
+    _project(tmp_path, monkeypatch)
+    _start("--host", "::1")
+    out = capsys.readouterr().out
+    assert "http://[::1]:8000" in out and "http://::1" not in out
+    monkeypatch.delenv(TOKEN_ENV, raising=False)
+    _start("--host", "::1", "--require-token")
+    linked = capsys.readouterr().out
+    assert "http://[::1]:8000/ui/index.html#token=" in linked and "http://::1" not in linked
+    assert (
+        url_host("[::1]") == "[::1]" and url_host("::") == "[::]" and url_host("a.lan") == "a.lan"
+    )
+    assert network_warning("::", 8000)[0].endswith("[::]:8000.")

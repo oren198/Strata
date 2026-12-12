@@ -321,3 +321,78 @@ def test_the_token_is_compared_in_constant_time():
     from strata import console_guard
 
     assert "hmac.compare_digest" in inspect.getsource(console_guard)
+
+
+# -- fixes from the review of bcc02f0 -----------------------------------------------------
+@pytest.mark.parametrize(
+    ("host", "origin"),
+    [
+        ("strata.lan:80", "http://strata.lan"),
+        ("strata.lan", "http://strata.lan:80"),
+        ("strata.lan:80", "http://strata.lan:80"),
+        ("strata.example.com:443", "https://strata.example.com"),
+        ("strata.example.com", "https://strata.example.com:443"),
+    ],
+)
+def test_the_default_port_is_the_same_address_with_or_without_it(host, origin):
+    assert refused("PUT", "/fleet", H(host, origin), allowed=("strata.example.com",)) is None
+
+
+@pytest.mark.parametrize(
+    ("host", "origin"),
+    [
+        ("192.168.1.5:80", "http://192.168.1.5:8000"),  # another port
+        ("192.168.1.5:8000", "http://192.168.1.5:80"),
+        ("192.168.1.5:443", "http://192.168.1.5"),  # :443 is not the default of an http origin
+        ("192.168.1.5:80", "https://192.168.1.5"),  # :80 is not the default of an https origin
+        ("192.168.1.5:8080", "http://192.168.1.5:80"),
+    ],
+)
+def test_any_other_port_difference_is_still_refused(host, origin):
+    assert refused("PUT", "/fleet", H(host, origin)) is not None
+
+
+def test_the_machines_own_names_are_looked_up_only_when_nothing_else_accepts_the_host():
+    looked_up = []
+
+    def names():
+        looked_up.append(1)
+        return OWN
+
+    for host in ("127.0.0.1:8000", "mybox:8000", "nas.lan", "host.local"):
+        assert check_request("GET", "/scopes", H(host), own_names=names) is None
+    assert (
+        check_request(
+            "GET", "/scopes", H("evil.example"), allowed_hosts=("evil.example",), own_names=names
+        )
+        is None
+    )
+    assert check_request("GET", "/scopes", H("x", None, "same-origin"), own_names=names) is None
+    assert looked_up == []  # nothing needed the lookup
+    assert check_request("GET", "/scopes", H("mybox.example.org:8000"), own_names=names) is None
+    assert looked_up == [1]
+
+
+def test_creating_the_wrapper_does_not_look_up_the_machines_names(monkeypatch):
+    import socket
+
+    def boom(*a, **k):
+        raise AssertionError("looked up the machine's name at start")
+
+    monkeypatch.setattr(socket, "getfqdn", boom)
+    monkeypatch.setattr(socket, "gethostname", boom)
+    guarded = protect_console(_Recorder())
+    client = _client(guarded)
+    assert client.get("/scopes").status_code == 204  # a local Host never needs the lookup
+
+
+def test_the_lookup_is_made_once_and_kept(monkeypatch):
+    import socket
+
+    calls = []
+    monkeypatch.setattr(socket, "gethostname", lambda: calls.append("n") or "box")
+    monkeypatch.setattr(socket, "getfqdn", lambda: calls.append("f") or "box.example.org")
+    client = _client(protect_console(_Recorder()), base="http://box.example.org:8000")
+    for _ in range(3):
+        assert client.get("/scopes").status_code == 204
+    assert sorted(calls) == ["f", "n"]

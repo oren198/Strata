@@ -70,6 +70,8 @@ def _is_loopback(host: str) -> bool:
 
 
 def _own_names() -> frozenset[str]:
+    """This machine's own names. ``socket.getfqdn`` can wait on DNS, so this runs only when a Host
+    is accepted by no other rule, and the result is kept (see :class:`_ProtectedConsole`)."""
     names: set[str] = set()
     for lookup in (socket.gethostname, socket.getfqdn):
         try:
@@ -86,6 +88,12 @@ def normalize_allowed_hosts(allowed_hosts: Iterable[str]) -> tuple[str, ...]:
     return tuple(h for h in (_hostname(str(a).strip()) for a in allowed_hosts) if h)
 
 
+def _without_default_port(netloc: str, scheme: str) -> str:
+    """*netloc* without ``:80`` (an http origin) or ``:443`` (https). Any other port stays."""
+    default = {"http": ":80", "https": ":443"}.get(scheme)
+    return netloc[: -len(default)] if default and netloc.endswith(default) else netloc
+
+
 def _is_exempt(path: str) -> bool:
     return path == "/" or path.startswith("/ui/")
 
@@ -100,7 +108,7 @@ def check_request(
     headers: Iterable[tuple[bytes, bytes]],
     *,
     allowed_hosts: tuple[str, ...] = (),
-    own_names: frozenset[str] = frozenset(),
+    own_names: frozenset[str] | Callable[[], frozenset[str]] = frozenset(),
 ) -> str | None:
     """Why the request is refused (plain words, naming the setting that would allow it), or None."""
     if _is_exempt(path):
@@ -117,9 +125,9 @@ def check_request(
         name = _hostname(raw)
         if not (
             _is_local_name(name)
-            or name in own_names
             or name in allowed_hosts
             or site in ("same-origin", "none")
+            or name in (own_names() if callable(own_names) else own_names)
         ):
             return (
                 f"Refused: the Host {raw!r} is not recognised as this machine. This stops a web "
@@ -139,12 +147,16 @@ def check_request(
 
     # Origin, when the browser sent no Sec-Fetch-Site (an older browser, or a plain-HTTP proxy).
     if site is None:
-        lowered_hosts = [h.lower() for h in hosts]
         for origin in _header_values(headers, b"origin"):
             try:
-                netloc = urlsplit(origin).netloc.lower()
+                parts = urlsplit(origin)
+                netloc = parts.netloc.lower()
             except ValueError:
-                netloc = ""
+                parts, netloc = None, ""
+            # The same address, written with or without its scheme's default port.
+            scheme = parts.scheme.lower() if parts is not None else ""
+            netloc = _without_default_port(netloc, scheme)
+            lowered_hosts = [_without_default_port(h.lower(), scheme) for h in hosts]
             origin_host = _hostname(netloc)
             if netloc and (
                 netloc in lowered_hosts
@@ -192,7 +204,12 @@ class _ProtectedConsole:
         self.app = app
         self.allowed_hosts = allowed_hosts
         self.token = token
-        self.own_names = _own_names()
+        self._own_names: frozenset[str] | None = None
+
+    def own_names(self) -> frozenset[str]:
+        if self._own_names is None:
+            self._own_names = _own_names()
+        return self._own_names
 
     def __getattr__(self, name: str) -> Any:
         # `.state`, `.routes`, ... of the wrapped app stay reachable (tests and embedders).
@@ -270,6 +287,12 @@ NETWORK_UNENCRYPTED_SENTENCE = "Traffic is not encrypted."
 NETWORK_TOKEN_SENTENCE = "Traffic, the token included, is not encrypted."
 
 
+def url_host(host: str) -> str:
+    """*host* as it is written in a URL: an IPv6 address goes in brackets."""
+    bare = host.strip().strip("[]")
+    return f"[{bare}]" if ":" in bare else host
+
+
 def is_loopback_host(host: str) -> bool:
     """Whether a ``--host`` value binds only this machine (``127.0.0.0/8``, ``::1``, localhost)."""
     name = host.strip().strip("[]").lower()
@@ -287,7 +310,7 @@ def network_warning(
     """
     if is_loopback_host(host):
         return []
-    where = f"{host}:{port}"
+    where = f"{url_host(host)}:{port}"
     if token_required:
         return [
             f"WARNING: the Console is reachable from the network on {where}. "

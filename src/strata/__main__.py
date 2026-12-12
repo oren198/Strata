@@ -566,7 +566,7 @@ def cmd_start(args: argparse.Namespace) -> int:
     # 5. Serve.
     import uvicorn
 
-    from strata.console_guard import ALLOWED_HOSTS_ENV, TOKEN_ENV, network_warning
+    from strata.console_guard import ALLOWED_HOSTS_ENV, TOKEN_ENV, network_warning, url_host
 
     token: str | None = None
     if require_token:
@@ -574,16 +574,21 @@ def cmd_start(args: argparse.Namespace) -> int:
 
         token = secrets.token_urlsafe(32)  # 256 bits, for this run only; written to no file
         os.environ[TOKEN_ENV] = token
+    else:
+        os.environ.pop(TOKEN_ENV, None)  # a leftover one would lock this Console with no link
     os.environ[ALLOWED_HOSTS_ENV] = json.dumps(list(args.allowed_host))
-    shown_host = "127.0.0.1" if args.host in ("0.0.0.0", "::", "[::]") else args.host  # noqa: S104
+    shown_host = url_host(
+        "127.0.0.1" if args.host in ("0.0.0.0", "::", "[::]") else args.host  # noqa: S104
+    )
+    backend_host = url_host(args.host)
     print()
     for line in network_warning(
         args.host, args.port, token_required=require_token, accept_risk=accept_risk
     ):
         print(line, file=sys.stderr)
-    print(f"Strata backend → http://{args.host}:{args.port}")
+    print(f"Strata backend → http://{backend_host}:{args.port}")
     if token is None:
-        print(f"Strata Console → http://{args.host}:{args.port}/")
+        print(f"Strata Console → http://{backend_host}:{args.port}/")
     else:
         print(
             f"Strata Console (token required) → http://{shown_host}:{args.port}/ui/index.html#token={token}"
