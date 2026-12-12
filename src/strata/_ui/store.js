@@ -19,6 +19,36 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
+  // ── Console token (strata start --require-token) ─────────────────
+  // `strata start --require-token` prints a link ending in #token=...; browsers never send a
+  // fragment to a server. The token is kept in this tab's session storage (never localStorage, never
+  // a cookie), the fragment is removed from the address bar, and every API call below carries it as
+  // `Authorization: Bearer`. With no token, strataFetch is plain fetch: the page behaves as before.
+  const TOKEN_KEY = "strata.console.token";
+  function consoleToken() {
+    try {
+      const m = /^#token=([A-Za-z0-9_-]+)$/.exec(window.location.hash || "");
+      if (m) {
+        window.sessionStorage.setItem(TOKEN_KEY, m[1]);
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      return window.sessionStorage.getItem(TOKEN_KEY);
+    } catch (e) {
+      return null;
+    }
+  }
+  function strataFetch(url, options) {
+    const token = consoleToken();
+    if (!token) return fetch(url, options);
+    const opts = Object.assign({}, options);
+    const headers = new Headers(opts.headers || {});
+    headers.set("Authorization", "Bearer " + token);
+    opts.headers = headers;
+    return fetch(url, opts);
+  }
+  window.strataFetch = strataFetch;
+  consoleToken();
+
   // Resolve the API base URL from a <meta> tag, falling back to the origin the
   // Console is served from. The meta override only matters when the UI is
   // hosted separately from the API.
@@ -69,7 +99,7 @@
   // Fetch the fleet config from GET /scopes and return a normalised state.
   async function fetchFleet() {
     const base = getApiBase();
-    const resp = await fetch(`${base}/scopes`);
+    const resp = await strataFetch(`${base}/scopes`);
     if (!resp.ok) throw new Error(`GET /scopes returned ${resp.status}`);
     const data = await resp.json();
 
@@ -99,7 +129,7 @@
   // Fetch the summary for a single scope.
   async function fetchScopeSummary(scope_id) {
     const base = getApiBase();
-    const resp = await fetch(`${base}/scopes/${encodeURIComponent(scope_id)}/summary`);
+    const resp = await strataFetch(`${base}/scopes/${encodeURIComponent(scope_id)}/summary`);
     if (!resp.ok) {
       if (resp.status === 404) return null;
       throw new Error(`GET /scopes/${scope_id}/summary returned ${resp.status}`);
@@ -115,7 +145,7 @@
     if (before_id) qs.set("before_id", before_id);
     const suffix = qs.toString() ? `?${qs}` : "";
     const url = `${base}/scopes/${encodeURIComponent(scope_id)}/declines${suffix}`;
-    const resp = await fetch(url);
+    const resp = await strataFetch(url);
     if (!resp.ok) throw new Error(`GET /scopes/${scope_id}/declines returned ${resp.status}`);
     return resp.json();
   }
@@ -124,7 +154,7 @@
   async function fetchStaleness({ window_days } = {}) {
     const base = getApiBase();
     const qs = window_days ? `?window_days=${window_days}` : "";
-    const resp = await fetch(`${base}/staleness${qs}`);
+    const resp = await strataFetch(`${base}/staleness${qs}`);
     if (!resp.ok) throw new Error(`GET /staleness returned ${resp.status}`);
     return resp.json();
   }
@@ -136,7 +166,7 @@
     if (limit) qs.set("limit", String(limit));
     if (before_id) qs.set("before_id", before_id);
     const suffix = qs.toString() ? `?${qs}` : "";
-    const resp = await fetch(`${base}/scopes/${encodeURIComponent(scope_id)}/record${suffix}`);
+    const resp = await strataFetch(`${base}/scopes/${encodeURIComponent(scope_id)}/record${suffix}`);
     if (!resp.ok) throw new Error(`GET /scopes/${scope_id}/record returned ${resp.status}`);
     return resp.json();
   }
@@ -144,7 +174,7 @@
   // Fetch one record entry with its verdict and failed attempts.
   async function fetchRecordEntry(scope_id, contribution_id) {
     const base = getApiBase();
-    const resp = await fetch(
+    const resp = await strataFetch(
       `${base}/scopes/${encodeURIComponent(scope_id)}/record/${encodeURIComponent(contribution_id)}`
     );
     if (!resp.ok) throw new Error(`GET record entry returned ${resp.status}`);
@@ -154,7 +184,7 @@
   // Compose a scope's perspective as an agent bound to it would receive it.
   async function fetchPerspective(scope_id) {
     const base = getApiBase();
-    const resp = await fetch(`${base}/scopes/${encodeURIComponent(scope_id)}/perspective`);
+    const resp = await strataFetch(`${base}/scopes/${encodeURIComponent(scope_id)}/perspective`);
     if (!resp.ok) throw new Error(`GET /scopes/${scope_id}/perspective returned ${resp.status}`);
     return resp.json();
   }
@@ -162,7 +192,7 @@
   // Fetch a scope's current publication — its curated outward face.
   async function fetchScopePublication(scope_id) {
     const base = getApiBase();
-    const resp = await fetch(`${base}/scopes/${encodeURIComponent(scope_id)}/publication`);
+    const resp = await strataFetch(`${base}/scopes/${encodeURIComponent(scope_id)}/publication`);
     if (!resp.ok) throw new Error(`GET /scopes/${scope_id}/publication returned ${resp.status}`);
     return resp.json();
   }
@@ -170,7 +200,7 @@
   // Fetch a scope's publish/withdraw act history.
   async function fetchScopePublicationRecord(scope_id) {
     const base = getApiBase();
-    const resp = await fetch(`${base}/scopes/${encodeURIComponent(scope_id)}/publication/record`);
+    const resp = await strataFetch(`${base}/scopes/${encodeURIComponent(scope_id)}/publication/record`);
     if (!resp.ok) {
       throw new Error(`GET /scopes/${scope_id}/publication/record returned ${resp.status}`);
     }
@@ -178,7 +208,7 @@
   }
 
   async function _post(url, payload) {
-    const resp = await fetch(url, {
+    const resp = await strataFetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -214,7 +244,7 @@
   async function fetchOperatorEvidence(scope_id, { all } = {}) {
     const base = getApiBase();
     const qs = all ? "?all=true" : "";
-    const resp = await fetch(
+    const resp = await strataFetch(
       `${base}/scopes/${encodeURIComponent(scope_id)}/operator-evidence${qs}`,
     );
     if (!resp.ok) {
@@ -234,7 +264,7 @@
   async function fetchCorrectionWithdrawals(scope_id, { all } = {}) {
     const base = getApiBase();
     const qs = all ? "?all=true" : "";
-    const resp = await fetch(
+    const resp = await strataFetch(
       `${base}/scopes/${encodeURIComponent(scope_id)}/correction-withdrawals${qs}`,
     );
     if (!resp.ok) {
@@ -256,7 +286,7 @@
   // Open scope candidates (non-operator items). Read-only in the Console.
   async function fetchScopeCandidates(scope_id) {
     const base = getApiBase();
-    const resp = await fetch(
+    const resp = await strataFetch(
       `${base}/scopes/${encodeURIComponent(scope_id)}/retirement-candidates`,
     );
     if (!resp.ok) {
@@ -269,7 +299,7 @@
   async function fetchOperatorCandidates(scope_id) {
     const base = getApiBase();
     const qs = scope_id ? `?scope_id=${encodeURIComponent(scope_id)}` : "";
-    const resp = await fetch(`${base}/operator/retirement-candidates${qs}`);
+    const resp = await strataFetch(`${base}/operator/retirement-candidates${qs}`);
     if (!resp.ok) {
       throw new Error(`GET /operator/retirement-candidates returned ${resp.status}`);
     }
@@ -289,7 +319,7 @@
   async function fetchForgettingMetrics(scope_id) {
     const base = getApiBase();
     const qs = scope_id ? `?scope_id=${encodeURIComponent(scope_id)}` : "";
-    const resp = await fetch(`${base}/forgetting-metrics${qs}`);
+    const resp = await strataFetch(`${base}/forgetting-metrics${qs}`);
     if (!resp.ok) throw new Error(`GET /forgetting-metrics returned ${resp.status}`);
     return resp.json();
   }
@@ -297,7 +327,7 @@
   // Judge usage (#246). Read-only; the same numbers as `strata stats judge`.
   async function fetchJudgeUsage() {
     const base = getApiBase();
-    const resp = await fetch(`${base}/judge-usage`);
+    const resp = await strataFetch(`${base}/judge-usage`);
     if (!resp.ok) throw new Error(`GET /judge-usage returned ${resp.status}`);
     return resp.json();
   }
@@ -305,7 +335,7 @@
   // Held items (ADR 0018). Read-only: approve and reject are the CLI's, never the Console's.
   async function fetchReviewHeld() {
     const base = getApiBase();
-    const resp = await fetch(`${base}/review/held`);
+    const resp = await strataFetch(`${base}/review/held`);
     if (!resp.ok) throw new Error(`GET /review/held returned ${resp.status}`);
     return resp.json();
   }
@@ -315,7 +345,7 @@
 
   async function fetchFleetChanges() {
     const base = getApiBase();
-    const resp = await fetch(`${base}/fleet/changes`);
+    const resp = await strataFetch(`${base}/fleet/changes`);
     if (!resp.ok) throw new Error(`GET /fleet/changes returned ${resp.status}`);
     return resp.json();
   }
@@ -323,7 +353,7 @@
   // Applied structure acts. Read-only: events and conflict lines already recorded.
   async function fetchFleetActs() {
     const base = getApiBase();
-    const resp = await fetch(`${base}/fleet/acts`);
+    const resp = await strataFetch(`${base}/fleet/acts`);
     if (!resp.ok) throw new Error(`GET /fleet/acts returned ${resp.status}`);
     return resp.json();
   }

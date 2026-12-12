@@ -27,7 +27,7 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash }) {
     setLoading(true);
     setLoadError(null);
     try {
-      const resp = await fetch(`${apiBase}/fleet`);
+      const resp = await window.strataFetch(`${apiBase}/fleet`);
       if (!resp.ok) throw new Error(`GET /fleet returned ${resp.status}`);
       const data = await resp.json();
       setYaml(data.yaml);
@@ -72,7 +72,7 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash }) {
     setSaveResult(null);
     setConflict(null);
     try {
-      const resp = await fetch(`${apiBase}/fleet/validate`, {
+      const resp = await window.strataFetch(`${apiBase}/fleet/validate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ yaml }),
@@ -96,7 +96,7 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash }) {
     setSaveResult(null);
     setConflict(null);
     try {
-      const resp = await fetch(`${apiBase}/fleet`, {
+      const resp = await window.strataFetch(`${apiBase}/fleet`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ yaml, etag }),
@@ -118,7 +118,7 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash }) {
       if (onFleetSaved) onFleetSaved();
       // Pick up the fresh etag/text this save just wrote, so a second save
       // in the same visit doesn't spuriously 409 against its own write.
-      const refreshed = await fetch(`${apiBase}/fleet`);
+      const refreshed = await window.strataFetch(`${apiBase}/fleet`);
       if (refreshed.ok) {
         const refreshedData = await refreshed.json();
         setYaml(refreshedData.yaml);
