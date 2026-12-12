@@ -2774,7 +2774,7 @@ def run_contribution(
     from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
     ensure_scope_files_free(
-        fleet, scope.id, summary_store.summaries_dir
+        fleet, scope.id, summary_store.summaries_dir, ("summary",)
     )  # one file, one scope (ADR 0002 D5)
 
     if acted_on is not None and supersedes is not None:
@@ -2980,6 +2980,9 @@ def rejudge_contribution(
             f"Stratum {scope.stratum_id!r} for scope {scope.id!r} not found in fleet config."
         )
 
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(fleet, scope.id, summary_store.summaries_dir, ("summary",))  # D5
     with _scope_lock(scope.id):
         existing = record_store.get_judgment(contribution_id)
         if existing is not None:

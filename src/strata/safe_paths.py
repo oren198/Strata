@@ -91,11 +91,6 @@ def file_owner(path: Path) -> str | None:
     return owner if isinstance(owner, str) else None
 
 
-def _file_names(scope_id: str) -> list[tuple[str, str]]:
-    """(folder, file name) of every file a scope owns inside the summaries directory."""
-    return [("", f"{scope_id}.md"), ("", f"{scope_id}.pub.md"), ("operator", f"{scope_id}.md")]
-
-
 def _existing(folder: Path, name: str, fold: Any) -> Path | None:
     """The file in *folder* whose name equals *name* once *fold* is applied, if there is one."""
     try:
@@ -104,31 +99,56 @@ def _existing(folder: Path, name: str, fold: Any) -> Path | None:
         return None
 
 
-def ensure_scope_files_free(fleet: Any, scope_id: str, summaries_dir: str | Path) -> None:
-    """Refuse, BEFORE anything is recorded or judged, when a file *scope_id* would write holds the
-    memory of another scope of *fleet* (archived ones included). ADR 0002 addendum D5.
+_ALL_KINDS = ("summary", "publication", "operator")
 
-    Two ids lead to the same file name (``x``'s publication and ``x.pub``'s summary; ids that
-    differ only by case where the file system ignores it). The file already there is the other
-    scope's; overwriting it would destroy that memory. A file that names a scope no longer in the
-    fleet (a rename by case, a removed ``x.pub``) is this scope's to carry on with, as before.
-    Needs no disk access unless two scopes of the fleet really share a file name.
+
+def _names_of(scope_id: str, kinds: Sequence[str]) -> list[tuple[str, str]]:
+    table = {
+        "summary": ("", f"{scope_id}.md"),
+        "publication": ("", f"{scope_id}.pub.md"),
+        "operator": ("operator", f"{scope_id}.md"),
+    }
+    return [table[k] for k in kinds]
+
+
+def scope_files_conflict(
+    fleet: Any, scope_id: str, summaries_dir: str | Path, kinds: Sequence[str] = _ALL_KINDS
+) -> str | None:
+    """The refusal text when a file *scope_id* would write holds another scope, else None.
+
+    *kinds* names the files the operation will write: ``"summary"`` (``<id>.md``),
+    ``"publication"`` (``<id>.pub.md``) and ``"operator"`` (``operator/<id>.md``). Only those are
+    looked at, so ``x`` goes on contributing beside ``x.pub`` as long as ``x`` never publishes.
+    Archived scopes count as scopes of the fleet; a file naming a scope no longer in it does not
+    (a rename by case, a removed ``x.pub``). Needs no disk access unless two scopes of the fleet
+    really share a file name.
     """
     directory = Path(summaries_dir)
     others = [s.id for s in getattr(fleet, "scopes", []) if s.id != scope_id]
     if not others:
-        return
+        return None
     fold = (lambda n: n.casefold()) if _fs_ignores_case(directory) else (lambda n: n)
-    mine = _file_names(scope_id)
+    mine = _names_of(scope_id, kinds)
     for other in others:
-        theirs = {(folder, fold(name)) for folder, name in _file_names(other)}
+        theirs = {(folder, fold(name)) for folder, name in _names_of(other, _ALL_KINDS)}
         for folder, name in mine:
             if (folder, fold(name)) not in theirs:
                 continue
             path = _existing(directory / folder, name, fold)
             if path is not None and file_owner(path) == other:
-                raise ScopeFileConflict(
+                return (
                     f"{path.name} already holds the memory of scope {other!r}; scope "
                     f"{scope_id!r} was not allowed to overwrite it, and nothing was recorded. "
                     "The two ids lead to the same file name; rename one of them in fleet.yaml."
                 )
+    return None
+
+
+def ensure_scope_files_free(
+    fleet: Any, scope_id: str, summaries_dir: str | Path, kinds: Sequence[str] = _ALL_KINDS
+) -> None:
+    """Raise :class:`ScopeFileConflict` BEFORE anything is recorded or judged when
+    :func:`scope_files_conflict` finds one (ADR 0002 addendum D5)."""
+    problem = scope_files_conflict(fleet, scope_id, summaries_dir, kinds)
+    if problem is not None:
+        raise ScopeFileConflict(problem)

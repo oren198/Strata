@@ -23,7 +23,9 @@ from strata.migrator import run_migrations
 from strata.publication import (
     PublishedItem,
     _write_publication,
+    apply_judged_withdrawals,
     bootstrap_publication,
+    propagate_claim_correction,
     propose_publish,
     read_publication,
 )
@@ -277,3 +279,58 @@ def test_on_a_case_sensitive_file_system_a_case_pair_is_two_files(tmp_path: Path
         ),
     )
     ensure_scope_files_free(world[0], "team", world[2].summaries_dir)  # no error
+
+
+def test_x_beside_x_pub_both_keep_working_when_they_do_not_collide(tmp_path: Path) -> None:
+    """Restored and made full (it was dropped when D5 was reworked): as on 1.22.0, both scopes
+    contribute, twice, while x never publishes; each writes only its own file."""
+    world = _world(tmp_path, ["x", "x.pub"])
+    for text in ("Valves open at dawn.", "Tanks are painted blue."):
+        assert _contribute(world, "x", text).decision == "accept_as_directive"
+    for text in ("Pumps stop at midnight.", "Gauges read zero."):
+        assert _contribute(world, "x.pub", text).decision == "accept_as_directive"
+    assert [d.content for d in world[2].read("x").directives] == [
+        "Valves open at dawn.",
+        "Tanks are painted blue.",
+    ]
+    assert [d.content for d in world[2].read("x.pub").directives] == [
+        "Pumps stop at midnight.",
+        "Gauges read zero.",
+    ]
+
+
+def test_a_withdrawal_for_x_never_raises_and_leaves_the_file_of_x_pub_alone(
+    tmp_path: Path,
+) -> None:
+    """Both withdrawal paths run after a summary is written: when x.pub.md is x.pub's summary, x
+    has no publication, so they return an empty list."""
+    world = _world(tmp_path, ["x", "x.pub"])
+    for scope, text in (("x", "Valves open at dawn."), ("x.pub", "Pumps stop at midnight.")):
+        _contribute(world, scope, text)
+    fleet, records, summaries, db = world
+    file = tmp_path / "store/summaries/x.pub.md"
+    before = file.read_bytes()
+    withdrawn = apply_judged_withdrawals(
+        "x",
+        ["p_1"],
+        judged_by="scope-manager",
+        reasoning=None,
+        fleet=fleet,
+        record_store=records,
+        summaries_dir=str(summaries.summaries_dir),
+    )
+    corrected = propagate_claim_correction(
+        "x",
+        claim_id="c_1",
+        corrected_claim_content="a published fact",
+        correcting_content="not so",
+        trigger_id="c_2",
+        already_withdrawn=[],
+        fleet=fleet,
+        record_store=records,
+        summaries_dir=str(summaries.summaries_dir),
+    )
+    assert withdrawn == [] and corrected == []
+    assert file.read_bytes() == before
+    assert summaries.read("x.pub").directives[0].content == "Pumps stop at midnight."
+    assert _contribute(world, "x", "Still contributing.").decision == "accept_as_directive"

@@ -458,7 +458,7 @@ def operator_publish(
     if fleet is not None:
         from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
-        ensure_scope_files_free(fleet, target_scope_id, summaries_dir)  # ADR 0002 D5
+        ensure_scope_files_free(fleet, target_scope_id, summaries_dir, ("operator",))  # ADR 0002 D5
 
     fleet = _resolve_operator_fleet(fleet, record_store)  # before any write
     end_condition = validate_ends(ends)
@@ -545,7 +545,7 @@ def operator_supersede_item(
     if fleet is not None:
         from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
-        ensure_scope_files_free(fleet, target_scope_id, summaries_dir)  # ADR 0002 D5
+        ensure_scope_files_free(fleet, target_scope_id, summaries_dir, ("operator",))  # ADR 0002 D5
 
     fleet = _resolve_operator_fleet(fleet, record_store)  # before any write
     end_condition = validate_ends(ends)  # a replacement may carry its own; it never inherits one
@@ -641,7 +641,7 @@ def operator_retire_item(
     if fleet is not None:
         from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
-        ensure_scope_files_free(fleet, target_scope_id, summaries_dir)  # ADR 0002 D5
+        ensure_scope_files_free(fleet, target_scope_id, summaries_dir, ("operator",))  # ADR 0002 D5
 
     if (kind is None) != (notice is None):
         raise ValueError("kind and notice go together: give both or neither.")
@@ -960,7 +960,7 @@ def operator_supersede(
     from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
     ensure_scope_files_free(
-        fleet, scope_id, summary_store.summaries_dir
+        fleet, scope_id, summary_store.summaries_dir, ("summary",)
     )  # one file, one scope (ADR 0002 D5)
 
     scope = fleet.get_scope(scope_id)
@@ -1079,7 +1079,7 @@ def operator_retire(
     from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
     ensure_scope_files_free(
-        fleet, scope_id, summary_store.summaries_dir
+        fleet, scope_id, summary_store.summaries_dir, ("summary",)
     )  # one file, one scope (ADR 0002 D5)
 
     scope = fleet.get_scope(scope_id)

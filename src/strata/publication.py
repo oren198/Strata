@@ -772,7 +772,7 @@ def propose_publish(
     from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
     ensure_scope_files_free(
-        fleet, scope_id, summary_store.summaries_dir
+        fleet, scope_id, summary_store.summaries_dir, ("publication",)
     )  # one file, one scope (ADR 0002 D5)
 
     scope = fleet.get_scope(scope_id)
@@ -1001,7 +1001,7 @@ def propose_withdraw(
     from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
     ensure_scope_files_free(
-        fleet, scope_id, summary_store.summaries_dir
+        fleet, scope_id, summary_store.summaries_dir, ("publication",)
     )  # one file, one scope (ADR 0002 D5)
 
     scope = fleet.get_scope(scope_id)
@@ -1588,7 +1588,7 @@ def propose_restore(
     from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
     ensure_scope_files_free(
-        fleet, scope_id, summary_store.summaries_dir
+        fleet, scope_id, summary_store.summaries_dir, ("publication",)
     )  # one file, one scope (ADR 0002 D5)
 
     scope = fleet.get_scope(scope_id)
@@ -1757,7 +1757,9 @@ def operator_restore(
     """
     from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
-    ensure_scope_files_free(fleet, scope_id, summaries_dir)  # one file, one scope (ADR 0002 D5)
+    ensure_scope_files_free(
+        fleet, scope_id, summaries_dir, ("publication",)
+    )  # one file, one scope (ADR 0002 D5)
 
     scope = fleet.get_scope(scope_id)
     if scope is None:
@@ -2170,9 +2172,12 @@ def propagate_claim_correction(
     Returns:
         The published items actually withdrawn (empty if none carried the claim).
     """
-    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+    from strata.safe_paths import scope_files_conflict  # noqa: PLC0415
 
-    ensure_scope_files_free(fleet, scope_id, summaries_dir)  # one file, one scope (ADR 0002 D5)
+    # The publication file belongs to another scope of the fleet: this scope has none, and these
+    # run after a summary is already written, so they must not raise (ADR 0002 D5).
+    if scope_files_conflict(fleet, scope_id, summaries_dir, ("publication",)) is not None:
+        return []
 
     current_publication = read_publication(scope_id, summaries_dir=summaries_dir)
     if not current_publication:
@@ -3110,9 +3115,12 @@ def apply_judged_withdrawals(
     Returns:
         The published items actually withdrawn.
     """
-    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+    from strata.safe_paths import scope_files_conflict  # noqa: PLC0415
 
-    ensure_scope_files_free(fleet, scope_id, summaries_dir)  # one file, one scope (ADR 0002 D5)
+    # The publication file belongs to another scope of the fleet: this scope has none, and these
+    # run after a summary is already written, so they must not raise (ADR 0002 D5).
+    if scope_files_conflict(fleet, scope_id, summaries_dir, ("publication",)) is not None:
+        return []
 
     if not item_ids:
         return []
@@ -3250,7 +3258,7 @@ def bootstrap_publication(
     from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
 
     ensure_scope_files_free(
-        fleet, scope_id, summary_store.summaries_dir
+        fleet, scope_id, summary_store.summaries_dir, ("publication",)
     )  # one file, one scope (ADR 0002 D5)
 
     scope = fleet.get_scope(scope_id)
