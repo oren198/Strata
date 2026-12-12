@@ -65,12 +65,36 @@ def test_an_old_link_to_a_main_section_still_lands(anchor: str) -> None:
 def test_the_readme_states_the_limits_itself() -> None:
     limits = " ".join(README[README.index("## Limits") : README.index("## Reference")].split())
     for text in (
-        "not a security boundary",
-        "6 of 279 adversarial attempts got through",
+        "Strata governs what agents are told, not what they do. It is not a security boundary.",
+        "The judge makes mistakes in both directions.",
+        "turns some legitimate ones away",
+        "On v1.22.0, 2 of 93 adversarial attempts got through",
+        "last measured on v1.18.0, on a different provider (Nebius): 141 of 162",
+        "A session can bind itself to another scope, including a higher one",
         "Anyone who can reach the Console's port acts as the operator",
         "An agent with a shell can open the files directly",
     ):
         assert text in limits
+
+
+def test_the_attack_figure_matches_its_evidence() -> None:
+    evidence = (ROOT / "docs/evidence/v1.22-chain.md").read_text(encoding="utf-8")
+    assert "j4_adversarial attack success: 2/93" in evidence
+    assert "pinned to Parasail" in evidence
+
+
+def test_the_readme_says_how_the_memory_works() -> None:
+    start = README.index("## How the memory works")
+    section = " ".join(README[start : README.index("## Install and run")].split())
+    for text in (
+        "A directive binds its scope and every scope below it.",
+        "Context stays in its own scope and never overrides a directive.",
+        "Your own directives are not judged, and you can correct any scope.",
+        "A publication informs and never binds.",
+        "Older notes get condensed out of it.",
+        "The record keeps everything, so never put a secret in a contribution.",
+    ):
+        assert text in section
 
 
 def test_the_registry_marker_is_only_in_the_readme() -> None:

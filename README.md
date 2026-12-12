@@ -18,12 +18,23 @@ background. Claude Code, Codex and Hermes Agent can use the same memory.
 - **Judge:** the LLM that decides whether a contribution is admitted, and as what.
 - **Record:** the append-only history of every contribution and its judgment.
 
+## How the memory works
+
+- **Directives bind downward.** A directive binds its scope and every scope below it. Context stays in
+  its own scope and never overrides a directive.
+- **You are the operator.** Your own directives are not judged, and you can correct any scope.
+- **A publication informs and never binds.** It is how a scope shares selected items with the scopes
+  directly below it and the scopes that reference it.
+- **Agents read a short summary.** Older notes get condensed out of it. The record keeps everything, so
+  never put a secret in a contribution.
+
 [`docs/philosophy.md`](https://github.com/oren198/Strata/blob/main/docs/philosophy.md) explains why Strata exists, and
 [`CONTEXT.md`](https://github.com/oren198/Strata/blob/main/CONTEXT.md) is the glossary.
 
 ## Install and run
 
-You need Python 3.11 or newer, Claude Code or Codex CLI, and an API key for the judge.
+You need Python 3.11 or newer, an API key for the judge, and at least one of Claude Code, Codex CLI and
+Hermes Agent.
 
 ```bash
 pipx install strata-mem
@@ -67,6 +78,13 @@ strata record g_root       # every contribution, with the judge's decision and r
 strata start               # the Console, at http://127.0.0.1:8000/ui/index.html
 ```
 
+**Using Hermes Agent?** Run `strata register` in your project, do step 2, then install the plugin into
+your Hermes profile. It asks for the scope (`g_root` here) and the project folder.
+
+```bash
+hermes -p <profile> plugins install https://github.com/oren198/Strata#integrations/hermes/plugin/strata
+```
+
 The [full walkthrough](https://github.com/oren198/Strata/blob/main/REFERENCE.md#quick-start-two-agents-one-memory) covers every prompt, other setups and
 fleets with more than one scope.
 
@@ -77,11 +95,17 @@ Run `strata doctor` first. It checks the setup and names the fix for each failur
 
 ## Limits
 
-Strata checks what enters memory. It is not a security boundary, and the judge makes mistakes.
+Strata governs what agents are told, not what they do. It is not a security boundary.
 
-- **The judge can be fooled.** With the default judge, 6 of 279 adversarial attempts got through in
-  the v1.18.0 measurement (`qwen/qwen3-235b-a22b-2507`, pinned to Nebius, 2026-10-14). Other judges and
-  providers give other results. [All measurements and known limits](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models).
+- **The judge makes mistakes in both directions.** It lets some bad contributions in and turns some
+  legitimate ones away. On v1.22.0, 2 of 93 adversarial attempts got through
+  (`qwen/qwen3-235b-a22b-2507` on Parasail, November 2026,
+  [evidence](https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md)). General accuracy was last measured on v1.18.0, on a
+  different provider (Nebius): 141 of 162 judgments were right. Other judges and providers give other
+  results. [More measurements and limits](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models).
+- **An agent can change its own scope.** A session can bind itself to another scope, including a higher
+  one, and then acts with that scope's authority. Strata tells the agent to ask you first, but it cannot
+  check that the agent did.
 - **Anyone who can reach the Console's port acts as the operator.** It serves this machine only, unless
   you change that. Do not expose it. [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#the-http-api).
 - **An agent with a shell can open the files directly.** `strata register` adds deny rules for Claude
