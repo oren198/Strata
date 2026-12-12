@@ -112,3 +112,34 @@ def check_added_ids(before: Mapping | None, after: Mapping | None) -> IdReport:
             refusals.extend(report.refusals)
             warnings.extend(report.warnings)
     return IdReport(tuple(refusals), tuple(warnings))
+
+
+def one_line(text: str) -> str:
+    """*text* with every line break or control character turned into a space (ADR 0002 D7)."""
+    return "".join(" " if _unsafe_character(ch) else ch for ch in text)
+
+
+def load_refusal(scope_id: str) -> str | None:
+    """Why a scope id already IN a fleet file can't be used safely (ADR 0002 D3), or None.
+
+    Only an id whose files would leave the store, land in the operator's folder, or that holds a
+    null character. Every other id loads.
+    """
+    if "\x00" in scope_id:
+        return "it contains a null character, which no file name can hold"
+    reason = _file_refusal(scope_id)
+    return None if reason is None else reason
+
+
+def unusual_id_warnings(config: object) -> list[str]:
+    """The warnings `strata doctor` shows for ids that work but are outside the recommended form."""
+    warnings: list[str] = []
+    for scope in getattr(config, "scopes", []):
+        report = check_new_id(scope.id)
+        warnings.extend(report.warnings)
+        if scope.id.casefold() in REFUSED_NEW_SCOPE_IDS:
+            warnings.append(
+                f"scope id {scope.id!r} is the operator's own name; the record writes this scope "
+                "as 'scope:operator', and the judge may still read it as the operator."
+            )
+    return warnings

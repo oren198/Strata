@@ -1096,6 +1096,20 @@ def _validate(config: FleetConfig) -> None:
                 ),
             )
 
+    # 0b. Scope ids whose files can't be used safely (ADR 0002 addendum D3). Every other id loads.
+    from strata.ids import load_refusal  # noqa: PLC0415
+
+    for scope in config.scopes:
+        reason = load_refusal(scope.id)
+        if reason is not None:
+            raise FleetConfigError(
+                kind="unsafe_scope_id",
+                message=(
+                    f"Scope id {scope.id!r} can't be used: {reason}. Rename it in fleet.yaml "
+                    "(letters, digits, '_' and '-' are safest)."
+                ),
+            )
+
     # 1. Duplicate stratum IDs.
     stratum_ids: list[str] = [s.id for s in config.strata]
     seen: set[str] = set()

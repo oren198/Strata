@@ -2016,6 +2016,23 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     checks.append(_check_strata_on_path(project_root))
 
     # -----------------------------------------------------------------------
+    # 8b2. Ids that work but are outside the recommended form (ADR 0002 addendum D1). Soft.
+    # -----------------------------------------------------------------------
+    if fleet_config is not None:
+        from strata.ids import unusual_id_warnings  # noqa: PLC0415
+
+        id_warnings = unusual_id_warnings(fleet_config)
+        if id_warnings:
+            checks.append(
+                Check(
+                    name="Scope ids",
+                    kind="soft",
+                    passed=False,
+                    message="\n    ".join(id_warnings),
+                )
+            )
+
+    # -----------------------------------------------------------------------
     # 8c. Every active scope states its purpose (#210). Soft: a scope without a
     # description works, but the judge can only fall back to "the project's work"
     # and cannot tell what is irrelevant to it. One warning per scope (the scope's own
