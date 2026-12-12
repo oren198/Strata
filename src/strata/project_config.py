@@ -271,6 +271,22 @@ def read_freshness_strict(project_root: Path) -> bool | None:
     return read_freshness_strict_from_text(text)
 
 
+def read_console_settings(project_root: Path) -> dict[str, bool]:
+    """The ``[console]`` booleans from *project_root*'s config (only ``strata start`` reads them).
+
+    Raises :class:`strata.install.ConsoleSettingError` when a value is not a boolean. An absent file
+    or table reads as no settings.
+    """
+    from strata.install import read_console_from_text  # noqa: PLC0415
+
+    config_path = Path(project_root) / ".strata" / "config.toml"
+    try:
+        text = config_path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    return read_console_from_text(text)
+
+
 def read_install_record(project_root: Path) -> tuple[str, str] | None:
     """Return the ``(executable, version)`` of the ``strata`` install that registered
     *project_root*, from ``[install]`` in its config, or ``None`` when absent

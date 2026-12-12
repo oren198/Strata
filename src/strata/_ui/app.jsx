@@ -43,7 +43,7 @@ function reducer(state, action) {
       return { ...state, loading: action.value };
 
     case "set_error":
-      return { ...state, error: action.message, loading: false };
+      return { ...state, error: action.message, refused: !!action.refused, loading: false };
 
     default:
       return state;
@@ -110,7 +110,7 @@ function App() {
         const data = await STRATA_STORE.fetchFleet();
         if (!cancelled) dispatch({ type: "hydrate", data });
       } catch (err) {
-        if (!cancelled) dispatch({ type: "set_error", message: err.message });
+        if (!cancelled) dispatch({ type: "set_error", message: err.message, refused: !!err.refused });
       } finally {
         if (!cancelled) timer = setTimeout(refresh, STRATA_STORE.REFRESH_INTERVAL_MS);
       }
@@ -139,6 +139,17 @@ function App() {
         <Icon name="loader" size={24} />
         <div style={{ fontSize: 14 }}>Connecting to Strata backend…</div>
         <div style={{ fontSize: 12, fontFamily: "var(--font-mono)" }}>{STRATA_STORE.getApiBase()}</div>
+      </div>
+    );
+  }
+
+  if (state.error && state.refused) {
+    // The server refused the request and said why; its text already says what to do.
+    return (
+      <div className="at" style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 14, color: "var(--at-muted)" }}>
+        <Icon name="wifi-off" size={24} style={{ color: "var(--at-bear)" }} />
+        <div style={{ fontSize: 14, color: "var(--at-bear)" }}>The Strata backend refused this request</div>
+        <div data-testid="backend-refusal" style={{ fontSize: 13, maxWidth: 640, textAlign: "center", color: "var(--at-muted)" }}>{state.error}</div>
       </div>
     );
   }

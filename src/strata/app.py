@@ -102,6 +102,7 @@ from strata import __version__
 from strata.bootstrap import load_fleet_config
 from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
 from strata.change_events import emit as emit_change_event
+from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
@@ -2737,6 +2738,7 @@ def run_contribution(
     adopted_from: str | None = None,
     ends: Mapping[str, object] | None = None,
     fulfils: str | None = None,
+    received_via: str | None = None,
 ) -> ContributionOutcome:
     """Append a contribution to the record and get it judged (ADR 0011 D3).
 
@@ -2809,6 +2811,7 @@ def run_contribution(
             adopted_from=adopted_from,
             ends=end_condition.model_dump_json() if end_condition is not None else None,
             fulfils=fulfils,
+            received_via=received_via,
         )
         ticket = queue.enqueue(contribution.id, contribution)
 
@@ -3732,6 +3735,11 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 acted_on=body.acted_on,
                 adopted_from=body.adopted_from,
                 contributor=contributor_ref,
+                # ADR 0019 D5: the record says how this one came. The mark is for the people who
+                # read the record and reaches no prompt.
+                received_via=(
+                    "http+token" if request.scope.get(TOKEN_VERIFIED_KEY) is True else "http"
+                ),
                 fleet=fleet,
                 record_store=record_store,
                 summary_store=summary_store,
@@ -4655,6 +4663,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                         "ts": entry.contribution.contributor.ts,
                     },
                     "created_at": entry.contribution.created_at,
+                    "received_via": entry.contribution.received_via,
                     "reason": entry.judgment.notes,
                     "judged_by": entry.judgment.judged_by,
                     "judged_at": entry.judgment.created_at,

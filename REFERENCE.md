@@ -1255,9 +1255,10 @@ adding it to a `.env` file in the current directory (the older
 [Environment variables](#environment-variables)); no restart needed beyond
 running `strata start` again.
 
-...then open <http://127.0.0.1:8000/ui/index.html> in a browser. The Console
-is local-only — it talks to the backend `strata start` just launched on your
-own machine, nothing external. Stop it with `Ctrl+C` whenever — state
+...then open <http://127.0.0.1:8000/ui/index.html> in a browser. By default the
+Console is local-only — it talks to the backend `strata start` just launched on your
+own machine, nothing external. [Who can reach the Console](#who-can-reach-the-console)
+says what changes if you serve it on a network. Stop it with `Ctrl+C` whenever — state
 persists in `.strata/strata.db` and `.strata/summaries/` (or `./strata.db` /
 `./summaries/` outside a registered project) and nothing else depends on the
 Console being up. Alongside the memory graph and settings, it
@@ -1282,11 +1283,86 @@ see [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console
 
 ---
 
+### Who can reach the Console
+
+`strata start` serves the Console and its HTTP API behind a set of request checks (ADR 0019). They are
+always on there, and they cover every route except the Console's own static files (`/ui/...`) and the
+redirect from `/`, which hold no memory.
+
+**What is refused.** A request that another web page caused your browser to send, and a request whose
+`Host` is not this machine's own network (DNS rebinding, where a site makes its own name point at this
+machine). The checks read headers a browser sets and a page cannot forge (`Sec-Fetch-Site`, `Origin`,
+`Host`). Every refusal says what was refused and why, and names the setting that would allow it, with
+the value to use: for a name the checks don't recognise, `--allowed-host strata.example.com`. A
+request from another site has no setting that allows it, and the message says so.
+
+**What still works.** Opening the Console on `http://127.0.0.1:8000`, a LAN address, a short name such
+as `mybox` or a container name, a `.lan`, `.local`, `.internal`, `.home`, `.corp`, `.test` or
+`.localhost` name, and this machine's own name. curl and scripts that call a local name or an IP
+address send none of the browser headers and are not affected. An HTTPS proxy works whether it keeps
+or rewrites `Host`. A plain-HTTP proxy on the Console's own machine works. A plain-HTTP proxy on
+another machine, a public-looking name over plain HTTP, and a script or a browser from before about
+2023 behind a proxy that keeps such a name need `--allowed-host NAME` (repeatable).
+
+**A token, if you ask for one.** `strata start --require-token` makes a random token (256 bits) for
+that run and prints a link that carries it after `#`, which browsers never send to a server. The
+Console keeps it in the tab's session storage and sends it as `Authorization: Bearer ...` on every
+call. Every API route then needs it, reads included. Strata writes it to no file and sets no cookie.
+A script sends the same header. `require_token = true` under `[console]` in `.strata/config.toml` does
+the same on every start; a flag can turn a setting on, and nothing but editing the file turns
+`require_token` off. A value that is not `true` or `false` stops `strata start` with an error and
+affects no other command. Any script the Console page loads can read the token, so every third-party
+script names an exact version and carries an integrity hash, and a test enforces this.
+
+**A host that is not this machine.** `strata start --host 0.0.0.0` (or any non-loopback address)
+prints a warning. Without a token it says:
+
+```
+WARNING: the Console is reachable from the network on 0.0.0.0:8000.
+  Anyone who can reach that port can read every scope, change directives and rewrite the fleet.
+  Traffic is not encrypted.
+  --require-token makes the Console ask for a token; --accept-network-risk shortens this warning to one line.
+```
+
+`--accept-network-risk` (or `accept_network_risk = true` under `[console]`) makes it one line. It never
+removes the warning and changes no check. With the token on, the warning says only that traffic, the
+token included, is not encrypted. Requiring the token on a non-loopback host may come later; today it
+is your decision.
+
+**For an embedding host.** `create_app()` and `strata.app:app` are unchanged: an embedding host has its
+own clients and its own authentication, and the checks could refuse them. **So an embedding host is
+not protected unless it calls** `protect_console(app, allowed_hosts=(...), token=None)` from
+`strata.console_guard`, the same call `strata start` makes. Running `uvicorn strata.app:app` directly
+skips the checks. `uvicorn strata.console_server:app` serves the Console with them.
+
+**What stays open.**
+
+- By default, anyone who can reach the port has the operator's powers, reads included. On a loopback
+  host that means every program and every user on this machine. On any other host it means everyone on
+  the network. `--require-token` closes this.
+- Nothing here separates you from a program running as the same user. Such a program, an agent with a
+  shell included, can read the token from the terminal or from the server's memory, and can open the
+  database directly.
+- `POST /contribute` lets the caller name any scope, and the caller then has that scope's rights: it can
+  change the scope's directives and adopt proposals made to it, subject to the judge.
+- The judge is not shown that a contribution came over HTTP. It judges the contribution as if the scope
+  had been checked. By the next minor release the judge is shown the mark, or the question returns to
+  you.
+- On a non-loopback host over plain HTTP, another site can still cause a read whose answer it can't
+  see.
+- Another site can still show the Console inside a frame and try to trick a person into clicking.
+- Nothing is encrypted, and no check says which person acted.
+
 ### The HTTP API
 
 The Console's backend also accepts contributions over HTTP (`POST /contribute`),
 with the same fields and checks as the MCP tool, including `acted_on`. The HTTP
-API trusts the caller's scope; `acted_on` entitlement is checked against it.
+API trusts the caller's scope; `acted_on` entitlement is checked against it. A contribution that came
+this way carries a mark in the record: "Received over HTTP. The scope is as stated in the request and
+was not checked against a session binding." (with "The request carried the Console token." added when
+`--require-token` is on). It is shown wherever the contribution's author is: the Console's Record and
+Turned down views, `strata record`, and the `received_via` field (`http` or `http+token`) of the record
+routes and the MCP record tools. The judge is not shown it.
 A judge failure the engine cannot fail closed on by itself (a genuine API
 outage, auth failure, a second malformed response surviving the
 corrective re-ask, or the daily token cap) returns `503` with
@@ -1310,8 +1386,9 @@ to a scope can create, replace or retire that scope's directives; a contribution
 from any other position is admitted as an attributed proposal. On the MCP path
 the contributor's position comes from the session's binding. The HTTP API takes
 `contributor.scope_id` from the request body, so a caller on it can claim any
-position. That API is for local use and the Console (see SECURITY.md), not the
-agents' path; do not expose it.
+position. That API is for the Console, not the agents' path. Read
+[Who can reach the Console](#who-can-reach-the-console) before you serve it on a
+network.
 
 ### Was this admitted? (`ContributionState.accepted`, v1.21)
 

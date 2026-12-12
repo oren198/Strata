@@ -97,7 +97,7 @@ def test_the_readme_says_how_the_memory_works() -> None:
         "Your own directives are not judged, and you can correct any scope.",
         "A publication informs and never binds.",
         "detail can be lost or reworded",
-        "the judge may word a directive differently when it admits it",
+        "Directives are not part of that rewriting.",
         "The record keeps every contribution as written, so never put a secret in one.",
     ):
         assert text in section

@@ -2442,6 +2442,41 @@ def read_freshness_strict_from_text(config_text: str) -> bool | None:
     return value if isinstance(value, bool) else None
 
 
+class ConsoleSettingError(ValueError):
+    """A ``[console]`` value in ``config.toml`` is not what ``strata start`` can use."""
+
+
+def read_console_from_text(config_text: str) -> dict[str, bool]:
+    """The ``[console]`` booleans (``require_token``, ``accept_network_risk``) set in *config_text*.
+
+    A key that is absent is absent from the result. A value that is not ``true`` or ``false`` raises
+    :class:`ConsoleSettingError` naming the key: only ``strata start`` calls this, so no other
+    command is affected. An unreadable file reads as unset (the other readers report it).
+    """
+    import tomllib  # noqa: PLC0415
+
+    try:
+        data = tomllib.loads(config_text) if config_text.strip() else {}
+    except tomllib.TOMLDecodeError:
+        return {}
+    table = data.get("console")
+    if table is None:
+        return {}
+    if not isinstance(table, dict):
+        raise ConsoleSettingError("[console] must be a table")
+    found: dict[str, bool] = {}
+    for key in ("require_token", "accept_network_risk"):
+        if key not in table:
+            continue
+        value = table[key]
+        if not isinstance(value, bool):
+            raise ConsoleSettingError(
+                f"[console] {key} must be true or false (without quotes), not {value!r}"
+            )
+        found[key] = value
+    return found
+
+
 _DESCRIPTION_HINT_RE = re.compile(r"(?m)^([ \t]*)# description:[^\r\n]*")
 
 

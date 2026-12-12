@@ -496,6 +496,25 @@ def cmd_start(args: argparse.Namespace) -> int:
 
         get_settings.cache_clear()
 
+    # [console] in config.toml: a flag can turn a setting on; nothing but editing the file turns
+    # require_token off. A value that is not a boolean stops `strata start`, and only it.
+    console_settings: dict[str, bool] = {}
+    if paths.source == "project" and paths.project_root is not None:
+        from strata.install import ConsoleSettingError
+        from strata.project_config import read_console_settings
+
+        try:
+            console_settings = read_console_settings(Path(paths.project_root))
+        except ConsoleSettingError as exc:
+            print(
+                f"{paths.project_root}/.strata/config.toml: {exc}. Fix the file, then run "
+                "`strata start` again.",
+                file=sys.stderr,
+            )
+            return 1
+    require_token = bool(args.require_token or console_settings.get("require_token"))
+    accept_risk = bool(args.accept_network_risk or console_settings.get("accept_network_risk"))
+
     # 1. Preflight — prerequisite hygiene checks before any DB or server work.
     if not args.skip_preflight:
         rc = _run_preflight(run_start_preflight(port=args.port, db_path=db_path))
@@ -547,12 +566,37 @@ def cmd_start(args: argparse.Namespace) -> int:
     # 5. Serve.
     import uvicorn
 
+    from strata.console_guard import ALLOWED_HOSTS_ENV, TOKEN_ENV, network_warning, url_host
+
+    token: str | None = None
+    if require_token:
+        import secrets
+
+        token = secrets.token_urlsafe(32)  # 256 bits, for this run only; written to no file
+        os.environ[TOKEN_ENV] = token
+    else:
+        os.environ.pop(TOKEN_ENV, None)  # a leftover one would lock this Console with no link
+    os.environ[ALLOWED_HOSTS_ENV] = json.dumps(list(args.allowed_host))
+    shown_host = url_host(
+        "127.0.0.1" if args.host in ("0.0.0.0", "::", "[::]") else args.host  # noqa: S104
+    )
+    backend_host = url_host(args.host)
     print()
-    print(f"Strata backend → http://{args.host}:{args.port}")
-    print(f"Strata Console → http://{args.host}:{args.port}/")
+    for line in network_warning(
+        args.host, args.port, token_required=require_token, accept_risk=accept_risk
+    ):
+        print(line, file=sys.stderr)
+    print(f"Strata backend → http://{backend_host}:{args.port}")
+    if token is None:
+        print(f"Strata Console → http://{backend_host}:{args.port}/")
+    else:
+        print(
+            f"Strata Console (token required) → http://{shown_host}:{args.port}/ui/index.html#token={token}"
+        )
+        print("  Open that link; the token stays in your browser tab and is written to no file.")
     print()
     uvicorn.run(
-        "strata.app:app",
+        "strata.console_server:app",
         host=args.host,
         port=args.port,
         reload=args.reload,
@@ -759,6 +803,10 @@ def cmd_record(args: argparse.Namespace) -> int:
             else:
                 by = contributor.scope_id
             print(f"      by {by} at {contributor.ts}")
+            if c.received_via:
+                from strata.console_marks import received_via_mark
+
+                print(f"      {received_via_mark(c.received_via)}")
             if c.subject:
                 print(f"      subject: {c.subject}")
             if c.supersedes:
@@ -5963,6 +6011,32 @@ def _build_parser() -> argparse.ArgumentParser:
     p_start.add_argument("--host", default="127.0.0.1")
     p_start.add_argument("--port", type=int, default=8000)
     p_start.add_argument("--reload", action="store_true", help="Enable uvicorn auto-reload.")
+    p_start.add_argument(
+        "--require-token",
+        action="store_true",
+        help=(
+            "Make a random token for this run, print a link that carries it, and require it on "
+            "every API route. Also settable as require_token under [console] in "
+            ".strata/config.toml; nothing turns it off except editing that file."
+        ),
+    )
+    p_start.add_argument(
+        "--accept-network-risk",
+        action="store_true",
+        help=(
+            "Shorten the warning for a non-loopback --host to one line. It never hides the "
+            "warning and changes no check. Also settable under [console] in config.toml."
+        ),
+    )
+    p_start.add_argument(
+        "--allowed-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help=(
+            "Accept this Host name as this Console's own (for example a proxy's name). Repeatable."
+        ),
+    )
     p_start.add_argument("--db", help=f"DB path (default: {_default_hint(_db_path_default)}).")
     p_start.add_argument(
         "--skip-upgrade-check",
