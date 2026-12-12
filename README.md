@@ -63,6 +63,8 @@ strata register --harness claude-code --harness codex
 JUDGE_API_KEY=sk-or-...
 ```
 
+An Anthropic key (`sk-ant-...`) is never sent to OpenRouter.
+
 **3. Open both agents** in the project folder, each in its own terminal: `claude` and `codex`.
 
 - **Claude Code** asks about a new MCP server. Pick *Use this MCP server*. The highlighted default
