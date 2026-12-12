@@ -38,6 +38,14 @@ def _ops(kind: str, w: World) -> list[dict]:
         "pub(old)+sup": [pub(w.old), sup],
         "none": [],
         "retire only": [ret],
+        # revision 2: two operations of the same kind
+        "append+pub(unknown)": [{"op": "append"}, pub(UNKNOWN, content=OTHER_TEXT)],
+        "pub(old)+pub2(old)": [pub(w.old), pub(w.old, content=OTHER_TEXT)],
+        "sup+append+pub2(old)": [sup, {"op": "append"}, pub(w.old, content=OTHER_TEXT)],
+        "sup+pub(old)+append": [sup, pub(w.old), {"op": "append"}],
+        "pub(unknown)+pub2(unknown)": [pub(UNKNOWN), pub(UNKNOWN, content=OTHER_TEXT)],
+        "ret+sup+pub(old)": [ret, sup, pub(w.old)],
+        "sup(unknown)+pub(unknown)": [{"op": "supersede", "id": UNKNOWN}, pub(UNKNOWN)],
     }[kind]
 
 
@@ -210,4 +218,74 @@ def test_a_publish_naming_a_member_that_is_not_in_the_batch_is_dropped(tmp_path)
     )
     assert seen["directives"] == ["OLD"]
     assert DROPPED in seen["notes"][0]
+    w.close()
+
+
+# -- revision 2: answers with two operations of the same kind ---------------------------------
+# Where 32840b5's result is kept, it is pinned: a reference is cleared or rescued only when the
+# contribution has exactly ONE append/publish in the answer. Every row here is the same on the
+# old build, except the two marked.
+TWO_OPS_UNCHANGED = [
+    ("append+pub(unknown)", D, ["OLD", "NEW"]),
+    ("pub(old)+pub2(old)", D, ["NEW"]),
+    ("sup+append+pub2(old)", D, ["NEW"]),
+    ("sup+pub(old)+append", D, ["NEW"]),
+    ("pub(unknown)+pub2(unknown)", D, ["OLD"]),
+    ("append+pub(unknown)", C, ["OLD", "NEW"]),
+    ("pub(old)+pub2(old)", C, ["NEW"]),
+    ("sup+append+pub2(old)", C, ["NEW"]),  # a context verdict replaces the old directive, as before
+    ("sup+pub(old)+append", C, ["NEW"]),
+    ("pub(unknown)+pub2(unknown)", C, ["OLD"]),
+    ("sup(unknown)+pub(unknown)", C, ["OLD"]),
+]
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
+@pytest.mark.parametrize(("kind", "verdict", "left"), TWO_OPS_UNCHANGED)
+def test_two_operations_of_one_kind_are_treated_as_before(tmp_path, path, kind, verdict, left):
+    w, seen = _run(tmp_path, path, kind, verdict)
+    assert seen["directives"] == left
+    note = seen["notes"][0]
+    assert STORED.format(x=UNKNOWN) not in note
+    assert "so the directive" not in note  # nothing was "kept": no rescue happened
+    w.close()
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
+def test_a_directive_verdict_with_every_removal_named_three_times_loses_nothing(tmp_path, path):
+    w, seen = _run(tmp_path, path, "ret+sup+pub(old)", D)  # was LOST on the old build
+    assert seen["directives"] == ["NEW"]
+    assert seen["journal_removals"] == 1 and seen["change_event_removals"] == 1
+    w.close()
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
+def test_a_context_verdict_drops_every_removal_of_that_directive(tmp_path, path):
+    w, seen = _run(tmp_path, path, "ret+sup+pub(old)", C)  # was LOST on the old build
+    assert seen["directives"] == ["OLD"]
+    assert seen["journal_removals"] == 0 and seen["change_event_removals"] == 0
+    note = seen["notes"][0]
+    assert note.count(KEPT.format(old=w.old)) == 1
+    for dropped in ("retire(", "supersede(", "publish("):
+        assert dropped in note.split("Dropped amendment op(s)")[1].split("]")[0]
+    w.close()
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
+def test_the_kept_note_is_written_only_for_a_directive_that_was_there(tmp_path, path):
+    w, seen = _run(tmp_path, path, "sup(unknown)+pub(unknown)", C)
+    assert seen["directives"] == ["OLD"]
+    assert "so the directive" not in seen["notes"][0]
+    assert f"supersede({UNKNOWN}" in seen["notes"][0] and f"publish({UNKNOWN}" in seen["notes"][0]
+    w.close()
+
+
+@pytest.mark.parametrize("path", ["single", "batch"])
+def test_an_unknown_supersede_beside_a_lone_unknown_publish_stores_the_directive(tmp_path, path):
+    """One append/publish, so the reference is rescued (the same as a lone publish(unknown)); the
+    supersede of a directive that does not exist is dropped. The old build stored neither."""
+    w, seen = _run(tmp_path, path, "sup(unknown)+pub(unknown)", D)
+    assert seen["directives"] == ["OLD", "NEW"]
+    assert STORED.format(x=UNKNOWN) in seen["notes"][0]
+    assert f"supersede({UNKNOWN}" in seen["notes"][0]
     w.close()

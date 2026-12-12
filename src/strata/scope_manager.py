@@ -2185,48 +2185,80 @@ def _kept_publish_note(reference: str) -> str:
     )
 
 
+def _summary_directive_ids(summary: ScopeSummary | None) -> set[str]:
+    return {d.id for d in summary.directives} if summary is not None else set()
+
+
+def _single_admitting(ops: Sequence[DirectiveOp], owner: str | None) -> bool:
+    """Does *owner* have exactly one ``append``/``publish`` in the answer? Only then is a
+    publish's reference cleared or rescued (spec 10 revision 2): with two or more, the engine
+    cannot tell which one the judge meant, so every operation is treated as it always was."""
+    return sum(1 for op in ops if op.op in _ADMITTING_OPS and op.contribution_id == owner) == 1
+
+
+def _targets(ops: Sequence[DirectiveOp]) -> set[str]:
+    return {target for op in ops if (target := _op_target_id(op)) is not None}
+
+
 def _clean_repeated_removals(
     ops: Sequence[DirectiveOp],
     *,
     directive_of: Callable[[DirectiveOp], bool | None],
+    available: Collection[str],
 ) -> tuple[list[DirectiveOp], list[tuple[DirectiveOp, str | None]], list[tuple[str | None, str]]]:
     """Read one contribution's removal said twice (spec 10), once, when the answer is read.
 
     The judge sends ``supersede(old)`` and ``publish(new, supersedes old)`` for one replacement,
     although the prompt asks it to name each id once. When an earlier ``supersede`` or ``retire``
-    of the same contribution already removes the directive a ``publish`` names in ``supersedes``:
+    of the same contribution already removes the directive a ``publish`` names in ``supersedes``,
+    and that contribution has exactly one ``append``/``publish`` in the answer:
 
-    * if the contribution was accepted as a directive, the ``publish`` loses its ``supersedes``
-      (the removal is already listed, once);
-    * if it was accepted as context, nothing here may become binding that was not before: both
-      operations are dropped and the old directive stays.
+    * if it was accepted as a directive, the ``publish`` loses its ``supersedes`` (the removal is
+      already listed, once);
+    * if it was accepted as context, nothing here may become binding that was not before: the
+      ``publish`` and every ``supersede``/``retire`` of that id by that contribution are
+      dropped, and the old directive stays.
 
     *directive_of* says whether an op's contribution was accepted as a directive (``True``), as
-    context (``False``), or is unknown (``None``: left alone). Returns the operations to go on
-    with, the dropped ones with their owner, and the ``(owner, note)`` engine notes.
+    context (``False``), or is unknown (``None``: left alone). *available* are the directive ids
+    in the summary before the change; the "kept" note is written only for one of them that is
+    still there after it. Returns the operations to go on with, the dropped ones with their
+    owner, and the ``(owner, note)`` engine notes.
     """
-    removed_at: dict[tuple[str | None, str], int] = {}
+    available_ids = set(available)
+    removed_at: dict[tuple[str | None, str], list[int]] = {}
     cleared: dict[int, DirectiveOp] = {}
     dropped_at: set[int] = set()
-    kept: list[tuple[str | None, str]] = []
+    kept_ids: list[tuple[str | None, str]] = []
     for index, op in enumerate(ops):
         owner = op.contribution_id
         if op.op in _ID_ADDRESSED_OPS and op.id is not None:
-            removed_at.setdefault((owner, op.id), index)
+            removed_at.setdefault((owner, op.id), []).append(index)
             continue
         if op.op != "publish" or op.supersedes is None:
             continue
         earlier = removed_at.get((owner, op.supersedes))
         accepted_as_directive = directive_of(op)
-        if earlier is None or accepted_as_directive is None:
+        if (
+            not earlier
+            or accepted_as_directive is None
+            or op.supersedes not in available_ids
+            or not _single_admitting(ops, owner)
+        ):
             continue
         if accepted_as_directive:
             cleared[index] = op.model_copy(update={"supersedes": None})
         else:
-            dropped_at.update((earlier, index))
-            kept.append((owner, _kept_context_note(op.supersedes)))
+            dropped_at.update((*earlier, index))
+            kept_ids.append((owner, op.supersedes))
     result = [cleared.get(i, op) for i, op in enumerate(ops) if i not in dropped_at]
     dropped = [(ops[i], ops[i].contribution_id) for i in sorted(dropped_at)]
+    still = _targets(result)
+    kept = [
+        (owner, _kept_context_note(x))
+        for owner, x in kept_ids
+        if x in available_ids and x not in still
+    ]
     return result, dropped, kept
 
 
@@ -2235,16 +2267,19 @@ def _resolve_after_reask(
     invalid: Sequence[DirectiveOp],
     *,
     directive_of: Callable[[DirectiveOp], bool | None],
+    available: Collection[str],
     member_ids: Collection[str] | None = None,
 ) -> tuple[list[DirectiveOp], list[DirectiveOp], list[tuple[str | None, str]]]:
     """What stands after the one corrective re-ask failed (spec 10, ADR 0011 D1).
 
     A ``publish`` of a contribution accepted as a directive, whose only fault is a ``supersedes``
-    that is not in the summary, keeps its directive and loses the reference. Every other
-    invalid op is dropped, as before, and a ``supersede`` whose owner is left with no
-    ``append`` or ``publish`` is dropped too: supersession replaces, so the old directive stays.
-    *member_ids*, in a batch, are the members an op may name; a ``publish`` naming none stays
-    dropped. Returns ``(ops to apply, ops dropped, [(owner, engine note)])``.
+    that is not in the summary, and which is that contribution's only ``append``/``publish``,
+    keeps its directive and loses the reference. Every other invalid op is dropped, as before,
+    and a ``supersede`` whose owner is left with no ``append`` or ``publish`` is dropped too:
+    supersession replaces, so the old directive stays. *member_ids*, in a batch, are the members
+    an op may name; a ``publish`` naming none stays dropped. *available* are the directive ids
+    in the summary before the change: the "kept" note is written only for one of them that is
+    still there after it. Returns ``(ops to apply, ops dropped, [(owner, engine note)])``.
     """
     invalid_ids = {id(op) for op in invalid}
     standing: list[DirectiveOp] = []
@@ -2258,20 +2293,27 @@ def _resolve_after_reask(
             and op.supersedes is not None
             and (member_ids is None or op.contribution_id in member_ids)
             and directive_of(op) is True
+            and _single_admitting(ops, op.contribution_id)
         ):
             standing.append(op.model_copy(update={"supersedes": None}))
             notes.append((op.contribution_id, _kept_publish_note(op.supersedes)))
         else:
             dropped.append(op)
     admitting = {op.contribution_id for op in standing if op.op in _ADMITTING_OPS}
-    final: list[DirectiveOp] = []
+    final = [
+        op for op in standing if not (op.op == "supersede" and op.contribution_id not in admitting)
+    ]
+    still = _targets(final)
     for op in standing:
         if op.op == "supersede" and op.contribution_id not in admitting:
             dropped.append(op)
-            if directive_of(op) is False and op.id is not None:
+            if (
+                directive_of(op) is False
+                and op.id is not None
+                and op.id in set(available)
+                and op.id not in still
+            ):
                 notes.append((op.contribution_id, _kept_context_note(op.id)))
-        else:
-            final.append(op)
     return final, dropped, notes
 
 
@@ -13605,6 +13647,7 @@ class ScopeManager:
                 if decisions.get(op.contribution_id or "") is None
                 else decisions[op.contribution_id or ""] == "accept_as_directive"
             ),
+            available=_summary_directive_ids(current_summary),
         )
         engine_notes_by_contribution: dict[str, list[str]] = {}
         for op, owner in repeated:
@@ -13678,6 +13721,7 @@ class ScopeManager:
                 if decisions.get(op.contribution_id or "") is None
                 else decisions[op.contribution_id or ""] == "accept_as_directive"
             ),
+            available=_summary_directive_ids(current_summary),
             member_ids=list(contributions),
         )
         engine_notes = {cid: list(n) for cid, n in judgment.engine_notes_by_contribution.items()}
@@ -13734,6 +13778,7 @@ class ScopeManager:
             judgment.directive_ops,
             invalid,
             directive_of=lambda _op: judgment.decision == "accept_as_directive",
+            available=_summary_directive_ids(current_summary),
         )
         return judgment.model_copy(
             update={
@@ -14009,7 +14054,9 @@ class ScopeManager:
         engine_notes: list[str] = []
         if decision in ("accept_as_directive", "accept_as_context"):
             ops, repeated, kept = _clean_repeated_removals(
-                ops, directive_of=lambda _op: decision == "accept_as_directive"
+                ops,
+                directive_of=lambda _op: decision == "accept_as_directive",
+                available=_summary_directive_ids(current_summary),
             )
             dropped = [*dropped, *(op.describe() for op, _owner in repeated)]
             engine_notes = [note for _owner, note in kept]
