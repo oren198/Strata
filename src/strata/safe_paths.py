@@ -63,3 +63,40 @@ def contained_path(directory: str | Path, filename: str, *, keep_out: Sequence[P
                 "it was refused"
             )
     return Path(os.path.normpath(os.path.join(os.fspath(directory) or ".", filename)))
+
+
+class ScopeFileConflict(ValueError):
+    """A write would overwrite a file that names a different scope."""
+
+
+def file_owner(path: Path) -> str | None:
+    """The scope a summary or publication file NAMES in its front matter, or None."""
+    import yaml  # noqa: PLC0415
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not text.startswith("---"):
+        return None
+    end = text.find("\n---", 3)
+    if end < 0:
+        return None
+    try:
+        front = yaml.safe_load(text[3:end])
+    except yaml.YAMLError:
+        return None
+    owner = front.get("scope_id") if isinstance(front, dict) else None
+    return owner if isinstance(owner, str) else None
+
+
+def check_file_owner(path: Path, scope_id: str) -> None:
+    """Refuse to overwrite *path* when it exists and names another scope (ADR 0002 D5)."""
+    if not path.exists():
+        return
+    owner = file_owner(path)
+    if owner is not None and owner != scope_id:
+        raise ScopeFileConflict(
+            f"{path.name} already belongs to scope {owner!r}; it was not overwritten for "
+            f"scope {scope_id!r}. The two ids lead to the same file name."
+        )

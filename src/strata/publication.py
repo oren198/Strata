@@ -378,6 +378,9 @@ def _write_publication(scope_id: str, items: list[PublishedItem], *, summaries_d
     """
     directory = Path(summaries_dir)
     final = _publication_path(summaries_dir, scope_id)  # refuses a path outside the directory first
+    from strata.safe_paths import check_file_owner  # noqa: PLC0415
+
+    check_file_owner(final, scope_id)  # one file, one scope (ADR 0002 D5)
     directory.mkdir(parents=True, exist_ok=True)
     tmp = final.with_name(final.name + ".tmp")
     tmp.write_text(_render_publication(scope_id, items), encoding="utf-8")

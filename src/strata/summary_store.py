@@ -582,6 +582,9 @@ class SummaryStore:
         observe a partial write.
         """
         final = self.path_for(scope_id)
+        from strata.safe_paths import check_file_owner  # noqa: PLC0415
+
+        check_file_owner(final, scope_id)  # one file, one scope (ADR 0002 D5)
         final.parent.mkdir(parents=True, exist_ok=True)
 
         # Determine the next version.
