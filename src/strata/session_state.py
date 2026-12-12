@@ -56,7 +56,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
-from strata.safe_paths import contained_path
+from strata.safe_paths import UnsafeIdError, contained_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -395,7 +395,10 @@ class SessionStateStore:
         raised — this store is a best-effort measurement substrate, never a
         source of truth that a read or contribution should fail on.
         """
-        path = self.path_for(session_id)
+        try:
+            path = self.path_for(session_id)
+        except UnsafeIdError:  # an id that names no file inside the folder has no state
+            return None
         if not path.exists():
             return None
         try:

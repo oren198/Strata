@@ -109,6 +109,13 @@ class FleetChangeError(Exception):
         self.message = message
 
 
+def owner_label(owner_scope_id: str | None) -> str:
+    """How an owner is shown: no owner is the operator; a scope CALLED operator is a scope."""
+    if owner_scope_id is None:
+        return "the operator"
+    return f"scope:{owner_scope_id}" if owner_scope_id == "operator" else owner_scope_id
+
+
 @dataclass(frozen=True)
 class Actor:
     """Who is acting. ``scope_id is None`` is the operator, never a scope."""
@@ -364,7 +371,7 @@ def approve(
             raise FleetChangeError(
                 "not_authorized",
                 f"{approver.position} cannot approve {proposal_id}, owned by "
-                f"{preview.owner or 'the operator'}.",
+                f"{owner_label(preview.owner)}.",
             )
         if not record_store.claim_fleet_change_proposal(proposal_id, resolved_by=approver.position):
             raise FleetChangeError("not_pending", f"{proposal_id} is not pending.")
@@ -432,8 +439,7 @@ def reject(
         if not actor_qualifies(fleet, approver, owner):
             raise FleetChangeError(
                 "not_authorized",
-                f"{approver.position} cannot reject {proposal_id}, owned by "
-                f"{owner or 'the operator'}.",
+                f"{approver.position} cannot reject {proposal_id}, owned by {owner_label(owner)}.",
             )
         if not record_store.reject_fleet_change_proposal(
             proposal_id, resolved_by=approver.position
@@ -1012,7 +1018,7 @@ def _print_pending(proposals: list[FleetChangeProposal]) -> None:
         print("No pending fleet changes.")
         return
     for proposal in proposals:
-        owner = proposal.owner_scope_id or "operator"
+        owner = owner_label(proposal.owner_scope_id)
         phrases = flag_phrases(
             widens=proposal.widens_proposer_reach,
             binds=proposal.changes_proposer_binding,
