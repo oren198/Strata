@@ -798,6 +798,10 @@ def cmd_record(args: argparse.Namespace) -> int:
             else:
                 by = contributor.scope_id
             print(f"      by {by} at {contributor.ts}")
+            if c.received_via:
+                from strata.console_marks import received_via_mark
+
+                print(f"      {received_via_mark(c.received_via)}")
             if c.subject:
                 print(f"      subject: {c.subject}")
             if c.supersedes:

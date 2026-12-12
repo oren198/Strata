@@ -23,6 +23,8 @@ from collections.abc import Awaitable, Callable, Iterable, MutableMapping
 from typing import Any
 from urllib.parse import urlsplit
 
+from strata.console_marks import TOKEN_VERIFIED_KEY
+
 Scope = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
 Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
@@ -33,9 +35,6 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 ALLOWED_HOSTS_ENV = "STRATA_CONSOLE_ALLOWED_HOSTS"
 TOKEN_ENV = "STRATA_CONSOLE_TOKEN"  # noqa: S105 (a variable name, not a secret)
 
-#: The scope key the guard sets, on a request that carried the right token. A client cannot set it:
-#: it is not a header. ``POST /contribute`` reads it for the record's HTTP mark.
-TOKEN_VERIFIED_KEY = "strata.console_token_verified"
 
 #: Host names under these suffixes are taken to be this machine's own network.
 PRIVATE_SUFFIXES = ("localhost", "local", "internal", "lan", "home", "corp", "test", "home.arpa")

@@ -243,6 +243,11 @@ class Contribution:
     fulfils: str | None = None
     """The id of a judged-condition directive this contribution is evidence for (migration
     0026); validated at the write boundary (`strata.forgetting.validate_fulfils`)."""
+    received_via: str | None = None
+    """How the contribution reached the record (migration 0030, ADR 0019 D5): ``"http"`` for one
+    sent to ``POST /contribute``, ``"http+token"`` when that request also carried the Console token,
+    and ``None`` for everything else. A mark for the people who read the record: it is never part
+    of a prompt, and nothing decides anything by it."""
 
 
 @dataclass(frozen=True)
@@ -1159,6 +1164,7 @@ class RecordStore:
         adopted_from: str | None = None,
         ends: str | None = None,
         fulfils: str | None = None,
+        received_via: str | None = None,
     ) -> Contribution:
         """Append a contribution to the scope's immutable record and return it.
 
@@ -1224,6 +1230,7 @@ class RecordStore:
             adopted_from=adopted_from,
             ends=ends,
             fulfils=fulfils,
+            received_via=received_via,
         )
         self._conn.commit()
         return self._fetch_contribution(contribution_id)
@@ -1243,6 +1250,7 @@ class RecordStore:
         adopted_from: str | None = None,
         ends: str | None = None,
         fulfils: str | None = None,
+        received_via: str | None = None,
     ) -> str:
         """INSERT one contribution row and return its id. Does NOT commit.
 
@@ -1259,8 +1267,9 @@ class RecordStore:
                 subject, supersedes,
                 contributor_scope_id, contributor_skill,
                 contributor_session_id, contributor_ts,
-                acted_on, acted_on_operator_item, raised_from, adopted_from, ends, fulfils
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                acted_on, acted_on_operator_item, raised_from, adopted_from, ends, fulfils,
+                received_via
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 contribution_id,
@@ -1279,6 +1288,7 @@ class RecordStore:
                 adopted_from,
                 ends,
                 fulfils,
+                received_via,
             ),
         )
         return contribution_id
@@ -1304,7 +1314,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -1348,7 +1358,7 @@ class RecordStore:
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
-                   c.ends, c.fulfils,
+                   c.ends, c.fulfils, c.received_via,
                    c.contributor_scope_id, c.contributor_skill,
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at
@@ -1381,7 +1391,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -1411,7 +1421,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -2042,7 +2052,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -2144,7 +2154,7 @@ class RecordStore:
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
-                   c.ends, c.fulfils,
+                   c.ends, c.fulfils, c.received_via,
                    c.contributor_scope_id, c.contributor_skill,
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at,
@@ -2225,7 +2235,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -2342,7 +2352,7 @@ class RecordStore:
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
-                   c.ends, c.fulfils,
+                   c.ends, c.fulfils, c.received_via,
                    c.contributor_scope_id, c.contributor_skill,
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at,
@@ -2388,7 +2398,7 @@ class RecordStore:
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
-                   c.ends, c.fulfils,
+                   c.ends, c.fulfils, c.received_via,
                    c.contributor_scope_id, c.contributor_skill,
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at

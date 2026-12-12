@@ -311,6 +311,9 @@ function RecordEntryRow({
           <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--at-muted)" }}>
             {contribution.id} · {contribution.contributor.session_id} · {absoluteTime(contribution.created_at)}
           </div>
+          {contribution.received_via && (
+            <div className="at-caption" data-testid="received-via">{window.receivedViaMark(contribution.received_via)}</div>
+          )}
         </div>
       )}
     </div>
@@ -399,6 +402,9 @@ function RecordEntryModal({ scopeId, contributionId, onClose }) {
           <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--at-muted)" }}>
             {entry.contribution.id} · {entry.contribution.contributor.session_id} · {absoluteTime(entry.contribution.created_at)}
           </div>
+          {entry.contribution.received_via && (
+            <div className="at-caption" data-testid="received-via">{window.receivedViaMark(entry.contribution.received_via)}</div>
+          )}
         </div>
       )}
     </Modal>

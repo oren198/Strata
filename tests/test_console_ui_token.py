@@ -26,16 +26,24 @@ def _helper_source() -> str:
 
 
 def test_every_api_call_in_the_page_goes_through_the_one_helper():
-    raw = []
+    """store.js defines its own `fetch` that adds the token; fleet-edit.jsx calls window.strataFetch;
+    no other file calls the network at all."""
+    store = (UI / "store.js").read_text(encoding="utf-8")
+    assert "function fetch(url, options)" in store
+    native = [ln for ln in store.splitlines() if "window.fetch" in ln]
+    assert len(native) == 1 and native[0].lstrip().startswith("const nativeFetch =")
+    assert store.index("function fetch(url, options)") < store.index("await fetch(")
+    other = []
     for path in sorted(UI.glob("*.js")) + sorted(UI.glob("*.jsx")):
+        if path.name == "store.js":
+            continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if re.search(r"(?<![\w.])fetch\(", line) and "return fetch(url" not in line:
-                raw.append(f"{path.name}:{number}: {line.strip()}")
-    assert raw == []
-    assert "strataFetch(" in (UI / "store.js").read_text("utf-8")
+            if re.search(r"(?<![\w.])fetch\(", line) or "window.fetch" in line:
+                other.append(f"{path.name}:{number}: {line.strip()}")
+    assert other == []
     assert "window.strataFetch(" in (UI / "fleet-edit.jsx").read_text("utf-8")
-    for other in ("XMLHttpRequest", "EventSource", "sendBeacon"):
-        assert all(other not in p.read_text("utf-8") for p in UI.glob("*.js*")), other
+    for name in ("XMLHttpRequest", "EventSource", "sendBeacon"):
+        assert all(name not in p.read_text("utf-8") for p in UI.glob("*.js*")), name
 
 
 def test_the_token_is_never_kept_in_local_storage_or_a_cookie():
@@ -49,6 +57,7 @@ def _run(hash_value: str, script: str) -> dict:
 const HASH = {json.dumps(hash_value)};
 const calls = [], replaced = [], session = {{}}, local = {{}};
 const window = {{
+  fetch: (url, options) => {{ calls.push({{ url, options }}); return Promise.resolve({{ ok: true }}); }},
   location: {{ hash: HASH, pathname: "/ui/index.html", search: "?a=1" }},
   sessionStorage: {{
     getItem: k => (k in session ? session[k] : null),
@@ -57,8 +66,10 @@ const window = {{
   localStorage: {{ setItem: (k, v) => {{ local[k] = v; }} }},
   history: {{ replaceState: (a, b, url) => {{ replaced.push(url); window.location.hash = ""; }} }},
 }};
-const fetch = (url, options) => {{ calls.push({{ url, options }}); return Promise.resolve({{ ok: true }}); }};
+(function () {{
 {_helper_source()}
+}})();
+const strataFetch = window.strataFetch;
 (async () => {{
 {script}
 const seen = calls.map(c => ({{
