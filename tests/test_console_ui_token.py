@@ -124,3 +124,43 @@ def test_with_no_token_the_page_calls_fetch_exactly_as_before(hash_value):
     assert [c["auth"] for c in done["seen"]] == [None, None]
     assert done["seen"][0]["same"] is True  # the very same options object, untouched
     assert done["replaced"] == [] and done["session"] == {} and done["local"] == {}
+
+
+def _refusal(status: int, body: str) -> object:
+    harness = f"""
+const window = {{ location: {{ hash: "" }}, sessionStorage: {{ getItem: () => null, setItem: () => {{}} }},
+  history: {{ replaceState: () => {{}} }} }};
+(function () {{
+{_helper_source()}
+}})();
+const resp = {{ status: {status}, json: async () => ({body}) }};
+window.strataRefusalText(resp).then(t => console.log(JSON.stringify(t)));
+"""
+    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, check=True)  # noqa: S603, S607
+    return json.loads(out.stdout)
+
+
+@node
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refusal_shows_the_servers_own_words(status):
+    said = "The Console token is missing or wrong. Open the link strata start printed."
+    body = json.dumps({"detail": {"error": "token_required", "detail": said}})
+    assert _refusal(status, body) == said
+
+
+@node
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [(500, '{"detail": {"detail": "x"}}'), (404, "{}"), (401, "{}"), (403, '{"detail": 5}')],
+)
+def test_any_other_failure_keeps_the_old_text(status, body):
+    assert _refusal(status, body) is None
+
+
+def test_the_page_uses_the_refusal_text_only_for_a_refusal_and_keeps_the_old_message_otherwise():
+    store = (UI / "store.js").read_text("utf-8")
+    app = (UI / "app.jsx").read_text("utf-8")
+    assert "throw Object.assign(new Error(refusal), { refused: true })" in store
+    assert "throw new Error(`GET /scopes returned ${resp.status}`)" in store
+    assert "state.error && state.refused" in app
+    assert "Could not reach Strata backend" in app and "make run" in app

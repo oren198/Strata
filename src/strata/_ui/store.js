@@ -51,6 +51,21 @@
   }
   const strataFetch = fetch;
   window.strataFetch = strataFetch;
+
+  // The server's own words for a 401 or 403 ("Console token missing or wrong ... open the link strata
+  // start printed"), which already say what to do. null for any other answer.
+  async function refusalText(resp) {
+    if (!resp || (resp.status !== 401 && resp.status !== 403)) return null;
+    try {
+      const body = await resp.json();
+      const detail = body && body.detail;
+      const text = detail && typeof detail === "object" ? detail.detail : detail;
+      return typeof text === "string" && text ? text : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  window.strataRefusalText = refusalText;
   consoleToken();
 
   // Resolve the API base URL from a <meta> tag, falling back to the origin the
@@ -104,7 +119,11 @@
   async function fetchFleet() {
     const base = getApiBase();
     const resp = await fetch(`${base}/scopes`);
-    if (!resp.ok) throw new Error(`GET /scopes returned ${resp.status}`);
+    if (!resp.ok) {
+      const refusal = await refusalText(resp);
+      if (refusal) throw Object.assign(new Error(refusal), { refused: true });
+      throw new Error(`GET /scopes returned ${resp.status}`);
+    }
     const data = await resp.json();
 
     // Backend returns: { strata, scopes, edges }

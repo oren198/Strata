@@ -1361,7 +1361,7 @@ API trusts the caller's scope; `acted_on` entitlement is checked against it. A c
 this way carries a mark in the record: "Received over HTTP. The scope is as stated in the request and
 was not checked against a session binding." (with "The request carried the Console token." added when
 `--require-token` is on). It is shown wherever the contribution's author is: the Console's Record and
-Turned down views, `strata history`, and the `received_via` field (`http` or `http+token`) of the record
+Turned down views, `strata record`, and the `received_via` field (`http` or `http+token`) of the record
 routes and the MCP record tools. The judge is not shown it.
 A judge failure the engine cannot fail closed on by itself (a genuine API
 outage, auth failure, a second malformed response surviving the
