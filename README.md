@@ -27,9 +27,8 @@ use the same memory.
 - **A publication informs and never binds.** It is how a scope shares selected items with the scopes
   directly below it and the scopes that reference it.
 - **Agents read a short summary.** The judge rewrites its context to keep it short, so detail can be lost
-  or reworded. Directives are not part of that rewriting, but the judge may word a directive
-  differently when it admits it. The record keeps every contribution as written, so never put a secret
-  in one.
+  or reworded. Directives are not part of that rewriting. The record keeps every contribution as
+  written, so never put a secret in one.
 
 [`docs/philosophy.md`](https://github.com/oren198/Strata/blob/main/docs/philosophy.md) explains why Strata exists, and
 [`CONTEXT.md`](https://github.com/oren198/Strata/blob/main/CONTEXT.md) is the glossary.
@@ -112,8 +111,18 @@ Strata governs what agents are told, not what they do. It is not a security boun
 - **An agent can move itself to another scope.** A session can bind itself to another scope,
   including a higher one, and then acts with that scope's authority. Strata tells the agent to ask
   you first, but it cannot check that the agent did.
-- **Anyone who can reach the Console's port acts as the operator.** It serves this machine only, unless
-  you change that. Do not expose it. [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#the-http-api).
+- **The judge can also reword a directive when it admits one.** Check the stored text with
+  `strata summary`.
+- **Anyone who can reach the Console's port acts as the operator.** Reads included. By default the
+  Console serves this machine only, so that means every program and every user on this machine. With a
+  `--host` that is not a loopback address, `strata start` warns: "Anyone who can reach that port can
+  read every scope, change directives and rewrite the fleet. Traffic is not encrypted."
+  `--require-token` makes it ask for a token; `--accept-network-risk` shortens the warning to one line
+  and never hides it. Web pages on other sites are refused. Nothing separates you from a program that
+  runs as your user. [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#who-can-reach-the-console).
+- **A contribution sent through the HTTP API can name any scope, and the judge isn't told that the
+  scope wasn't checked.** The record marks it: "Received over HTTP. The scope is as stated in the
+  request and was not checked against a session binding."
 - **An agent with a shell can open the files directly, and can act as you, the operator.** `strata
   register` adds deny rules for Claude Code's own tools, but they do not stop another program.
   [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#core-concepts).

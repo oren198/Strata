@@ -18,7 +18,14 @@ The Console's endpoints (`GET /scopes/{id}/declines`, `GET /staleness`,
 `POST /scopes/{id}/directives/{id}/retire`, `GET /fleet`,
 `POST /fleet/validate`, `PUT /fleet`) exist to serve the Console.
 Nothing in the engine — the contribute/judge path, the MCP server, the CLI —
-depends on any of them. They are additive reads (and, for the last four, an
+depends on any of them.
+
+`strata start` checks every request to these endpoints: a request that another web page caused
+your browser to send is refused, and so is a `Host` that is not this machine's own network. With
+`--require-token` every endpoint also needs a token, which the link `strata start` prints carries
+after `#`; the page keeps it in the tab's session storage. [Who can reach the
+Console](https://github.com/oren198/Strata/blob/main/REFERENCE.md#who-can-reach-the-console) has the
+details and what stays open. They are additive reads (and, for the last four, an
 explicit in-person write) layered on top of the same stores the engine
 already uses.
 

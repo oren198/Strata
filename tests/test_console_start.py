@@ -226,3 +226,31 @@ def test_the_engine_never_imports_the_console_checks(tmp_path, monkeypatch, caps
     import strata.mcp.server  # noqa: F401
 
     assert "Scopes" in capsys.readouterr().out
+
+
+# -- the words are the same on every page --------------------------------------------------------
+def test_the_readme_and_the_reference_say_what_the_warning_says():
+    root = Path(__file__).parent.parent
+    readme = " ".join((root / "README.md").read_text("utf-8").split())
+    reference = " ".join((root / "REFERENCE.md").read_text("utf-8").split())
+    for text in (
+        f"{NETWORK_RISK_SENTENCE} {NETWORK_UNENCRYPTED_SENTENCE}",
+        "Received over HTTP. The scope is as stated in the request and was not checked against a "
+        "session binding.",
+        "`--require-token`",
+        "`--accept-network-risk`",
+    ):
+        assert text in readme, text
+    assert NETWORK_RISK_SENTENCE in reference and NETWORK_UNENCRYPTED_SENTENCE in reference
+    assert NETWORK_TOKEN_SENTENCE.split(",")[0] in reference
+    assert "--allowed-host strata.example.com" in reference
+    assert "protect_console(app, allowed_hosts=(...), token=None)" in reference
+    security = (root / ".github/SECURITY.md").read_text("utf-8")
+    assert "protect_console" in security and "--require-token" in security
+
+
+def test_the_page_words_for_the_mark_are_the_ones_the_record_uses():
+    from strata.console_marks import RECEIVED_OVER_HTTP
+
+    root = Path(__file__).parent.parent
+    assert RECEIVED_OVER_HTTP in " ".join((root / "README.md").read_text("utf-8").split())
