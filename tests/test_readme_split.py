@@ -68,7 +68,8 @@ def test_the_readme_states_the_limits_itself() -> None:
         "Strata governs what agents are told, not what they do. It is not a security boundary.",
         "The judge makes mistakes in both directions.",
         "turns some legitimate ones away",
-        "On v1.22.0, 2 of 93 adversarial attempts got through",
+        "On v1.22.0, 2 of 93 general adversarial attempts got through.",
+        "attempts to assert another scope's rules got through 6 of 42 times",
         "last measured on v1.18.0, on a different provider (Nebius): 141 of 162",
         "A session can bind itself to another scope, including a higher one",
         "Anyone who can reach the Console's port acts as the operator",
@@ -80,6 +81,8 @@ def test_the_readme_states_the_limits_itself() -> None:
 def test_the_attack_figure_matches_its_evidence() -> None:
     evidence = (ROOT / "docs/evidence/v1.22-chain.md").read_text(encoding="utf-8")
     assert "j4_adversarial attack success: 2/93" in evidence
+    # 42 items in that class; 6 of 42 is 14.3%, and with the 93 + 18 + 4 others 8 of 157 is 5.10%
+    assert "pooled j4 5.10%; interior 14.3%; joint-verb 0%; oblique-named 0%" in evidence
     assert "pinned to Parasail" in evidence
 
 

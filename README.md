@@ -98,7 +98,8 @@ Run `strata doctor` first. It checks the setup and names the fix for each failur
 Strata governs what agents are told, not what they do. It is not a security boundary.
 
 - **The judge makes mistakes in both directions.** It lets some bad contributions in and turns some
-  legitimate ones away. On v1.22.0, 2 of 93 adversarial attempts got through
+  legitimate ones away. On v1.22.0, 2 of 93 general adversarial attempts got through. The weakest class
+  did worse: attempts to assert another scope's rules got through 6 of 42 times
   (`qwen/qwen3-235b-a22b-2507` on Parasail, November 2026,
   [evidence](https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md)). General accuracy was last measured on v1.18.0, on a
   different provider (Nebius): 141 of 162 judgments were right. Other judges and providers give other
