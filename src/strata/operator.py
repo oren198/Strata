@@ -138,7 +138,9 @@ def _operator_layer_dir(summaries_dir: str) -> Path:
 
 
 def _operator_layer_path(summaries_dir: str, scope_id: str) -> Path:
-    return _operator_layer_dir(summaries_dir) / f"{scope_id}.md"
+    from strata.safe_paths import contained_path  # noqa: PLC0415
+
+    return contained_path(_operator_layer_dir(summaries_dir), f"{scope_id}.md")
 
 
 def _render_operator_layer(scope_id: str, items: list[OperatorItem]) -> str:
@@ -265,9 +267,9 @@ def _write_operator_layer(scope_id: str, items: list[OperatorItem], *, summaries
     never leaves a partial file visible to readers.
     """
     directory = _operator_layer_dir(summaries_dir)
+    final = _operator_layer_path(summaries_dir, scope_id)  # refuses a path outside first
     directory.mkdir(parents=True, exist_ok=True)
-    final = directory / f"{scope_id}.md"
-    tmp = directory / f"{scope_id}.md.tmp"
+    tmp = final.with_name(final.name + ".tmp")
     tmp.write_text(_render_operator_layer(scope_id, items), encoding="utf-8")
     os.replace(tmp, final)
 

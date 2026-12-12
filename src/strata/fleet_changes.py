@@ -115,7 +115,11 @@ class Actor:
 
     @property
     def position(self) -> str:
-        return "operator" if self.scope_id is None else self.scope_id
+        if self.scope_id is None:
+            return "operator"
+        if self.scope_id == "operator" or self.scope_id.startswith("scope:"):
+            return f"scope:{self.scope_id}"  # never the operator's own position
+        return self.scope_id
 
 
 @dataclass(frozen=True)
@@ -352,9 +356,7 @@ def approve(
         proposal = _require_pending(record_store, proposal_id)
         _refuse_self_resolution(approver, proposal, verb="approve")
         change = FleetChange(change_type=proposal.change_type, payload=proposal.payload)  # type: ignore[arg-type]
-        proposer_scope = (
-            None if proposal.proposer_position == "operator" else proposal.proposer_position
-        )
+        proposer_scope = _scope_of_position(proposal.proposer_position)
         preview = _preview(fleet, change, Actor(proposer_scope))
         if not actor_qualifies(fleet, approver, preview.owner):
             raise FleetChangeError(
@@ -638,9 +640,18 @@ def _rollback(fleet: FleetConfig, backup: Path) -> None:
     fleet.reload_from_disk()
 
 
+def _scope_of_position(position: str) -> str:
+    """The scope a PENDING proposal came from. The operator's own changes never wait, so a pending
+    proposal always came from a scope: ``scope:<id>`` is that scope, and a bare ``operator`` written
+    before positions were tagged was a scope called ``operator``."""
+    return position.removeprefix("scope:") if position.startswith("scope:") else position
+
+
 def _refuse_self_resolution(approver: Actor, proposal: FleetChangeProposal, *, verb: str) -> None:
     """The scope that proposed a change cannot be the one that decides it."""
-    if approver.position == proposal.proposer_position:
+    if approver.scope_id is not None and approver.scope_id == _scope_of_position(
+        proposal.proposer_position
+    ):
         raise FleetChangeError(
             "approver_is_proposer",
             f"{approver.position} proposed {proposal.id} and cannot {verb} it.",

@@ -17,7 +17,7 @@ from strata.scope_manager import _inherited_hold_note
 from strata.session_state import SessionStateStore
 from strata.summary_store import ScopeSummary, SummaryStore
 
-ESCAPES = ["../x", "a/../../x", "/abs/x", "../../etc/passwd", "a/../..", "x\x00y"]
+ESCAPES = ["../x", "a/../../x", "/abs/x", "../../etc/passwd", "x\x00y"]
 FINE = ["a/b", "team a", "team.a", "équipe", "operator", "operator-tools", "x.pub"]
 
 

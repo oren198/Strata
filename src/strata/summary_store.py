@@ -548,7 +548,9 @@ class SummaryStore:
 
         Pure — performs no I/O.
         """
-        return self._dir / f"{scope_id}.md"
+        from strata.safe_paths import contained_path  # noqa: PLC0415
+
+        return contained_path(self._dir, f"{scope_id}.md", keep_out=[self._dir / "operator"])
 
     # ------------------------------------------------------------------
     # CRUD

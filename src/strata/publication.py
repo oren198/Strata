@@ -213,7 +213,13 @@ _BLOCKQUOTE_RE = re.compile(r"^>\s*(.*)")
 
 
 def _publication_path(summaries_dir: str, scope_id: str) -> Path:
-    return Path(summaries_dir) / f"{scope_id}{_PUBLICATION_SUFFIX}"
+    from strata.safe_paths import contained_path  # noqa: PLC0415
+
+    return contained_path(
+        summaries_dir,
+        f"{scope_id}{_PUBLICATION_SUFFIX}",
+        keep_out=[Path(summaries_dir) / "operator"],
+    )
 
 
 def _render_publication(scope_id: str, items: list[PublishedItem]) -> str:
@@ -371,9 +377,9 @@ def _write_publication(scope_id: str, items: list[PublishedItem], *, summaries_d
     a partial file visible to readers.
     """
     directory = Path(summaries_dir)
+    final = _publication_path(summaries_dir, scope_id)  # refuses a path outside the directory first
     directory.mkdir(parents=True, exist_ok=True)
-    final = _publication_path(summaries_dir, scope_id)
-    tmp = directory / f"{scope_id}{_PUBLICATION_SUFFIX}.tmp"
+    tmp = final.with_name(final.name + ".tmp")
     tmp.write_text(_render_publication(scope_id, items), encoding="utf-8")
     os.replace(tmp, final)
 

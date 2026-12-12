@@ -7664,7 +7664,9 @@ def _inherited_hold_note(directive_id: str, origin: str) -> str:
     """#244 step 1 (the philosopher's ruling A, c_6894f2b1d28a11ea): the engine's reason when a
     child's directive changes an inherited one. The exception belongs to the scope that owns
     the rule, so the contribution is declined and pointed there."""
-    owner = "the operator" if origin.startswith("operator") else origin
+    # the operator's own origin is "operator, <scope>" (_operator_origin); a scope merely NAMED
+    # "operator" or "operator-tools" is a scope
+    owner = "the operator" if origin.startswith("operator, ") else origin
     return (
         f"Contradicts inherited {directive_id} ({origin}). "
         f"An exception to it is {owner}'s to make; propose it there."
