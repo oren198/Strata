@@ -7,7 +7,8 @@ learn and read what the others wrote. An LLM judge checks every contribution bef
 memory, and every decision is kept with its reason.
 
 It runs on your machine. The store is SQLite and markdown files, and nothing has to run in the
-background. Claude Code, Codex and Hermes Agent can use the same memory.
+background. The judge is a model at a provider you choose. Claude Code, Codex and Hermes Agent can
+use the same memory.
 
 ## Core concepts
 
@@ -25,8 +26,10 @@ background. Claude Code, Codex and Hermes Agent can use the same memory.
 - **You are the operator.** Your own directives are not judged, and you can correct any scope.
 - **A publication informs and never binds.** It is how a scope shares selected items with the scopes
   directly below it and the scopes that reference it.
-- **Agents read a short summary.** Older notes get condensed out of it. The record keeps everything, so
-  never put a secret in a contribution.
+- **Agents read a short summary.** The judge rewrites its context to keep it short, so detail can be lost
+  or reworded. Directives are not part of that rewriting, but the judge may word a directive
+  differently when it admits it. The record keeps every contribution as written, so never put a secret
+  in one.
 
 [`docs/philosophy.md`](https://github.com/oren198/Strata/blob/main/docs/philosophy.md) explains why Strata exists, and
 [`CONTEXT.md`](https://github.com/oren198/Strata/blob/main/CONTEXT.md) is the glossary.
@@ -104,16 +107,20 @@ Strata governs what agents are told, not what they do. It is not a security boun
   [evidence](https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md)). General accuracy was last measured on v1.18.0, on a
   different provider (Nebius): 141 of 162 judgments were right. Other judges and providers give other
   results. [More measurements and limits](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models).
-- **An agent can change its own scope.** A session can bind itself to another scope, including a higher
-  one, and then acts with that scope's authority. Strata tells the agent to ask you first, but it cannot
-  check that the agent did.
+- **An agent can move itself to another scope.** A session can bind itself to another scope,
+  including a higher one, and then acts with that scope's authority. Strata tells the agent to ask
+  you first, but it cannot check that the agent did.
 - **Anyone who can reach the Console's port acts as the operator.** It serves this machine only, unless
   you change that. Do not expose it. [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#the-http-api).
-- **An agent with a shell can open the files directly.** `strata register` adds deny rules for Claude
-  Code's own tools, but they do not stop another program. [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#core-concepts).
-- **A scope without a description admits irrelevant notes.** Give each scope a one-line `description`.
+- **An agent with a shell can open the files directly, and can act as you, the operator.** `strata
+  register` adds deny rules for Claude Code's own tools, but they do not stop another program.
+  [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#core-concepts).
+- **A scope without its own description is not checked for relevance.** Most irrelevant notes then get
+  in. A description on a scope above it doesn't help, so give each scope one line.
   [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
-- **Contributions go to the judge's provider.** The judge is a model at the endpoint you choose.
+- **Your memory goes to the judge's provider.** Each call sends the contribution and what it is judged
+  against: the scope's context, directives and recent contributions, and what it receives from other
+  scopes and from you.
 
 ## Reference
 
@@ -146,7 +153,8 @@ The Console's API, and who may change a scope's directives: [HTTP API](https://g
 
 ## Human review
 
-Approve directive changes yourself before they bind: [Human review](https://github.com/oren198/Strata/blob/main/REFERENCE.md#human-review).
+Approve directive changes yourself before they bind. It guards against mistakes, not against an agent
+that works around it: [Human review](https://github.com/oren198/Strata/blob/main/REFERENCE.md#human-review).
 
 ## Forgetting
 

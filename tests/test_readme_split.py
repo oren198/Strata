@@ -73,7 +73,9 @@ def test_the_readme_states_the_limits_itself() -> None:
         "last measured on v1.18.0, on a different provider (Nebius): 141 of 162",
         "A session can bind itself to another scope, including a higher one",
         "Anyone who can reach the Console's port acts as the operator",
-        "An agent with a shell can open the files directly",
+        "An agent with a shell can open the files directly, and can act as you, the operator.",
+        "A scope without its own description is not checked for relevance.",
+        "Your memory goes to the judge's provider.",
     ):
         assert text in limits
 
@@ -94,8 +96,9 @@ def test_the_readme_says_how_the_memory_works() -> None:
         "Context stays in its own scope and never overrides a directive.",
         "Your own directives are not judged, and you can correct any scope.",
         "A publication informs and never binds.",
-        "Older notes get condensed out of it.",
-        "The record keeps everything, so never put a secret in a contribution.",
+        "detail can be lost or reworded",
+        "the judge may word a directive differently when it admits it",
+        "The record keeps every contribution as written, so never put a secret in one.",
     ):
         assert text in section
 
