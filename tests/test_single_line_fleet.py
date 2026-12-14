@@ -20,7 +20,7 @@ from strata.fleet_changes import (
 
 from .test_fleet_changes import _world
 
-BREAKS = ["\n", "\r\n", "\x85", " ", "\x00"]
+BREAKS = ["\n", "\r\n", "\x85", "\u2028", "\x00"]
 
 
 def _raw(fleet: FleetConfig) -> dict:

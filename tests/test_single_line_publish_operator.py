@@ -21,7 +21,7 @@ from .test_mcp_server import (
     _seed_summary_with_directive,
 )
 
-BREAKS = ["\n", "\r", "\r\n", "\x85", " ", "\x00"]
+BREAKS = ["\n", "\r", "\r\n", "\x85", "\u2028", "\x00"]
 IDS = ["lf", "cr", "crlf", "nel", "ls", "nul"]
 
 

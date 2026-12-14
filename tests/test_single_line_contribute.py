@@ -22,7 +22,7 @@ from .test_mcp_server import (
     _make_summary,
 )
 
-BREAKS = ["\n", "\r", "\r\n", "\x85", " ", "\x00"]
+BREAKS = ["\n", "\r", "\r\n", "\x85", "\u2028", "\x00"]
 IDS = ["lf", "cr", "crlf", "nel", "ls", "nul"]
 
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 # C0 (U+0000-U+001F), DEL (U+007F), C1 (U+0080-U+009F), and the line and paragraph separators.
-_BREAKS = "\u0000-\u001f\u007f-\u009f  "
+_BREAKS = "\u0000-\u001f\u007f-\u009f\u2028\u2029"
 _RUN = re.compile(f"[{_BREAKS}]+")
 _ANY = re.compile(f"[{_BREAKS}]")
 
@@ -34,12 +34,6 @@ def collapse(value: str | None) -> str | None:
         return value
     pieces = [piece.strip() for piece in _RUN.split(value)]
     return " ".join(piece for piece in pieces if piece) or None
-
-
-def collapse_keyed(value: str | None) -> str | None:
-    """:func:`collapse` for comparing or looking up a label: an empty label is ``None`` too."""
-    collapsed = collapse(value)
-    return collapsed if collapsed else None
 
 
 def note_for(field: str) -> str:

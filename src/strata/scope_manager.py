@@ -4577,7 +4577,7 @@ def _render_directive_outcome_block(target: ActedOnTarget) -> str:
         "\n"
         "DIRECTIVE ACTED ON (verbatim, as currently held):\n"
         f"- id: {target.target_id}\n"
-        f"- subject: {target.target_subject or '(none)'}\n"
+        f"- subject: {collapse(target.target_subject) or '(none)'}\n"
         f"- issuer: {issuer}\n"
         f"{contributor_line}"
         "- content:\n"

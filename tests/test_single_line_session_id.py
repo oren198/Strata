@@ -22,7 +22,7 @@ from strata.session_state import (
 
 from .test_freshness import _env, _hook_stdin, _make_project, _seed_reads, _session_store, _Spawns
 
-BREAKS = ["\n", "\r", "\r\n", "\x85", " ", "\x00"]
+BREAKS = ["\n", "\r", "\r\n", "\x85", "\u2028", "\x00"]
 
 
 @pytest.mark.parametrize("br", BREAKS)

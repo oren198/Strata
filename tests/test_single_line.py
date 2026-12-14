@@ -6,7 +6,7 @@ import pytest
 
 from strata import single_line as sl
 
-BREAKS = ["\n", "\r", "\r\n", "\x85", " ", " ", "\x00", "\x0b", "\x0c", "\x7f", "\x9f"]
+BREAKS = ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029", "\x00", "\x0b", "\x0c", "\x7f", "\x9f"]
 
 
 @pytest.mark.parametrize("br", BREAKS)
@@ -19,7 +19,7 @@ def test_a_value_with_a_break_is_not_single_line_and_collapses_to_one_line(br):
 
 
 def test_runs_and_the_whitespace_around_them_become_one_space_and_the_ends_are_stripped():
-    assert sl.collapse("  a \n\r\n  b \x85c \n") == "a b c"
+    assert sl.collapse("  a \n\r\n  b\u2028\x85c \n") == "a b c"
     assert sl.collapse("a  b") == "a  b"  # ordinary inner spacing is left alone
 
 
@@ -57,8 +57,3 @@ def test_collapse_noting_adds_the_sentence_only_when_the_value_changed():
     assert notes == []
     assert sl.collapse_noting("a\nb", "subject", notes) == "a b"
     assert notes == ["The subject was put on one line."]
-
-
-def test_keyed_comparison_treats_an_empty_label_as_none():
-    assert sl.collapse_keyed("") is None
-    assert sl.collapse_keyed("x\ny") == "x y"

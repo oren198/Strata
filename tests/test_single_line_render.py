@@ -17,7 +17,7 @@ from strata.publication import PublishedItem, _render_publication
 from strata.record_store import Contribution, ContributorRef, RecentContribution
 from strata.summary_store import Directive, ScopeSummary, _render_summary
 
-BAD = "x\ny\r\nz\x85w v\x00u"
+BAD = "x\ny\r\nz\x85w\u2028v\x00u"
 GOOD = "x y z w v u"
 TS = "2026-10-04T09:00:00+00:00"
 
@@ -137,3 +137,29 @@ def test_the_engine_note_subject_is_matched_on_one_line(subject):
     assert is_engine_note(subject)
     assert not is_engine_note("something-else")
     assert not is_engine_note(None)
+
+
+def _outcome_targets():
+    from strata.scope_manager import ActedOnTarget
+
+    def own(scope_id, label):
+        c = _contribution(label)
+        return dataclasses.replace(c, scope_id=scope_id)
+
+    def op(label):
+        return OperatorItem(id="op_1", kind="directive", content="R", subject=label, created_at=TS)
+
+    return {
+        "own directive": lambda label: ActedOnTarget(own("g_a", label), "accept_as_directive"),
+        "parent directive": lambda label: ActedOnTarget(own("g_p", label), "accept_as_directive"),
+        "operator directive": lambda label: ActedOnTarget(None, None, operator_item=op(label)),
+    }
+
+
+@pytest.mark.parametrize("which", ["own directive", "parent directive", "operator directive"])
+def test_the_directive_outcome_block_adds_no_line(which):
+    make = _outcome_targets()[which]
+    old = sm._render_directive_outcome_block(make(BAD))
+    assert old == sm._render_directive_outcome_block(make(GOOD))
+    assert "- subject: x y z w v u\n" in old
+    assert sm._render_outcome_block(make(BAD)) == sm._render_outcome_block(make(GOOD))

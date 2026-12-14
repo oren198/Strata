@@ -11,7 +11,7 @@ from strata import freshness
 
 from .lost_directive_world import NEW_TEXT, World
 
-BREAKS = ["\n", "\r\n", "\x85", " ", "\x00"]
+BREAKS = ["\n", "\r\n", "\x85", "\u2028", "\x00"]
 
 
 @pytest.mark.parametrize("br", BREAKS)

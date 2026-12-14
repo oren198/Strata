@@ -43,7 +43,7 @@ async def _bind(tmp_path: Path, skill: str) -> dict:
         return await mod.strata_bind(scope_id="g_a", skill=skill)
 
 
-@pytest.mark.parametrize("br", ["\n", "\r\n", "\x85", " ", "\x00"])
+@pytest.mark.parametrize("br", ["\n", "\r\n", "\x85", "\u2028", "\x00"])
 async def test_a_permitted_skill_with_a_line_break_still_binds(tmp_path, br):
     skill = f"be{br}dev"
     result = await _bind(tmp_path, skill)
