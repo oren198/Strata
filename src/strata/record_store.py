@@ -67,6 +67,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from strata.fleet_config import FleetConfig
+from strata.single_line import collapse
 from strata.summary_store import SummaryStore
 
 # ---------------------------------------------------------------------------
@@ -1260,6 +1261,10 @@ class RecordStore:
         0014 D5) — can put both inside a single transaction.
         """
         contribution_id = _new_contribution_id()
+        # Labels sit on one line (spec 03a): every writer of a contribution goes through here.
+        subject = collapse(subject)
+        skill = collapse(contributor.skill)
+        session_id = collapse(contributor.session_id) or ""
         self._conn.execute(
             """
             INSERT INTO contributions (
@@ -1279,8 +1284,8 @@ class RecordStore:
                 subject,
                 supersedes,
                 contributor.scope_id,
-                contributor.skill,
-                contributor.session_id,
+                skill,
+                session_id,
                 contributor.ts,
                 acted_on,
                 acted_on_operator_item,

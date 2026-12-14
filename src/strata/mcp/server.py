@@ -118,6 +118,7 @@ from strata.session_state import (
     sessions_dir_for,
 )
 from strata.settings import get_settings
+from strata.single_line import collapse_noting
 from strata.summary_store import ScopeSummary, SummaryStore
 
 # ---------------------------------------------------------------------------
@@ -2672,10 +2673,13 @@ async def strata_contribute(
         )
 
     ts = datetime.now(UTC).isoformat()
+    # Labels sit on one line (spec 03a): nothing is refused, and the result says what changed.
+    label_notes: list[str] = []
+    subject = collapse_noting(subject, "subject", label_notes)
     contributor = ContributorRef(
         scope_id=agent_scope,
-        skill=agent_skill,
-        session_id=agent_session_id,
+        skill=collapse_noting(agent_skill, "skill", label_notes),
+        session_id=collapse_noting(agent_session_id, "session id", label_notes) or "",
         ts=ts,
     )
 
@@ -2761,6 +2765,8 @@ async def strata_contribute(
     )
     if relation:
         result["relation"] = relation
+    if label_notes:
+        result["label_note"] = " ".join(label_notes)
     return _attach_fleet_notice(result)
 
 
