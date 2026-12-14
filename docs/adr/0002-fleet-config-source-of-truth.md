@@ -281,3 +281,69 @@ startup binding until the session restarts with a new environment.
 `fleet.yaml` remains the single source of truth (Decision above,
 unchanged) — this addendum only changes how promptly the in-memory
 mirror notices it moved.
+
+## Addendum (2026-12-12): safe ids, and who may change the structure
+
+**Problem.** A scope id is used as a file name, as text shown to agents and the judge, and as the name
+of an authority in the record. Until now any string was accepted. An id could name a path outside the
+store, carry a line break into text an agent reads, or be the word `operator`.
+
+**Constraint.** A fleet that works today keeps working after an upgrade. Ids with spaces, dots, slashes
+or accents do work today, so they are not refused.
+
+**D1. The recommended form** is `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. Other safe ids are accepted with a
+warning, in the result of the change and in `strata doctor`. The shipped templates use the
+recommended form. The ids `engine`, `scope-manager` and `mechanical-propagation` get a warning too:
+the record uses those words for the engine's own acts, so a reader could take such a scope for the
+engine or the judge. They are not refused.
+
+**D2. New ids.** When a change adds an id, Strata refuses it if D3 would, if it contains a control or
+line-separator character, or if it is `operator` in any case. "Added" means present after the change
+and not before, so a rename in a Console save counts. Ids already in the file are not re-checked.
+
+**D3. Load refuses only an id that can't be used safely:**
+- its files would be outside the store's own directory;
+- its files would be in the folder that holds the operator's memory;
+- it contains a null character, which no file name can hold.
+
+Every other id loads, with a warning if it is not in the recommended form. A running server keeps the
+last good fleet, as in the 2026-08-28 addendum.
+
+**D4. Containment on every path.** One helper builds every file path that contains an id. It raises if
+the result is outside the intended directory. It does not depend on D2 or D3 having run.
+
+**D5. A file belongs to one scope.** Two ids can lead to the same file: `x` and `x.pub`, or ids that
+differ only by case where the file system ignores case. When both scopes are in the fleet and the file
+already belongs to one, a write for the other is refused with an error that names both. The check
+comes before anything is judged or recorded. A scope that was renamed keeps its file. Until now the
+second write destroyed the first scope's file.
+
+**D6. A scope called `operator` is a scope.** Such a fleet still loads, with a warning. The record
+writes that scope as `scope:operator` in structure acts and proposals, so it is never taken for the
+operator. A pending proposal recorded earlier under `operator` came from a scope, because the
+operator's own changes never wait.
+
+**D7. Ids are shown on one line.** Where an id is put into text for an agent, a line break in it
+becomes a space.
+
+**D8. Who may enact a structure change.** A structure change is the act of the scope that owns it.
+For adding a scope, the owner is the parent. For removing or describing one, it is the parent too.
+For moving a scope or changing an edge, it is the lowest common ancestor of what the change touches.
+The owner, an ancestor of the owner, or the operator may enact it. Anyone else's change waits as a
+proposal. With no owner, as for a new root, only the operator may enact it. The act is recorded,
+except as the limits below state, and never judged.
+
+**D9. Valid ids grant no authority.** D1 to D3 say whether a name is safe to use. D8 says whose act a
+change is. Passing one says nothing about the other.
+
+**Stated limits**
+- **The rule in D8 is as strong as the session's binding.** A session can bind itself to another
+  scope, including a higher one. The confirmation that `strata_bind` asks for is a value the session
+  itself supplies, not proof that a person agreed. So an agent that chooses to can act as any scope in
+  the fleet. This is a gap, not the intended rule. A session's position is meant to be assigned to it,
+  not chosen by it.
+- Rebinding does not give a session the operator's position. A program running as the operator's user
+  can still obtain that; see ADR 0019.
+- The judge still reads a scope called `operator` by that name, and may take it for the operator.
+- The record of a structure change names the acting scope, not the session.
+- A fleet saved whole from the Console, or edited by hand, leaves no structure act in the record.

@@ -824,7 +824,7 @@ that lives in this repository (`integrations/hermes/plugin/strata`). It is not a
 is not on PyPI and is not part of the `strata-mem` package, and nothing is installed into Hermes's
 own Python environment.
 
-**What was tested (2026-11-28).** Hermes Agent v0.23.3 (`caafe538`) installed with Hermes's official
+**What was tested (2026-11-28, with engine 1.22.0).** Hermes Agent v0.23.3 (`caafe538`) installed with Hermes's official
 installer (a standard install: all extras, so Hermes's own `mcp` is 2.3.0), on Linux/WSL2, with
 *named* profiles and an existing Strata project (a new user runs `strata register` first, below). A
 Claude Code session and a Hermes profile shared one scope: each admitted contribution was visible
@@ -856,7 +856,7 @@ nothing is claimed for them.
    optional judge key, saves the answers in the profile's own `.env`, and asks "Use 'strata' as the
    memory provider now?". Answer `y`.
 
-That is all. The Strata engine (`strata-mem` 1.22.0, pinned exactly) is downloaded from PyPI the
+That is all. The Strata engine (`strata-mem` 1.23.0, pinned exactly) is downloaded from PyPI the
 first time the profile starts a chat, by Hermes's own package manager into a side environment under
 the profile's Hermes home, so it never meets Hermes's own `mcp`. The first chat is slower for that
 reason: in the test it took 35 s with the engine download included (the Hermes installer itself took

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 ENGINE_NAME = "strata-mem"
 EXECUTABLE = "strata-mcp"
 #: Exactly the Strata release this plugin was tested with; a test pins it to the repo version.
-ENGINE_REQUIREMENT = "strata-mem==1.22.0"
+ENGINE_REQUIREMENT = "strata-mem==1.23.0"
 SETUP_HINT = "run `hermes memory setup strata`"
 _TIMEOUT = 900
 

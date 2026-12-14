@@ -5,6 +5,84 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## 1.23.0 (2026-12-14)
+
+A security release: please update. The store migrates by itself on first start (0030). There is no manual
+step. Strata still works fully without the Console.
+
+### Security
+
+- **The Console refuses requests from other web sites.** While `strata start` was running, a web page open in
+  your browser could reach its API, read memory and change the fleet. Requests from other sites, and requests
+  for host names that Strata doesn't recognise as local, are now refused.
+  - `--require-token` (new, off by default) also requires a token on every API request. `strata start` prints
+    a link that carries it.
+  - `--allowed-host <name>` (new) allows a name of your own.
+  - An application that embeds `create_app()` isn't covered until it calls `protect_console()`.
+- **Scope ids can't name a file outside the store.** A fleet with an id such as `../x` is refused. A write that
+  would replace another scope's file is refused before anything is judged.
+- **A judge key isn't sent to a provider that Strata recognises as the wrong one.** It can't recognise every
+  mismatch, so check that your key belongs to the provider in `JUDGE_BASE_URL`.
+- **Labels can't add lines to what the judge reads (a partial fix).** Subjects, skills and session ids are stored
+  and shown on one line, and so are new scope names and descriptions. A value with line breaks still works:
+  Strata puts it on one line and says so.
+- The Console loads its icon script only if the file is exactly the expected one.
+
+### Fixed
+
+- **An accepted directive could be lost when the judge replaced an old one** (since 1.8.0). Strata removed the
+  old directive, dropped the new one, and recorded the contribution as accepted.
+  - The new directive is now stored, and the old one is removed once.
+  - If the judge names an id that isn't in the scope, the new directive is stored and the one it meant to
+    replace stays. The note says that the reference was removed; check with `strata summary <scope>`.
+  - The checks against inherited rules now run on these directives, so some contributions that were recorded
+    as accepted while nothing was stored can now be declined or held as context.
+  - Directives that were already lost don't come back. The release notes say how to find them.
+- `strata refresh` and `strata launch` wait for the lock that the other commands use, so a summary can't be
+  overwritten while another process is judging.
+- Two background evaluators can no longer run for the same session.
+
+### Added
+
+- A contribution that arrives over the HTTP API carries a mark in the record ("Received over HTTP..."). The judge
+  doesn't see it.
+- A `strata-mem` command, the same as `strata-mcp`, so that `uvx strata-mem` works.
+- A warning, at bind and in `strata doctor`, for the skill names `operator`, `scope-manager` and
+  `mechanical-propagation`. The engine uses them for its own records. They still work.
+
+### What might stop working
+
+- Saving from the Console through a **plain-HTTP proxy on another machine**, until you add
+  `--allowed-host <proxy name>`. The same goes for plain HTTP under a public-looking name.
+- Your own web page or browser extension that sends changes to the API from another site.
+- A script that creates a scope called `operator`, or a new id with control characters.
+- Fleets with `x` and `x.pub` where `x` publishes, or ids that differ only by case on macOS or Windows:
+  the one write that would replace the other scope's file, until you rename one of them.
+
+`--host` with a network address still starts, with a warning that says who can reach the Console.
+
+### Changed
+
+- The README is now a short quick start. The reference text moved to `REFERENCE.md`, so old links to a
+  README section open the top of the page.
+- The Hermes plugin now installs engine 1.23.0. **If you already use Strata with Hermes, update the plugin by hand.**
+  Hermes doesn't list it as out of date:
+
+  ```
+  hermes -p <profile> plugins update strata
+  hermes -p <profile> memory setup strata
+  ```
+
+### Known limits
+
+- When a new directive is judged, the judge can also retire other directives in that scope. The judgment note
+  lists them ("retire c_..."); check it after adding a directive.
+- Without `--require-token`, any program on your machine can use the Console's API while it runs. With a
+  non-loopback `--host`, so can anyone on that network.
+- When the Console is served over plain HTTP on a network address, another site can cause a read there, but
+  can't see the answer.
+- A real Console was tested in Chrome and Firefox on Linux. Safari, macOS and Windows were not tested.
+
 ## 1.22.0 (2026-11-27)
 
 The store migrates by itself on first start (0029). There is no manual step.
