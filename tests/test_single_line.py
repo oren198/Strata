@@ -57,3 +57,8 @@ def test_collapse_noting_adds_the_sentence_only_when_the_value_changed():
     assert notes == []
     assert sl.collapse_noting("a\nb", "subject", notes) == "a b"
     assert notes == ["The subject was put on one line."]
+
+
+def test_a_value_that_is_not_text_is_left_as_it_is():
+    marker = object()
+    assert sl.collapse(marker) is marker

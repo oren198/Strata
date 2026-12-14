@@ -30,8 +30,8 @@ def collapse(value: str | None) -> str | None:
     ``None`` stays ``None``, and so does a value with nothing left after that (the caller then
     treats the label as unset).
     """
-    if value is None or is_single_line(value):
-        return value
+    if not isinstance(value, str) or is_single_line(value):
+        return value  # None, or something that is not text, is left as it is
     pieces = [piece.strip() for piece in _RUN.split(value)]
     return " ".join(piece for piece in pieces if piece) or None
 
