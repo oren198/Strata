@@ -118,7 +118,7 @@ from strata.session_state import (
     sessions_dir_for,
 )
 from strata.settings import get_settings
-from strata.single_line import collapse_noting
+from strata.single_line import collapse_noting, reserved_skill_warning
 from strata.summary_store import ScopeSummary, SummaryStore
 
 # ---------------------------------------------------------------------------
@@ -2513,6 +2513,13 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
         # Present only when the drain left something owed — see
         # strata_read_perspective for why an absent key means "nothing owed".
         result["refresh_pending"] = refresh_pending
+    bound_labels: list[str] = []
+    collapse_noting(_AGENT_SKILL, "skill", bound_labels)
+    if bound_labels:
+        result["label_note"] = " ".join(bound_labels)
+    reserved = reserved_skill_warning(_AGENT_SKILL)
+    if reserved is not None:
+        result["warning"] = reserved
     if _STARTUP_ERRORS_CONFIG:
         result["config_notice"] = (
             "Binding succeeded, but memory tools remain gated: "

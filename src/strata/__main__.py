@@ -2021,6 +2021,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             )
         )
 
+    # A skill name the engine uses for its own writes binds, but is worth a warning (spec 03a).
+    from strata.single_line import reserved_skill_warning  # noqa: PLC0415
+
+    declared = [skill] if skill else []
+    if fleet_config is not None:
+        for declared_scope in fleet_config.active_scopes():
+            declared += [declared_scope.default_skill] if declared_scope.default_skill else []
+            declared += list(declared_scope.permitted_skills or [])
+    reserved_warnings = sorted(
+        {w for name in declared if (w := reserved_skill_warning(name)) is not None}
+    )
+    if reserved_warnings:
+        checks.append(
+            Check(
+                name="Reserved skill name",
+                kind="soft",
+                passed=False,
+                message=" ".join(reserved_warnings),
+            )
+        )
+
     # STRATA_AGENT_SESSION_ID is auto-generated when absent (mirrors
     # strata.mcp.server: `os.environ.get("STRATA_AGENT_SESSION_ID", f"sess_{uuid4()...}")`)
     # — an operator's shell will almost never have it exported, so its absence is

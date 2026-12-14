@@ -53,3 +53,25 @@ def collapse_noting(value: str | None, field: str, notes: list[str]) -> str | No
     if collapsed is not value and value is not None:
         notes.append(note_for(field))
     return collapsed
+
+
+#: Skill names the engine uses for its own writers. A session bound under one of them can pass
+#: for the engine in the record, so binding warns. It still binds: nothing that works is refused.
+RESERVED_SKILLS = frozenset({"operator", "scope-manager", "mechanical-propagation"})
+
+
+def is_reserved_skill(skill: str | None) -> bool:
+    """True when *skill* is one of :data:`RESERVED_SKILLS`, in any case, on one line."""
+    collapsed = collapse(skill)
+    return collapsed is not None and collapsed.casefold() in RESERVED_SKILLS
+
+
+def reserved_skill_warning(skill: str | None) -> str | None:
+    """The warning for a reserved skill name, or ``None`` for any other value."""
+    if not is_reserved_skill(skill):
+        return None
+    return (
+        f"The skill name {collapse(skill)!r} is one the engine uses for its own writes. "
+        "It binds, but its contributions can pass for the engine's in the record. "
+        "Consider another name."
+    )
