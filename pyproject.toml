@@ -28,6 +28,7 @@ Repository = "https://github.com/oren198/Strata"
 [project.scripts]
 strata = "strata.__main__:main"
 strata-mcp = "strata.mcp.server:main"
+strata-mem = "strata.mcp.server:main"
 
 [project.optional-dependencies]
 dev = [
