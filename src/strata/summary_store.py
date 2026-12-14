@@ -24,6 +24,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel
 
+from strata.single_line import collapse
+
 # ---------------------------------------------------------------------------
 # Models
 # ---------------------------------------------------------------------------
@@ -299,15 +301,15 @@ def _render_summary(summary: ScopeSummary) -> str:
             # parser treats as canonical.
             heading_content = directive.content.splitlines()[0] if directive.content else ""
             lines.append(f"### [{directive.id}] {heading_content}")
-            subject_value = directive.subject if directive.subject is not None else ""
+            subject_value = collapse(directive.subject) or ""  # one line (spec 03a)
             lines.append(f"- subject: {subject_value}")
             # Skill is optional (issue #121): omit the skill segment entirely
             # when absent rather than emitting ``skill=None``, so round-tripping
             # never resurrects a placeholder name.
-            if directive.source_skill:
+            if collapse(directive.source_skill):
                 lines.append(
                     f"- source: scope={directive.source_scope_id}"
-                    f" · skill={directive.source_skill}"
+                    f" · skill={collapse(directive.source_skill)}"
                     f" · at={directive.created_at}{adopted_suffix(directive)}"
                 )
             else:
@@ -548,7 +550,9 @@ class SummaryStore:
 
         Pure — performs no I/O.
         """
-        return self._dir / f"{scope_id}.md"
+        from strata.safe_paths import contained_path  # noqa: PLC0415
+
+        return contained_path(self._dir, f"{scope_id}.md", keep_out=[self._dir / "operator"])
 
     # ------------------------------------------------------------------
     # CRUD
@@ -562,7 +566,19 @@ class SummaryStore:
         path = self.path_for(scope_id)
         if not path.exists():
             return None
-        return _parse_summary(path.read_text(encoding="utf-8"))
+        try:
+            return _parse_summary(path.read_text(encoding="utf-8"))
+        except (KeyError, ValueError):
+            from strata.safe_paths import ScopeFileConflict, file_owner  # noqa: PLC0415
+
+            owner = file_owner(path)
+            if owner is not None and owner != scope_id:
+                raise ScopeFileConflict(
+                    f"{path.name} holds the memory of scope {owner!r}, not a summary of "
+                    f"{scope_id!r}: the two ids lead to the same file name. Rename one of them "
+                    "in fleet.yaml."
+                ) from None
+            raise
 
     def write(self, scope_id: str, summary: ScopeSummary) -> ScopeSummary:
         """Persist *summary* to disk, overwriting any existing file.

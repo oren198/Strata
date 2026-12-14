@@ -78,7 +78,11 @@ def render_session_start_message(scope_ids: list[str] | None) -> str:
     no parenthetical — either "no fleet was found" or "the fleet has no
     active scopes" reads identically to an agent deciding what to do next.
     """
-    scopes = f" (available scopes: {', '.join(scope_ids)})" if scope_ids else ""
+    from strata.ids import one_line  # noqa: PLC0415
+
+    scopes = (
+        f" (available scopes: {', '.join(one_line(s) for s in scope_ids)})" if scope_ids else ""
+    )
     return SESSION_START_MESSAGE.format(scopes=scopes)
 
 

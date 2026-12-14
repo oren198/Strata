@@ -496,6 +496,25 @@ def cmd_start(args: argparse.Namespace) -> int:
 
         get_settings.cache_clear()
 
+    # [console] in config.toml: a flag can turn a setting on; nothing but editing the file turns
+    # require_token off. A value that is not a boolean stops `strata start`, and only it.
+    console_settings: dict[str, bool] = {}
+    if paths.source == "project" and paths.project_root is not None:
+        from strata.install import ConsoleSettingError
+        from strata.project_config import read_console_settings
+
+        try:
+            console_settings = read_console_settings(Path(paths.project_root))
+        except ConsoleSettingError as exc:
+            print(
+                f"{paths.project_root}/.strata/config.toml: {exc}. Fix the file, then run "
+                "`strata start` again.",
+                file=sys.stderr,
+            )
+            return 1
+    require_token = bool(args.require_token or console_settings.get("require_token"))
+    accept_risk = bool(args.accept_network_risk or console_settings.get("accept_network_risk"))
+
     # 1. Preflight — prerequisite hygiene checks before any DB or server work.
     if not args.skip_preflight:
         rc = _run_preflight(run_start_preflight(port=args.port, db_path=db_path))
@@ -547,12 +566,37 @@ def cmd_start(args: argparse.Namespace) -> int:
     # 5. Serve.
     import uvicorn
 
+    from strata.console_guard import ALLOWED_HOSTS_ENV, TOKEN_ENV, network_warning, url_host
+
+    token: str | None = None
+    if require_token:
+        import secrets
+
+        token = secrets.token_urlsafe(32)  # 256 bits, for this run only; written to no file
+        os.environ[TOKEN_ENV] = token
+    else:
+        os.environ.pop(TOKEN_ENV, None)  # a leftover one would lock this Console with no link
+    os.environ[ALLOWED_HOSTS_ENV] = json.dumps(list(args.allowed_host))
+    shown_host = url_host(
+        "127.0.0.1" if args.host in ("0.0.0.0", "::", "[::]") else args.host  # noqa: S104
+    )
+    backend_host = url_host(args.host)
     print()
-    print(f"Strata backend → http://{args.host}:{args.port}")
-    print(f"Strata Console → http://{args.host}:{args.port}/")
+    for line in network_warning(
+        args.host, args.port, token_required=require_token, accept_risk=accept_risk
+    ):
+        print(line, file=sys.stderr)
+    print(f"Strata backend → http://{backend_host}:{args.port}")
+    if token is None:
+        print(f"Strata Console → http://{backend_host}:{args.port}/")
+    else:
+        print(
+            f"Strata Console (token required) → http://{shown_host}:{args.port}/ui/index.html#token={token}"
+        )
+        print("  Open that link; the token stays in your browser tab and is written to no file.")
     print()
     uvicorn.run(
-        "strata.app:app",
+        "strata.console_server:app",
         host=args.host,
         port=args.port,
         reload=args.reload,
@@ -759,6 +803,10 @@ def cmd_record(args: argparse.Namespace) -> int:
             else:
                 by = contributor.scope_id
             print(f"      by {by} at {contributor.ts}")
+            if c.received_via:
+                from strata.console_marks import received_via_mark
+
+                print(f"      {received_via_mark(c.received_via)}")
             if c.subject:
                 print(f"      subject: {c.subject}")
             if c.supersedes:
@@ -1973,6 +2021,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             )
         )
 
+    # A skill name the engine uses for its own writes binds, but is worth a warning (spec 03a).
+    from strata.single_line import reserved_skill_warning  # noqa: PLC0415
+
+    declared = [skill] if skill else []
+    if fleet_config is not None:
+        for declared_scope in fleet_config.active_scopes():
+            declared += [declared_scope.default_skill] if declared_scope.default_skill else []
+            declared += list(declared_scope.permitted_skills or [])
+    reserved_warnings = sorted(
+        {w for name in declared if (w := reserved_skill_warning(name)) is not None}
+    )
+    if reserved_warnings:
+        checks.append(
+            Check(
+                name="Reserved skill name",
+                kind="soft",
+                passed=False,
+                message=" ".join(reserved_warnings),
+            )
+        )
+
     # STRATA_AGENT_SESSION_ID is auto-generated when absent (mirrors
     # strata.mcp.server: `os.environ.get("STRATA_AGENT_SESSION_ID", f"sess_{uuid4()...}")`)
     # — an operator's shell will almost never have it exported, so its absence is
@@ -2014,6 +2083,23 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # the record (nothing to compare).
     # -----------------------------------------------------------------------
     checks.append(_check_strata_on_path(project_root))
+
+    # -----------------------------------------------------------------------
+    # 8b2. Ids that work but are outside the recommended form (ADR 0002 addendum D1). Soft.
+    # -----------------------------------------------------------------------
+    if fleet_config is not None:
+        from strata.ids import unusual_id_warnings  # noqa: PLC0415
+
+        id_warnings = unusual_id_warnings(fleet_config)
+        if id_warnings:
+            checks.append(
+                Check(
+                    name="Scope ids",
+                    kind="soft",
+                    passed=False,
+                    message="\n    ".join(id_warnings),
+                )
+            )
 
     # -----------------------------------------------------------------------
     # 8c. Every active scope states its purpose (#210). Soft: a scope without a
@@ -2065,15 +2151,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             )
         )
     else:
+        from strata.settings import (  # noqa: PLC0415
+            JUDGE_REASON_REFUSED,
+            REFUSED_KEY_MESSAGE,
+            Settings,
+        )
+
+        refused = (
+            Settings(_env_file=project_root / ".env").resolved_judge.reason == JUDGE_REASON_REFUSED
+        )
         checks.append(
             Check(
                 name="Judge key",
                 kind="soft",
                 passed=False,
                 message=(
-                    "no judge key found — add JUDGE_API_KEY=... to .env in this "
-                    "project (or export it); contributions wait unjudged until "
-                    "then. `strata register` offers to capture it."
+                    f"{REFUSED_KEY_MESSAGE} Contributions wait unjudged until then."
+                    if refused
+                    else (
+                        "no judge key found — add JUDGE_API_KEY=... to .env in this "
+                        "project (or export it); contributions wait unjudged until "
+                        "then. `strata register` offers to capture it."
+                    )
                 ),
             )
         )
@@ -2327,6 +2426,14 @@ def _nothing_written(message: str) -> int:
     return 1
 
 
+def _print_label_note(subject: str | None) -> None:
+    """Say so when a subject was put on one line (spec 03a)."""
+    from strata.single_line import collapse, note_for  # noqa: PLC0415
+
+    if subject is not None and collapse(subject) != subject:
+        print(note_for("subject"))
+
+
 def cmd_operator_publish(args: argparse.Namespace) -> int:
     """``strata operator publish`` — publish a new operator memory item (ADR 0008 D1)."""
     from strata.operator import operator_publish
@@ -2358,6 +2465,7 @@ def cmd_operator_publish(args: argparse.Namespace) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         print(f"Published operator {item.kind} [{item.id}] attached at {args.scope_id!r}.")
+        _print_label_note(args.subject)
     return 0
 
 
@@ -2409,6 +2517,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
             print(
                 f"Superseded operator item {item_id} -> [{item.id}] attached at {args.scope_id!r}."
             )
+            _print_label_note(args.subject)
         elif item_id.startswith("c_"):
             try:
                 new_directive = operator_supersede(
@@ -2427,6 +2536,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 f"Superseded directive {item_id} -> [{new_directive.id}] "
                 f"in scope {args.scope_id!r} (operator correction)."
             )
+            _print_label_note(args.subject)
         else:
             print(
                 f"Unrecognized id {item_id!r} — expected an 'op_' operator item id "
@@ -3124,6 +3234,14 @@ def _refresh_scope(
         )
         return
 
+    from strata.safe_paths import ScopeFileConflict, ensure_scope_files_free  # noqa: PLC0415
+
+    try:
+        ensure_scope_files_free(fleet_config, scope_id, summary_store.summaries_dir, ("summary",))
+    except ScopeFileConflict as exc:
+        print(f"  [refresh] {scope_id}: {exc}", file=sys.stderr)
+        return
+
     try:
         outcome = drain_scope(
             scope_id,
@@ -3173,14 +3291,27 @@ def _refresh_order(fleet_config: FleetConfig) -> list[str]:
     ]
 
 
+def _no_key_text(settings, why: str) -> str:  # noqa: ANN001
+    """The "no judge key" line for a command; names the cause when a key was REFUSED."""
+    from strata.settings import JUDGE_REASON_REFUSED, REFUSED_KEY_MESSAGE  # noqa: PLC0415
+
+    if settings.resolved_judge.reason == JUDGE_REASON_REFUSED:
+        return REFUSED_KEY_MESSAGE
+    return f"JUDGE_API_KEY is not set — {why}."
+
+
 def _refresh_stores(settings):  # noqa: ANN001, ANN201
     """Open the fleet, record store, summary store and judge for a refresh run."""
     from strata.fleet_config import FleetConfig
+    from strata.locks import configure_lock_dir
     from strata.record_store import RecordStore
     from strata.scope_manager import ScopeManager
     from strata.summary_store import SummaryStore
 
     paths = _storage_paths()
+    # ADR 0012: the same cross-process lock directory every other summary writer uses, set before
+    # the stores are opened, so a refresh cannot overwrite a running session's summary
+    configure_lock_dir(Path(paths.db_path).parent / ".locks")
     fleet_config = FleetConfig.load(Path(paths.fleet_yaml_path))
     record_store = RecordStore(paths.db_path)
     summary_store = SummaryStore(paths.summaries_dir)
@@ -3207,9 +3338,9 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     from strata.settings import get_settings
 
     settings = get_settings()
-    if not (settings.judge_api_key or settings.anthropic_api_key):
+    if not settings.effective_judge_key:
         print(
-            "JUDGE_API_KEY is not set — a refresh judges, so it cannot run without one.",
+            _no_key_text(settings, "a refresh judges, so it cannot run without one"),
             file=sys.stderr,
         )
         return 1
@@ -3291,11 +3422,9 @@ def _run_manager_refresh(scope_id: str, *, skip: bool = False) -> None:
 
     settings = get_settings()
 
-    if not (settings.judge_api_key or settings.anthropic_api_key):
-        print(
-            "  [refresh] JUDGE_API_KEY not set — skipping manager refresh",
-            file=sys.stderr,
-        )
+    if not settings.effective_judge_key:
+        cause = _no_key_text(settings, "").removesuffix(" — .")
+        print(f"  [refresh] {cause} — skipping manager refresh", file=sys.stderr)
         return
 
     paths = _storage_paths()
@@ -3403,6 +3532,21 @@ def _resolve_launch_harness(args: argparse.Namespace, project_root: Path | None)
         return wired[0]
 
     return "claude-code"
+
+
+def _unsafe_session_message(session_id: str) -> str | None:
+    """Why *session_id* can't be used (a file outside the sessions folder), or None."""
+    from strata.safe_paths import UnsafeIdError, contained_path  # noqa: PLC0415
+
+    try:
+        contained_path("sessions", f"{session_id}.json")
+        contained_path("sessions", f"{session_id}.binding")
+    except UnsafeIdError:
+        return (
+            f"The session id {session_id!r} (from --session) would name a file outside the "
+            "sessions folder. Use a plain id such as 'my-session'."
+        )
+    return None
 
 
 def cmd_launch(args: argparse.Namespace) -> int:
@@ -3547,6 +3691,10 @@ def cmd_launch(args: argparse.Namespace) -> int:
     # Step 5: Build session ID.
     # -----------------------------------------------------------------------
     session_id: str = args.session if args.session else make_session_id(scope_data["id"], skill)
+    unsafe_session = _unsafe_session_message(session_id)
+    if unsafe_session is not None:
+        print(unsafe_session, file=sys.stderr)
+        return 1
 
     # -----------------------------------------------------------------------
     # Step 5a: Manager-refresh (ADR 0004 D4) — before execvp. A refresh
@@ -3673,7 +3821,7 @@ def _judge_key_visible(project_root: Path) -> bool:
     from strata.settings import Settings  # noqa: PLC0415
 
     settings = Settings(_env_file=project_root / ".env")
-    return bool(settings.judge_api_key or settings.anthropic_api_key)
+    return bool(settings.effective_judge_key)
 
 
 _JUDGE_MEASURED_DATE = "2026-09-20"
@@ -3728,12 +3876,14 @@ def _judge_provider_suffix(resolved: object) -> str:
 
 def _build_probe_client(resolved: object):  # -> anthropic.Anthropic
     """A one-shot client for the doctor probe: short timeout, no retries."""
-    import anthropic  # noqa: PLC0415
+    from strata.settings import construct_judge_client  # noqa: PLC0415
 
-    kwargs: dict = {"api_key": resolved.api_key, "max_retries": 0, "timeout": 10.0}  # type: ignore[attr-defined]
-    if resolved.base_url:  # type: ignore[attr-defined]
-        kwargs["base_url"] = resolved.base_url  # type: ignore[attr-defined]
-    return anthropic.Anthropic(**kwargs)
+    return construct_judge_client(
+        api_key=resolved.api_key,  # type: ignore[attr-defined]
+        base_url=resolved.base_url,  # type: ignore[attr-defined]
+        max_retries=0,
+        timeout=10.0,
+    )
 
 
 def _probe_judge_live(resolved: object) -> str | None:
@@ -3797,7 +3947,13 @@ def _check_judge(project_root: Path) -> Check:
     """
     from strata.judge_usage import cap_status_text  # noqa: PLC0415
     from strata.project_config import resolve_storage_paths  # noqa: PLC0415
-    from strata.settings import Settings  # noqa: PLC0415
+    from strata.settings import (  # noqa: PLC0415
+        JUDGE_REASON_REFUSED,
+        REFUSED_KEY_MESSAGE,
+        Settings,
+        _base_url_host,
+        _is_openrouter_host,
+    )
 
     settings = Settings(_env_file=project_root / ".env")
     resolved = settings.resolved_judge
@@ -3811,7 +3967,16 @@ def _check_judge(project_root: Path) -> Check:
         + cap_status_text(db_path, cap=settings.judge_daily_token_cap)
     )
     if not resolved.api_key:
+        if resolved.reason == JUDGE_REASON_REFUSED:
+            line += f"\n    {REFUSED_KEY_MESSAGE}"
         return Check(name="Judge", kind="soft", passed=True, message=line)
+    host = _base_url_host(resolved.base_url)
+    if host and host != "api.anthropic.com" and not _is_openrouter_host(host):
+        # a company gateway may take an Anthropic key, so this is allowed: only named
+        line += (
+            f"\n    The judge endpoint is {host}, not api.anthropic.com or openrouter.ai: "
+            "whatever key you set is sent there."
+        )
     failure = _probe_judge(resolved)
     if failure is None:
         return Check(name="Judge", kind="soft", passed=True, message=line)
@@ -5741,9 +5906,17 @@ def cmd_freshness_hook(args: argparse.Namespace) -> int:
     any strict-mode decision rides on stdout.
     """
     from strata.freshness import run_stop_hook  # noqa: PLC0415
+    from strata.safe_paths import UnsafeIdError  # noqa: PLC0415
 
     stdin_text = sys.stdin.read() if not sys.stdin.isatty() else ""
-    run_stop_hook(stdin_text, out=sys.stdout)
+    try:
+        run_stop_hook(stdin_text, out=sys.stdout)
+    except UnsafeIdError as exc:
+        # never break or block the session: say why nothing was recorded, and exit 0
+        print(
+            f"strata: the Stop hook did nothing: the session id is not safe ({exc})",
+            file=sys.stderr,
+        )
     return 0
 
 
@@ -5870,6 +6043,32 @@ def _build_parser() -> argparse.ArgumentParser:
     p_start.add_argument("--host", default="127.0.0.1")
     p_start.add_argument("--port", type=int, default=8000)
     p_start.add_argument("--reload", action="store_true", help="Enable uvicorn auto-reload.")
+    p_start.add_argument(
+        "--require-token",
+        action="store_true",
+        help=(
+            "Make a random token for this run, print a link that carries it, and require it on "
+            "every API route. Also settable as require_token under [console] in "
+            ".strata/config.toml; nothing turns it off except editing that file."
+        ),
+    )
+    p_start.add_argument(
+        "--accept-network-risk",
+        action="store_true",
+        help=(
+            "Shorten the warning for a non-loopback --host to one line. It never hides the "
+            "warning and changes no check. Also settable under [console] in config.toml."
+        ),
+    )
+    p_start.add_argument(
+        "--allowed-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help=(
+            "Accept this Host name as this Console's own (for example a proxy's name). Repeatable."
+        ),
+    )
     p_start.add_argument("--db", help=f"DB path (default: {_default_hint(_db_path_default)}).")
     p_start.add_argument(
         "--skip-upgrade-check",

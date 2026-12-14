@@ -413,7 +413,7 @@ def test_the_field_documents_that_it_is_advisory_and_points_at_the_issue() -> No
 def test_the_readme_states_the_limit() -> None:
     from pathlib import Path
 
-    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).parent.parent / "REFERENCE.md").read_text(encoding="utf-8")
 
     assert "retirement backstop" in readme
     assert "is advisory" in readme

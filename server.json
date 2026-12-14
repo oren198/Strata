@@ -2,13 +2,14 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.oren198/strata",
   "description": "Shared memory for a fleet of AI coding agents, checked by an LLM judge before it lands.",
-  "version": "1.18.3",
+  "version": "1.23.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "strata-mem",
-      "version": "1.18.3",
+      "runtimeHint": "uvx",
+      "version": "1.23.0",
       "transport": {
         "type": "stdio"
       },
@@ -37,11 +38,6 @@
         {
           "name": "STRATA_AGENT_SKILL",
           "description": "The skill identity this agent session acts as.",
-          "isRequired": false
-        },
-        {
-          "name": "STRATA_AGENT_SESSION_ID",
-          "description": "A stable id for this agent session.",
           "isRequired": false
         }
       ]

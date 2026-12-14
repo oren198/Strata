@@ -157,6 +157,9 @@ function DeclineCard({ entry }) {
       <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--at-muted)" }}>
         {entry.contributor.scope_id} · {entry.contributor.skill || "no skill"} · {entry.contributor.session_id}
       </div>
+      {entry.received_via && (
+        <div className="at-caption" data-testid="received-via">{window.receivedViaMark(entry.received_via)}</div>
+      )}
     </div>
   );
 }

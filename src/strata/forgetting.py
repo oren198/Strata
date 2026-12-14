@@ -25,6 +25,7 @@ from strata.record_store import (
     RetirementCandidate,
     RetirementRequest,
 )
+from strata.single_line import collapse
 from strata.summary_store import Directive, EndCondition
 
 if TYPE_CHECKING:
@@ -326,7 +327,7 @@ def _lapse_notice(directive: Directive, record_store: RecordStore) -> str:
     if directive.set_by:
         setter = record_store.get_contribution(directive.set_by)
         if setter is not None:
-            who = f" ({setter.contributor.session_id})"
+            who = f" ({collapse(setter.contributor.session_id)})"
     return (
         f"end condition set by {directive.set_by or 'its author'}{who}: "
         f"bound until {directive.end_condition.until}."  # type: ignore[union-attr]

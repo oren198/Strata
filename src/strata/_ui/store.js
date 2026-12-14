@@ -19,6 +19,55 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
+  // ── Console token (strata start --require-token) ─────────────────
+  // `strata start --require-token` prints a link ending in #token=...; browsers never send a
+  // fragment to a server. The token is kept in this tab's session storage (never localStorage, never
+  // a cookie), the fragment is removed from the address bar, and every API call below carries it as
+  // `Authorization: Bearer`. With no token, strataFetch is plain fetch: the page behaves as before.
+  const TOKEN_KEY = "strata.console.token";
+  function consoleToken() {
+    try {
+      const m = /^#token=([A-Za-z0-9_-]+)$/.exec(window.location.hash || "");
+      if (m) {
+        window.sessionStorage.setItem(TOKEN_KEY, m[1]);
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      return window.sessionStorage.getItem(TOKEN_KEY);
+    } catch (e) {
+      return null;
+    }
+  }
+  // Inside this file `fetch` is this function, so every call below carries the token; the page's
+  // other script (fleet-edit.jsx) calls window.strataFetch. Without a token it is the plain fetch.
+  const nativeFetch = window.fetch ? window.fetch.bind(window) : undefined;
+  function fetch(url, options) {
+    const token = consoleToken();
+    if (!token) return nativeFetch(url, options);
+    const opts = Object.assign({}, options);
+    const headers = new Headers(opts.headers || {});
+    headers.set("Authorization", "Bearer " + token);
+    opts.headers = headers;
+    return nativeFetch(url, opts);
+  }
+  const strataFetch = fetch;
+  window.strataFetch = strataFetch;
+
+  // The server's own words for a 401 or 403 ("Console token missing or wrong ... open the link strata
+  // start printed"), which already say what to do. null for any other answer.
+  async function refusalText(resp) {
+    if (!resp || (resp.status !== 401 && resp.status !== 403)) return null;
+    try {
+      const body = await resp.json();
+      const detail = body && body.detail;
+      const text = detail && typeof detail === "object" ? detail.detail : detail;
+      return typeof text === "string" && text ? text : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  window.strataRefusalText = refusalText;
+  consoleToken();
+
   // Resolve the API base URL from a <meta> tag, falling back to the origin the
   // Console is served from. The meta override only matters when the UI is
   // hosted separately from the API.
@@ -70,7 +119,11 @@
   async function fetchFleet() {
     const base = getApiBase();
     const resp = await fetch(`${base}/scopes`);
-    if (!resp.ok) throw new Error(`GET /scopes returned ${resp.status}`);
+    if (!resp.ok) {
+      const refusal = await refusalText(resp);
+      if (refusal) throw Object.assign(new Error(refusal), { refused: true });
+      throw new Error(`GET /scopes returned ${resp.status}`);
+    }
     const data = await resp.json();
 
     // Backend returns: { strata, scopes, edges }

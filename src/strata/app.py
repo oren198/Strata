@@ -96,12 +96,13 @@ import yaml
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer
 
 from strata import __version__
 from strata.bootstrap import load_fleet_config
 from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
 from strata.change_events import emit as emit_change_event
+from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
@@ -199,6 +200,7 @@ from strata.session_state import (
     sessions_dir_for,
 )
 from strata.settings import Settings, get_settings
+from strata.single_line import collapse, collapse_noting, note_for
 from strata.summary_store import Directive, ScopeSummary, SummaryStore, derive_condensed
 
 _logger = logging.getLogger(__name__)
@@ -353,6 +355,36 @@ def _fleet_etag(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _added_id_report(old_text: str | bytes, new_text: str, last_good: FleetConfig | None = None):  # noqa: ANN202
+    """ADR 0002 D2 for a whole-file save or dry run: only ids the new text ADDS are checked.
+
+    When the file on disk can't be read as YAML, the ids it had are those of *last_good*, the
+    fleet the server still holds; otherwise a save that REPAIRS the file would see every id as new.
+    """
+    import yaml  # noqa: PLC0415
+
+    from strata.ids import check_added_ids  # noqa: PLC0415
+
+    def parse(text: str | bytes) -> dict | None:
+        try:
+            loaded = yaml.safe_load(text)
+        except yaml.YAMLError:
+            return None
+        return loaded if isinstance(loaded, dict) else {}
+
+    before = parse(old_text)
+    if before is None:
+        before = (
+            {
+                "strata": [{"id": s.id} for s in last_good.strata],
+                "scopes": [{"id": s.id} for s in last_good.scopes],
+            }
+            if last_good is not None
+            else {}
+        )
+    return check_added_ids(before, parse(new_text) or {})
+
+
 def _load_fleet_from_text(text: str) -> FleetConfig:
     """Validate *text* as a fleet.yaml body through the engine's OWN load path.
 
@@ -432,6 +464,15 @@ class ContributeResponse(BaseModel):
 
     contribution_id: str
     judgment: JudgmentResult
+    label_note: str | None = None
+    """Spec 03a: set only when a subject, skill or session id was put on one line."""
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_label_note(self, handler):  # noqa: ANN001, ANN202
+        data = handler(self)
+        if data.get("label_note") is None:
+            data.pop("label_note", None)
+        return data
 
 
 class FleetYamlBody(BaseModel):
@@ -2707,6 +2748,7 @@ def run_contribution(
     adopted_from: str | None = None,
     ends: Mapping[str, object] | None = None,
     fulfils: str | None = None,
+    received_via: str | None = None,
 ) -> ContributionOutcome:
     """Append a contribution to the record and get it judged (ADR 0011 D3).
 
@@ -2741,6 +2783,12 @@ def run_contribution(
             message; this is the backstop for every caller of this shared
             choke point, not the primary check.
     """
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(
+        fleet, scope.id, summary_store.summaries_dir, ("summary",)
+    )  # one file, one scope (ADR 0002 D5)
+
     if acted_on is not None and supersedes is not None:
         raise ValueError("acted_on and supersedes cannot both be set on one contribution.")
     if adopted_from is not None and acted_on is not None:
@@ -2773,6 +2821,7 @@ def run_contribution(
             adopted_from=adopted_from,
             ends=end_condition.model_dump_json() if end_condition is not None else None,
             fulfils=fulfils,
+            received_via=received_via,
         )
         ticket = queue.enqueue(contribution.id, contribution)
 
@@ -2944,6 +2993,9 @@ def rejudge_contribution(
             f"Stratum {scope.stratum_id!r} for scope {scope.id!r} not found in fleet config."
         )
 
+    from strata.safe_paths import ensure_scope_files_free  # noqa: PLC0415
+
+    ensure_scope_files_free(fleet, scope.id, summary_store.summaries_dir, ("summary",))  # D5
     with _scope_lock(scope.id):
         existing = record_store.get_judgment(contribution_id)
         if existing is not None:
@@ -3676,10 +3728,13 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         # per-scope serialization lock (issue #38), so a concurrent operator
         # write to the same scope cannot leave the summary unexplainable by the
         # record.
+        label_notes: list[str] = []
+        subject = collapse_noting(body.subject, "subject", label_notes)
         contributor_ref = ContributorRef(
             scope_id=body.contributor.scope_id,
-            skill=body.contributor.skill,
-            session_id=body.contributor.session_id,
+            skill=collapse_noting(body.contributor.skill, "skill", label_notes),
+            session_id=collapse_noting(body.contributor.session_id, "session id", label_notes)
+            or "",
             ts=body.contributor.ts,
         )
         try:
@@ -3688,11 +3743,16 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 stratum=stratum,
                 content=body.content,
                 proposed_classification=body.proposed_classification,
-                subject=body.subject,
+                subject=subject,
                 supersedes=body.supersedes,
                 acted_on=body.acted_on,
                 adopted_from=body.adopted_from,
                 contributor=contributor_ref,
+                # ADR 0019 D5: the record says how this one came. The mark is for the people who
+                # read the record and reaches no prompt.
+                received_via=(
+                    "http+token" if request.scope.get(TOKEN_VERIFIED_KEY) is True else "http"
+                ),
                 fleet=fleet,
                 record_store=record_store,
                 summary_store=summary_store,
@@ -3736,6 +3796,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 reasoning=outcome.reasoning,
                 summary_updated=outcome.summary_updated,
             ),
+            label_note=" ".join(label_notes) or None,
         )
 
     # -----------------------------------------------------------------------
@@ -3817,7 +3878,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         }
 
     @application.post("/fleet/validate")
-    def validate_fleet(body: FleetYamlBody) -> dict:
+    def validate_fleet(body: FleetYamlBody, request: Request) -> dict:
         """Dry-run validate submitted fleet.yaml text. Never writes anything.
 
         200 on a loadable fleet; 422 ``invalid_fleet`` with a plain-language
@@ -3831,7 +3892,20 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 status_code=422,
                 detail={"error": "invalid_fleet", "detail": exc.detail},
             ) from exc
-        return {"ok": True, "scopes": len(fleet.scopes), "edges": len(fleet.edges)}
+        try:
+            current = request.app.state.fleet_reloader.path.read_bytes()
+        except OSError:
+            current = b""
+        report = _added_id_report(current, body.yaml, request.app.state.fleet_reloader.get())
+        if report.refusals:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "invalid_id", "detail": " ".join(report.refusals)},
+            )
+        answer = {"ok": True, "scopes": len(fleet.scopes), "edges": len(fleet.edges)}
+        if report.warnings:
+            answer["warnings"] = list(report.warnings)
+        return answer
 
     @application.put("/fleet")
     def save_fleet(body: FleetSaveBody, request: Request) -> dict:
@@ -3873,6 +3947,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                             ),
                         },
                     )
+                id_report = _added_id_report(current_bytes, body.yaml, reloader.get())
+                if id_report.refusals:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={"error": "invalid_id", "detail": " ".join(id_report.refusals)},
+                    )
                 backup_path = fleet_path.with_name(fleet_path.name + ".bak")
                 backup_path.write_bytes(current_bytes)
                 replace_fleet_bytes(fleet_path, body.yaml.encode("utf-8"))
@@ -3884,7 +3964,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         fresh_fleet = reloader.get()
 
-        return {
+        saved = {
             "saved": True,
             "backup": str(backup_path),
             "scopes": len(fresh_fleet.scopes),
@@ -3894,6 +3974,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 "restart them to pick this up"
             ),
         }
+        if id_report.warnings:
+            saved["warnings"] = list(id_report.warnings)
+        return saved
 
     # -----------------------------------------------------------------------
     # Fleet structure changes (#247). Operator-only over HTTP: a request
@@ -4594,6 +4677,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                         "ts": entry.contribution.contributor.ts,
                     },
                     "created_at": entry.contribution.created_at,
+                    "received_via": entry.contribution.received_via,
                     "reason": entry.judgment.notes,
                     "judged_by": entry.judgment.judged_by,
                     "judged_at": entry.judgment.created_at,
@@ -4805,11 +4889,14 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
-        return {
+        result = {
             "scope_id": scope_id,
             "superseded_directive_id": directive_id,
             "directive": new_directive.model_dump(),
         }
+        if body.subject is not None and collapse(body.subject) != body.subject:
+            result["label_note"] = note_for("subject")
+        return result
 
     @application.post("/scopes/{scope_id}/directives/{directive_id}/retire")
     def retire_directive(

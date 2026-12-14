@@ -6,9 +6,11 @@ has an owner. The operator's steps are approvals on GitHub; nobody uploads to Py
 1. **Version branch → `dev`.** The architect merges `release/vX.Y.Z` into `dev`
    (`--no-ff`) and runs the full suite on the merged tree, with no deselects.
    `pyproject.toml` and `src/strata/__init__.py` already carry `X.Y.Z`.
-2. **Bump the version.** `pyproject.toml` and `src/strata/__init__.py` carry `X.Y.Z` before
+2. **Bump the version.** `pyproject.toml`, `src/strata/__init__.py` and both `version` fields
+   of `server.json` carry `X.Y.Z` before
    the PR is opened, not after. v1.13.0 reached its release PR still reading 1.12.0, caught
-   only because a verification printed `strata.__version__`; the suite does not check it.
+   only because a verification printed `strata.__version__`; the suite checks `server.json`
+   against `pyproject.toml`, not `strata.__version__` against the tag.
 3. **PR `dev` → `main`.** Factual notes: what shipped, the evidence, the known
    limits. Built from `CHANGELOG.md`'s "Unreleased" section, which is cleared
    once the release ships. The repository ruleset requires an approving

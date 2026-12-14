@@ -883,6 +883,9 @@ def chain_conflict_line(
     *, own_id: str, inherited_id: str, inherited_scope: str, scope_id: str, reason: str
 ) -> str:
     """The ``chain_changed`` conflict line for one own directive (ADR 0014 D8 (a))."""
+    from strata.ids import one_line  # noqa: PLC0415
+
+    inherited_scope, scope_id = one_line(inherited_scope), one_line(scope_id)
     return (
         f"Own directive {own_id} conflicts with newly inherited {inherited_id} "
         f"({inherited_scope}): {reason}. Where they conflict, the inherited directive "
@@ -893,6 +896,9 @@ def chain_conflict_line(
 
 def channel_removed_notice(*, own_id: str, source_scope: str, scope_id: str) -> str:
     """The ``channel_removed`` notice for one own directive adopted from the cut source."""
+    from strata.ids import one_line  # noqa: PLC0415
+
+    source_scope, scope_id = one_line(source_scope), one_line(scope_id)
     return (
         f"Own directive {own_id} was adopted from {source_scope}'s publication, which "
         f"{scope_id} no longer reads. It still binds. A session bound to {scope_id} "

@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
+from strata.single_line import collapse
+
 # ---------------------------------------------------------------------------
 # Types
 # ---------------------------------------------------------------------------
@@ -205,7 +207,8 @@ def make_session_id(scope_id: str, skill: str | None, *, ts: datetime | None = N
     timestamp = ts.strftime("%Y%m%d-%H%M%S")
     if skill is None:
         return f"sess_{scope_id}_{timestamp}"
-    return f"sess_{scope_id}_{skill}_{timestamp}"
+    # One line (spec 03a): a skill name with a line break must not put one in the session id.
+    return collapse(f"sess_{scope_id}_{skill}_{timestamp}") or f"sess_{scope_id}_{timestamp}"
 
 
 # ---------------------------------------------------------------------------

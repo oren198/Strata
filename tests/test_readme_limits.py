@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-_README = " ".join((Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8").split())
+_README = " ".join(
+    (Path(__file__).parent.parent / "REFERENCE.md").read_text(encoding="utf-8").split()
+)
 
 
 def test_the_office_note_limit_states_what_scope_descriptions_changed_and_what_they_did_not() -> (

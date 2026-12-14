@@ -50,6 +50,7 @@ import contextlib
 import json
 import logging
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -66,9 +67,19 @@ from strata.session_state import (
     sessions_dir_for,
     strict_blocks_so_far,
 )
+from strata.single_line import collapse
 
 if TYPE_CHECKING:
     from strata.session_state import SessionState
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover — Windows has no fcntl
+    # Windows keeps today's behaviour: the evaluator lock is created with ``O_EXCL`` and a stale
+    # one is reclaimed by check, unlink and create, without the guard flock below, so two hooks
+    # that both see a stale lock can still both win there. Deliberately not emulated with
+    # ``msvcrt.locking`` (see ``strata.locks``): a wrong lock is worse than a documented absence.
+    fcntl = None  # type: ignore[assignment]
 
 _logger = logging.getLogger("strata.freshness")
 
@@ -354,7 +365,7 @@ def _strata_session_id(env: dict[str, str], store: SessionStateStore | None = No
     the nearest one that has a session record; when none does, fall back to the
     plain parent-pid id.
     """
-    explicit = env.get("STRATA_AGENT_SESSION_ID", "")
+    explicit = collapse(env.get("STRATA_AGENT_SESSION_ID", ""))
     if explicit or store is None:
         return resolve_agent_session_id(env)
     pid: int | None = os.getppid()
@@ -383,11 +394,36 @@ def evaluator_lock_path(store: SessionStateStore, session_id: str) -> Path:
     return Path(str(store.path_for(session_id)) + ".eval.lock")
 
 
+#: The env var through which the hook hands its lock token to the detached evaluator, which
+#: releases the lock only if the file still holds that token.
+EVALUATOR_LOCK_TOKEN_ENV = "STRATA_EVALUATOR_LOCK_TOKEN"
+
+
+@contextlib.contextmanager
+def _lock_guard(lock_path: Path):  # noqa: ANN202
+    """An exclusive flock on ``<lock>.guard``, held only for the few file operations of an
+    acquire or a release, never while an evaluator runs. The guard file is never deleted, so
+    a waiter can never hold a flock on a file another process has unlinked. Without ``fcntl``
+    (Windows) there is no guard: today's behaviour, see the import above."""
+    if fcntl is None:
+        yield
+        return
+    guard = Path(str(lock_path) + ".guard")
+    guard.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(guard, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)  # closing the descriptor releases the flock
+
+
 def acquire_evaluator_lock(
     lock_path: Path,
     *,
     now: float | None = None,
     ttl_seconds: int = EVALUATOR_LOCK_TTL_SECONDS,
+    token: str | None = None,
 ) -> bool:
     """Atomically acquire the one-in-flight evaluator lock.
 
@@ -396,48 +432,68 @@ def acquire_evaluator_lock(
     is treated as stale (a crashed evaluator that never released it) and
     reclaimed: removed and re-created under this caller.
 
-    Uses ``O_CREAT | O_EXCL`` so exactly one of two concurrent turn-end hooks
-    can win the create — the atomicity is the guard against a per-turn evaluator
-    storm, not the TTL.
+    The whole check, unlink and create runs under an exclusive flock on
+    ``<lock>.guard``, and the lock's age is read again inside it, so two hooks that both
+    saw a stale lock cannot both win: the second reads the first's fresh lock and returns
+    ``False``. The create still uses ``O_CREAT | O_EXCL``. Without ``fcntl`` (Windows) there is
+    no guard and today's behaviour stays.
+
+    *token*, when given, is written into the lock file; :func:`release_evaluator_lock` with
+    that token removes the file only while it still holds it, so an evaluator that outlived
+    the TTL cannot remove its successor's lock.
     """
     now = time.time() if now is None else now
-    try:
-        return _create_lock(lock_path, now)
-    except FileExistsError:
-        pass
+    with _lock_guard(lock_path):
+        try:
+            return _create_lock(lock_path, now, token)
+        except FileExistsError:
+            pass
 
-    # A lock already exists — reclaim it only if it is older than the TTL.
-    try:
-        age = now - lock_path.stat().st_mtime
-    except OSError:
-        return False
-    if age < ttl_seconds:
-        return False
-    try:
-        lock_path.unlink()
-    except OSError:
-        return False
-    try:
-        return _create_lock(lock_path, now)
-    except FileExistsError:
-        # Another turn-end reclaimed it first; treat as held.
-        return False
+        # A lock already exists — reclaim it only if it is older than the TTL.
+        try:
+            age = now - lock_path.stat().st_mtime
+        except OSError:
+            return False
+        if age < ttl_seconds:
+            return False
+        try:
+            lock_path.unlink()
+        except OSError:
+            return False
+        try:
+            return _create_lock(lock_path, now, token)
+        except FileExistsError:
+            # Another turn-end reclaimed it first; treat as held.
+            return False
 
 
-def _create_lock(lock_path: Path, now: float) -> bool:
-    """Create *lock_path* exclusively, writing pid+timestamp. Raises on collision."""
+def _create_lock(lock_path: Path, now: float, token: str | None = None) -> bool:
+    """Create *lock_path* exclusively, writing pid+timestamp (and the token, on a second line).
+    Raises on collision."""
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     try:
-        os.write(fd, f"{os.getpid()} {now}\n".encode())
+        body = f"{os.getpid()} {now}\n" + (f"{token}\n" if token else "")
+        os.write(fd, body.encode())
     finally:
         os.close(fd)
     return True
 
 
-def release_evaluator_lock(lock_path: Path) -> None:
-    """Release the evaluator lock. Best-effort — a missing lock is not an error."""
-    with contextlib.suppress(OSError):
+def release_evaluator_lock(lock_path: Path, *, token: str | None = None) -> None:
+    """Release the evaluator lock. Best-effort — a missing lock is not an error.
+
+    With *token*, the file is removed only if it still holds that token (under the guard); a
+    lock another evaluator took over after this one outlived the TTL stays. With no token it
+    behaves as it always did."""
+    with contextlib.suppress(OSError), _lock_guard(lock_path):
+        if token is not None:
+            try:
+                held = lock_path.read_text(encoding="utf-8").split()
+            except OSError:
+                return
+            if token not in held[2:]:
+                return
         lock_path.unlink()
 
 
@@ -614,16 +670,22 @@ def run_stop_hook(
         return 0
 
     lock_path = evaluator_lock_path(store, session_id)
-    if not acquire_evaluator_lock(lock_path, now=now):
+    token = secrets.token_hex(16)
+    if not acquire_evaluator_lock(lock_path, now=now, token=token):
         # Another evaluator is already in flight for this session — do nothing.
         return 0
 
     try:
-        spawn_fn(session_id, hook_input.transcript_path, dict(env))  # type: ignore[arg-type]
+        # The detached evaluator releases the lock with this token, through its env.
+        spawn_fn(  # type: ignore[arg-type]
+            session_id,
+            hook_input.transcript_path,
+            {**dict(env), EVALUATOR_LOCK_TOKEN_ENV: token},
+        )
     except Exception as exc:  # noqa: BLE001 — spawn failure must not break the session
         _logger.debug("freshness hook: evaluator spawn failed: %s", exc)
         # The evaluator never started, so release the lock we just took.
-        release_evaluator_lock(lock_path)
+        release_evaluator_lock(lock_path, token=token)
     return 0
 
 
@@ -653,6 +715,12 @@ class EvaluatorDraft:
     content: str
     classification: Literal["directive", "context"]
     subject: str | None = None
+
+    def __post_init__(self) -> None:
+        # One line (spec 03a): a draft's subject comes from a model and goes into a prompt.
+        collapsed = collapse(self.subject)
+        if collapsed is not self.subject:
+            object.__setattr__(self, "subject", collapsed)
 
 
 # A draft function inspects the transcript tail and returns a draft to contribute
@@ -795,7 +863,7 @@ def run_evaluator(
         return "error"
     finally:
         if release_lock:
-            release_evaluator_lock(lock_path)
+            release_evaluator_lock(lock_path, token=env.get(EVALUATOR_LOCK_TOKEN_ENV))
 
 
 def _as_dt(now: float | None):

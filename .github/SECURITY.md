@@ -29,7 +29,14 @@ configured. A few things to keep in mind when assessing a report:
 - Secrets (e.g. `JUDGE_API_KEY`, or the deprecated `ANTHROPIC_API_KEY`) are read
   from environment variables or a local `.env` file and must never be
   committed. `.env` and `*.db`/`*.sqlite*` files are git-ignored by design.
-- The FastAPI surface and Console are intended for **local** use; exposing them
-  on an untrusted network is out of the supported configuration.
+- The FastAPI surface and Console are intended for **local** use. `strata start` refuses requests
+  that another web site caused and `Host` names that are not this machine's own network, and with
+  `--require-token` asks for a token; on a non-loopback `--host` it warns that anyone who can reach
+  the port can read every scope, change directives and rewrite the fleet, and that traffic is not
+  encrypted. Exposing the Console on an untrusted network is still out of the supported
+  configuration. An embedding host that serves `strata.app:app` itself is not covered unless it
+  calls `protect_console`. Read "What stays open" in
+  [Who can reach the Console](https://github.com/oren198/Strata/blob/main/REFERENCE.md#who-can-reach-the-console)
+  before reporting something it already lists.
 
 Thanks for helping keep Strata and its users safe.

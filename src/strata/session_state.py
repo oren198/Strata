@@ -56,6 +56,9 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
+from strata.safe_paths import UnsafeIdError, contained_path
+from strata.single_line import collapse
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -149,7 +152,9 @@ def resolve_agent_session_id(env: dict[str, str] | None = None) -> str:
     as a hard collision risk here.
     """
     env = os.environ if env is None else env
-    explicit = env.get("STRATA_AGENT_SESSION_ID", "")
+    # One line (spec 03a): the server, the Stop hook, launch and the CLI all come through here,
+    # so a multi-line explicit id still names one session. An id with nothing left is unset.
+    explicit = collapse(env.get("STRATA_AGENT_SESSION_ID", ""))
     if explicit:
         return explicit
     return f"sess_auto_{os.getppid()}"
@@ -160,7 +165,7 @@ def session_id_is_auto(env: dict[str, str] | None = None) -> bool:
     ``STRATA_AGENT_SESSION_ID``). Only an auto id is tied to a harness process, so only then do
     binding persistence and reconnect continuity apply."""
     env = os.environ if env is None else env
-    return not env.get("STRATA_AGENT_SESSION_ID", "")
+    return not collapse(env.get("STRATA_AGENT_SESSION_ID", ""))
 
 
 #: The harnesses a session's state can name. ``unknown`` is a client that
@@ -345,7 +350,7 @@ class SessionStateStore:
 
     def path_for(self, session_id: str) -> Path:
         """Return the deterministic path for *session_id*'s state file (no I/O)."""
-        return self._dir / f"{session_id}.json"
+        return contained_path(self._dir, f"{session_id}.json")
 
     def lock_path_for(self, session_id: str) -> Path:
         """Return the path of *session_id*'s advisory lock file (no I/O).
@@ -356,7 +361,7 @@ class SessionStateStore:
         keeps it out of :meth:`all_states`' ``*.json`` scan and distinct from the
         evaluator's own ``.json.eval.lock`` (:mod:`strata.freshness`).
         """
-        return self._dir / f"{session_id}.json.lock"
+        return contained_path(self._dir, f"{session_id}.json.lock")
 
     @contextmanager
     def _locked(self, session_id: str) -> Iterator[None]:
@@ -393,7 +398,10 @@ class SessionStateStore:
         raised — this store is a best-effort measurement substrate, never a
         source of truth that a read or contribution should fail on.
         """
-        path = self.path_for(session_id)
+        try:
+            path = self.path_for(session_id)
+        except UnsafeIdError:  # an id that names no file inside the folder has no state
+            return None
         if not path.exists():
             return None
         try:
@@ -626,7 +634,7 @@ class SessionStateStore:
     def _next_archive_path(self, session_id: str) -> Path:
         """First unused ``<id>.rolled-<n>.json`` path (matched by the ``*.json`` scan)."""
         n = 1
-        while (path := self._dir / f"{session_id}.rolled-{n}.json").exists():
+        while (path := contained_path(self._dir, f"{session_id}.rolled-{n}.json")).exists():
             n += 1
         return path
 

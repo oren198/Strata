@@ -67,6 +67,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from strata.fleet_config import FleetConfig
+from strata.single_line import collapse
 from strata.summary_store import SummaryStore
 
 # ---------------------------------------------------------------------------
@@ -243,6 +244,11 @@ class Contribution:
     fulfils: str | None = None
     """The id of a judged-condition directive this contribution is evidence for (migration
     0026); validated at the write boundary (`strata.forgetting.validate_fulfils`)."""
+    received_via: str | None = None
+    """How the contribution reached the record (migration 0030, ADR 0019 D5): ``"http"`` for one
+    sent to ``POST /contribute``, ``"http+token"`` when that request also carried the Console token,
+    and ``None`` for everything else. A mark for the people who read the record: it is never part
+    of a prompt, and nothing decides anything by it."""
 
 
 @dataclass(frozen=True)
@@ -1159,6 +1165,7 @@ class RecordStore:
         adopted_from: str | None = None,
         ends: str | None = None,
         fulfils: str | None = None,
+        received_via: str | None = None,
     ) -> Contribution:
         """Append a contribution to the scope's immutable record and return it.
 
@@ -1224,6 +1231,7 @@ class RecordStore:
             adopted_from=adopted_from,
             ends=ends,
             fulfils=fulfils,
+            received_via=received_via,
         )
         self._conn.commit()
         return self._fetch_contribution(contribution_id)
@@ -1243,6 +1251,7 @@ class RecordStore:
         adopted_from: str | None = None,
         ends: str | None = None,
         fulfils: str | None = None,
+        received_via: str | None = None,
     ) -> str:
         """INSERT one contribution row and return its id. Does NOT commit.
 
@@ -1252,6 +1261,10 @@ class RecordStore:
         0014 D5) — can put both inside a single transaction.
         """
         contribution_id = _new_contribution_id()
+        # Labels sit on one line (spec 03a): every writer of a contribution goes through here.
+        subject = collapse(subject)
+        skill = collapse(contributor.skill)
+        session_id = collapse(contributor.session_id) or ""
         self._conn.execute(
             """
             INSERT INTO contributions (
@@ -1259,8 +1272,9 @@ class RecordStore:
                 subject, supersedes,
                 contributor_scope_id, contributor_skill,
                 contributor_session_id, contributor_ts,
-                acted_on, acted_on_operator_item, raised_from, adopted_from, ends, fulfils
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                acted_on, acted_on_operator_item, raised_from, adopted_from, ends, fulfils,
+                received_via
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 contribution_id,
@@ -1270,8 +1284,8 @@ class RecordStore:
                 subject,
                 supersedes,
                 contributor.scope_id,
-                contributor.skill,
-                contributor.session_id,
+                skill,
+                session_id,
                 contributor.ts,
                 acted_on,
                 acted_on_operator_item,
@@ -1279,6 +1293,7 @@ class RecordStore:
                 adopted_from,
                 ends,
                 fulfils,
+                received_via,
             ),
         )
         return contribution_id
@@ -1304,7 +1319,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -1348,7 +1363,7 @@ class RecordStore:
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
-                   c.ends, c.fulfils,
+                   c.ends, c.fulfils, c.received_via,
                    c.contributor_scope_id, c.contributor_skill,
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at
@@ -1381,7 +1396,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -1411,7 +1426,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -2042,7 +2057,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -2144,7 +2159,7 @@ class RecordStore:
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
-                   c.ends, c.fulfils,
+                   c.ends, c.fulfils, c.received_via,
                    c.contributor_scope_id, c.contributor_skill,
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at,
@@ -2225,7 +2240,7 @@ class RecordStore:
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
-                   ends, fulfils,
+                   ends, fulfils, received_via,
                    contributor_scope_id, contributor_skill,
                    contributor_session_id, contributor_ts,
                    created_at
@@ -2342,7 +2357,7 @@ class RecordStore:
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
-                   c.ends, c.fulfils,
+                   c.ends, c.fulfils, c.received_via,
                    c.contributor_scope_id, c.contributor_skill,
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at,
@@ -2388,7 +2403,7 @@ class RecordStore:
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
-                   c.ends, c.fulfils,
+                   c.ends, c.fulfils, c.received_via,
                    c.contributor_scope_id, c.contributor_skill,
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at
@@ -2456,7 +2471,7 @@ class RecordStore:
                 id, act, target_scope_id, kind, content, subject, supersedes, retires
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (act_id, act, target_scope_id, kind, content, subject, supersedes, retires),
+            (act_id, act, target_scope_id, kind, content, collapse(subject), supersedes, retires),
         )
         self._conn.commit()
         return self._fetch_operator_act(act_id)
@@ -3703,13 +3718,13 @@ class RecordStore:
                 act,
                 kind,
                 content,
-                subject,
+                collapse(subject),
                 anchors_json,
                 withdraws,
                 trigger,
                 proposer.scope_id,
-                proposer.skill,
-                proposer.session_id,
+                collapse(proposer.skill),
+                collapse(proposer.session_id) or "",
                 proposer.ts,
                 origin_scope_id,
                 relay_scope_id,
@@ -4343,7 +4358,7 @@ def is_engine_note(subject: str | None) -> bool:
     pending counts. The judge digest does not: its recency window still
     reports the row as ``pending``.
     """
-    return subject == ENGINE_NOTE_SUBJECT
+    return collapse(subject) == ENGINE_NOTE_SUBJECT  # both sides on one line (spec 03a)
 
 
 def engine_note_rejudge_message(contribution_id: str) -> str:

@@ -118,6 +118,7 @@ from strata.session_state import (
     sessions_dir_for,
 )
 from strata.settings import get_settings
+from strata.single_line import collapse_noting, reserved_skill_warning
 from strata.summary_store import ScopeSummary, SummaryStore
 
 # ---------------------------------------------------------------------------
@@ -267,7 +268,12 @@ def _drain_for_read(fleet, scope_id: str) -> tuple[int, list]:
     # drain that has one. Nothing is attempted, so no attempt row is written
     # — a judge that was never configured is not a judge outage
     # (implementation pin 4).
-    if not (_settings.judge_api_key or _settings.anthropic_api_key):
+    # a refused key is "no key": use the resolved key whenever the settings object has one
+    if hasattr(_settings, "effective_judge_key"):
+        usable_key = _settings.effective_judge_key
+    else:
+        usable_key = _settings.judge_api_key or _settings.anthropic_api_key
+    if not usable_key:
         outcome = drain_scope(
             scope_id,
             fleet=fleet,
@@ -2507,6 +2513,13 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
         # Present only when the drain left something owed — see
         # strata_read_perspective for why an absent key means "nothing owed".
         result["refresh_pending"] = refresh_pending
+    bound_labels: list[str] = []
+    collapse_noting(_AGENT_SKILL, "skill", bound_labels)
+    if bound_labels:
+        result["label_note"] = " ".join(bound_labels)
+    reserved = reserved_skill_warning(_AGENT_SKILL)
+    if reserved is not None:
+        result["warning"] = reserved
     if _STARTUP_ERRORS_CONFIG:
         result["config_notice"] = (
             "Binding succeeded, but memory tools remain gated: "
@@ -2667,10 +2680,13 @@ async def strata_contribute(
         )
 
     ts = datetime.now(UTC).isoformat()
+    # Labels sit on one line (spec 03a): nothing is refused, and the result says what changed.
+    label_notes: list[str] = []
+    subject = collapse_noting(subject, "subject", label_notes)
     contributor = ContributorRef(
         scope_id=agent_scope,
-        skill=agent_skill,
-        session_id=agent_session_id,
+        skill=collapse_noting(agent_skill, "skill", label_notes),
+        session_id=collapse_noting(agent_session_id, "session id", label_notes) or "",
         ts=ts,
     )
 
@@ -2756,6 +2772,8 @@ async def strata_contribute(
     )
     if relation:
         result["relation"] = relation
+    if label_notes:
+        result["label_note"] = " ".join(label_notes)
     return _attach_fleet_notice(result)
 
 
@@ -3172,10 +3190,12 @@ async def strata_publish(
         _check_entitled_relay_source(fleet, agent_scope, relay_source_scope_id)
 
     ts = datetime.now(UTC).isoformat()
+    label_notes: list[str] = []
+    subject = collapse_noting(subject, "subject", label_notes)
     proposer = ContributorRef(
         scope_id=agent_scope,
-        skill=agent_skill,
-        session_id=agent_session_id,
+        skill=collapse_noting(agent_skill, "skill", label_notes),
+        session_id=collapse_noting(agent_session_id, "session id", label_notes) or "",
         ts=ts,
     )
 
@@ -3200,7 +3220,10 @@ async def strata_publish(
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
 
-    return _attach_fleet_notice(_publication_result(outcome))
+    result = _publication_result(outcome)
+    if label_notes:
+        result["label_note"] = " ".join(label_notes)
+    return _attach_fleet_notice(result)
 
 
 # ---------------------------------------------------------------------------

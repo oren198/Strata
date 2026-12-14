@@ -74,6 +74,7 @@ from strata.lineage import (
 )
 from strata.operator import OperatorItem
 from strata.record_store import Contribution, ContributorRef, RecentContribution, verdict_admits
+from strata.single_line import collapse
 from strata.summary_store import (
     Directive,
     EndCondition,
@@ -1981,7 +1982,7 @@ def _parse_directive_ops(  # noqa: ANN001 — raw tool-call field
         op = DirectiveOp(
             op=kind,
             content=entry.get("content"),
-            subject=entry.get("subject"),
+            subject=collapse(entry.get("subject")),
             supersedes=entry.get("supersedes"),
             id=entry.get("id"),
             changed_circumstance=(
@@ -2171,6 +2172,152 @@ def _partition_ops(
     return applicable, invalid
 
 
+def _kept_context_note(directive_id: str) -> str:
+    return (
+        f"Engine: the removal of the directive {directive_id} was not applied, because the "
+        "judge accepted the contribution as context."
+    )
+
+
+def _kept_publish_note(reference: str) -> str:
+    return (
+        f"Engine: the reference to {reference} was removed from the new directive, because "
+        f"{reference} is not a directive of this scope."
+    )
+
+
+def _summary_directive_ids(summary: ScopeSummary | None) -> set[str]:
+    return {d.id for d in summary.directives} if summary is not None else set()
+
+
+def _single_admitting(ops: Sequence[DirectiveOp], owner: str | None) -> bool:
+    """Does *owner* have exactly one ``append``/``publish`` in the answer? Only then is a
+    publish's reference cleared or rescued (spec 10 revision 2): with two or more, the engine
+    cannot tell which one the judge meant, so every operation is treated as it always was."""
+    return sum(1 for op in ops if op.op in _ADMITTING_OPS and op.contribution_id == owner) == 1
+
+
+def _targets(ops: Sequence[DirectiveOp]) -> set[str]:
+    return {target for op in ops if (target := _op_target_id(op)) is not None}
+
+
+def _clean_repeated_removals(
+    ops: Sequence[DirectiveOp],
+    *,
+    directive_of: Callable[[DirectiveOp], bool | None],
+    available: Collection[str],
+) -> tuple[list[DirectiveOp], list[tuple[DirectiveOp, str | None]], list[tuple[str | None, str]]]:
+    """Read one contribution's removal said twice (spec 10), once, when the answer is read.
+
+    The judge sends ``supersede(old)`` and ``publish(new, supersedes old)`` for one replacement,
+    although the prompt asks it to name each id once. When an earlier ``supersede`` or ``retire``
+    of the same contribution already removes the directive a ``publish`` names in ``supersedes``,
+    and that contribution has exactly one ``append``/``publish`` in the answer:
+
+    * if it was accepted as a directive, the ``publish`` loses its ``supersedes`` (the removal is
+      already listed, once);
+    * if it was accepted as context, nothing here may become binding that was not before: the
+      ``publish`` and every ``supersede``/``retire`` of that id by that contribution are
+      dropped, and the old directive stays.
+
+    *directive_of* says whether an op's contribution was accepted as a directive (``True``), as
+    context (``False``), or is unknown (``None``: left alone). *available* are the directive ids
+    in the summary before the change; the "kept" note is written only for one of them that is
+    still there after it. Returns the operations to go on with, the dropped ones with their
+    owner, and the ``(owner, note)`` engine notes.
+    """
+    available_ids = set(available)
+    removed_at: dict[tuple[str | None, str], list[int]] = {}
+    cleared: dict[int, DirectiveOp] = {}
+    dropped_at: set[int] = set()
+    kept_ids: list[tuple[str | None, str]] = []
+    for index, op in enumerate(ops):
+        owner = op.contribution_id
+        if op.op in _ID_ADDRESSED_OPS and op.id is not None:
+            removed_at.setdefault((owner, op.id), []).append(index)
+            continue
+        if op.op != "publish" or op.supersedes is None:
+            continue
+        earlier = removed_at.get((owner, op.supersedes))
+        accepted_as_directive = directive_of(op)
+        if (
+            not earlier
+            or accepted_as_directive is None
+            or op.supersedes not in available_ids
+            or not _single_admitting(ops, owner)
+        ):
+            continue
+        if accepted_as_directive:
+            cleared[index] = op.model_copy(update={"supersedes": None})
+        else:
+            dropped_at.update((*earlier, index))
+            kept_ids.append((owner, op.supersedes))
+    result = [cleared.get(i, op) for i, op in enumerate(ops) if i not in dropped_at]
+    dropped = [(ops[i], ops[i].contribution_id) for i in sorted(dropped_at)]
+    still = _targets(result)
+    kept = [
+        (owner, _kept_context_note(x))
+        for owner, x in kept_ids
+        if x in available_ids and x not in still
+    ]
+    return result, dropped, kept
+
+
+def _resolve_after_reask(
+    ops: Sequence[DirectiveOp],
+    invalid: Sequence[DirectiveOp],
+    *,
+    directive_of: Callable[[DirectiveOp], bool | None],
+    available: Collection[str],
+    member_ids: Collection[str] | None = None,
+) -> tuple[list[DirectiveOp], list[DirectiveOp], list[tuple[str | None, str]]]:
+    """What stands after the one corrective re-ask failed (spec 10, ADR 0011 D1).
+
+    A ``publish`` of a contribution accepted as a directive, whose only fault is a ``supersedes``
+    that is not in the summary, and which is that contribution's only ``append``/``publish``,
+    keeps its directive and loses the reference. Every other invalid op is dropped, as before,
+    and a ``supersede`` whose owner is left with no ``append`` or ``publish`` is dropped too:
+    supersession replaces, so the old directive stays. *member_ids*, in a batch, are the members
+    an op may name; a ``publish`` naming none stays dropped. *available* are the directive ids
+    in the summary before the change: the "kept" note is written only for one of them that is
+    still there after it. Returns ``(ops to apply, ops dropped, [(owner, engine note)])``.
+    """
+    invalid_ids = {id(op) for op in invalid}
+    standing: list[DirectiveOp] = []
+    dropped: list[DirectiveOp] = []
+    notes: list[tuple[str | None, str]] = []
+    for op in ops:
+        if id(op) not in invalid_ids:
+            standing.append(op)
+        elif (
+            op.op == "publish"
+            and op.supersedes is not None
+            and (member_ids is None or op.contribution_id in member_ids)
+            and directive_of(op) is True
+            and _single_admitting(ops, op.contribution_id)
+        ):
+            standing.append(op.model_copy(update={"supersedes": None}))
+            notes.append((op.contribution_id, _kept_publish_note(op.supersedes)))
+        else:
+            dropped.append(op)
+    admitting = {op.contribution_id for op in standing if op.op in _ADMITTING_OPS}
+    final = [
+        op for op in standing if not (op.op == "supersede" and op.contribution_id not in admitting)
+    ]
+    still = _targets(final)
+    for op in standing:
+        if op.op == "supersede" and op.contribution_id not in admitting:
+            dropped.append(op)
+            if (
+                directive_of(op) is False
+                and op.id is not None
+                and op.id in set(available)
+                and op.id not in still
+            ):
+                notes.append((op.contribution_id, _kept_context_note(op.id)))
+    return final, dropped, notes
+
+
 def _contribution_end_condition(contribution: Contribution) -> EndCondition | None:
     """The end condition a contribution carries for the directive it creates (validated at the
     write boundary; an unreadable value is dropped rather than failing the judgment)."""
@@ -2287,9 +2434,9 @@ def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
     return Directive(
         id=contribution.id,
         content=content,
-        subject=subject,
+        subject=collapse(subject),
         source_scope_id=contribution.contributor.scope_id,
-        source_skill=contribution.contributor.skill,
+        source_skill=collapse(contribution.contributor.skill),
         created_at=contribution.created_at,
         adopted_from=contribution.adopted_from,
         end_condition=_contribution_end_condition(contribution),
@@ -2436,6 +2583,12 @@ class _AmendmentJudgment(BaseModel):
     remained after the one corrective re-ask: the judge returned the amendment unchanged and the
     engine kept it (the judge's call). Never repaired mechanically: a label the engine inserted on
     a false match would be a false attribution."""
+
+    engine_notes: list[str] = Field(default_factory=list)
+    """Engine-written notes about what became of a directive operation (spec 10), without the
+    brackets: a directive stored with its reference removed, or an old directive kept because
+    the contribution was accepted as context. Kept apart from :attr:`dropped_ops`, which names
+    only operations that were NOT applied, because people search the record for those."""
 
     protocol_notes: list[str] = Field(default_factory=list)
     """What the engine repaired about the judge's PROTOCOL, not its judgment.
@@ -2982,6 +3135,11 @@ def _with_protocol_notes(reasoning: str, protocol_notes: Sequence[str]) -> str:
     return "".join([reasoning, *(f" [{note}]" for note in protocol_notes)])
 
 
+def _with_engine_notes(reasoning: str, notes: Sequence[str]) -> str:
+    """Return *reasoning* plus one bracketed engine note per entry (spec 10)."""
+    return "".join([reasoning, *(f" [{note}]" for note in notes)])
+
+
 def _with_dropped_note(reasoning: str, dropped_ops: Sequence[str]) -> str:
     """Return *reasoning* plus the mechanical note naming the dropped ops.
 
@@ -3247,7 +3405,10 @@ class ScopeManagerJudgment(_AmendmentJudgment):
                         _with_superseded_context_note(
                             _with_dropped_context_note(
                                 _with_dropped_sources_note(
-                                    _with_dropped_note(self.reasoning, self.dropped_ops),
+                                    _with_engine_notes(
+                                        _with_dropped_note(self.reasoning, self.dropped_ops),
+                                        self.engine_notes,
+                                    ),
                                     self.dropped_context_sources,
                                 ),
                                 self.dropped_new_context,
@@ -3337,6 +3498,9 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
     dropped_ops_by_contribution: dict[str, list[str]] = Field(default_factory=dict)
     """Dropped ops (rendered) keyed by the contribution whose record notes them."""
 
+    engine_notes_by_contribution: dict[str, list[str]] = Field(default_factory=dict)
+    """:attr:`engine_notes`, keyed by the member whose record carries each one."""
+
     inherited_relations: list[dict] = Field(default_factory=list)
     """#242: one outcome dict per member the context re-ask fired for (same
     shape as :attr:`ScopeManagerJudgment.inherited_relation`)."""
@@ -3399,7 +3563,10 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
         verdict = next((v for v in self.verdicts if v.contribution_id == contribution_id), None)
         reasoning = verdict.reasoning if verdict is not None else ""
         dropped = self.dropped_ops_by_contribution.get(contribution_id, [])
-        notes = _with_dropped_note(reasoning, dropped)
+        notes = _with_engine_notes(
+            _with_dropped_note(reasoning, dropped),
+            self.engine_notes_by_contribution.get(contribution_id, []),
+        )
         if verdict is not None and verdict.decision != "decline":
             notes = _with_dropped_sources_note(notes, self.dropped_context_sources)
             # Same rule, same reason: the amendment is the batch's one
@@ -3486,6 +3653,11 @@ class BootstrapJudgment(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def _who(contributor) -> str | None:  # noqa: ANN001 — ContributorRef
+    """The label a note names a contributor by: the skill, else the session id, on one line."""
+    return collapse(contributor.skill) or collapse(contributor.session_id)
+
+
 def _render_contributor(contributor) -> str:  # noqa: ANN001 — ContributorRef, avoids import cycle
     """Render a contribution's provenance line for the judge (issue #121).
 
@@ -3495,7 +3667,9 @@ def _render_contributor(contributor) -> str:  # noqa: ANN001 — ContributorRef,
     their own.
     """
     if contributor.skill:
-        return f"skill={contributor.skill} scope={contributor.scope_id} at={contributor.ts}"
+        return (
+            f"skill={collapse(contributor.skill)} scope={contributor.scope_id} at={contributor.ts}"
+        )
     return f"scope={contributor.scope_id} at={contributor.ts}"
 
 
@@ -3536,7 +3710,7 @@ def _render_digest_row(row: RecentContribution, *, verbatim: bool) -> str:
         state_text = f"state={row.state}"
         decision_text = f"decision={row.decision or '(none)'}"
     return (
-        f"[{c.id}] at={c.created_at} subject={c.subject or '(none)'} "
+        f"[{c.id}] at={c.created_at} subject={collapse(c.subject) or '(none)'} "
         f"{state_text} {decision_text} "
         f"reasoning={strip_notes_for_judge(row.judgment_notes or '') or '(none)'} "
         f"content={content!r}"
@@ -3672,8 +3846,8 @@ def _render_directives_only(directives: Sequence[Directive]) -> str:
     lines: list[str] = []
     for directive in directives:
         lines.append(f"### [{directive.id}] {directive.content}")
-        if directive.subject:
-            lines.append(f"- subject: {directive.subject}")
+        if collapse(directive.subject):
+            lines.append(f"- subject: {collapse(directive.subject)}")
         lines.append(
             f"- source: scope={directive.source_scope_id} · at={directive.created_at}"
             f"{adopted_suffix(directive)}"
@@ -3702,7 +3876,7 @@ def _render_operator_memory(
     lines = ["OPERATOR MEMORY (binding this scope — verbatim, from the operator stratum)"]
     for attachment_scope_id, items in operator_memory:
         for item in items:
-            subject_part = f" subject={item.subject}" if item.subject else ""
+            subject_part = f" subject={collapse(item.subject)}" if collapse(item.subject) else ""
             lines.append(
                 f"[{item.id}] ({item.kind}, attached at {attachment_scope_id}){subject_part} "
                 f"{item.content}"
@@ -3724,7 +3898,7 @@ def _render_published_item(item: _PublishedItemLike) -> str:
     depends on. Omitted entirely for a non-relay item (``origin_scope_id``
     is ``None``), including every item that predates this release (D7).
     """
-    subject_part = f" subject={item.subject}" if item.subject else ""
+    subject_part = f" subject={collapse(item.subject)}" if collapse(item.subject) else ""
     anchors_part = f" anchors={list(item.anchors)}"
     origin_part = (
         f" (relayed — origin={item.origin_scope_id}, via={item.relay_scope_id})"
@@ -3900,9 +4074,9 @@ def _provenance_line(contributor: ContributorRef, op_list: str) -> str:
     nothing the judge wrote — so the record's account of who changed the
     directives does not rest on the judge's wording.
     """
-    skill = contributor.skill or "(no skill)"
+    skill = collapse(contributor.skill) or "(no skill)"
     return (
-        f"{_PROVENANCE_OPEN}{skill} (session {contributor.session_id}"
+        f"{_PROVENANCE_OPEN}{skill} (session {collapse(contributor.session_id)}"
         f"{_PROVENANCE_BOUND}{contributor.scope_id}: {op_list}{_PROVENANCE_CLOSE}"
     )
 
@@ -4082,7 +4256,7 @@ def _held_report_line(contribution: Contribution, directive_ids: Sequence[str]) 
     by the engine, never by the judge, so the claim cannot enter context as
     unattributed fact.
     """
-    who = contribution.contributor.skill or contribution.contributor.session_id
+    who = _who(contribution.contributor)
     tail = (
         f"directive {', '.join(directive_ids)} stands."
         if directive_ids
@@ -4269,7 +4443,7 @@ def _render_contribution_block(
     return (
         f"- id: {contribution.id}\n"
         f"- proposed classification: {contribution.proposed_classification}\n"
-        f"- subject: {contribution.subject or '(none)'}\n"
+        f"- subject: {collapse(contribution.subject) or '(none)'}\n"
         f"- supersedes: {contribution.supersedes or '(none)'}\n"
         f"{_render_forgetting_lines(contribution)}"
         f"{_render_adoption_line(adopted)}"
@@ -4302,7 +4476,7 @@ def _render_adoption_line(adopted: Contribution | None) -> str:
     """The NEW-CONTRIBUTION line naming the proposal a contribution adopts, or ``""``."""
     if adopted is None:
         return ""
-    who = adopted.contributor.skill or adopted.contributor.session_id
+    who = _who(adopted.contributor)
     return (
         f"- adopts proposal {adopted.id} by {who} ({adopted.contributor.scope_id}): "
         f"{adopted.content.strip()}\n"
@@ -4334,7 +4508,7 @@ def _render_outcome_block(target: ActedOnTarget) -> str:
         "\n"
         "ITEM ACTED ON (verbatim, as currently held):\n"
         f"- id: {c.id}\n"
-        f"- subject: {c.subject or '(none)'}\n"
+        f"- subject: {collapse(c.subject) or '(none)'}\n"
         f"- current judgment: {target.decision}\n"
         f"- contributor: {_render_contributor(c.contributor)}\n"
         "- content:\n"
@@ -4398,7 +4572,7 @@ def _render_directive_outcome_block(target: ActedOnTarget) -> str:
         "\n"
         "DIRECTIVE ACTED ON (verbatim, as currently held):\n"
         f"- id: {target.target_id}\n"
-        f"- subject: {target.target_subject or '(none)'}\n"
+        f"- subject: {collapse(target.target_subject) or '(none)'}\n"
         f"- issuer: {issuer}\n"
         f"{contributor_line}"
         "- content:\n"
@@ -7664,7 +7838,9 @@ def _inherited_hold_note(directive_id: str, origin: str) -> str:
     """#244 step 1 (the philosopher's ruling A, c_6894f2b1d28a11ea): the engine's reason when a
     child's directive changes an inherited one. The exception belongs to the scope that owns
     the rule, so the contribution is declined and pointed there."""
-    owner = "the operator" if origin.startswith("operator") else origin
+    # the operator's own origin is "operator, <scope>" (_operator_origin); a scope merely NAMED
+    # "operator" or "operator-tools" is a scope
+    owner = "the operator" if origin.startswith("operator, ") else origin
     return (
         f"Contradicts inherited {directive_id} ({origin}). "
         f"An exception to it is {owner}'s to make; propose it there."
@@ -9733,10 +9909,15 @@ class ScopeManager:
         # Fail with an actionable message when no API key is available — the
         # SDK's own error never names the env var the user needs.
         if getattr(self._client, "api_key", None) is None:
+            from strata.settings import judge_no_key_message  # noqa: PLC0415
+
             raise RuntimeError(
-                "JUDGE_API_KEY is not set (ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY "
-                "also work, deprecated) — export it or add it to .env. "
-                "The scope-manager cannot judge contributions without it."
+                judge_no_key_message(self._client)
+                or (
+                    "JUDGE_API_KEY is not set (ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY "
+                    "also work, deprecated) — export it or add it to .env. "
+                    "The scope-manager cannot judge contributions without it."
+                )
             )
 
         user_message = _build_user_message(
@@ -10270,14 +10451,14 @@ class ScopeManager:
                 # c_9b1d2a2b136c4d96: the author's word as of the reading, never
                 # "<scope> holds/decided". Context only, like every informant claim.
                 engine_line = (
-                    f"{new_contribution.contributor.skill} "
+                    f"{collapse(new_contribution.contributor.skill)} "
                     f"({new_contribution.contributor.scope_id}) reports reading {informant_span}'s "
                     f"document ({telling_span.strip()}); as of that reading it says: "
                     f"{new_contribution.content}"
                 )
             else:
                 engine_line = (
-                    f"{new_contribution.contributor.skill} "
+                    f"{collapse(new_contribution.contributor.skill)} "
                     f"({new_contribution.contributor.scope_id}) "
                     f"reports that {informant_span} ({', '.join(s.id for s in matched)}) said: "
                     f"{new_contribution.content}"
@@ -10739,7 +10920,7 @@ class ScopeManager:
         for v in verdicts:
             if v.decision == "accept_as_context":
                 member = contributions[v.contribution_id]
-                who = member.contributor.skill or member.contributor.session_id
+                who = _who(member.contributor)
                 context = _append_line(
                     context,
                     f"[{member.id}] {who} ({member.contributor.scope_id}) "
@@ -10824,7 +11005,7 @@ class ScopeManager:
             else _append_line(
                 current_summary.context,
                 f"[{new_contribution.id}] "
-                f"{new_contribution.contributor.skill or new_contribution.contributor.session_id}"
+                f"{_who(new_contribution.contributor)}"
                 f" ({scope.id}) observed: {new_contribution.content.strip()}",
             )
         )
@@ -10875,7 +11056,7 @@ class ScopeManager:
             else _append_line(
                 previous,
                 f"[{new_contribution.id}] "
-                f"{new_contribution.contributor.skill or new_contribution.contributor.session_id}"
+                f"{_who(new_contribution.contributor)}"
                 f" ({new_contribution.contributor.scope_id}) reports (hearsay): "
                 f"{new_contribution.content.strip()}",
             )
@@ -10951,7 +11132,7 @@ class ScopeManager:
         for cid in notes:
             if judgment.new_context is None:
                 member = contributions[cid]
-                who = member.contributor.skill or member.contributor.session_id
+                who = _who(member.contributor)
                 context = _append_line(
                     context, f"[{member.id}] {who} ({scope.id}) observed: {member.content.strip()}"
                 )
@@ -12645,7 +12826,7 @@ class ScopeManager:
             # The judge's claim of an exception, with no engine evidence: the text is
             # kept as context under an attributed line, the directive ops are removed.
             note = _directive_relation_note(outcome)
-            who = contribution.contributor.skill or contribution.contributor.session_id
+            who = _who(contribution.contributor)
             previous = current_summary.context if current_summary is not None else ""
             context = _append_line(
                 previous,
@@ -12740,7 +12921,7 @@ class ScopeManager:
             for v in verdicts:
                 if v.decision == "accept_as_context":
                     member = contributions[v.contribution_id]
-                    who = member.contributor.skill or member.contributor.session_id
+                    who = _who(member.contributor)
                     if v.contribution_id in held_out:
                         context = _append_line(
                             context,
@@ -12841,7 +13022,7 @@ class ScopeManager:
             for v in verdicts:
                 if v.decision == "accept_as_context" and v.contribution_id not in held:
                     member = contributions[v.contribution_id]
-                    who = member.contributor.skill or member.contributor.session_id
+                    who = _who(member.contributor)
                     if v.contribution_id in departed:
                         line = with_departure_label(
                             member.content.strip(), _departure_label_for(outcomes[member.id])
@@ -13003,6 +13184,9 @@ class ScopeManager:
                 dropped_new_context=judgment.dropped_new_context,
                 dropped_ops_by_contribution=(
                     {only.id: list(judgment.dropped_ops)} if judgment.dropped_ops else {}
+                ),
+                engine_notes_by_contribution=(
+                    {only.id: list(judgment.engine_notes)} if judgment.engine_notes else {}
                 ),
                 inherited_holds=judgment.inherited_holds,
                 inherited_relations=(
@@ -13462,6 +13646,24 @@ class ScopeManager:
         ops, structure_notes = _drop_structure_ops(ops, structure)
         protocol_notes = [*protocol_notes, *structure_notes]
 
+        # Spec 10, exactly as on the single path, member by member.
+        decisions = {v.contribution_id: v.decision for v in verdicts}
+        ops, repeated, kept = _clean_repeated_removals(
+            ops,
+            directive_of=lambda op: (
+                None
+                if decisions.get(op.contribution_id or "") is None
+                else decisions[op.contribution_id or ""] == "accept_as_directive"
+            ),
+            available=_summary_directive_ids(current_summary),
+        )
+        engine_notes_by_contribution: dict[str, list[str]] = {}
+        for op, owner in repeated:
+            dropped.append(op.describe())
+            dropped_by_contribution.setdefault(owner or "", []).append(op.describe())
+        for owner, note in kept:
+            engine_notes_by_contribution.setdefault(owner or "", []).append(note)
+
         # ADR 0014 D2 (amended 2026-09-08, #198 third form), exactly as on the
         # single path: a refresh on additions alone has nothing of this
         # scope's own to reconcile, so its context is locked.
@@ -13485,6 +13687,7 @@ class ScopeManager:
             dropped_ops=dropped,
             dropped_new_context=dropped_new_context,
             dropped_ops_by_contribution=dropped_by_contribution,
+            engine_notes_by_contribution=engine_notes_by_contribution,
             withdraw_published=withdraw_published,
             change_ids=list(change_ids),
             hop=hop,
@@ -13512,11 +13715,26 @@ class ScopeManager:
         shows the drop, and no contribution is falsely named as its owner. No
         verdict is touched.
         """
-        applicable, invalid = _partition_ops(
+        _, invalid = _partition_ops(
             judgment.directive_ops, current_summary, batch_ids=list(contributions)
         )
         if not invalid:
             return judgment
+        decisions = {v.contribution_id: v.decision for v in judgment.verdicts}
+        applicable, invalid, notes = _resolve_after_reask(
+            judgment.directive_ops,
+            invalid,
+            directive_of=lambda op: (
+                None
+                if decisions.get(op.contribution_id or "") is None
+                else decisions[op.contribution_id or ""] == "accept_as_directive"
+            ),
+            available=_summary_directive_ids(current_summary),
+            member_ids=list(contributions),
+        )
+        engine_notes = {cid: list(n) for cid, n in judgment.engine_notes_by_contribution.items()}
+        for owner, note in notes:
+            engine_notes.setdefault(owner or "", []).append(note)
 
         owners = {cid: list(ops) for cid, ops in judgment.dropped_ops_by_contribution.items()}
         for op in invalid:
@@ -13532,6 +13750,7 @@ class ScopeManager:
                 "directive_ops": applicable,
                 "dropped_ops": [*judgment.dropped_ops, *(op.describe() for op in invalid)],
                 "dropped_ops_by_contribution": owners,
+                "engine_notes_by_contribution": engine_notes,
                 "new_summary": _apply_batch_amendment(
                     scope=scope,
                     current_summary=current_summary,
@@ -13557,13 +13776,23 @@ class ScopeManager:
         judgment record (:attr:`ScopeManagerJudgment.record_notes`). The
         verdict itself is untouched.
         """
-        applicable, invalid = _partition_ops(judgment.directive_ops, current_summary)
+        _, invalid = _partition_ops(judgment.directive_ops, current_summary)
         if not invalid:
             return judgment
+        # Spec 10: a publish whose only fault is a reference to a directive this scope does not
+        # have keeps its directive and loses the reference; the verdict decides, and a context
+        # verdict is never rescued.
+        applicable, invalid, notes = _resolve_after_reask(
+            judgment.directive_ops,
+            invalid,
+            directive_of=lambda _op: judgment.decision == "accept_as_directive",
+            available=_summary_directive_ids(current_summary),
+        )
         return judgment.model_copy(
             update={
                 "directive_ops": applicable,
                 "dropped_ops": [*judgment.dropped_ops, *(op.describe() for op in invalid)],
+                "engine_notes": [*judgment.engine_notes, *(note for _owner, note in notes)],
                 "new_summary": _apply_amendment(
                     scope=scope,
                     current_summary=current_summary,
@@ -13828,6 +14057,18 @@ class ScopeManager:
         ops, structure_notes = _drop_structure_ops(ops, structure)
         protocol_notes = [*protocol_notes, *structure_notes]
 
+        # Spec 10: a replacement said twice (`supersede(old)` and `publish(supersedes old)`) is
+        # read once, here, before anything else uses the operations.
+        engine_notes: list[str] = []
+        if decision in ("accept_as_directive", "accept_as_context"):
+            ops, repeated, kept = _clean_repeated_removals(
+                ops,
+                directive_of=lambda _op: decision == "accept_as_directive",
+                available=_summary_directive_ids(current_summary),
+            )
+            dropped = [*dropped, *(op.describe() for op, _owner in repeated)]
+            engine_notes = [note for _owner, note in kept]
+
         # ADR 0014 D2 (amended 2026-09-08, #198 third form): on a refresh whose
         # events are all additions the context is locked. A prompt obligation
         # was not enough — a judge told never to restate the changed input
@@ -13851,6 +14092,7 @@ class ScopeManager:
             directive_ops=ops,
             new_context=new_context,
             dropped_ops=dropped,
+            engine_notes=engine_notes,
             dropped_new_context=dropped_new_context,
             withdraw_published=withdraw_published,
             change_id=change_id,
@@ -13871,10 +14113,15 @@ class ScopeManager:
 
     def _check_api_key(self) -> None:
         if getattr(self._client, "api_key", None) is None:
+            from strata.settings import judge_no_key_message  # noqa: PLC0415
+
             raise RuntimeError(
-                "JUDGE_API_KEY is not set (ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY "
-                "also work, deprecated) — export it or add it to .env. "
-                "The scope-manager cannot judge without it."
+                judge_no_key_message(self._client)
+                or (
+                    "JUDGE_API_KEY is not set (ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY "
+                    "also work, deprecated) — export it or add it to .env. "
+                    "The scope-manager cannot judge without it."
+                )
             )
 
     def judge_publication(
@@ -14010,7 +14257,7 @@ class ScopeManager:
             proposal_block = (
                 "PROPOSED ACT: publish\n"
                 f"- kind: {kind}\n"
-                f"- subject: {subject or '(none)'}\n"
+                f"- subject: {collapse(subject) or '(none)'}\n"
                 f"- anchors: {list(anchors)}\n"
                 f"- word budget: {current_words} published + {new_words} this item = "
                 f"{prospective_words} / {publication_max_words}\n"
@@ -14206,7 +14453,7 @@ class ScopeManager:
             BootstrapPublishedItemInput(
                 content=i["content"],
                 kind=i["kind"],
-                subject=i.get("subject"),
+                subject=collapse(i.get("subject")),
                 anchors=list(i.get("anchors") or []),
             )
             for i in raw_items

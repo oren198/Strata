@@ -28,6 +28,17 @@ function formatNumber(n) {
   return new Intl.NumberFormat().format(n || 0);
 }
 
+// The mark on a contribution that came over the HTTP API (ADR 0019 D5). Shown wherever a person is
+// shown the contribution's author. The words are the same as strata.console_marks.
+function receivedViaMark(receivedVia) {
+  const base =
+    "Received over HTTP. The scope is as stated in the request and was not checked against a session binding.";
+  if (receivedVia === "http") return base;
+  if (receivedVia === "http+token") return base + " The request carried the Console token.";
+  return "";
+}
+
+window.receivedViaMark = receivedViaMark;
 window.humanAgo = humanAgo;
 window.absoluteTime = absoluteTime;
 window.formatNumber = formatNumber;
