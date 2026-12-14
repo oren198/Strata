@@ -40,6 +40,7 @@ from strata.ids import check_added_ids as _id_report
 from strata.ids import check_new_id
 from strata.operator import record_fleet_structure_act
 from strata.record_store import FleetChangeProposal, RecordStore
+from strata.single_line import collapse, collapse_noting
 
 _logger = logging.getLogger("strata.fleet_changes")
 
@@ -594,7 +595,8 @@ def _apply(
     # caller of _apply already holds. StructureEmissionError does not roll
     # the file or the act back: those are the truth, and the core records
     # the failure.
-    notices: tuple[str, ...] = preview.warnings
+    labels = _label_notices(change)
+    notices: tuple[str, ...] = (*preview.warnings, *labels)
     try:
         change_events.emit_structure_change(act.id, record_store=record_store)
     except change_events.StructureEmissionError:
@@ -603,7 +605,7 @@ def _apply(
             act.id,
             exc_info=True,
         )
-        notices = (*preview.warnings, _emission_failed_notice(act.id))
+        notices = (*preview.warnings, *labels, _emission_failed_notice(act.id))
     return FleetChangeResult(
         status="applied",
         proposal_id=proposal_id,
@@ -619,6 +621,16 @@ def _apply(
     )
 
 
+def _label_notices(change: FleetChange) -> tuple[str, ...]:
+    """The one-line sentences for a new name or description that has a line break (spec 03a)."""
+    notes: list[str] = []
+    if change.change_type == "add_scope":
+        collapse_noting(change.payload.get("name"), "name", notes)
+    if change.change_type in ("add_scope", "describe"):
+        collapse_noting(change.payload.get("description"), "description", notes)
+    return tuple(notes)
+
+
 def _pending_result(proposal: FleetChangeProposal) -> FleetChangeResult:
     return FleetChangeResult(
         status="pending",
@@ -630,7 +642,7 @@ def _pending_result(proposal: FleetChangeProposal) -> FleetChangeResult:
         owner_scope_id=proposal.owner_scope_id,
         widens_proposer_reach=proposal.widens_proposer_reach,
         changes_proposer_binding=proposal.changes_proposer_binding,
-        notices=(),
+        notices=_label_notices(FleetChange(proposal.change_type, proposal.payload)),
         backup=None,
     )
 
@@ -740,9 +752,12 @@ def _transform_add(raw: dict, payload: dict) -> dict:
         raise FleetChangeError("invalid_id", " ".join(early.refusals))
     if config.get_scope(scope_id) is not None:
         raise FleetChangeError("duplicate_scope_id", f"Scope {scope_id!r} already exists.")
-    entry: dict = {"id": scope_id, "name": payload["name"], "stratum_id": payload["stratum_id"]}
-    if payload.get("description"):
-        entry["description"] = payload["description"]
+    # One line (spec 03a): a NEW name or description. What fleet.yaml already holds is not touched.
+    name = collapse(payload["name"]) or scope_id
+    entry: dict = {"id": scope_id, "name": name, "stratum_id": payload["stratum_id"]}
+    description = collapse(payload.get("description"))
+    if description:
+        entry["description"] = description
     if payload.get("default_skill"):
         entry["default_skill"] = payload["default_skill"]
     if payload.get("permitted_skills") is not None:
@@ -844,6 +859,7 @@ def _transform_remove_edge(raw: dict, reader: str, source: str) -> dict:
 
 
 def _transform_describe(raw: dict, scope_id: str, description: str | None) -> dict:
+    description = collapse(description)  # one line (spec 03a)
     for entry in raw["scopes"]:
         if entry.get("id") != scope_id:
             continue
