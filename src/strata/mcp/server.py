@@ -3183,10 +3183,12 @@ async def strata_publish(
         _check_entitled_relay_source(fleet, agent_scope, relay_source_scope_id)
 
     ts = datetime.now(UTC).isoformat()
+    label_notes: list[str] = []
+    subject = collapse_noting(subject, "subject", label_notes)
     proposer = ContributorRef(
         scope_id=agent_scope,
-        skill=agent_skill,
-        session_id=agent_session_id,
+        skill=collapse_noting(agent_skill, "skill", label_notes),
+        session_id=collapse_noting(agent_session_id, "session id", label_notes) or "",
         ts=ts,
     )
 
@@ -3211,7 +3213,10 @@ async def strata_publish(
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
 
-    return _attach_fleet_notice(_publication_result(outcome))
+    result = _publication_result(outcome)
+    if label_notes:
+        result["label_note"] = " ".join(label_notes)
+    return _attach_fleet_notice(result)
 
 
 # ---------------------------------------------------------------------------

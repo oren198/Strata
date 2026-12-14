@@ -2405,6 +2405,14 @@ def _nothing_written(message: str) -> int:
     return 1
 
 
+def _print_label_note(subject: str | None) -> None:
+    """Say so when a subject was put on one line (spec 03a)."""
+    from strata.single_line import collapse, note_for  # noqa: PLC0415
+
+    if subject is not None and collapse(subject) != subject:
+        print(note_for("subject"))
+
+
 def cmd_operator_publish(args: argparse.Namespace) -> int:
     """``strata operator publish`` — publish a new operator memory item (ADR 0008 D1)."""
     from strata.operator import operator_publish
@@ -2436,6 +2444,7 @@ def cmd_operator_publish(args: argparse.Namespace) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         print(f"Published operator {item.kind} [{item.id}] attached at {args.scope_id!r}.")
+        _print_label_note(args.subject)
     return 0
 
 
@@ -2487,6 +2496,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
             print(
                 f"Superseded operator item {item_id} -> [{item.id}] attached at {args.scope_id!r}."
             )
+            _print_label_note(args.subject)
         elif item_id.startswith("c_"):
             try:
                 new_directive = operator_supersede(
@@ -2505,6 +2515,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 f"Superseded directive {item_id} -> [{new_directive.id}] "
                 f"in scope {args.scope_id!r} (operator correction)."
             )
+            _print_label_note(args.subject)
         else:
             print(
                 f"Unrecognized id {item_id!r} — expected an 'op_' operator item id "

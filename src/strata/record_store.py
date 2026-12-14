@@ -2471,7 +2471,7 @@ class RecordStore:
                 id, act, target_scope_id, kind, content, subject, supersedes, retires
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (act_id, act, target_scope_id, kind, content, subject, supersedes, retires),
+            (act_id, act, target_scope_id, kind, content, collapse(subject), supersedes, retires),
         )
         self._conn.commit()
         return self._fetch_operator_act(act_id)
@@ -3718,13 +3718,13 @@ class RecordStore:
                 act,
                 kind,
                 content,
-                subject,
+                collapse(subject),
                 anchors_json,
                 withdraws,
                 trigger,
                 proposer.scope_id,
-                proposer.skill,
-                proposer.session_id,
+                collapse(proposer.skill),
+                collapse(proposer.session_id) or "",
                 proposer.ts,
                 origin_scope_id,
                 relay_scope_id,

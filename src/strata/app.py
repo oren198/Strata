@@ -200,7 +200,7 @@ from strata.session_state import (
     sessions_dir_for,
 )
 from strata.settings import Settings, get_settings
-from strata.single_line import collapse_noting
+from strata.single_line import collapse, collapse_noting, note_for
 from strata.summary_store import Directive, ScopeSummary, SummaryStore, derive_condensed
 
 _logger = logging.getLogger(__name__)
@@ -4889,11 +4889,14 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
-        return {
+        result = {
             "scope_id": scope_id,
             "superseded_directive_id": directive_id,
             "directive": new_directive.model_dump(),
         }
+        if body.subject is not None and collapse(body.subject) != body.subject:
+            result["label_note"] = note_for("subject")
+        return result
 
     @application.post("/scopes/{scope_id}/directives/{directive_id}/retire")
     def retire_directive(
