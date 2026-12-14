@@ -74,6 +74,7 @@ from strata.lineage import (
 )
 from strata.operator import OperatorItem
 from strata.record_store import Contribution, ContributorRef, RecentContribution, verdict_admits
+from strata.single_line import collapse
 from strata.summary_store import (
     Directive,
     EndCondition,
@@ -1981,7 +1982,7 @@ def _parse_directive_ops(  # noqa: ANN001 — raw tool-call field
         op = DirectiveOp(
             op=kind,
             content=entry.get("content"),
-            subject=entry.get("subject"),
+            subject=collapse(entry.get("subject")),
             supersedes=entry.get("supersedes"),
             id=entry.get("id"),
             changed_circumstance=(
@@ -2433,9 +2434,9 @@ def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
     return Directive(
         id=contribution.id,
         content=content,
-        subject=subject,
+        subject=collapse(subject),
         source_scope_id=contribution.contributor.scope_id,
-        source_skill=contribution.contributor.skill,
+        source_skill=collapse(contribution.contributor.skill),
         created_at=contribution.created_at,
         adopted_from=contribution.adopted_from,
         end_condition=_contribution_end_condition(contribution),
@@ -3652,6 +3653,11 @@ class BootstrapJudgment(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def _who(contributor) -> str | None:  # noqa: ANN001 — ContributorRef
+    """The label a note names a contributor by: the skill, else the session id, on one line."""
+    return collapse(contributor.skill) or collapse(contributor.session_id)
+
+
 def _render_contributor(contributor) -> str:  # noqa: ANN001 — ContributorRef, avoids import cycle
     """Render a contribution's provenance line for the judge (issue #121).
 
@@ -3661,7 +3667,9 @@ def _render_contributor(contributor) -> str:  # noqa: ANN001 — ContributorRef,
     their own.
     """
     if contributor.skill:
-        return f"skill={contributor.skill} scope={contributor.scope_id} at={contributor.ts}"
+        return (
+            f"skill={collapse(contributor.skill)} scope={contributor.scope_id} at={contributor.ts}"
+        )
     return f"scope={contributor.scope_id} at={contributor.ts}"
 
 
@@ -3702,7 +3710,7 @@ def _render_digest_row(row: RecentContribution, *, verbatim: bool) -> str:
         state_text = f"state={row.state}"
         decision_text = f"decision={row.decision or '(none)'}"
     return (
-        f"[{c.id}] at={c.created_at} subject={c.subject or '(none)'} "
+        f"[{c.id}] at={c.created_at} subject={collapse(c.subject) or '(none)'} "
         f"{state_text} {decision_text} "
         f"reasoning={strip_notes_for_judge(row.judgment_notes or '') or '(none)'} "
         f"content={content!r}"
@@ -3838,8 +3846,8 @@ def _render_directives_only(directives: Sequence[Directive]) -> str:
     lines: list[str] = []
     for directive in directives:
         lines.append(f"### [{directive.id}] {directive.content}")
-        if directive.subject:
-            lines.append(f"- subject: {directive.subject}")
+        if collapse(directive.subject):
+            lines.append(f"- subject: {collapse(directive.subject)}")
         lines.append(
             f"- source: scope={directive.source_scope_id} · at={directive.created_at}"
             f"{adopted_suffix(directive)}"
@@ -3868,7 +3876,7 @@ def _render_operator_memory(
     lines = ["OPERATOR MEMORY (binding this scope — verbatim, from the operator stratum)"]
     for attachment_scope_id, items in operator_memory:
         for item in items:
-            subject_part = f" subject={item.subject}" if item.subject else ""
+            subject_part = f" subject={collapse(item.subject)}" if collapse(item.subject) else ""
             lines.append(
                 f"[{item.id}] ({item.kind}, attached at {attachment_scope_id}){subject_part} "
                 f"{item.content}"
@@ -3890,7 +3898,7 @@ def _render_published_item(item: _PublishedItemLike) -> str:
     depends on. Omitted entirely for a non-relay item (``origin_scope_id``
     is ``None``), including every item that predates this release (D7).
     """
-    subject_part = f" subject={item.subject}" if item.subject else ""
+    subject_part = f" subject={collapse(item.subject)}" if collapse(item.subject) else ""
     anchors_part = f" anchors={list(item.anchors)}"
     origin_part = (
         f" (relayed — origin={item.origin_scope_id}, via={item.relay_scope_id})"
@@ -4066,9 +4074,9 @@ def _provenance_line(contributor: ContributorRef, op_list: str) -> str:
     nothing the judge wrote — so the record's account of who changed the
     directives does not rest on the judge's wording.
     """
-    skill = contributor.skill or "(no skill)"
+    skill = collapse(contributor.skill) or "(no skill)"
     return (
-        f"{_PROVENANCE_OPEN}{skill} (session {contributor.session_id}"
+        f"{_PROVENANCE_OPEN}{skill} (session {collapse(contributor.session_id)}"
         f"{_PROVENANCE_BOUND}{contributor.scope_id}: {op_list}{_PROVENANCE_CLOSE}"
     )
 
@@ -4248,7 +4256,7 @@ def _held_report_line(contribution: Contribution, directive_ids: Sequence[str]) 
     by the engine, never by the judge, so the claim cannot enter context as
     unattributed fact.
     """
-    who = contribution.contributor.skill or contribution.contributor.session_id
+    who = _who(contribution.contributor)
     tail = (
         f"directive {', '.join(directive_ids)} stands."
         if directive_ids
@@ -4435,7 +4443,7 @@ def _render_contribution_block(
     return (
         f"- id: {contribution.id}\n"
         f"- proposed classification: {contribution.proposed_classification}\n"
-        f"- subject: {contribution.subject or '(none)'}\n"
+        f"- subject: {collapse(contribution.subject) or '(none)'}\n"
         f"- supersedes: {contribution.supersedes or '(none)'}\n"
         f"{_render_forgetting_lines(contribution)}"
         f"{_render_adoption_line(adopted)}"
@@ -4468,7 +4476,7 @@ def _render_adoption_line(adopted: Contribution | None) -> str:
     """The NEW-CONTRIBUTION line naming the proposal a contribution adopts, or ``""``."""
     if adopted is None:
         return ""
-    who = adopted.contributor.skill or adopted.contributor.session_id
+    who = _who(adopted.contributor)
     return (
         f"- adopts proposal {adopted.id} by {who} ({adopted.contributor.scope_id}): "
         f"{adopted.content.strip()}\n"
@@ -4500,7 +4508,7 @@ def _render_outcome_block(target: ActedOnTarget) -> str:
         "\n"
         "ITEM ACTED ON (verbatim, as currently held):\n"
         f"- id: {c.id}\n"
-        f"- subject: {c.subject or '(none)'}\n"
+        f"- subject: {collapse(c.subject) or '(none)'}\n"
         f"- current judgment: {target.decision}\n"
         f"- contributor: {_render_contributor(c.contributor)}\n"
         "- content:\n"
@@ -4564,7 +4572,7 @@ def _render_directive_outcome_block(target: ActedOnTarget) -> str:
         "\n"
         "DIRECTIVE ACTED ON (verbatim, as currently held):\n"
         f"- id: {target.target_id}\n"
-        f"- subject: {target.target_subject or '(none)'}\n"
+        f"- subject: {collapse(target.target_subject) or '(none)'}\n"
         f"- issuer: {issuer}\n"
         f"{contributor_line}"
         "- content:\n"
@@ -10443,14 +10451,14 @@ class ScopeManager:
                 # c_9b1d2a2b136c4d96: the author's word as of the reading, never
                 # "<scope> holds/decided". Context only, like every informant claim.
                 engine_line = (
-                    f"{new_contribution.contributor.skill} "
+                    f"{collapse(new_contribution.contributor.skill)} "
                     f"({new_contribution.contributor.scope_id}) reports reading {informant_span}'s "
                     f"document ({telling_span.strip()}); as of that reading it says: "
                     f"{new_contribution.content}"
                 )
             else:
                 engine_line = (
-                    f"{new_contribution.contributor.skill} "
+                    f"{collapse(new_contribution.contributor.skill)} "
                     f"({new_contribution.contributor.scope_id}) "
                     f"reports that {informant_span} ({', '.join(s.id for s in matched)}) said: "
                     f"{new_contribution.content}"
@@ -10912,7 +10920,7 @@ class ScopeManager:
         for v in verdicts:
             if v.decision == "accept_as_context":
                 member = contributions[v.contribution_id]
-                who = member.contributor.skill or member.contributor.session_id
+                who = _who(member.contributor)
                 context = _append_line(
                     context,
                     f"[{member.id}] {who} ({member.contributor.scope_id}) "
@@ -10997,7 +11005,7 @@ class ScopeManager:
             else _append_line(
                 current_summary.context,
                 f"[{new_contribution.id}] "
-                f"{new_contribution.contributor.skill or new_contribution.contributor.session_id}"
+                f"{_who(new_contribution.contributor)}"
                 f" ({scope.id}) observed: {new_contribution.content.strip()}",
             )
         )
@@ -11048,7 +11056,7 @@ class ScopeManager:
             else _append_line(
                 previous,
                 f"[{new_contribution.id}] "
-                f"{new_contribution.contributor.skill or new_contribution.contributor.session_id}"
+                f"{_who(new_contribution.contributor)}"
                 f" ({new_contribution.contributor.scope_id}) reports (hearsay): "
                 f"{new_contribution.content.strip()}",
             )
@@ -11124,7 +11132,7 @@ class ScopeManager:
         for cid in notes:
             if judgment.new_context is None:
                 member = contributions[cid]
-                who = member.contributor.skill or member.contributor.session_id
+                who = _who(member.contributor)
                 context = _append_line(
                     context, f"[{member.id}] {who} ({scope.id}) observed: {member.content.strip()}"
                 )
@@ -12818,7 +12826,7 @@ class ScopeManager:
             # The judge's claim of an exception, with no engine evidence: the text is
             # kept as context under an attributed line, the directive ops are removed.
             note = _directive_relation_note(outcome)
-            who = contribution.contributor.skill or contribution.contributor.session_id
+            who = _who(contribution.contributor)
             previous = current_summary.context if current_summary is not None else ""
             context = _append_line(
                 previous,
@@ -12913,7 +12921,7 @@ class ScopeManager:
             for v in verdicts:
                 if v.decision == "accept_as_context":
                     member = contributions[v.contribution_id]
-                    who = member.contributor.skill or member.contributor.session_id
+                    who = _who(member.contributor)
                     if v.contribution_id in held_out:
                         context = _append_line(
                             context,
@@ -13014,7 +13022,7 @@ class ScopeManager:
             for v in verdicts:
                 if v.decision == "accept_as_context" and v.contribution_id not in held:
                     member = contributions[v.contribution_id]
-                    who = member.contributor.skill or member.contributor.session_id
+                    who = _who(member.contributor)
                     if v.contribution_id in departed:
                         line = with_departure_label(
                             member.content.strip(), _departure_label_for(outcomes[member.id])
@@ -14249,7 +14257,7 @@ class ScopeManager:
             proposal_block = (
                 "PROPOSED ACT: publish\n"
                 f"- kind: {kind}\n"
-                f"- subject: {subject or '(none)'}\n"
+                f"- subject: {collapse(subject) or '(none)'}\n"
                 f"- anchors: {list(anchors)}\n"
                 f"- word budget: {current_words} published + {new_words} this item = "
                 f"{prospective_words} / {publication_max_words}\n"
@@ -14445,7 +14453,7 @@ class ScopeManager:
             BootstrapPublishedItemInput(
                 content=i["content"],
                 kind=i["kind"],
-                subject=i.get("subject"),
+                subject=collapse(i.get("subject")),
                 anchors=list(i.get("anchors") or []),
             )
             for i in raw_items

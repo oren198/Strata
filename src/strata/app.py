@@ -96,7 +96,7 @@ import yaml
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer
 
 from strata import __version__
 from strata.bootstrap import load_fleet_config
@@ -200,6 +200,7 @@ from strata.session_state import (
     sessions_dir_for,
 )
 from strata.settings import Settings, get_settings
+from strata.single_line import collapse, collapse_noting, note_for
 from strata.summary_store import Directive, ScopeSummary, SummaryStore, derive_condensed
 
 _logger = logging.getLogger(__name__)
@@ -463,6 +464,15 @@ class ContributeResponse(BaseModel):
 
     contribution_id: str
     judgment: JudgmentResult
+    label_note: str | None = None
+    """Spec 03a: set only when a subject, skill or session id was put on one line."""
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_label_note(self, handler):  # noqa: ANN001, ANN202
+        data = handler(self)
+        if data.get("label_note") is None:
+            data.pop("label_note", None)
+        return data
 
 
 class FleetYamlBody(BaseModel):
@@ -3718,10 +3728,13 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         # per-scope serialization lock (issue #38), so a concurrent operator
         # write to the same scope cannot leave the summary unexplainable by the
         # record.
+        label_notes: list[str] = []
+        subject = collapse_noting(body.subject, "subject", label_notes)
         contributor_ref = ContributorRef(
             scope_id=body.contributor.scope_id,
-            skill=body.contributor.skill,
-            session_id=body.contributor.session_id,
+            skill=collapse_noting(body.contributor.skill, "skill", label_notes),
+            session_id=collapse_noting(body.contributor.session_id, "session id", label_notes)
+            or "",
             ts=body.contributor.ts,
         )
         try:
@@ -3730,7 +3743,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 stratum=stratum,
                 content=body.content,
                 proposed_classification=body.proposed_classification,
-                subject=body.subject,
+                subject=subject,
                 supersedes=body.supersedes,
                 acted_on=body.acted_on,
                 adopted_from=body.adopted_from,
@@ -3783,6 +3796,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 reasoning=outcome.reasoning,
                 summary_updated=outcome.summary_updated,
             ),
+            label_note=" ".join(label_notes) or None,
         )
 
     # -----------------------------------------------------------------------
@@ -4875,11 +4889,14 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
-        return {
+        result = {
             "scope_id": scope_id,
             "superseded_directive_id": directive_id,
             "directive": new_directive.model_dump(),
         }
+        if body.subject is not None and collapse(body.subject) != body.subject:
+            result["label_note"] = note_for("subject")
+        return result
 
     @application.post("/scopes/{scope_id}/directives/{directive_id}/retire")
     def retire_directive(

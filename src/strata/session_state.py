@@ -57,6 +57,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 from strata.safe_paths import UnsafeIdError, contained_path
+from strata.single_line import collapse
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -151,7 +152,9 @@ def resolve_agent_session_id(env: dict[str, str] | None = None) -> str:
     as a hard collision risk here.
     """
     env = os.environ if env is None else env
-    explicit = env.get("STRATA_AGENT_SESSION_ID", "")
+    # One line (spec 03a): the server, the Stop hook, launch and the CLI all come through here,
+    # so a multi-line explicit id still names one session. An id with nothing left is unset.
+    explicit = collapse(env.get("STRATA_AGENT_SESSION_ID", ""))
     if explicit:
         return explicit
     return f"sess_auto_{os.getppid()}"
@@ -162,7 +165,7 @@ def session_id_is_auto(env: dict[str, str] | None = None) -> bool:
     ``STRATA_AGENT_SESSION_ID``). Only an auto id is tied to a harness process, so only then do
     binding persistence and reconnect continuity apply."""
     env = os.environ if env is None else env
-    return not env.get("STRATA_AGENT_SESSION_ID", "")
+    return not collapse(env.get("STRATA_AGENT_SESSION_ID", ""))
 
 
 #: The harnesses a session's state can name. ``unknown`` is a client that

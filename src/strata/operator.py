@@ -73,6 +73,7 @@ from strata.record_store import (
     RecordStore,
     Retirement,
 )
+from strata.single_line import collapse
 from strata.summary_store import (
     Directive,
     EndCondition,
@@ -161,7 +162,7 @@ def _render_operator_layer(scope_id: str, items: list[OperatorItem]) -> str:
     else:
         for item in items:
             lines.append(f"## [{item.id}] {item.kind}")
-            subject_value = item.subject if item.subject is not None else ""
+            subject_value = collapse(item.subject) or ""  # one line (spec 03a)
             lines.append(f"- subject: {subject_value}")
             lines.append(f"- created_at: {item.created_at}")
             ends = ends_line(item.end_condition, item.set_by)
@@ -462,6 +463,7 @@ def operator_publish(
 
     fleet = _resolve_operator_fleet(fleet, record_store)  # before any write
     end_condition = validate_ends(ends)
+    subject = collapse(subject)  # one line (spec 03a)
     with scope_lock(_operator_layer_lock_key(target_scope_id)):
         act = record_store.append_operator_act(
             act="publish",
@@ -563,7 +565,7 @@ def operator_supersede_item(
                 f"Operator item {item_id!r} is a legacy non-binding item and cannot be "
                 "superseded — retire it and publish a fresh directive instead."
             )
-        effective_subject = subject if subject is not None else existing.subject
+        effective_subject = collapse(subject if subject is not None else existing.subject)
 
         act = record_store.append_operator_act(
             act="supersede",
@@ -967,6 +969,7 @@ def operator_supersede(
     if scope is None:
         raise ValueError(f"Scope not found: {scope_id!r}")
 
+    subject = collapse(subject)  # one line (spec 03a)
     with scope_lock(scope_id):
         current_summary = summary_store.read(scope_id)
         existing = None

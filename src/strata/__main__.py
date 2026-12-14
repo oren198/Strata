@@ -2021,6 +2021,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             )
         )
 
+    # A skill name the engine uses for its own writes binds, but is worth a warning (spec 03a).
+    from strata.single_line import reserved_skill_warning  # noqa: PLC0415
+
+    declared = [skill] if skill else []
+    if fleet_config is not None:
+        for declared_scope in fleet_config.active_scopes():
+            declared += [declared_scope.default_skill] if declared_scope.default_skill else []
+            declared += list(declared_scope.permitted_skills or [])
+    reserved_warnings = sorted(
+        {w for name in declared if (w := reserved_skill_warning(name)) is not None}
+    )
+    if reserved_warnings:
+        checks.append(
+            Check(
+                name="Reserved skill name",
+                kind="soft",
+                passed=False,
+                message=" ".join(reserved_warnings),
+            )
+        )
+
     # STRATA_AGENT_SESSION_ID is auto-generated when absent (mirrors
     # strata.mcp.server: `os.environ.get("STRATA_AGENT_SESSION_ID", f"sess_{uuid4()...}")`)
     # — an operator's shell will almost never have it exported, so its absence is
@@ -2405,6 +2426,14 @@ def _nothing_written(message: str) -> int:
     return 1
 
 
+def _print_label_note(subject: str | None) -> None:
+    """Say so when a subject was put on one line (spec 03a)."""
+    from strata.single_line import collapse, note_for  # noqa: PLC0415
+
+    if subject is not None and collapse(subject) != subject:
+        print(note_for("subject"))
+
+
 def cmd_operator_publish(args: argparse.Namespace) -> int:
     """``strata operator publish`` — publish a new operator memory item (ADR 0008 D1)."""
     from strata.operator import operator_publish
@@ -2436,6 +2465,7 @@ def cmd_operator_publish(args: argparse.Namespace) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         print(f"Published operator {item.kind} [{item.id}] attached at {args.scope_id!r}.")
+        _print_label_note(args.subject)
     return 0
 
 
@@ -2487,6 +2517,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
             print(
                 f"Superseded operator item {item_id} -> [{item.id}] attached at {args.scope_id!r}."
             )
+            _print_label_note(args.subject)
         elif item_id.startswith("c_"):
             try:
                 new_directive = operator_supersede(
@@ -2505,6 +2536,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 f"Superseded directive {item_id} -> [{new_directive.id}] "
                 f"in scope {args.scope_id!r} (operator correction)."
             )
+            _print_label_note(args.subject)
         else:
             print(
                 f"Unrecognized id {item_id!r} — expected an 'op_' operator item id "

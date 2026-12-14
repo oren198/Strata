@@ -67,6 +67,7 @@ from strata.session_state import (
     sessions_dir_for,
     strict_blocks_so_far,
 )
+from strata.single_line import collapse
 
 if TYPE_CHECKING:
     from strata.session_state import SessionState
@@ -364,7 +365,7 @@ def _strata_session_id(env: dict[str, str], store: SessionStateStore | None = No
     the nearest one that has a session record; when none does, fall back to the
     plain parent-pid id.
     """
-    explicit = env.get("STRATA_AGENT_SESSION_ID", "")
+    explicit = collapse(env.get("STRATA_AGENT_SESSION_ID", ""))
     if explicit or store is None:
         return resolve_agent_session_id(env)
     pid: int | None = os.getppid()
@@ -714,6 +715,12 @@ class EvaluatorDraft:
     content: str
     classification: Literal["directive", "context"]
     subject: str | None = None
+
+    def __post_init__(self) -> None:
+        # One line (spec 03a): a draft's subject comes from a model and goes into a prompt.
+        collapsed = collapse(self.subject)
+        if collapsed is not self.subject:
+            object.__setattr__(self, "subject", collapsed)
 
 
 # A draft function inspects the transcript tail and returns a draft to contribute

@@ -67,6 +67,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from strata.fleet_config import FleetConfig
+from strata.single_line import collapse
 from strata.summary_store import SummaryStore
 
 # ---------------------------------------------------------------------------
@@ -1260,6 +1261,10 @@ class RecordStore:
         0014 D5) — can put both inside a single transaction.
         """
         contribution_id = _new_contribution_id()
+        # Labels sit on one line (spec 03a): every writer of a contribution goes through here.
+        subject = collapse(subject)
+        skill = collapse(contributor.skill)
+        session_id = collapse(contributor.session_id) or ""
         self._conn.execute(
             """
             INSERT INTO contributions (
@@ -1279,8 +1284,8 @@ class RecordStore:
                 subject,
                 supersedes,
                 contributor.scope_id,
-                contributor.skill,
-                contributor.session_id,
+                skill,
+                session_id,
                 contributor.ts,
                 acted_on,
                 acted_on_operator_item,
@@ -2466,7 +2471,7 @@ class RecordStore:
                 id, act, target_scope_id, kind, content, subject, supersedes, retires
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (act_id, act, target_scope_id, kind, content, subject, supersedes, retires),
+            (act_id, act, target_scope_id, kind, content, collapse(subject), supersedes, retires),
         )
         self._conn.commit()
         return self._fetch_operator_act(act_id)
@@ -3713,13 +3718,13 @@ class RecordStore:
                 act,
                 kind,
                 content,
-                subject,
+                collapse(subject),
                 anchors_json,
                 withdraws,
                 trigger,
                 proposer.scope_id,
-                proposer.skill,
-                proposer.session_id,
+                collapse(proposer.skill),
+                collapse(proposer.session_id) or "",
                 proposer.ts,
                 origin_scope_id,
                 relay_scope_id,
@@ -4353,7 +4358,7 @@ def is_engine_note(subject: str | None) -> bool:
     pending counts. The judge digest does not: its recency window still
     reports the row as ``pending``.
     """
-    return subject == ENGINE_NOTE_SUBJECT
+    return collapse(subject) == ENGINE_NOTE_SUBJECT  # both sides on one line (spec 03a)
 
 
 def engine_note_rejudge_message(contribution_id: str) -> str:
