@@ -135,3 +135,25 @@ def test_the_cli_says_so_when_the_subject_was_put_on_one_line(capsys):
     _print_label_note("fine")
     _print_label_note(None)
     assert capsys.readouterr().out == "The subject was put on one line.\n"
+
+
+@pytest.mark.parametrize("br", BREAKS, ids=IDS)
+def test_operator_supersede_of_a_scope_directive_stores_the_subject_on_one_line(tmp_path, br):
+    from strata.operator import operator_supersede
+
+    from .lost_directive_world import World
+
+    w = World(tmp_path)
+    try:
+        old = w.seed()
+        new = operator_supersede(
+            w.scope_id, old, "Corrected rule.", f"fixed{br}rule",
+            fleet=w.fleet, record_store=w.rs, summary_store=w.summaries,
+        )  # fmt: skip
+        assert new.subject == "fixed rule"
+        stored = w.summaries.read(w.scope_id)
+        assert [d.subject for d in stored.directives] == ["fixed rule"]
+        text = (Path(w.summaries.summaries_dir) / f"{w.scope_id}.md").read_text(encoding="utf-8")
+        assert "- subject: fixed rule\n" in text
+    finally:
+        w.close()
