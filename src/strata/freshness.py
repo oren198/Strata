@@ -716,6 +716,12 @@ class EvaluatorDraft:
     classification: Literal["directive", "context"]
     subject: str | None = None
 
+    def __post_init__(self) -> None:
+        # One line (spec 03a): a draft's subject comes from a model and goes into a prompt.
+        collapsed = collapse(self.subject)
+        if collapsed is not self.subject:
+            object.__setattr__(self, "subject", collapsed)
+
 
 # A draft function inspects the transcript tail and returns a draft to contribute
 # or ``None`` when the session produced nothing memory-worthy. Injectable so

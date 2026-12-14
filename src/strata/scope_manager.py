@@ -74,6 +74,7 @@ from strata.lineage import (
 )
 from strata.operator import OperatorItem
 from strata.record_store import Contribution, ContributorRef, RecentContribution, verdict_admits
+from strata.single_line import collapse
 from strata.summary_store import (
     Directive,
     EndCondition,
@@ -1981,7 +1982,7 @@ def _parse_directive_ops(  # noqa: ANN001 — raw tool-call field
         op = DirectiveOp(
             op=kind,
             content=entry.get("content"),
-            subject=entry.get("subject"),
+            subject=_one_line(entry.get("subject")),
             supersedes=entry.get("supersedes"),
             id=entry.get("id"),
             changed_circumstance=(
@@ -2433,9 +2434,9 @@ def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
     return Directive(
         id=contribution.id,
         content=content,
-        subject=subject,
+        subject=collapse(subject),
         source_scope_id=contribution.contributor.scope_id,
-        source_skill=contribution.contributor.skill,
+        source_skill=collapse(contribution.contributor.skill),
         created_at=contribution.created_at,
         adopted_from=contribution.adopted_from,
         end_condition=_contribution_end_condition(contribution),
@@ -3650,6 +3651,11 @@ class BootstrapJudgment(BaseModel):
 # ---------------------------------------------------------------------------
 # Rendering helpers
 # ---------------------------------------------------------------------------
+
+
+def _one_line(value):  # noqa: ANN001, ANN202
+    """A label a model gave (any JSON value) put on one line; a non-string passes through."""
+    return collapse(value) if isinstance(value, str) else value
 
 
 def _render_contributor(contributor) -> str:  # noqa: ANN001 — ContributorRef, avoids import cycle
@@ -14445,7 +14451,7 @@ class ScopeManager:
             BootstrapPublishedItemInput(
                 content=i["content"],
                 kind=i["kind"],
-                subject=i.get("subject"),
+                subject=_one_line(i.get("subject")),
                 anchors=list(i.get("anchors") or []),
             )
             for i in raw_items
