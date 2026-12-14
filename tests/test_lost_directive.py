@@ -19,10 +19,13 @@ from .lost_directive_world import NEW_TEXT, OTHER_TEXT, UNKNOWN, World
 D, C = "accept_as_directive", "accept_as_context"
 DROPPED = "Dropped amendment op(s), not applied:"
 STORED = (
-    "[Engine: the new directive was stored; its reference to {x} was removed, "
+    "[Engine: the reference to {x} was removed from the new directive, "
     "because {x} is not a directive of this scope.]"
 )
-KEPT = "[Engine: the contribution was accepted as context, so the directive {old} was kept.]"
+KEPT = (
+    "[Engine: the removal of the directive {old} was not applied, "
+    "because the judge accepted the contribution as context.]"
+)
 
 
 def _ops(kind: str, w: World) -> list[dict]:
@@ -133,7 +136,7 @@ def test_a_context_verdict_with_an_unknown_reference_alone_keeps_todays_note(tmp
 def test_the_rescued_directive_note_is_not_the_dropped_note(tmp_path):
     w, seen = _run(tmp_path, "single", "pub(unknown)", D)
     assert DROPPED not in seen["notes"][0]
-    assert seen["notes"][0].count("[Engine: the new directive was stored;") == 1
+    assert seen["notes"][0].count(STORED.format(x=UNKNOWN)) == 1
     w.close()
 
 
@@ -247,7 +250,9 @@ def test_two_operations_of_one_kind_are_treated_as_before(tmp_path, path, kind, 
     assert seen["directives"] == left
     note = seen["notes"][0]
     assert STORED.format(x=UNKNOWN) not in note
-    assert "so the directive" not in note  # nothing was "kept": no rescue happened
+    assert (
+        "was not applied, because the judge" not in note
+    )  # nothing was "kept": no rescue happened
     w.close()
 
 
@@ -275,7 +280,7 @@ def test_a_context_verdict_drops_every_removal_of_that_directive(tmp_path, path)
 def test_the_kept_note_is_written_only_for_a_directive_that_was_there(tmp_path, path):
     w, seen = _run(tmp_path, path, "sup(unknown)+pub(unknown)", C)
     assert seen["directives"] == ["OLD"]
-    assert "so the directive" not in seen["notes"][0]
+    assert "was not applied, because the judge" not in seen["notes"][0]
     assert f"supersede({UNKNOWN}" in seen["notes"][0] and f"publish({UNKNOWN}" in seen["notes"][0]
     w.close()
 

@@ -2173,15 +2173,15 @@ def _partition_ops(
 
 def _kept_context_note(directive_id: str) -> str:
     return (
-        f"Engine: the contribution was accepted as context, so the directive {directive_id} "
-        "was kept."
+        f"Engine: the removal of the directive {directive_id} was not applied, because the "
+        "judge accepted the contribution as context."
     )
 
 
 def _kept_publish_note(reference: str) -> str:
     return (
-        "Engine: the new directive was stored; its reference to "
-        f"{reference} was removed, because {reference} is not a directive of this scope."
+        f"Engine: the reference to {reference} was removed from the new directive, because "
+        f"{reference} is not a directive of this scope."
     )
 
 
