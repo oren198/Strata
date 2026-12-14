@@ -1982,7 +1982,7 @@ def _parse_directive_ops(  # noqa: ANN001 — raw tool-call field
         op = DirectiveOp(
             op=kind,
             content=entry.get("content"),
-            subject=_one_line(entry.get("subject")),
+            subject=collapse(entry.get("subject")),
             supersedes=entry.get("supersedes"),
             id=entry.get("id"),
             changed_circumstance=(
@@ -3656,11 +3656,6 @@ class BootstrapJudgment(BaseModel):
 def _who(contributor) -> str | None:  # noqa: ANN001 — ContributorRef
     """The label a note names a contributor by: the skill, else the session id, on one line."""
     return collapse(contributor.skill) or collapse(contributor.session_id)
-
-
-def _one_line(value):  # noqa: ANN001, ANN202
-    """A label a model gave (any JSON value) put on one line; a non-string passes through."""
-    return collapse(value) if isinstance(value, str) else value
 
 
 def _render_contributor(contributor) -> str:  # noqa: ANN001 — ContributorRef, avoids import cycle
@@ -14458,7 +14453,7 @@ class ScopeManager:
             BootstrapPublishedItemInput(
                 content=i["content"],
                 kind=i["kind"],
-                subject=_one_line(i.get("subject")),
+                subject=collapse(i.get("subject")),
                 anchors=list(i.get("anchors") or []),
             )
             for i in raw_items
