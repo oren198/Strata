@@ -24,6 +24,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel
 
+from strata.single_line import collapse
+
 # ---------------------------------------------------------------------------
 # Models
 # ---------------------------------------------------------------------------
@@ -299,15 +301,15 @@ def _render_summary(summary: ScopeSummary) -> str:
             # parser treats as canonical.
             heading_content = directive.content.splitlines()[0] if directive.content else ""
             lines.append(f"### [{directive.id}] {heading_content}")
-            subject_value = directive.subject if directive.subject is not None else ""
+            subject_value = collapse(directive.subject) or ""  # one line (spec 03a)
             lines.append(f"- subject: {subject_value}")
             # Skill is optional (issue #121): omit the skill segment entirely
             # when absent rather than emitting ``skill=None``, so round-tripping
             # never resurrects a placeholder name.
-            if directive.source_skill:
+            if collapse(directive.source_skill):
                 lines.append(
                     f"- source: scope={directive.source_scope_id}"
-                    f" · skill={directive.source_skill}"
+                    f" · skill={collapse(directive.source_skill)}"
                     f" · at={directive.created_at}{adopted_suffix(directive)}"
                 )
             else:

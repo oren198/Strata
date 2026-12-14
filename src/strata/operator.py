@@ -162,7 +162,7 @@ def _render_operator_layer(scope_id: str, items: list[OperatorItem]) -> str:
     else:
         for item in items:
             lines.append(f"## [{item.id}] {item.kind}")
-            subject_value = item.subject if item.subject is not None else ""
+            subject_value = collapse(item.subject) or ""  # one line (spec 03a)
             lines.append(f"- subject: {subject_value}")
             lines.append(f"- created_at: {item.created_at}")
             ends = ends_line(item.end_condition, item.set_by)

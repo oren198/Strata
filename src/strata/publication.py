@@ -107,6 +107,7 @@ from strata.record_store import (
     PublicationAct,
     RecordStore,
 )
+from strata.single_line import collapse
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
@@ -240,7 +241,7 @@ def _render_publication(scope_id: str, items: list[PublishedItem]) -> str:
     else:
         for item in items:
             lines.append(f"## [{item.id}] {item.kind}")
-            subject_value = item.subject if item.subject is not None else ""
+            subject_value = collapse(item.subject) or ""  # one line (spec 03a)
             lines.append(f"- subject: {subject_value}")
             lines.append(f"- anchors: {json.dumps(list(item.anchors))}")
             lines.append(f"- published_at: {item.published_at}")

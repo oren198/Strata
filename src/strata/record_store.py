@@ -4358,7 +4358,7 @@ def is_engine_note(subject: str | None) -> bool:
     pending counts. The judge digest does not: its recency window still
     reports the row as ``pending``.
     """
-    return subject == ENGINE_NOTE_SUBJECT
+    return collapse(subject) == ENGINE_NOTE_SUBJECT  # both sides on one line (spec 03a)
 
 
 def engine_note_rejudge_message(contribution_id: str) -> str:
