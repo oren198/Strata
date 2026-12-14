@@ -168,6 +168,18 @@ def endpoint(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     recorder.close()
 
 
+def _sent_key(headers: dict[str, str]) -> str:
+    """The one credential a request carried. The SDK sends a key as ``X-Api-Key`` before 2.0 and as
+    ``Authorization: Bearer`` from 2.0 on; a request with both headers, or neither, fails here."""
+    sent = {k.lower(): v for k, v in headers.items() if k.lower() in ("x-api-key", "authorization")}
+    assert len(sent) == 1, f"expected one credential header, got {sorted(sent)}"
+    if "x-api-key" in sent:
+        return sent["x-api-key"]
+    scheme, _, credential = sent["authorization"].partition(" ")
+    assert scheme == "Bearer"
+    return credential
+
+
 def _assert_no_credential_reached(recorder: _Recorder) -> None:
     for secret in (ENV_KEY, ENV_TOKEN, ANT):
         assert secret not in recorder.seen(), f"{secret} reached the endpoint"
@@ -191,10 +203,8 @@ def test_a_key_with_nothing_in_the_environment_sent_reaches_the_endpoint_alone(e
     client = construct_judge_client(api_key=OR_KEY, base_url=endpoint.url)
     assert client.auth_token is None
     client.messages.create(model="m", max_tokens=1, messages=[{"role": "user", "content": "x"}])
-    seen = endpoint.requests[0]["headers"]
-    assert seen.get("X-Api-Key") == OR_KEY
+    assert _sent_key(endpoint.requests[0]["headers"]) == OR_KEY
     assert ENV_TOKEN not in endpoint.seen() and ENV_KEY not in endpoint.seen()
-    assert "Authorization" not in seen
 
 
 def test_a_no_key_client_does_not_fall_back_to_the_environment(endpoint) -> None:  # noqa: ANN001
@@ -221,7 +231,8 @@ def test_the_doctor_probe_of_a_good_key_does_not_add_the_environment_token(endpo
     resolved = Settings(judge_api_key=OR_KEY, judge_base_url=endpoint.url, _env_file=None)
     _probe_judge_live(resolved.resolved_judge)
     assert endpoint.requests and ENV_TOKEN not in endpoint.seen()
-    assert endpoint.requests[0]["headers"].get("X-Api-Key") == OR_KEY
+    assert ENV_KEY not in endpoint.seen()
+    assert _sent_key(endpoint.requests[0]["headers"]) == OR_KEY
 
 
 def test_the_evaluators_drafter_never_reads_the_environment(endpoint) -> None:  # noqa: ANN001
@@ -384,12 +395,12 @@ async def test_a_read_works_and_a_contribution_waits_unjudged_with_the_cause_nam
 
 
 def test_a_gateway_client_sends_exactly_what_the_sdk_sent_before(monkeypatch) -> None:  # noqa: ANN001
-    """Unchanged setups: for a host that is not OpenRouter the client carries the key AND the
-    environment token, headers identical to a plain SDK client (what 32840b5 constructed)."""
+    """Unchanged setups: for a host that is not OpenRouter the headers are identical to a plain SDK
+    client's (what 32840b5 constructed): the key alone, not the environment's credentials."""
     import anthropic
 
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", ENV_TOKEN)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", ENV_KEY)
     recorder = _Recorder()
     try:
         old = anthropic.Anthropic(api_key=ANT, base_url=recorder.url)
@@ -405,7 +416,8 @@ def test_a_gateway_client_sends_exactly_what_the_sdk_sent_before(monkeypatch) ->
         {k: v for k, v in r["headers"].items() if k in keep} for r in recorder.requests
     )
     assert first == second  # whatever this SDK version sends, the client sends the same
-    assert second["X-Api-Key"] == ANT
+    assert _sent_key(second) == ANT
+    assert ENV_TOKEN not in recorder.seen() and ENV_KEY not in recorder.seen()
 
 
 # -- review fixes: reads, the None-key client elsewhere, three more spellings ---------------------
