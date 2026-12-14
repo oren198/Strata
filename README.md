@@ -62,7 +62,7 @@ strata register --harness claude-code --harness codex
 JUDGE_API_KEY=sk-or-...
 ```
 
-An Anthropic key (`sk-ant-...`) is never sent to OpenRouter.
+If Strata recognises that your judge key belongs to a different provider than `JUDGE_BASE_URL`, it doesn't send it. It can't recognise every mismatch.
 
 **3. Open both agents** in the project folder, each in its own terminal: `claude` and `codex`.
 

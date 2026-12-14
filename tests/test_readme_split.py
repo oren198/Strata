@@ -109,6 +109,9 @@ def test_the_registry_marker_is_only_in_the_readme() -> None:
     assert marker not in REFERENCE
 
 
-def test_the_readme_says_an_anthropic_key_never_goes_to_openrouter() -> None:
+def test_the_readme_says_a_key_for_another_provider_is_not_sent() -> None:
     """Enforced by tests/test_judge_key_pairing.py; kept as its own sentence on the page."""
-    assert "\nAn Anthropic key (`sk-ant-...`) is never sent to OpenRouter.\n" in README
+    assert (
+        "\nIf Strata recognises that your judge key belongs to a different provider than "
+        "`JUDGE_BASE_URL`, it doesn't send it. It can't recognise every mismatch.\n"
+    ) in README

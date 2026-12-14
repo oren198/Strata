@@ -1047,7 +1047,7 @@ def _is_session_artifact(child: Path) -> bool:
     name = child.name
     if name == ".connect-seam-unavailable":
         return child.is_file()
-    if name.endswith((".json.eval.lock", ".json.lock", ".json.tmp")):
+    if name.endswith((".json.eval.lock", ".json.eval.lock.guard", ".json.lock", ".json.tmp")):
         return child.is_file()
     if name.endswith(".json") and child.is_file():
         head = _text_head(child)
