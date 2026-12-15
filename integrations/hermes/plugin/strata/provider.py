@@ -100,6 +100,7 @@ _SHARED_KEYS = {
     "openrouter": ("OPENROUTER_API_KEY", "https://openrouter.ai/api"),
 }
 #: Logins are never shared. These are only tested for being non-empty, never used or logged.
+_NO_SHARING = frozenset({"", "project", "key"})
 _LOGIN_NAMES = ("ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
 _UNTOUCHED = "Hermes built-in memory is untouched."
 
@@ -185,7 +186,7 @@ class StrataMemoryProvider(MemoryProvider):
             "command": _read(COMMAND_ENV, hermes_home),
             "engine": _read(ENGINE_ENV, hermes_home) or engine.ENGINE_REQUIREMENT,
             "judge_key": _read(JUDGE_KEY_ENV, hermes_home),
-            "key_from": _read(KEY_FROM_ENV, hermes_home),
+            "key_from": _read(KEY_FROM_ENV, hermes_home).lower(),
             **{
                 engine_name: _read(strata_name, hermes_home) or _read(plain, hermes_home)
                 for engine_name, plain, strata_name in _JUDGE_PASSTHROUGH
@@ -280,18 +281,21 @@ class StrataMemoryProvider(MemoryProvider):
         self._warn_old_setup(settings)
         return env
 
-    def _profile_label(self) -> str:
-        home = Path(self._hermes_home) if self._hermes_home else None
-        if home is not None and home.parent.name == "profiles":
-            return home.name
-        return "<profile>"
+    def _hermes_cmd(self) -> str:
+        """``hermes`` for the default profile, ``hermes -p <name>`` for a named one."""
+        if not self._hermes_home:
+            return "hermes -p <profile>"
+        home = Path(self._hermes_home)
+        if home.parent.name == "profiles":
+            return f"hermes -p {home.name}"
+        return "hermes"
 
     def _shared_key(self, settings: dict[str, str]) -> tuple[str, str] | None:
         """STRATA_JUDGE_KEY_FROM: the profile's own ``hermes model`` key for the judge, with its
         address, or ``None`` (and one log line saying why). Log lines never carry a value."""
         choice = settings["key_from"]
-        if not choice:
-            return None
+        if choice in _NO_SHARING:
+            return None  # blank, or the schema's own "project" / "key" choices
         if choice not in _SHARED_KEYS:
             logger.warning(
                 "%s has a value that is not 'anthropic' or 'openrouter'; no key is shared.",
@@ -317,19 +321,17 @@ class StrataMemoryProvider(MemoryProvider):
             if choice == "anthropic" and any(_read(n, self._hermes_home) for n in _LOGIN_NAMES):
                 logger.warning(
                     "This profile signs in to Anthropic with a login, which Strata doesn't share "
-                    "with the judge. Add an Anthropic API key with `hermes -p %s model`, or set "
-                    "%s.",
-                    self._profile_label(),
+                    "with the judge. Add an Anthropic API key with `%s model`, or set %s.",
+                    self._hermes_cmd(),
                     JUDGE_KEY_ENV,
                 )
             else:
                 logger.warning(
-                    "%s=%s, but this profile has no %s key. Add it with `hermes -p %s model`, "
-                    "or set %s.",
+                    "%s=%s, but this profile has no %s key. Add it with `%s model`, or set %s.",
                     KEY_FROM_ENV,
                     choice,
                     choice,
-                    self._profile_label(),
+                    self._hermes_cmd(),
                     JUDGE_KEY_ENV,
                 )
             return None
@@ -344,8 +346,8 @@ class StrataMemoryProvider(MemoryProvider):
             return
         logger.warning(
             "Strata 1.23.1 no longer passes ANTHROPIC_AUTH_TOKEN/ANTHROPIC_BASE_URL to the judge. "
-            "Run `hermes -p %s memory setup strata` and choose a judge key.",
-            self._profile_label(),
+            "Run `%s memory setup strata` and choose a judge key.",
+            self._hermes_cmd(),
         )
 
     def shutdown(self) -> None:
@@ -543,7 +545,7 @@ class StrataMemoryProvider(MemoryProvider):
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             print(
                 f"  Judge key: not chosen. To use the key you added with `hermes model`, run "
-                f"`hermes -p {self._profile_label()} config set {KEY_FROM_ENV} openrouter` "
+                f"`{self._hermes_cmd()} config set {KEY_FROM_ENV} openrouter` "
                 "(or anthropic)."
             )
             return
@@ -569,6 +571,11 @@ class StrataMemoryProvider(MemoryProvider):
         if writes:
             self._write_profile_env(writes)
             print("  Saved to this profile.")
+        elif answer not in ("1", "2"):
+            print(
+                "  Not chosen; run memory setup again or use "
+                f"`{self._hermes_cmd()} config set {KEY_FROM_ENV} openrouter`."
+            )
 
     def _write_profile_env(self, values: dict[str, str]) -> None:
         """Hermes's own env writer (the one ``memory_setup._write_env_vars`` uses), under this

@@ -160,3 +160,15 @@ def test_a_name_hermes_rejects_is_reported_and_setup_goes_on(setup, monkeypatch,
     out = capsys.readouterr().out
     assert "Skipping STRATA_JUDGE_KEY_FROM: denylisted" in out
     assert "Memory provider: strata" in out
+
+
+@pytest.mark.parametrize("answer", ["7", "x", "0"])
+def test_an_answer_outside_one_to_four_writes_nothing_and_says_so(setup, answer, capsys) -> None:  # noqa: ANN001
+    assert setup(tty=True, answers=[answer]).written == []
+    out = capsys.readouterr().out
+    assert "Not chosen; run memory setup again or use `hermes -p work config set" in out
+
+
+def test_the_commands_name_the_profile_only_for_a_named_profile(setup, capsys) -> None:  # noqa: ANN001
+    setup(tty=False, answers=[])
+    assert "`hermes -p work config set STRATA_JUDGE_KEY_FROM openrouter`" in capsys.readouterr().out

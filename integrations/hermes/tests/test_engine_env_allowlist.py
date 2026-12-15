@@ -299,7 +299,7 @@ def test_anthropic_with_only_a_login_gets_the_login_message_and_the_token_is_nev
     assert not _shared(env)
     assert (
         "This profile signs in to Anthropic with a login, which Strata doesn't share with the "
-        "judge. Add an Anthropic API key with `hermes -p <profile> model`, or set "
+        "judge. Add an Anthropic API key with `hermes model`, or set "
         "STRATA_JUDGE_API_KEY." in caplog.messages
     )
     _no_value_in_logs(caplog, "dummy-login-token-1212", "dummy-oauth-token-3434")
@@ -331,7 +331,7 @@ def test_an_empty_provider_key_starts_no_judge(init, caplog, provider) -> None: 
     assert not _shared(env) and "JUDGE_BASE_URL" not in env
     assert (
         f"STRATA_JUDGE_KEY_FROM={provider}, but this profile has no {provider} key. Add it with "
-        "`hermes -p <profile> model`, or set STRATA_JUDGE_API_KEY." in caplog.messages
+        "`hermes model`, or set STRATA_JUDGE_API_KEY." in caplog.messages
     )
 
 
@@ -362,7 +362,7 @@ def test_an_explicit_judge_key_wins_over_key_from(init, caplog) -> None:  # noqa
 
 OLD_WARNING = (
     "Strata 1.23.1 no longer passes ANTHROPIC_AUTH_TOKEN/ANTHROPIC_BASE_URL to the judge. "
-    "Run `hermes -p <profile> memory setup strata` and choose a judge key."
+    "Run `hermes memory setup strata` and choose a judge key."
 )
 
 
@@ -409,7 +409,6 @@ SCOPED_NAMES = {
     "JUDGE_BASE_URL",
     "JUDGE_PROVIDER",
 }
-INTERPRETER_NAMES = {"LC_CTYPE", "PWD", "OLDPWD", "SHLVL", "_"}  # set by Python or its launcher
 
 
 def _real_child_env(plugin, monkeypatch, tmp_path, hermes_home, profile) -> dict[str, str]:  # noqa: ANN001
@@ -437,7 +436,6 @@ def test_a_real_child_process_has_exactly_the_allowed_environment(
 ) -> None:  # noqa: ANN001
     for name, value in {**NOISE, **ALLOWLIST_VALUES}.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("PYTHONPATH", "")  # the child needs none: it runs in this venv
     monkeypatch.setenv("XDG_CONFIG_HOME", "/dummy/xdg")
     profile = {
         "STRATA_AGENT_SKILL": "sk",
@@ -449,11 +447,9 @@ def test_a_real_child_process_has_exactly_the_allowed_environment(
     child = _real_child_env(plugin, monkeypatch, tmp_path, hermes_home, profile)
     # absent: the noise, by name and by value
     for name, value in NOISE.items():
-        if name == "PYTHONPATH":
-            continue  # emptied above; checked by value below
         assert name not in child, name
         assert value not in child.values(), name
-    assert child.get("PYTHONPATH", "") == ""
+    assert "PYTHONPATH" not in child
     assert "XDG_CONFIG_HOME" not in child
     assert "OPENROUTER_API_KEY" not in child and "STRATA_JUDGE_KEY_FROM" not in child
     # present: the allowlist (values the interpreter or mcp did not change) and the scoped values
@@ -464,9 +460,7 @@ def test_a_real_child_process_has_exactly_the_allowed_environment(
     assert child["JUDGE_BASE_URL"] == OPENROUTER_URL
     assert child["JUDGE_MODEL"] == "some/model" and child["JUDGE_PROVIDER"] == "some-provider"
     # extras: nothing beyond these sets
-    allowed = (
-        set(ALLOWLIST_VALUES) | SCOPED_NAMES | MCP_DEFAULTS | INTERPRETER_NAMES | {"PYTHONPATH"}
-    )
+    allowed = set(ALLOWLIST_VALUES) | SCOPED_NAMES | MCP_DEFAULTS
     assert set(child) - allowed == set(), sorted(set(child) - allowed)
 
 
@@ -475,7 +469,30 @@ def test_a_real_child_of_a_profile_with_no_judge_settings_gets_no_judge_names(
 ) -> None:  # noqa: ANN001
     for name, value in NOISE.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("PYTHONPATH", "")
     child = _real_child_env(plugin, monkeypatch, tmp_path, hermes_home, {})
     assert not {n for n in child if n.startswith(("JUDGE_", "ANTHROPIC_", "OPENROUTER_"))}
     assert child["STRATA_AGENT_SCOPE"] == "g_x"
+
+
+# the schema's own choices and spelling ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("choice", ["project", "key", "Project", "KEY", ""])
+def test_project_key_and_blank_share_nothing_and_warn_about_nothing(init, caplog, choice) -> None:  # noqa: ANN001
+    caplog.set_level(logging.INFO)
+    env = init({"STRATA_JUDGE_KEY_FROM": choice, "OPENROUTER_API_KEY": "dummy-or-key-9999"})
+    assert not _shared(env) and "JUDGE_BASE_URL" not in env
+    assert [m for m in caplog.messages if "STRATA_JUDGE_KEY_FROM" in m] == []
+    assert "OPENROUTER_API_KEY" not in env
+
+
+@pytest.mark.parametrize("spelling", ["OpenRouter", " OPENROUTER ", "openrouter"])
+def test_the_choice_is_matched_without_regard_to_case_or_spaces(init, spelling) -> None:  # noqa: ANN001
+    env = init({"STRATA_JUDGE_KEY_FROM": spelling, "OPENROUTER_API_KEY": "dummy-or-key-9999"})
+    assert env["JUDGE_API_KEY"] == "dummy-or-key-9999" and env["JUDGE_BASE_URL"] == OPENROUTER_URL
+
+
+def test_the_default_profile_is_told_the_commands_without_dash_p(init, caplog) -> None:  # noqa: ANN001
+    caplog.set_level(logging.INFO)
+    init({"STRATA_JUDGE_KEY_FROM": "openrouter"})
+    assert any("`hermes model`" in m and "-p" not in m for m in caplog.messages)

@@ -28,7 +28,7 @@ installs nothing into Hermes's environment.
 If your Hermes has `security.allow_lazy_installs: false`, `hermes -p <profile> memory status` says
 "engine: not installed, and lazy installs are off; run `hermes memory setup strata`", and that one
 command (`hermes -p <profile> memory setup strata`) installs the engine and activates the provider.
-It never prompts.
+It asks where the judge gets its key once, only in a terminal (see below), and never otherwise.
 
 ## Settings (the profile's own `.env`)
 
@@ -66,7 +66,8 @@ profile's own key is read, and it reaches the engine only as `JUDGE_API_KEY`. Lo
   `SSL_CERT_FILE`, `SSL_CERT_DIR`, plus only this profile's scope, skill and judge settings. No
   other provider or platform credential reaches it.
 - **Network:** the engine sends each contribution to the judge provider named in the Strata
-  project's settings (a model API). The first chat downloads `strata-mem` through Hermes's package
+  project's settings, or the provider whose `hermes model` key this profile shares (Anthropic or
+  OpenRouter). The first chat downloads `strata-mem` through Hermes's package
   manager. This plugin makes no other network calls.
 - **Stored credentials:** the optional judge key in the profile's `.env`, or the key in the Strata
   project's `.env` that only the engine reads. The plugin never reads a `.env` file.
