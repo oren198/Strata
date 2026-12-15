@@ -99,13 +99,15 @@ def test_manifest_pins_the_engine_exactly_and_the_constant_matches() -> None:
 def test_schema_covers_scope_skill_and_project_dir_and_nothing_secret() -> None:
     provider = load_plugin().StrataMemoryProvider()
     schema = {field["key"]: field for field in provider.get_config_schema()}
-    assert set(schema) == {"scope", "skill", "project_dir"}
+    assert set(schema) == {"scope", "skill", "project_dir", "judge_key_from", "judge_model"}
     assert schema["scope"]["required"] is True
     assert schema["skill"]["required"] is False
     assert [f["env_var"] for f in schema.values()] == [
         "STRATA_AGENT_SCOPE",
         "STRATA_AGENT_SKILL",
         "STRATA_PROJECT_DIR",
+        "STRATA_JUDGE_KEY_FROM",
+        "STRATA_JUDGE_MODEL",
     ]
     assert not any(field.get("secret") for field in schema.values())
 
