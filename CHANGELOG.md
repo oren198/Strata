@@ -5,6 +5,37 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## 1.23.1 (2026-12-15)
+
+A patch for the Hermes Agent plugin (now version 0.2.1). The engine is unchanged; only the version moved.
+
+### Changed
+
+- **The plugin gives the engine an allowlisted environment.** Before, the engine process inherited almost all
+  of Hermes's environment, minus a few names. Now it gets only:
+  - a short list of runtime settings: the path and home basics, locale, the temp folder, proxy settings and
+    certificate settings;
+  - this profile's own Strata and judge settings, read through Hermes's profile settings.
+
+  Other credentials in Hermes's environment, such as model provider keys, no longer reach the engine.
+- **The judge can use the key you already added in Hermes.** If this profile has an Anthropic or OpenRouter API
+  key from `hermes model`, `hermes memory setup strata` can use it for the judge. It asks once, in a terminal.
+  You can also set it yourself: `STRATA_JUDGE_KEY_FROM=anthropic` or `openrouter`.
+  - Strata stores only the provider name, never the key. The key reaches the engine as `JUDGE_API_KEY`, with
+    that provider's address.
+  - Sharing the Anthropic key also needs `STRATA_JUDGE_MODEL`.
+  - Sign-ins (logins) are never shared with the judge.
+  - The existing ways still work: the key in the Strata project's `.env`, or `STRATA_JUDGE_API_KEY` in the
+    profile, which always wins.
+- `JUDGE_MODEL`, `JUDGE_BASE_URL` and `JUDGE_PROVIDER` (or their `STRATA_` spellings) still reach the engine
+  when set for the profile, or in Hermes's environment for a single-profile setup.
+
+### If you relied on...
+
+- **Hermes's `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL` reaching the judge:** they no longer do. Run
+  `hermes memory setup strata` and choose a judge key. The plugin logs one line that says so, without any
+  value.
+
 ## 1.23.0 (2026-12-14)
 
 A security release: please update. The store migrates by itself on first start (0030). There is no manual

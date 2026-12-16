@@ -20,7 +20,7 @@ repository) whose fleet has the scope. Then:
 Answer the prompts (scope, project folder, optional skill, optional judge key) and `y` to "Use
 'strata' as the memory provider now?". The answers go into the profile's own `.env`.
 
-The Strata engine (`strata-mem` 1.23.0, pinned exactly) is downloaded from PyPI the first time the
+The Strata engine (`strata-mem` 1.23.1, pinned exactly) is downloaded from PyPI the first time the
 profile starts a chat, by Hermes's own package manager into a side environment under the profile's
 Hermes home. The plugin declares no Python dependencies and
 installs nothing into Hermes's environment.
@@ -28,7 +28,7 @@ installs nothing into Hermes's environment.
 If your Hermes has `security.allow_lazy_installs: false`, `hermes -p <profile> memory status` says
 "engine: not installed, and lazy installs are off; run `hermes memory setup strata`", and that one
 command (`hermes -p <profile> memory setup strata`) installs the engine and activates the provider.
-It never prompts.
+It asks where the judge gets its key once, only in a terminal (see below), and never otherwise.
 
 ## Settings (the profile's own `.env`)
 
@@ -38,6 +38,9 @@ It never prompts.
 | `STRATA_PROJECT_DIR` | The registered project (the folder holding `.strata/config.toml`). `strata-mcp` runs there and reads the fleet and the stores from it. |
 | `STRATA_AGENT_SKILL` | Optional: the skill the profile acts as. |
 | `STRATA_JUDGE_API_KEY` | Optional: the judge key. Passed to the engine process only, as `JUDGE_API_KEY`. Leave it blank to keep the key in the project's `.env`. |
+| `STRATA_JUDGE_KEY_FROM` | Optional: `anthropic` or `openrouter` uses the key you already added in Hermes with `hermes model` for the judge (see below). Blank, `project` or `key` means no sharing. |
+| `STRATA_JUDGE_MODEL` | Optional: the judge model. Required with `anthropic` (an Anthropic model id); with `openrouter` it is optional. |
+| `JUDGE_MODEL`, `JUDGE_BASE_URL`, `JUDGE_PROVIDER` | Optional: passed to the engine as they are, read through the profile's settings like the rest (a `STRATA_` spelling of each wins). |
 | `STRATA_MCP_COMMAND` | Advanced: use this `strata-mcp` instead of the Hermes-managed engine. |
 | `STRATA_ENGINE_REQUIREMENT` | Advanced: a different exact engine pin (a mirror or a local build). |
 
@@ -45,13 +48,26 @@ The provider reads these through Hermes's secret scope (`agent.secret_scope.get_
 from a file and, for a named profile, never from the launch environment. It never sets
 `STRATA_AGENT_SESSION_ID`: the engine derives the session from the Hermes process.
 
+## Use the key you added in Hermes
+
+Run `hermes -p <profile> model` once and add your Anthropic or OpenRouter API key there. Then
+choose it in `hermes -p <profile> memory setup strata` (asked once, only in a terminal), or set it
+yourself: `hermes -p <profile> config set STRATA_JUDGE_KEY_FROM openrouter` (or `anthropic`, which
+also needs `STRATA_JUDGE_MODEL`). The address of that provider goes with the key. Only that
+profile's own key is read, and it reaches the engine only as `JUDGE_API_KEY`. Logins (including
+`hermes auth`) are never shared, and an explicit `STRATA_JUDGE_API_KEY` always wins.
+
 ## What it does on your machine (disclosure)
 
 - **A subprocess:** the engine, `strata-mcp`, started by this plugin when a chat starts and stopped
-  when it ends. Its environment is the launch environment without any `STRATA_*` or judge-key
-  variable, plus only this profile's scope, skill and (if given) judge key.
+  when it ends. Its environment is built from an allowlist, never copied whole: `PATH`, `HOME`,
+  `USER`, `LOGNAME`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, the proxy variables
+  (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and their lowercase forms) and
+  `SSL_CERT_FILE`, `SSL_CERT_DIR`, plus only this profile's scope, skill and judge settings. No
+  other provider or platform credential reaches it.
 - **Network:** the engine sends each contribution to the judge provider named in the Strata
-  project's settings (a model API). The first chat downloads `strata-mem` through Hermes's package
+  project's settings, or the provider whose `hermes model` key this profile shares (Anthropic or
+  OpenRouter). The first chat downloads `strata-mem` through Hermes's package
   manager. This plugin makes no other network calls.
 - **Stored credentials:** the optional judge key in the profile's `.env`, or the key in the Strata
   project's `.env` that only the engine reads. The plugin never reads a `.env` file.

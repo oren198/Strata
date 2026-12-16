@@ -22,10 +22,12 @@ instance), and passed to the ``strata-mcp`` subprocess explicitly.
 
 from __future__ import annotations
 
+import getpass
 import json
 import logging
 import os
 import shlex
+import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -43,14 +45,63 @@ PROJECT_ENV = "STRATA_PROJECT_DIR"
 ENGINE_ENV = "STRATA_ENGINE_REQUIREMENT"
 JUDGE_KEY_ENV = "STRATA_JUDGE_API_KEY"  # the profile-side name; the engine reads JUDGE_API_KEY
 ENGINE_JUDGE_ENV = "JUDGE_API_KEY"
-#: Hermes sets these for ITS interpreter at startup (PYTHONPATH = its checkout + its site-packages,
-#: with mcp 2.3.0). The engine is a different environment (mcp 1.x): inheriting them makes it import
-#: Hermes's mcp and die on import (C10b live run 1), so they never reach the subprocess.
-_PYTHON_ENV_NAMES = frozenset({"PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "__HERMES_ACTIVATED"})
-#: Names the engine would take a judge key from; never inherited from the launch environment.
-_JUDGE_KEY_NAMES = frozenset(
-    {"JUDGE_API_KEY", "ANTHROPIC_API_KEY", "STRATA_ANTHROPIC_API_KEY", "STRATA_JUDGE_API_KEY"}
+#: The ONLY names copied from the Hermes process environment into the engine subprocess (catalog
+#: review of 1.23.0: an allowlist, not a filter). Everything else, provider and platform
+#: credentials, Hermes's own PYTHONPATH and VIRTUAL_ENV, launch-profile STRATA_* settings, stays
+#: out.
+_RUNTIME_ENV_NAMES = frozenset(
+    {
+        # the process basics (mcp's stdio client adds its own default set on top of this one)
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "TERM",
+        # text encoding for the engine's file reads
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        # the engine writes temp files (mkstemp)
+        "TMPDIR",
+        # httpx reaches the judge through the machine's proxy
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
+        # httpx's trust store, for corporate CAs
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+    }
 )
+# Not on the list, on purpose:
+# - XDG_* and TZ: the MCP server path reads neither.
+# - REQUESTS_CA_BUNDLE and CURL_CA_BUNDLE: only pip and requests read them, never the engine.
+# - ANTHROPIC_* and every other provider name: a judge key reaches the engine only as
+#   JUDGE_API_KEY, from this profile's own settings.
+
+KEY_FROM_ENV = "STRATA_JUDGE_KEY_FROM"
+MODEL_ENV = "STRATA_JUDGE_MODEL"
+#: The profile settings passed on to the engine as JUDGE_*: (engine name, plain name, STRATA_ name).
+#: The STRATA_ spelling wins when both are set.
+_JUDGE_PASSTHROUGH = (
+    ("JUDGE_MODEL", "JUDGE_MODEL", "STRATA_JUDGE_MODEL"),
+    ("JUDGE_BASE_URL", "JUDGE_BASE_URL", "STRATA_JUDGE_BASE_URL"),
+    ("JUDGE_PROVIDER", "JUDGE_PROVIDER", "STRATA_JUDGE_PROVIDER"),
+)
+#: STRATA_JUDGE_KEY_FROM=<provider>: the key the user added with ``hermes model``, read through the
+#: profile's secret scope, and the address that goes with it.
+_SHARED_KEYS = {
+    "anthropic": ("ANTHROPIC_API_KEY", "https://api.anthropic.com"),
+    "openrouter": ("OPENROUTER_API_KEY", "https://openrouter.ai/api"),
+}
+#: Logins are never shared. These are only tested for being non-empty, never used or logged.
+_NO_SHARING = frozenset({"", "project", "key"})
+_LOGIN_NAMES = ("ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
 _UNTOUCHED = "Hermes built-in memory is untouched."
 
 
@@ -135,6 +186,11 @@ class StrataMemoryProvider(MemoryProvider):
             "command": _read(COMMAND_ENV, hermes_home),
             "engine": _read(ENGINE_ENV, hermes_home) or engine.ENGINE_REQUIREMENT,
             "judge_key": _read(JUDGE_KEY_ENV, hermes_home),
+            "key_from": _read(KEY_FROM_ENV, hermes_home).lower(),
+            **{
+                engine_name: _read(strata_name, hermes_home) or _read(plain, hermes_home)
+                for engine_name, plain, strata_name in _JUDGE_PASSTHROUGH
+            },
         }
 
     def _scope(self) -> str:
@@ -194,22 +250,7 @@ class StrataMemoryProvider(MemoryProvider):
         if not _resolvable(command):
             self._init_error = StrataError(UNREACHABLE, self.unavailable_reason())
             return
-        # Not the launch profile's Strata or judge settings (under a multiplexed gateway those
-        # belong to another profile), and not Hermes's own Python environment. Only this
-        # profile's scoped values are added.
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if not k.startswith("STRATA_")
-            and k not in _JUDGE_KEY_NAMES
-            and k not in _PYTHON_ENV_NAMES
-        }
-        env[SCOPE_ENV] = settings["scope"]
-        if settings["skill"]:
-            env[SKILL_ENV] = settings["skill"]
-        if settings["judge_key"]:  # a Hermes-route key reaches only the engine subprocess
-            env[ENGINE_JUDGE_ENV] = settings["judge_key"]
-        env.pop("STRATA_AGENT_SESSION_ID", None)  # the server derives it; setting one splits it
+        env = self._engine_env(settings)
         client = StrataClient(command, env, cwd=settings["project"] or None)
         try:
             client.start()
@@ -218,6 +259,96 @@ class StrataMemoryProvider(MemoryProvider):
             return
         self._client = client
         self.queue_prefetch("", session_id=session_id)
+
+    def _engine_env(self, settings: dict[str, str]) -> dict[str, str]:
+        """The engine's whole environment, built from three sources and nothing else: the runtime
+        allowlist (copied from the launch process), this profile's scoped settings, and, only if
+        the profile chose it, the provider key it added with ``hermes model``."""
+        env = {k: os.environ[k] for k in _RUNTIME_ENV_NAMES if k in os.environ}
+        env[SCOPE_ENV] = settings["scope"]
+        if settings["skill"]:
+            env[SKILL_ENV] = settings["skill"]
+        for engine_name, _plain, _strata in _JUDGE_PASSTHROUGH:
+            if settings[engine_name]:
+                env[engine_name] = settings[engine_name]
+        if settings["judge_key"]:  # a Hermes-route key reaches only the engine subprocess
+            env[ENGINE_JUDGE_ENV] = settings["judge_key"]
+        shared = self._shared_key(settings)
+        if shared is not None:
+            key, base_url = shared
+            env[ENGINE_JUDGE_ENV] = key
+            env["JUDGE_BASE_URL"] = base_url
+        self._warn_old_setup(settings)
+        return env
+
+    def _hermes_cmd(self) -> str:
+        """``hermes`` for the default profile, ``hermes -p <name>`` for a named one."""
+        if not self._hermes_home:
+            return "hermes -p <profile>"
+        home = Path(self._hermes_home)
+        if home.parent.name == "profiles":
+            return f"hermes -p {home.name}"
+        return "hermes"
+
+    def _shared_key(self, settings: dict[str, str]) -> tuple[str, str] | None:
+        """STRATA_JUDGE_KEY_FROM: the profile's own ``hermes model`` key for the judge, with its
+        address, or ``None`` (and one log line saying why). Log lines never carry a value."""
+        choice = settings["key_from"]
+        if choice in _NO_SHARING:
+            return None  # blank, or the schema's own "project" / "key" choices
+        if choice not in _SHARED_KEYS:
+            logger.warning(
+                "%s has a value that is not 'anthropic' or 'openrouter'; no key is shared.",
+                KEY_FROM_ENV,
+            )
+            return None
+        if settings["judge_key"]:
+            logger.info(
+                "%s is set, so %s is ignored and the explicit key is used.",
+                JUDGE_KEY_ENV,
+                KEY_FROM_ENV,
+            )
+            return None
+        key_name, base_url = _SHARED_KEYS[choice]
+        if choice == "anthropic" and not settings["JUDGE_MODEL"]:
+            logger.warning(
+                "Sharing the Anthropic key needs %s (an Anthropic model id) for this profile.",
+                MODEL_ENV,
+            )
+            return None
+        key = _read(key_name, self._hermes_home)
+        if not key:
+            if choice == "anthropic" and any(_read(n, self._hermes_home) for n in _LOGIN_NAMES):
+                logger.warning(
+                    "This profile signs in to Anthropic with a login, which Strata doesn't share "
+                    "with the judge. Add an Anthropic API key with `%s model`, or set %s.",
+                    self._hermes_cmd(),
+                    JUDGE_KEY_ENV,
+                )
+            else:
+                logger.warning(
+                    "%s=%s, but this profile has no %s key. Add it with `%s model`, or set %s.",
+                    KEY_FROM_ENV,
+                    choice,
+                    choice,
+                    self._hermes_cmd(),
+                    JUDGE_KEY_ENV,
+                )
+            return None
+        return key, base_url
+
+    def _warn_old_setup(self, settings: dict[str, str]) -> None:
+        """1.23.0 passed ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL on from the launch
+        environment; 1.23.1 does not. Say so once, without a value."""
+        if not (os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_BASE_URL")):
+            return
+        if settings["judge_key"] or settings["key_from"] or settings["JUDGE_BASE_URL"]:
+            return
+        logger.warning(
+            "Strata 1.23.1 no longer passes ANTHROPIC_AUTH_TOKEN/ANTHROPIC_BASE_URL to the judge. "
+            "Run `%s memory setup strata` and choose a judge key.",
+            self._hermes_cmd(),
+        )
 
     def shutdown(self) -> None:
         client, self._client = self._client, None
@@ -328,6 +459,27 @@ class StrataMemoryProvider(MemoryProvider):
                 "required": False,
                 "env_var": PROJECT_ENV,
             },
+            {
+                "key": "judge_key_from",
+                "description": (
+                    "Where the judge gets its key (STRATA_JUDGE_KEY_FROM): project (the Strata "
+                    "project's own .env), key (a Strata judge key), or the key you already added "
+                    "in Hermes with `hermes model` (anthropic or openrouter)"
+                ),
+                "required": False,
+                "choices": ["project", "key", "anthropic", "openrouter"],
+                "default": "project",
+                "env_var": KEY_FROM_ENV,
+            },
+            {
+                "key": "judge_model",
+                "description": (
+                    "The judge model (STRATA_JUDGE_MODEL); required with the Anthropic key, "
+                    "optional with the OpenRouter key"
+                ),
+                "required": False,
+                "env_var": MODEL_ENV,
+            },
         ]
 
     def get_status_config(self, config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -375,6 +527,7 @@ class StrataMemoryProvider(MemoryProvider):
                 f"  Missing for this profile: {', '.join(missing)}. Set them in this profile's "
                 "env file (hermes config set / the profile .env)."
             )
+        self._choose_judge_key(settings)
         from hermes_cli.config import save_config  # noqa: PLC0415
 
         if not isinstance(config.get("memory"), dict):
@@ -382,6 +535,67 @@ class StrataMemoryProvider(MemoryProvider):
         config["memory"]["provider"] = self.name
         save_config(config)
         print("  Memory provider: strata (saved to config.yaml)")
+
+    def _choose_judge_key(self, settings: dict[str, str]) -> None:
+        """Ask once where the judge gets its key. Only here: Hermes never walks our config schema,
+        because ``post_setup`` takes over. Only on a TTY, and only when neither a judge key nor the
+        choice is set. The answer is written through Hermes's own env writer."""
+        if settings["judge_key"] or settings["key_from"]:
+            return
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print(
+                f"  Judge key: not chosen. To use the key you added with `hermes model`, run "
+                f"`{self._hermes_cmd()} config set {KEY_FROM_ENV} openrouter` "
+                "(or anthropic)."
+            )
+            return
+        print(
+            "  Where should the Strata judge get its key?\n"
+            "    1) Keep the key in the Strata project's .env (the default)\n"
+            "    2) Enter a Strata judge key\n"
+            "    3) Use the Anthropic API key you added in Hermes (`hermes model`)\n"
+            "    4) Use the OpenRouter API key you added in Hermes (`hermes model`)"
+        )
+        answer = input("  Choose 1-4 [1]: ").strip() or "1"
+        writes: dict[str, str] = {}
+        if answer == "2":
+            key = getpass.getpass("  Strata judge key: ").strip()
+            if key:
+                writes[JUDGE_KEY_ENV] = key
+        elif answer in ("3", "4"):
+            writes[KEY_FROM_ENV] = "anthropic" if answer == "3" else "openrouter"
+            if answer == "3" and not settings["JUDGE_MODEL"]:
+                model = input("  Anthropic model id for the judge: ").strip()
+                if model:
+                    writes[MODEL_ENV] = model
+        if writes:
+            self._write_profile_env(writes)
+            print("  Saved to this profile.")
+        elif answer not in ("1", "2"):
+            print(
+                "  Not chosen; run memory setup again or use "
+                f"`{self._hermes_cmd()} config set {KEY_FROM_ENV} openrouter`."
+            )
+
+    def _write_profile_env(self, values: dict[str, str]) -> None:
+        """Hermes's own env writer (the one ``memory_setup._write_env_vars`` uses), under this
+        profile's home. Never a ``.env`` file written by this plugin."""
+        from hermes_cli.config import save_env_value  # noqa: PLC0415
+        from hermes_constants import (  # noqa: PLC0415
+            reset_hermes_home_override,
+            set_hermes_home_override,
+        )
+
+        token = set_hermes_home_override(self._hermes_home) if self._hermes_home else None
+        try:
+            for name, value in values.items():
+                try:
+                    save_env_value(name, value)
+                except ValueError as exc:
+                    print(f"  Skipping {name}: {exc}")
+        finally:
+            if token is not None:
+                reset_hermes_home_override(token)
 
     def save_config(self, values: dict[str, Any], hermes_home: str) -> None:
         """The wizard has written the env fields; this is the explicit engine bootstrap.

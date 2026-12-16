@@ -1,5 +1,5 @@
 name: strata
-version: 0.2.0
+version: 0.2.1
 description: "Strata shared, judged memory for a Hermes profile: reads the scope's perspective and writes only through the judged strata_contribute tool."
 author: Strata
 kind: memory
@@ -13,4 +13,11 @@ requires_env:
     description: "Optional: the skill name this profile acts as; blank for the scope's default"
   - name: STRATA_JUDGE_API_KEY
     description: "Optional: the judge key, passed only to the Strata engine process as JUDGE_API_KEY. Blank to keep it in the project's .env"
+    secret: true
+optional_env:
+  - name: ANTHROPIC_API_KEY
+    description: "Read only when STRATA_JUDGE_KEY_FROM is anthropic: the Anthropic key you added with `hermes model`. Passed to the Strata engine only, as JUDGE_API_KEY."
+    secret: true
+  - name: OPENROUTER_API_KEY
+    description: "Read only when STRATA_JUDGE_KEY_FROM is openrouter: the OpenRouter key you added with `hermes model`. Passed to the Strata engine only, as JUDGE_API_KEY."
     secret: true
