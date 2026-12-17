@@ -4,7 +4,7 @@
 
 ## Context
 
-In a live fleet, the judge retired 24 directives over August and September 2026. 19 of those retirements happened while it was judging an ordinary status note, and none of them recorded a reason of its own. The operator recalls no retirement, and nobody noticed for months.
+In a live fleet, the judge retired 24 directives over August and September 2026. 19 of those retirements happened while it was judging an ordinary status note, and none of them recorded a reason of its own. The count comes from the maintainers' read-only analysis (2026-12-14) of a copy of that fleet's store taken on 2026-10-04: its summary files and record, compared retirement by retirement. The operator recalls no retirement, and nobody noticed for months.
 
 The judge can still remove a directive without anyone with authority asking, in three places on main (1.23.1):
 
@@ -12,7 +12,7 @@ The judge can still remove a directive without anyone with authority asking, in 
 2. **The refresh on an input change (ADR 0014).** The prompt tells the judge to supersede or retire the scope's own directives that the change undercuts.
 3. **The retire reason.** A retire op's reason (`changed_circumstance`) is advisory, so a bare "remove it" can pass (#209).
 
-Since 1.19.0 a context note can no longer retire a directive, but a directive contribution and a refresh still can.
+Since 1.19.0 a context note without `supersedes` can no longer retire or supersede the scope's own directives, but a directive contribution and a refresh still can.
 
 Much of the rest is already built:
 - the explicit retire act, open only to a session bound to the owning scope or to the operator;
@@ -25,7 +25,7 @@ Much of the rest is already built:
 
 ### D1. Authority is the scope
 
-A directive is removed, retired or replaced only by an explicit act of the scope that holds it, or by the operator:
+A directive is removed, retired or replaced only by an explicit act of the scope that holds it, or by the operator. Explicit means a request that names the directive: a retire act (`strata_retire`, `strata operator retire`), or a contribution that names the directive it supersedes (`supersedes=<id>`). Being bound to the scope is not enough. Every contribution to a scope's own memory comes from a bound session, so a status note that happens to come back with a retire op is not an act of authority:
 - **the scope's act** means a session bound to that scope (any session, not the one that wrote it);
 - **the operator** is the person who defined the fleet.
 
@@ -35,7 +35,7 @@ The act carries a reason, and the record keeps it.
 - **This covers all three places named above:**
   - the budget re-ask may not retire;
   - the refresh on an input change flags an undercut directive and leaves it binding;
-  - a contribution's retire or supersede op is applied only when it comes from the scope's own authority.
+  - a retire or supersede op the judge returns is applied only when the scope's authority asked for that removal explicitly, as above. Any other such op becomes a flag or a proposal (D2, D8).
 - **"Newer wins" is precedence between context items, not between directives** (Concept 5). A newer directive replaces an older one only when it names the one it replaces, or when a bound session confirms the replacement.
 - **A parent never deletes a child's rule.** The parent's directive outranks it at read time, and retiring the child's rule stays the child's act or the operator's.
 
@@ -121,7 +121,7 @@ Three rules hold at every level:
 - the retirement is announced to the scopes it reached (ADR 0014 D3 already sends `directive_retired` down the chain).
 
 **A retired directive can be restored, as an act of its authority.**
-- Today's `strata_restore` restores only withdrawn published items, so restoring a directive is new.
+- Today's `strata_restore` restores only published items that a correction sweep withdrew (a deliberate `strata_withdraw` is re-published, not restored), so restoring a directive is new.
 - A restored or re-added directive runs the same checks as adding a new one, including the conflict check against inherited rules.
 - Re-adding a retired directive is allowed. It isn't a duplicate.
 
@@ -156,3 +156,7 @@ The work builds on the 1.23 retire act, retirement candidates, end dates and con
 6. **Cost and the mission.** The operator directive on bounded economics says every unbounded cost is hard-metered. D3 has no cap. At minimum, the pass's spend should be measured and shown in the digest, and how often it runs should be a setting.
 7. **Philosophy wording.** Concept 3's "ratifying what rises from below" can be read as the judge making directives. The philosopher proposes: the judge admits and surfaces, and bound sessions ratify.
 8. **Condensing and sources.** D6 should state that condensing context must never drop an item's source while keeping its claim.
+9. **What "retiring a context note" means in D8.** No act retires a context note today: context changes only through the judge's rewrite (D6), and published items through withdrawal. Supervised and Manual differ only on that object, so it must be named: a published item's withdrawal, or a context item once context items have ids.
+10. **D8 and ADR 0018.** ADR 0018 level 1 holds every directive-changing op, additions included, while D8 governs retirements only. Presumed: a scope at level 1 keeps holding additions, which is stricter than Supervised and so allowed.
+11. **Who set an expiry (D7).** Today only the contributor sets an end condition. A judge-set expiry tag is a new write by the judge onto a directive's metadata; it leaves the text alone (D10) and must be recorded as the judge's, as `set_by` records the contributor today.
+12. **D2's order.** The engine can show pending items first, at session start and in the perspective, but it can't enforce that a session deals with them before other work. The spec should say "shown first" and measure whether sessions act on them.
