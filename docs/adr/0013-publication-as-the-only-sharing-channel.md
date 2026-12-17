@@ -51,6 +51,16 @@ A scope's own **context** section survives and keeps its job — it is the
 scope's internal working memory, feeding its own judgments, its ratifications,
 and what it chooses to publish. It simply stops leaving the scope on its own.
 
+**Clarification (2026-12-17, the operator; see ADR 0020 D5).** Keeping a
+child's context out of its parent was done to keep the parent's context
+small, not to keep the child's notes secret. In the operator's words: "It was
+in order to reduce the size of the context window of the parent... But if
+there is a clash, or if there is a specific need for the parent to see it,
+it's okay. It's not a secret." So a clash report that carries the notes the
+parent needs in order to decide doesn't break this decision. The report is not
+a contribution: the parent's memory keeps nothing from it unless the parent's
+own authority contributes it.
+
 ### D2. Publication is the single sharing channel for non-binding knowledge
 
 Everything a scope shares that does not bind travels as its **publication** —
