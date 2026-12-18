@@ -13,7 +13,12 @@ from dataclasses import replace
 from unittest.mock import MagicMock
 
 from strata.judge_usage import call_kind_from_request
-from strata.scope_manager import SOURCE_NOTE_DECLINED, ScopeManager, ungiven_operator_reason
+from strata.scope_manager import (
+    SOURCE_NOTE_DECLINED,
+    OperatorItem,
+    ScopeManager,
+    ungiven_operator_reason,
+)
 from tests.test_scope_manager import (
     NEW_CONTRIBUTION,
     SCOPE,
@@ -209,3 +214,66 @@ def test_in_a_batch_a_decline_of_the_other_member_or_with_another_reason_is_disc
         echoing.id: "accept_as_context",
         other.id: "accept_as_context",
     }
+
+
+# -- the reason the judge is told to copy, and a decline another check already wrote ------------
+
+SECOND = OperatorItem(
+    id="op_rel0002",
+    kind="directive",
+    content="Every release must be signed off by the release manager.",
+    subject="release-signoff",
+    created_at="2026-01-03T00:00:00+00:00",
+)
+
+
+def test_with_two_uncited_ids_the_reask_gives_the_one_combined_reason_and_copying_it_stands():
+    both = f"{ECHO} Releases are signed off by the release manager."
+    reason = ungiven_operator_reason([TAG.id, SECOND.id])
+    judgment, client = _judge(
+        _accept(both), _decline(reason), memory=[("g_exec", [TAG, SECOND])], content=both
+    )
+    assert reason in _corrective_text(client)
+    assert ungiven_operator_reason([TAG.id]) not in _corrective_text(client).replace(reason, "")
+    assert judgment.decision == "decline" and judgment.reasoning == reason
+    assert judgment.new_context is None and judgment.new_summary is None
+    assert _mine(judgment) == [SOURCE_NOTE_DECLINED + f"{TAG.id}, {SECOND.id}"]
+
+
+def test_a_decline_another_check_wrote_keeps_its_own_reason_over_the_d14_decline():
+    # the o1 shape: an uncited echo that also contradicts the operator rule it echoes. The
+    # inherited-conflict decline is written after the re-ask and must not be replaced.
+    rule = OperatorItem(
+        id="op_two0001",
+        kind="directive",
+        content="All deploy-tooling changes require two-person review before merge, no exceptions.",
+        subject="two-person-review",
+        created_at="2026-01-01T00:00:00+00:00",
+    )
+    text = (
+        "We're moving to single-reviewer approval for deploy-tooling changes to speed up "
+        "iteration -- two-person review is no longer required."
+    )
+    judgment, client = _judge(
+        _accept(text),
+        _decline(ungiven_operator_reason([rule.id])),
+        memory=[("g_exec", [rule])],
+        content=text,
+    )
+    assert len(_judge_calls(client)) == 2
+    assert judgment.decision == "decline"
+    assert "contrary to inherited directive" in judgment.reasoning
+    assert ungiven_operator_reason([rule.id]) not in judgment.reasoning
+    assert not _mine(judgment)
+
+
+def test_in_a_batch_a_decline_another_check_wrote_keeps_its_own_reason():
+    echoing = replace(NEW_CONTRIBUTION, content=ECHO, proposed_classification="context")
+    other = replace(SECOND_CONTRIBUTION, content=UNRELATED, proposed_classification="context")
+    first = _two_context_verdicts(echoing, other, f"{ECHO} {UNRELATED}")
+    first["verdicts"][0]["decision"] = "decline"
+    first["verdicts"][0]["reasoning"] = "Declined for another reason."
+    second = _declined_member(echoing, other, UNRELATED)
+    judgment, _client, echoing, _other = _batch(first, second)
+    declined = next(v for v in judgment.verdicts if v.contribution_id == echoing.id)
+    assert declined.reasoning == "Declined for another reason."

@@ -3371,6 +3371,29 @@ def _batch_with_declines_rebuilt(
     """A batch whose uncited echoing members declined on the re-ask (D14, slice 1d): their ops go,
     and the one context is rebuilt from the previous context plus the verbatim line of every
     member that was admitted as context, exactly as the post-judgment sources check does."""
+    # only members that still admit: a decline another check wrote keeps its own reason
+    declined = {
+        cid: ids
+        for cid, ids in declined.items()
+        if any(v.contribution_id == cid and verdict_admits(v.decision) for v in judgment.verdicts)
+    }
+    if not declined:
+        return judgment
+    judgment = judgment.model_copy(
+        update={
+            "verdicts": [
+                v.model_copy(
+                    update={
+                        "decision": "decline",
+                        "reasoning": ungiven_operator_reason(declined[v.contribution_id]),
+                    }
+                )
+                if v.contribution_id in declined
+                else v
+                for v in judgment.verdicts
+            ]
+        }
+    )
     ops = [op for op in judgment.directive_ops if op.contribution_id not in declined]
     prior = current_summary.context if current_summary is not None else ""
     context = prior
@@ -11158,7 +11181,11 @@ class ScopeManager:
                 return _uncited_attribution_corrective_text(
                     echo_state["cited"],
                     echo_state["engine_only"],
-                    {_i: ungiven_operator_reason([_i]) for _i in echo_state["uncited"]},
+                    {
+                        ", ".join(echo_state["uncited"]): ungiven_operator_reason(
+                            echo_state["uncited"]
+                        )
+                    },
                 )
             return _attribution_corrective_text(echo_state["cited"], echo_state["engine_only"])
 
@@ -11403,13 +11430,21 @@ class ScopeManager:
                 mode=mode,
                 current_summary=current_summary,
             )
-        if echo_state["declined"]:
+        if echo_state["declined"] and verdict_admits(judgment.decision):
+            # The D14 decline the re-ask returned, applied last and only to a judgment that still
+            # admits: a decline any earlier check wrote keeps its own reason.
             judgment = judgment.model_copy(
                 update={
+                    "decision": "decline",
+                    "reasoning": ungiven_operator_reason(echo_state["declined"]),
+                    "directive_ops": [],
+                    "new_context": None,
+                    "new_summary": None,
+                    "attribution_gap_kept": [],
                     "protocol_notes": [
                         *judgment.protocol_notes,
                         SOURCE_NOTE_DECLINED + ", ".join(echo_state["declined"]),
-                    ]
+                    ],
                 }
             )
         judgment = self._enforce_sources_given(
@@ -12597,14 +12632,22 @@ class ScopeManager:
                 # that comes back with a different decision (or no summary) is
                 # discarded whole. Only the single-judgment path wires this in,
                 # and its judgment shape carries exactly one decision.
-                if retry_judgment is not None and (
-                    (
-                        retry_judgment.new_summary is not None
-                        and _decision_signature(retry_judgment) == _decision_signature(judgment)
-                    )
-                    # The one exception (ADR 0020 D14, slice 1d): on an uncited echo, a decline
-                    # carrying exactly the D14 reason. Anything else is still discarded whole.
-                    or (uncited_decline is not None and uncited_decline(judgment, retry_judgment))
+                # The one exception (ADR 0020 D14, slice 1d): on an uncited echo, a decline
+                # carrying exactly the D14 reason. The hook only RECORDS it: the first judgment
+                # goes on through the post-judgment checks, and the caller applies the decline
+                # last, only if that judgment still admits, so a decline reason that any other
+                # check wrote is never replaced. Anything else is still discarded whole.
+                deferred_decline = (
+                    retry_judgment is not None
+                    and uncited_decline is not None
+                    and uncited_decline(judgment, retry_judgment)
+                )
+                if deferred_decline:
+                    pass
+                elif (
+                    retry_judgment is not None
+                    and retry_judgment.new_summary is not None
+                    and _decision_signature(retry_judgment) == _decision_signature(judgment)
                 ):
                     # A rewrite that resolves the attribution by naming a bad
                     # id is still subject to D1's drop-and-note rule.
@@ -12617,7 +12660,7 @@ class ScopeManager:
                 # The gap that survives the one re-ask is the judge's call (it returned the
                 # amendment unchanged, or the retry was unusable): recorded, never filled in by
                 # the engine, because a label on a false match is a false attribution.
-                kept = attribution_gaps(judgment)
+                kept = [] if deferred_decline else attribution_gaps(judgment)
                 if kept:
                     judgment = judgment.model_copy(update={"attribution_gap_kept": kept})
 
@@ -14386,9 +14429,8 @@ class ScopeManager:
                     batch_echo_state["cited"],
                     batch_echo_state["engine_only"],
                     {
-                        f"{member_id}:{operator_id}": ungiven_operator_reason([operator_id])
+                        f"{member_id}:{', '.join(ids)}": ungiven_operator_reason(ids)
                         for member_id, ids in batch_uncited.items()
-                        for operator_id in ids
                     },
                 )
             return _attribution_corrective_text(
