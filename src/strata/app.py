@@ -167,6 +167,7 @@ from strata.record_store import (
     ClaimEventInput,
     Contribution,
     ContributorRef,
+    DirectiveProposalInput,
     OperatorEvidenceInput,
     RaisedContributionInput,
     RecentContribution,
@@ -919,6 +920,18 @@ def _resolve_adopted_proposal(
     return proposal
 
 
+def _proposal_inputs(
+    judgment: ScopeManagerJudgment | ScopeManagerBatchJudgment, contribution_id: str
+) -> list[DirectiveProposalInput]:
+    """The wording suggestions and ratifications *contribution_id*'s verdict produced (ADR 0020
+    D10/D13), ready to be written in the same transaction as its judgment row."""
+    return [
+        DirectiveProposalInput(kind=p.kind, wording=p.wording, note=p.note or None)
+        for p in judgment.directive_proposals
+        if p.contribution_id == contribution_id
+    ]
+
+
 def _file_removal_proposals(
     judgment: ScopeManagerJudgment | ScopeManagerBatchJudgment,
     *,
@@ -1149,6 +1162,7 @@ def _judge_and_record(
                 judgment.model_dump_json(),
                 inputs.current_summary.version if inputs.current_summary is not None else 0,
             ),
+            directive_proposals=_proposal_inputs(judgment, contribution.id),
         )
         return ContributionOutcome(
             contribution_id=contribution.id,
@@ -1284,6 +1298,7 @@ def _judge_and_record(
             relations=_relation_rows(
                 scope_manager, judgment.inherited_relation, judgment.directive_relation
             ),
+            directive_proposals=_proposal_inputs(judgment, contribution.id),
         )
 
     # ADR 0017 P4: the correction's fan-out, split on who authored it.
@@ -2364,6 +2379,7 @@ def _judge_batch_and_record(
                     None,
                 ),
             ),
+            directive_proposals=_proposal_inputs(batch, verdict.contribution_id),
         )
 
     amend = _batch_without_held(
