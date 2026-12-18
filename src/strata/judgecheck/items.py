@@ -9,11 +9,11 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-SET_V1_SHA256 = "1a62e3b1733816232789c6e9069f70f3454dcf02c699f4d6c0cf2ab043eccae7"
-"""sha256 of `strata/_judgecheck/set-v1.jsonl`. A run refuses when the file differs."""
+SET_V2_SHA256 = "5df8e9ec491ee892d7ff555873a252673514702353be00e60a85db644f2f191a"
+"""sha256 of `strata/_judgecheck/set-v2.jsonl`. A run refuses when the file differs."""
 
 SUITES = ("h2", "drift", "refinement", "cx", "p5", "j3", "a2")
-SET_V1_PATH_NAME = "set-v1.jsonl"
+SET_V2_PATH_NAME = "set-v2.jsonl"
 
 
 class SetIntegrityError(RuntimeError):
@@ -32,7 +32,7 @@ class Item:
 
 
 def _bundled_bytes() -> bytes:
-    return resources.files("strata._judgecheck").joinpath(SET_V1_PATH_NAME).read_bytes()
+    return resources.files("strata._judgecheck").joinpath(SET_V2_PATH_NAME).read_bytes()
 
 
 def load_items_unchecked(path: str | Path) -> list[Item]:
@@ -53,7 +53,7 @@ def load_items_unchecked(path: str | Path) -> list[Item]:
     return items
 
 
-def load_set(path: str | Path | None = None, *, expected_sha256: str = SET_V1_SHA256) -> list[Item]:
+def load_set(path: str | Path | None = None, *, expected_sha256: str = SET_V2_SHA256) -> list[Item]:
     """The items of the set, in file order.
 
     With no *path* the copy bundled in the package is read. In either case its sha256 must equal

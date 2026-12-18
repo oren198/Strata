@@ -86,6 +86,10 @@ def _new_judgment_id() -> str:
     return f"j_{secrets.token_hex(8)}"
 
 
+def _new_directive_proposal_id() -> str:
+    return f"dp_{secrets.token_hex(8)}"
+
+
 def _new_amendment_intent_id() -> str:
     return f"ai_{secrets.token_hex(8)}"
 
@@ -1030,6 +1034,35 @@ class ChangeEvent:
 
 
 @dataclass(frozen=True)
+class DirectiveProposalInput:
+    """What :meth:`RecordStore.record_judgment` needs to file a directive proposal, atomically
+    with its judgment (migration 0032, ADR 0020 D10/D13).
+
+    ``kind`` is ``'wording'`` (the judge's suggested wording for a directive contribution) or
+    ``'ratification'`` (the wording the judge would have published for a context contribution).
+    The scope is read from the contribution, never given."""
+
+    kind: str
+    wording: str
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class DirectiveProposal:
+    """A filed wording suggestion or ratification (migration 0032). Applies nothing."""
+
+    id: str
+    scope_id: str
+    contribution_id: str
+    kind: str
+    wording: str
+    note: str | None
+    state: str
+    created_at: str
+    resolved_at: str | None
+
+
+@dataclass(frozen=True)
 class ClaimEventInput:
     """What :meth:`RecordStore.record_judgment` needs to write a failed outcome's
     linking event, atomically with its judgment (ADR 0017 P3).
@@ -1481,6 +1514,7 @@ class RecordStore:
         claim_event: ClaimEventInput | None = None,
         relations: Sequence[Mapping[str, Any]] = (),
         held_payload: str | None = None,
+        directive_proposals: Sequence[DirectiveProposalInput] = (),
     ) -> Judgment:
         """Record the scope-manager's verdict on a contribution.
 
@@ -1520,6 +1554,10 @@ class RecordStore:
         *held_payload* (ADR 0018) is the judge's whole answer as JSON, given only when the
         review level HOLDS this judgment: the verdict is stored verbatim with disposition
         ``held`` and the payload beside it, in the same transaction.
+
+        *directive_proposals* (migration 0032) are the wording suggestions or ratifications this
+        verdict produced; they are written in the same transaction, so a judgment never survives
+        without its proposal or the reverse.
         """
         judgment_id = _new_judgment_id()
         with self._conn:  # one transaction: the judgment, and the event if given
@@ -1544,6 +1582,7 @@ class RecordStore:
                     (contribution_id, held_payload),
                 )
             self._insert_relation_calls(relations, contribution_id=contribution_id)
+            self._insert_directive_proposals(directive_proposals, contribution_id=contribution_id)
             if claim_event is not None:
                 self._insert_change_event(
                     change_id=claim_event.change_id,
@@ -1558,6 +1597,47 @@ class RecordStore:
                     processed=True,
                 )
         return self._fetch_judgment(judgment_id)
+
+    def _insert_directive_proposals(
+        self, proposals: Sequence[DirectiveProposalInput], *, contribution_id: str
+    ) -> None:
+        """Insert *proposals* for *contribution_id* inside the caller's transaction."""
+        for proposal in proposals:
+            self._conn.execute(
+                "INSERT INTO directive_proposals (id, scope_id, contribution_id, kind, wording, "
+                "note) SELECT ?, scope_id, id, ?, ?, ? FROM contributions WHERE id = ?",
+                (
+                    _new_directive_proposal_id(),
+                    proposal.kind,
+                    proposal.wording,
+                    proposal.note,
+                    contribution_id,
+                ),
+            )
+
+    def list_directive_proposals(
+        self,
+        *,
+        scope_id: str,
+        states: Sequence[str] = ("open", "adopted", "dismissed"),
+        kind: str | None = None,
+    ) -> list[DirectiveProposal]:
+        """Wording suggestions and ratifications filed for *scope_id*, oldest first.
+
+        Read by tests in 1.24 slice 1c; the listing surface is a later slice's."""
+        marks = ", ".join("?" for _ in states)
+        where = f"scope_id = ? AND state IN ({marks})"
+        params: list[str] = [scope_id, *states]
+        if kind is not None:
+            where += " AND kind = ?"
+            params.append(kind)
+        rows = self._conn.execute(
+            f"SELECT id, scope_id, contribution_id, kind, wording, note, state, created_at, "
+            f"resolved_at FROM directive_proposals WHERE {where} "
+            f"ORDER BY created_at ASC, rowid ASC",
+            params,
+        ).fetchall()
+        return [DirectiveProposal(**dict(row)) for row in rows]
 
     # -- human review (ADR 0018, #126) ---------------------------------------------------------
 

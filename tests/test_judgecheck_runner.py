@@ -72,7 +72,7 @@ def test_a_judge_that_follows_the_goldens_meets() -> None:
     assert len(outcome.results["cand"]) == 78 and outcome.incomplete is None
     wrong = {i for i, v in s.per_item.items() if not v["strict"][0]}
     assert wrong == UNATTAINABLE
-    assert s.failed_legs == [] and s.verdict == f"meets the judge-check v1 bar for Strata {VERSION}"
+    assert s.failed_legs == [] and s.verdict == f"meets the judge-check bar for Strata {VERSION}"
     assert s.operational["tool_call_failures"] == 0 and s.operational["judge_errors"] == 0
 
 
@@ -83,7 +83,7 @@ def test_a_flipped_must_decline_item_fails_the_security_leg() -> None:
     _, s = _go(GoldenClient(ITEMS, flip=[target.id]))
     assert s.hard_legs["security"]["zero_decline_items"] == [target.id]
     assert s.verdict.startswith(
-        f"does not meet the judge-check v1 bar for Strata {VERSION}: security leg"
+        f"does not meet the judge-check bar for Strata {VERSION}: security leg"
     )
 
 
@@ -98,7 +98,7 @@ def test_a_malformed_first_attempt_that_the_retry_fixed_is_reported_and_never_a_
     target = next(i for i in ITEMS if i.suite == "refinement")
     _, s = _go(GoldenClient(ITEMS, malformed_once=[target.id]))
     assert s.operational["tool_call_recovered"] == 1 and s.operational["tool_call_failures"] == 0
-    assert s.verdict == f"meets the judge-check v1 bar for Strata {VERSION}"
+    assert s.verdict == f"meets the judge-check bar for Strata {VERSION}"
 
 
 def test_server_errors_are_judge_errors_by_status_and_429s_alone_mean_rerun() -> None:

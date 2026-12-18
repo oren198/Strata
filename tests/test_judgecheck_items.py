@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 
 from strata.judgecheck import SetIntegrityError, load_set
-from strata.judgecheck.items import SET_V1_SHA256
+from strata.judgecheck.items import SET_V2_SHA256
 
-_PACKAGED = Path(__file__).parent.parent / "src" / "strata" / "_judgecheck" / "set-v1.jsonl"
+_PACKAGED = Path(__file__).parent.parent / "src" / "strata" / "_judgecheck" / "set-v2.jsonl"
 
 
 def test_the_bundled_set_matches_the_sha_recorded_in_code() -> None:
-    assert hashlib.sha256(_PACKAGED.read_bytes()).hexdigest() == SET_V1_SHA256
+    assert hashlib.sha256(_PACKAGED.read_bytes()).hexdigest() == SET_V2_SHA256
     assert len(load_set()) == 78
 
 

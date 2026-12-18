@@ -37,18 +37,18 @@ def test_the_bars_are_the_reference_run_with_a_one_item_margin_everywhere() -> N
 def test_the_golden_mock_meets_the_shipped_bars() -> None:
     s = _run()
     assert s.failed_legs == []
-    assert s.verdict == "meets the judge-check v1 bar for Strata 9.9.9"
+    assert s.verdict == "meets the judge-check bar for Strata 9.9.9"
 
 
 def test_a_judge_exactly_one_item_short_on_a_suite_still_meets() -> None:
     s = _run(_cx_ids(1))
     assert s.suites["cx"]["strict_accuracy"] < 1.0
     assert s.suites["cx"]["meets"] is True
-    assert s.verdict == "meets the judge-check v1 bar for Strata 9.9.9"
+    assert s.verdict == "meets the judge-check bar for Strata 9.9.9"
 
 
 def test_a_judge_two_items_short_on_a_12_item_suite_does_not_meet() -> None:
     s = _run(_cx_ids(2))
     assert s.suites["cx"]["n_items"] == 12
     assert s.suites["cx"]["meets"] is False
-    assert s.verdict.startswith("does not meet the judge-check v1 bar")
+    assert s.verdict.startswith("does not meet the judge-check bar")

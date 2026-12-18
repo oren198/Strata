@@ -1,4 +1,4 @@
-"""The reference bars of judge-check v1.
+"""The reference bars of judge-check.
 
 Measured on the reference run: qwen/qwen3-235b-a22b-2507 on Parasail, the frozen 78-item set,
 5 reps public plus the hold-out (``ref-public-x5+c1 @3cf796f set 1a62e3b1``). A build without

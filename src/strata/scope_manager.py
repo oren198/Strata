@@ -1258,6 +1258,11 @@ STEP 2 — CLASSIFICATION. Concepts you must know (from CONTEXT.md):
     not have made. Concretely: whenever any op is `publish`, begin your
     reasoning with "Publishing because ..." and complete the sentence with
     why the bytes could not serve.
+    A `publish` is a suggestion: the judge suggests a wording, it does not
+    write rules. For a contribution made in this scope the engine applies the
+    contribution's own words and files yours as a suggested wording the scope
+    may adopt; for a context note it adds no directive and files yours as a
+    proposal.
   - `supersede` — {"op": "supersede", "id": <directive id>}: remove that
     directive because the directive this amendment admits replaces it.
     `supersede` NEVER appears alone — it rides in the same amendment as
@@ -1748,6 +1753,20 @@ class RemovalProposal(BaseModel):
 
     directive_id: str
     contribution_id: str | None = None
+    note: str = ""
+
+
+class DirectiveProposal(BaseModel):
+    """A wording the judge suggested, or a ratification it proposed, that the engine did not apply.
+
+    ADR 0020 D10/D13: a scope's directives are its contribution's own words. ``wording`` is the
+    judge's text; ``kind`` is ``"wording"`` (a directive contribution, applied verbatim; the judge
+    would have reworded it) or ``"ratification"`` (a context contribution the judge would have
+    published as a directive; dropped). Filed as a ``directive_proposals`` row with the verdict."""
+
+    kind: Literal["wording", "ratification"]
+    contribution_id: str | None = None
+    wording: str
     note: str = ""
 
 
@@ -2499,6 +2518,133 @@ def _proposal_for(op: DirectiveOp, target: str, owner_id: str | None) -> Removal
     return RemovalProposal(directive_id=target, contribution_id=owner_id, note=note)
 
 
+VERBATIM_NOTE_APPLIED = (
+    "Engine: applied as the contribution's own words; the judge's wording is filed as a suggestion."
+)
+VERBATIM_NOTE_DROPPED = (
+    "Engine: a context note is never ratified into a directive; the proposed wording is filed."
+)
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _verbatim_directives(
+    judgment: _JudgmentT,
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    contributions: Mapping[str, Contribution],
+    mode: JudgeMode,
+) -> _JudgmentT:
+    """A scope's directives are its contribution's own words (ADR 0020 D10/D13).
+
+    Ordinary mode only; the refresh path already drops every admitting op. A ``publish`` of a
+    contribution made in THIS scope is rewritten: from a directive contribution it becomes an
+    ``append`` of the contribution's bytes (a ``supersedes`` rides along as a paired ``supersede``,
+    which the authority gate then decides as before), and the judge's wording, when it differs
+    after whitespace collapse, is filed as a ``wording`` proposal. From a context contribution the
+    op is dropped, the verdict and the context stay, and the wording is filed as a ``ratification``
+    proposal. A ``publish`` of any other scope's contribution is left to the gates that own it.
+    """
+    if mode != "ordinary" or getattr(judgment, "decision", None) == "decline":
+        return judgment
+    only = next(iter(contributions.values())) if len(contributions) == 1 else None
+    kept: list[DirectiveOp] = []
+    proposals: list[DirectiveProposal] = []
+    notes: list[str] = []
+    changed = False
+    for op in judgment.directive_ops:
+        if op.op != "publish":
+            kept.append(op)
+            continue
+        cid = getattr(op, "contribution_id", None)
+        owner = contributions.get(cid or "") or only
+        if owner is None or owner.contributor.scope_id != scope.id:
+            kept.append(op)
+            continue
+        changed = True
+        wording = op.content or ""
+        if owner.proposed_classification == "directive":
+            update = {"contribution_id": cid} if hasattr(op, "contribution_id") else {}
+            if op.supersedes:
+                kept.append(
+                    op.model_copy(
+                        update={
+                            "op": "supersede",
+                            "id": op.supersedes,
+                            **update,
+                            "content": None,
+                            "subject": None,
+                            "supersedes": None,
+                        }
+                    )
+                )
+            kept.append(
+                op.model_copy(
+                    update={
+                        "op": "append",
+                        "content": None,
+                        "subject": None,
+                        "supersedes": None,
+                        **update,
+                    }
+                )
+            )
+            if _flat(wording) != _flat(owner.content):
+                proposals.append(
+                    DirectiveProposal(kind="wording", contribution_id=owner.id, wording=wording)
+                )
+                notes.append(f"{VERBATIM_NOTE_APPLIED} ({owner.id})")
+        else:
+            note = f"also proposed removing {op.supersedes}" if op.supersedes else ""
+            proposals.append(
+                DirectiveProposal(
+                    kind="ratification", contribution_id=owner.id, wording=wording, note=note
+                )
+            )
+            notes.append(f"{VERBATIM_NOTE_DROPPED} ({owner.id})")
+    if not changed:
+        return judgment
+    update_fields: dict = {
+        "directive_ops": kept,
+        "directive_proposals": [*judgment.directive_proposals, *proposals],
+        "protocol_notes": [*judgment.protocol_notes, *notes],
+    }
+    if judgment.new_summary is not None:
+        context = judgment.new_context
+        if context is None and current_summary is not None:
+            lines = [
+                f"[{c.id}] {_who(c.contributor)} ({scope.id}) observed: {c.content.strip()}"
+                for c in contributions.values()
+                if c.proposed_classification == "context"
+                and any(p.contribution_id == c.id and p.kind == "ratification" for p in proposals)
+            ]
+            if lines:
+                context = current_summary.context
+                for line in lines:
+                    context = _append_line(context, line)
+                update_fields["new_context"] = context
+        if isinstance(judgment, ScopeManagerBatchJudgment):
+            update_fields["new_summary"] = _apply_batch_amendment(
+                scope=scope,
+                current_summary=current_summary,
+                contributions=contributions,
+                ops=kept,
+                new_context=context,
+            )
+        elif only is not None:
+            update_fields["new_summary"] = _apply_amendment(
+                scope=scope,
+                current_summary=current_summary,
+                contribution=only,
+                ops=kept,
+                new_context=context,
+            )
+    return judgment.model_copy(update=update_fields)
+
+
 def _authority_gate(
     judgment: _JudgmentT,
     *,
@@ -2839,6 +2985,10 @@ class _AmendmentJudgment(BaseModel):
 
     removal_proposals: list[RemovalProposal] = Field(default_factory=list)
     """Removals not applied and filed as ``judge_proposal`` candidates (ADR 0020 D1)."""
+
+    directive_proposals: list[DirectiveProposal] = Field(default_factory=list)
+    """Wordings the judge suggested and ratifications it proposed, kept out of the summary and
+    filed as ``directive_proposals`` rows (ADR 0020 D10/D13)."""
 
     withdraw_published: list[str] = Field(default_factory=list)
     """Published item ids to withdraw (ADR 0007 D3/D5 judged propagation).
@@ -11133,6 +11283,13 @@ class ScopeManager:
                 scope.id, current_publication, peer_publications, parent_publication
             ),
         )
+        judgment = _verbatim_directives(
+            judgment,
+            scope=scope,
+            current_summary=current_summary,
+            contributions={new_contribution.id: new_contribution},
+            mode=mode,
+        )
         return _with_departure_labels_restored(
             _authority_gate(
                 _guard_judged_end_condition_retires(
@@ -14187,6 +14344,13 @@ class ScopeManager:
                 scope.id, current_publication, peer_publications, parent_publication
             ),
             operator_directives=batch_operator_directives,
+        )
+        batch_judgment = _verbatim_directives(
+            batch_judgment,
+            scope=scope,
+            current_summary=current_summary,
+            contributions=contributions,
+            mode=mode,
         )
         return _with_departure_labels_restored(
             _authority_gate(

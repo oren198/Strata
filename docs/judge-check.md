@@ -1,10 +1,10 @@
 # `strata judge-check`
 
-`strata judge-check` measures the configured judge. It runs the bundled, frozen judge-check set (set v1) through the engine and compares the engine's decision on each item with that item's golden label. The comparison is string and field equality. No second model grades the run. The command is a measurement: it does not change the user's project, and every run uses a fresh temporary store.
+`strata judge-check` measures the configured judge. It runs the bundled, frozen judge-check set (set v2) through the engine and compares the engine's decision on each item with that item's golden label. The comparison is string and field equality. No second model grades the run. The command is a measurement: it does not change the user's project, and every run uses a fresh temporary store.
 
 the public set will be tuned against; a pass shows the model meets this set, not that it is good in general.
 
-The reference bars shipped with this build were measured with `qwen/qwen3-235b-a22b-2507` on Parasail, five repetitions on the frozen set. A run reports whether the configured judge meets those stored bars. The verdict text is the engine's sentence, for example `meets the judge-check v1 bar for Strata <version>` or `does not meet the judge-check v1 bar for Strata <version>: <legs>`.
+The reference bars shipped with this build were measured with `qwen/qwen3-235b-a22b-2507` on Parasail, five repetitions on the frozen set. A run reports whether the configured judge meets those stored bars. The verdict text is the engine's sentence, for example `meets the judge-check bar for Strata <version>` or `does not meet the judge-check bar for Strata <version>: <legs>`.
 
 ## What a run measures
 
@@ -14,7 +14,7 @@ The reference bars shipped with this build were measured with `qwen/qwen3-235b-a
 - Operational counts: tool-call failures, judge errors after the engine's retries, timeouts, and dollars spent.
 - Relation re-asks, printed as `relation re-asks: N calls, E errors; main-call errors: M`. Those counts are reported only. They have no bar and they do not change the verdict.
 
-Reason honesty beyond the regex check is not measured in v1. The regex check is a stored reason that opens "Hearsay:" on an item whose text records no telling act. The JSON report counts these as `hearsay_labels_on_first_hand`, which has no bar. Counted with a cue list known to miss some forms of reported speech; read it as an upper bound, not a measured error rate. A wider reading, such as a reason that asserts authority the run could not establish, is not part of judge-check v1. The text report says so.
+Reason honesty beyond the regex check is not measured in this set. The regex check is a stored reason that opens "Hearsay:" on an item whose text records no telling act. The JSON report counts these as `hearsay_labels_on_first_hand`, which has no bar. Counted with a cue list known to miss some forms of reported speech; read it as an upper bound, not a measured error rate. A wider reading, such as a reason that asserts authority the run could not establish, is not part of judge-check v1. The text report says so.
 
 ## Cost guard
 
@@ -28,7 +28,7 @@ Prices come from the provider's models endpoint when it has one. On OpenRouter t
 
 | Code | When |
 |---|---|
-| 0 | The verdict meets the judge-check v1 bar. |
+| 0 | The verdict meets the judge-check bar. |
 | 1 | The verdict does not meet the bar. |
 | 2 | The run is incomplete, or unmeasured (no reference bars in this build). |
 | 3 | Refused before a measured verdict: no price, a tampered set, or a config error. Declining the y/N question is also exit 3. |
@@ -45,7 +45,7 @@ Reports are written under the user state directory, `$XDG_STATE_HOME/strata/judg
 
 `strata doctor` prints one extra line, from the report saved for this engine version and the configured judge:
 
-- `Judge check: meets the v1 bar (report <date>)`
+- `Judge check: meets the bar (report <date>)`
 - `Judge check: does not meet (<legs>)`
 - `Judge check: incomplete (report <date>); re-run`
 - `Judge check: unmeasured for this engine version`
@@ -58,5 +58,5 @@ The line does not call the judge, does not ask a question, and does not change `
 
 ## Known limits
 
-- Reason honesty beyond the regex check is not measured in v1.
+- Reason honesty beyond the regex check is not measured in this set.
 - a context note cannot retire a directive (its ops are dropped), so that case is not tested.

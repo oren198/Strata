@@ -120,7 +120,7 @@ ALLOWED = {
     "_migrations/0006_optional_skill.sql": "CHECK constraint on the judgments.decision column",
     "_migrations/0018_raised_from_operator_evidence.sql": "CHECK constraint on the "
     "judgments.decision column",
-    "_judgecheck/set-v1.jsonl": "frozen data: the set's item text and goldens",
+    "_judgecheck/set-v2.jsonl": "frozen data: the set's item text and goldens",
 }
 
 

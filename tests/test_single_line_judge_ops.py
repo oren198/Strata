@@ -19,12 +19,28 @@ def test_an_op_with_a_line_break_in_its_subject_makes_one_clean_directive(tmp_pa
     w = World(tmp_path)
     try:
         w.seed()
-        w.single([{"op": "publish", "content": NEW_TEXT, "subject": f"release{br}rule"}])
+        w.single([{"op": "append"}], subject=f"release{br}rule")
         summary = w.summaries.read(w.scope_id)
         subjects = [d.subject for d in summary.directives if d.content == NEW_TEXT]
         assert subjects == ["release rule"]
         text = (Path(w.summaries.summaries_dir) / f"{w.scope_id}.md").read_text(encoding="utf-8")
         assert "- subject: release rule\n" in text
+    finally:
+        w.close()
+
+
+@pytest.mark.parametrize("br", BREAKS)
+def test_a_judge_written_subject_no_longer_reaches_a_directive(tmp_path, br):
+    """The twin: a publish's subject (judge-written) is not applied; the contribution's is."""
+    w = World(tmp_path)
+    try:
+        w.seed()
+        w.single(
+            [{"op": "publish", "content": NEW_TEXT, "subject": f"judge{br}tag"}],
+            subject="plain-tag",
+        )
+        summary = w.summaries.read(w.scope_id)
+        assert [d.subject for d in summary.directives if d.content == NEW_TEXT] == ["plain-tag"]
     finally:
         w.close()
 
