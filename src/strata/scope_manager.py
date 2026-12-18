@@ -7504,8 +7504,60 @@ _EXEMPTION_MODAL_CONDITIONAL_RE = re.compile(
 )
 
 
+#: ADR 0020 / slice 1e (CEO ruling 2026-12-18; .work/v124/task-bob-slice-1e.md): a negated
+#: exemption noun is COMPLIANCE, not an exemption ("needed no exceptions"). This is a CLOSED,
+#: LITERAL list: no general negation parsing. Before the exemption-marker and normative-marker
+#: scans these exact phrases (case-insensitive, on word boundaries, with only the lead-ins below)
+#: are blanked, unless the same clause goes on to name an exception ("no exceptions except
+#: hotfixes", "no exemption apart from ...", "no exceptions needed for hotfixes") or the phrase is
+#: itself negated ("not without exceptions").
+NEGATED_EXEMPTION_PHRASES: tuple[str, ...] = (
+    "no exception",
+    "no exceptions",
+    "without exception",
+    "without exceptions",
+    "zero exceptions",
+    "no exemption",
+    "no exemptions",
+    "without exemption",
+    "without exemptions",
+)
+NEGATED_EXEMPTION_LEAD_INS: tuple[str, ...] = ("needed", "need", "needs", "with")
+_NEGATED_EXEMPTION_RE = re.compile(
+    r"(?<![\w'\u2019-])(?:(?:"
+    + "|".join(NEGATED_EXEMPTION_LEAD_INS)
+    + r")\s+)?(?:"
+    + "|".join(r"\s+".join(map(re.escape, ph.split())) for ph in NEGATED_EXEMPTION_PHRASES)
+    + r")(?!\w)",
+    re.IGNORECASE,
+)
+#: What, in the rest of the clause, turns a listed phrase back into an exemption: any of these words
+#: after it keeps the marker. Literal only (CEO): no telling a noun from a determiner after "for".
+_NEGATED_EXEMPTION_TAIL_RE = re.compile(
+    r"\b(?:except|other\s+than|apart\s+from|but|besides|for)\b", re.IGNORECASE
+)
+_NOT_BEFORE_RE = re.compile(r"\bnot\s*$", re.IGNORECASE)
+_CLAUSE_END_RE = re.compile(r"[.;:!?\n]")
+
+
+def _blank_negated_exemptions(text: str) -> str:
+    """*text* with each listed negated-exemption phrase replaced by spaces (same length, so every
+    offset into the text stays valid), except where the clause continues with an exception."""
+    out = text
+    for match in _NEGATED_EXEMPTION_RE.finditer(text):
+        if _NOT_BEFORE_RE.search(text[: match.start()]):
+            continue
+        rest = text[match.end() :]
+        end = _CLAUSE_END_RE.search(rest)
+        clause = rest[: end.start()] if end else rest
+        if _NEGATED_EXEMPTION_TAIL_RE.search(clause):
+            continue
+        out = out[: match.start()] + " " * (match.end() - match.start()) + out[match.end() :]
+    return out
+
+
 def _exemption_marker_problem(span: str) -> bool:
-    span_cf = span.casefold()
+    span_cf = _blank_negated_exemptions(span).casefold()
     if any(marker in span_cf for marker in _EXEMPTION_MARKERS):
         return True
     return bool(_EXEMPTION_MODAL_CONDITIONAL_RE.search(span_cf))
@@ -8936,7 +8988,7 @@ def _exception_marker(
     or (for text that is not a specific past-tense report) the 1.17.2
     inherited-conflict signal (a looser value, an exemption, a softened
     "every/all" or an "only" narrowing on a covered subject) — else ``None``."""
-    scanned = _blank_non_marker_clauses(content)
+    scanned = _blank_non_marker_clauses(_blank_negated_exemptions(content))
     for pattern in _NORMATIVE_EXCEPTION_RES:
         match = pattern.search(scanned)
         if match:
@@ -9856,6 +9908,7 @@ def _relaxation_marker(content: str, inherited_texts: Sequence[str] = ()) -> str
     ...") is the rule's own phrasing restated, not a relaxation, and is ignored too.
     """
     own_words = " ".join(inherited_texts).casefold()
+    content = _blank_negated_exemptions(content)
     for pattern in (*_NORMATIVE_EXCEPTION_RES, *_DIRECTIVE_RELAXATION_EXTRA_RES):
         for match in pattern.finditer(content):
             found = match.group(0)
