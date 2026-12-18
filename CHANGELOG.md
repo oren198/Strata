@@ -20,7 +20,16 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A new loader, `strata.memory_settings`, reads the memory settings in `.strata/config.toml`; a missing value
   is its default and a bad value gives a warning and the default. It adds no setting yet.
 
-Upgrading: the store gets one migration (0031) that widens the candidate grounds; existing rows are kept.
+- **A scope's rules are its contribution's own words.** When a contribution made in a scope is admitted as a
+  rule, the rule is the contribution's text, not the judge's rewording. If the judge would have worded it
+  differently, its wording is filed as a suggestion (new table `directive_proposals`, kind `wording`) for the
+  scope to adopt or dismiss. A note proposed as context is never turned into a rule; the wording the judge would
+  have published is filed the same way (kind `ratification`). Nothing lists these yet.
+- **`strata judge-check` uses set v2.** The judge-check set differs from v1 only on three items (a2-002, a2-007,
+  a2-010), which now expect the contribution's own words to be admitted. Reports from v1 and v2 are not
+  comparable on those three items. The verdict reads "meets the judge-check bar" and no longer names a version.
+
+Upgrading: the store gets two migrations: 0031 widens the candidate grounds (existing rows are kept) and 0032 adds the `directive_proposals` table.
 
 ## 1.23.1 (2026-12-15)
 

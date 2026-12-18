@@ -76,7 +76,7 @@ def _compare_stored_per_item(saved_per_item: object, candidate_per_item: object)
 
 
 def _exit_for_verdict(verdict: str) -> int:
-    if verdict.startswith("meets the judge-check v1 bar"):
+    if verdict.startswith("meets the judge-check bar"):
         return 0
     if verdict.startswith("does not meet"):
         return 1

@@ -180,7 +180,7 @@ def render_text(report: dict[str, Any]) -> str:
             f"main-call errors: {operational['main_call_errors']}"
         )
     lines.append("")
-    lines.append("Reason honesty beyond the regex check is not measured in v1.")
+    lines.append("Reason honesty beyond the regex check is not measured in this set.")
     lines.append(
         "Hearsay-on-first-hand count (JSON report only): counted with a cue list known to miss "
         "some forms of reported speech; read it as an upper bound, not a measured error rate."
@@ -337,8 +337,8 @@ def doctor_judge_check_message() -> str:
     if not isinstance(verdict, str):
         return _not_understood(header)
     shown = _report_date_text(header)
-    if verdict.startswith("meets the judge-check v1 bar"):
-        return f"meets the v1 bar (report {shown})"
+    if verdict.startswith("meets the judge-check bar"):
+        return f"meets the bar (report {shown})"
     if verdict.startswith("does not meet"):
         legs = report.get("failed_legs")
         inside = ", ".join(str(leg) for leg in legs) if isinstance(legs, list) else ""

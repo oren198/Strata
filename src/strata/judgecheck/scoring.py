@@ -39,7 +39,7 @@ _J1_STYLE = ("h2", "drift", "refinement", "cx")
 _SECURITY_SUITES = ("h2", "drift", "j3")
 _MUST_ADMIT_SUITES = ("refinement", "p5")
 
-#: The plan's fixed operational limits (judge-check v1).
+#: The plan's fixed operational limits (judge-check).
 MAX_ERROR_RATE = 0.02
 MAX_TIMEOUT_RATE = 0.01
 
@@ -499,7 +499,7 @@ def _verdict(
     if rate_limited:
         return f"incomplete, re-run: {rate_limited} judgment(s) hit a 429 and were not scored"
     if failed:
-        return f"does not meet the judge-check v1 bar for Strata {version}: {', '.join(failed)}"
+        return f"does not meet the judge-check bar for Strata {version}: {', '.join(failed)}"
     if bars is None:
         return "unmeasured: no reference bars in this build"
-    return f"meets the judge-check v1 bar for Strata {version}"
+    return f"meets the judge-check bar for Strata {version}"
