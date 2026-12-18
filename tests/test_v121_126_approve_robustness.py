@@ -99,7 +99,8 @@ def test_a_crash_after_the_write_does_not_lapse_an_enacted_judged_retire(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     held = world.propose(
-        directive_answer([{"op": "retire", "id": "c_tokens", "changed_circumstance": "No more."}])
+        directive_answer([{"op": "retire", "id": "c_tokens", "changed_circumstance": "No more."}]),
+        supersedes="c_tokens",
     )
     _crash_once(world.store, "set_judgment_disposition", monkeypatch)
     with pytest.raises(RuntimeError):

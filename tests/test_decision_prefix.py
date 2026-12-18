@@ -116,7 +116,27 @@ def test_a_refresh_carries_the_prefix_too() -> None:
         },
         mode="input_change_refresh",
     )
-    assert judgment.record_notes == "[accept_as_context; retire c_old001] refreshed"
+    # ADR 0020 D1: a refresh never removes a directive; the dropped op is noted and proposed.
+    assert judgment.record_notes.startswith("[accept_as_context; no ops] refreshed")
+    assert "retire of c_old001 not applied" in judgment.record_notes
+    assert [p.directive_id for p in judgment.removal_proposals] == ["c_old001"]
+
+
+def test_an_ordinary_named_retire_carries_the_prefix_with_its_op() -> None:
+    """Twin of test_a_refresh_carries_the_prefix_too: named, the retire stands and is listed."""
+    judgment = _judge(
+        {
+            "decision": "accept_as_context",
+            "reasoning": "retired",
+            "directive_ops": [
+                {"op": "retire", "id": EXISTING_DIRECTIVE.id, "changed_circumstance": "gone"}
+            ],
+            "new_context": "Reconciled.",
+        },
+        replace(NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id),
+    )
+    assert judgment.record_notes.startswith("[accept_as_context; retire c_old001] retired")
+    assert judgment.removal_proposals == []
 
 
 def test_batch_members_each_list_only_their_own_ops() -> None:

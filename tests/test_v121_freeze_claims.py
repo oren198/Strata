@@ -100,7 +100,9 @@ def test_the_operators_own_retire_item_is_applied_at_once_at_level_one(world: Wo
 
 
 def test_a_lapsed_item_is_not_accepted(world: World) -> None:
-    held = world.propose(directive_answer([{"op": "retire", "id": "c_tokens"}]))
+    held = world.propose(
+        directive_answer([{"op": "retire", "id": "c_tokens"}]), supersedes="c_tokens"
+    )
     state = world.store.get_record_entry(held.contribution_id).state
     assert state.state == "held" and state.accepted is False
 

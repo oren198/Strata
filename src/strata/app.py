@@ -919,6 +919,25 @@ def _resolve_adopted_proposal(
     return proposal
 
 
+def _file_removal_proposals(
+    judgment: ScopeManagerJudgment | ScopeManagerBatchJudgment,
+    *,
+    scope_id: str,
+    record_store: RecordStore,
+) -> None:
+    """File every removal the authority gate did not apply as a ``judge_proposal`` candidate
+    (ADR 0020 D1): one row per (directive, contribution), the contribution as evidence, the
+    judge's own reason as the note. An open row for the same directive is not duplicated."""
+    for proposal in judgment.removal_proposals:
+        record_store.open_retirement_candidate(
+            directive_id=proposal.directive_id,
+            scope_id=scope_id,
+            ground="judge_proposal",
+            evidence_ids=[proposal.contribution_id] if proposal.contribution_id else [],
+            note=proposal.note or None,
+        )
+
+
 def _judge_and_record(
     *,
     contribution: Contribution,
@@ -1110,6 +1129,7 @@ def _judge_and_record(
     # judge) still records the right id.
     if isinstance(judgment, ScopeManagerJudgment) and judgment.contribution_id is None:
         judgment = judgment.model_copy(update={"contribution_id": contribution.id})
+    _file_removal_proposals(judgment, scope_id=scope.id, record_store=record_store)
 
     # ADR 0018 (#126): a review scope HOLDS a judgment that would change its directives. This is
     # the one seam on the single path: after the judge and every engine guard (the position gate,
@@ -2306,6 +2326,7 @@ def _judge_batch_and_record(
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim
     # with its own ops beside it, and the batch's one amendment is rebuilt without those ops.
     held_ids = _batch_held_member_ids(batch, scope)
+    _file_removal_proposals(batch, scope_id=scope.id, record_store=record_store)
 
     # One judgment row per verdict, against its own contribution id, in
     # arrival order — the record's shape does not know this was a batch.

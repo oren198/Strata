@@ -32,12 +32,42 @@ def _paths(w: World):  # noqa: ANN202
     )
 
 
-def _lose_a_retirement(w: World, monkeypatch: pytest.MonkeyPatch) -> str:
-    """Admit a directive, then retire it with a death before the retirement row is written."""
+def _lose_a_directive(w: World) -> str:
+    """Admit a directive, then leave the record in the footprint of a lost retirement: the
+    directive gone from its summary with no retirement row. Built directly in the stores (ADR 0020
+    D1: a judge's unnamed retire no longer removes a directive, so the state cannot be reached by
+    scripting one)."""
     admitted = w.propose(directive_answer([{"op": "append"}]))
+    summary = w.summaries.read("g_org")
+    w.summaries.write(
+        "g_org",
+        summary.model_copy(
+            update={
+                "directives": [d for d in summary.directives if d.id != admitted.contribution_id]
+            }
+        ),
+    )
+    return admitted.contribution_id
+
+
+def _lose_a_retirement(w: World, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Admit a directive with a judged end condition, then retire it through the engine with a
+    death before the retirement row is written. The retire stands because its contribution
+    fulfils the directive (ADR 0020 D1): the owner confirming the condition."""
+    admitted = w.propose(directive_answer([{"op": "append"}]))
+    w.set_judged_end(admitted.contribution_id)
     _once(RecordStore, "append_retirement", monkeypatch)
+    retire = directive_answer(
+        [
+            {
+                "op": "retire",
+                "id": admitted.contribution_id,
+                "changed_circumstance": "The note reports the audit closed.",
+            }
+        ]
+    )
     with pytest.raises(Crash):
-        w.propose(directive_answer([{"op": "retire", "id": admitted.contribution_id}]), content="x")
+        w.propose(retire, content="x", fulfils=admitted.contribution_id)
     return admitted.contribution_id
 
 
@@ -55,7 +85,7 @@ def _kw(w: World) -> dict:
 def test_a_directive_missing_with_no_retirement_is_reported_and_nothing_is_repaired(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lost = _lose_a_retirement(world, monkeypatch)
+    lost = _lose_a_directive(world)
     before = (world.summaries.read("g_org"), world.store.list_retirements())
 
     found = missing_directives(**_kw(world))
@@ -68,7 +98,7 @@ def test_a_directive_missing_with_no_retirement_is_reported_and_nothing_is_repai
 def test_the_line_never_fails_doctor_even_when_it_reports(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _lose_a_retirement(world, monkeypatch)
+    _lose_a_directive(world)
     assert _check_directive_integrity(_paths(world)).passed is True
 
 

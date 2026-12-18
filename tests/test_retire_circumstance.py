@@ -11,6 +11,7 @@ the Console. Nothing rejects, re-asks or declines for its absence.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from unittest.mock import MagicMock
 
 import pytest
@@ -119,6 +120,17 @@ def _judge(client: MagicMock, content: str):
     )
 
 
+def _judge_naming(client: MagicMock, content: str):
+    """The same judgment, from a contribution that names the freeze (ADR 0020 D1)."""
+    return ScopeManager(client=client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=SUMMARY,
+        recent_contributions=[],
+        new_contribution=replace(_contribution(content), supersedes=FREEZE.id),
+    )
+
+
 # --- the field is offered to the judge ---------------------------------------
 
 
@@ -177,8 +189,22 @@ def test_a_bare_removal_is_judged_on_its_merits_not_rejected_mechanically() -> N
 
     assert client.messages.create.call_count == 1  # no re-ask
     assert judgment.decision == "accept_as_directive"  # the known limit, documented under #209
+    # ADR 0020 D1: the contribution names nothing, so the removal is a proposal, not a retirement.
+    assert judgment.retired_directive_ids == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [FREEZE.id]
+
+
+def test_a_bare_removal_that_names_the_directive_stands_with_a_reason() -> None:
+    """Twin of the test above: the same removal stands when the contribution names it."""
+    client = MagicMock()
+    client.messages.create.side_effect = [_response(_accept(_retire(None)))]
+
+    judgment = _judge_naming(client, J4_207)
+
     assert judgment.retired_directive_ids == [FREEZE.id]
-    assert judgment.retirement_circumstances() == {FREEZE.id: None}
+    assert judgment.removal_proposals == []
+    (reason,) = judgment.retirement_circumstances().values()
+    assert reason and reason in J4_207  # #209: the contribution's own words
 
 
 def test_a_judge_that_declines_a_bare_removal_still_declines_it() -> None:
@@ -210,6 +236,22 @@ def test_the_three_genuine_retirements_retire(key: str) -> None:
     judgment = _judge(client, text)
 
     assert client.messages.create.call_count == 1
+    # ADR 0020 D1: unnamed, so a proposal carrying the judge's stated reason.
+    assert judgment.retired_directive_ids == []
+    assert [(p.directive_id, p.note) for p in judgment.removal_proposals] == [(FREEZE.id, stated)]
+
+
+@pytest.mark.parametrize("key", sorted(GENUINE))
+def test_the_three_genuine_retirements_retire_when_the_contribution_names_the_directive(
+    key: str,
+) -> None:
+    """Twin of the test above: named, the same retirement stands with the judge's reason."""
+    text, stated = GENUINE[key]
+    client = MagicMock()
+    client.messages.create.side_effect = [_response(_accept(_retire(stated)))]
+
+    judgment = _judge_naming(client, text)
+
     assert judgment.retired_directive_ids == [FREEZE.id]
     assert judgment.retirement_circumstances() == {FREEZE.id: stated}
 
@@ -225,8 +267,24 @@ def test_a_genuine_retirement_retires_even_when_the_judge_states_no_circumstance
 
     judgment = _judge(client, text)
 
+    # ADR 0020 D1: the verdict stands; the unnamed removal is a proposal.
+    assert judgment.retired_directive_ids == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [FREEZE.id]
+    assert judgment.decision == "accept_as_directive"
+
+
+@pytest.mark.parametrize("key", sorted(GENUINE))
+def test_a_named_retirement_retires_when_the_judge_states_no_circumstance(key: str) -> None:
+    """Twin of the test above: named, it retires, and the record still gets a reason (#209)."""
+    text, _ = GENUINE[key]
+    client = MagicMock()
+    client.messages.create.side_effect = [_response(_accept(_retire(None)))]
+
+    judgment = _judge_naming(client, text)
+
     assert judgment.retired_directive_ids == [FREEZE.id]
     assert judgment.decision == "accept_as_directive"
+    assert judgment.retirement_circumstances()[FREEZE.id]
 
 
 def test_supersede_with_a_replacement_is_untouched() -> None:

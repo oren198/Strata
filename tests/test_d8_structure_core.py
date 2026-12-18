@@ -105,6 +105,7 @@ def test_0025_keeps_rows_and_admits_both_kinds(tmp_path: Path) -> None:
         "0028_human_review.sql",
         "0029_amendment_intents.sql",
         "0030_received_via.sql",
+        "0031_judge_proposal.sql",
     ]
 
     conn = sqlite3.connect(db)
