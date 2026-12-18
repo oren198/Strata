@@ -326,6 +326,34 @@ def test_a_judged_retire_claiming_verification_is_dropped() -> None:
 
 def test_a_plain_retire_of_an_ordinary_directive_keeps_todays_path() -> None:
     judgment = _judge_retire("c_plain", fulfils=None, evidence="no longer true")
+    # ADR 0020 D1: unnamed, the removal is a proposal (the directive has no judged condition,
+    # but the judge is still not the authority over it).
+    assert judgment.directive_ops == []
+    assert [p.directive_id for p in judgment.removal_proposals] == ["c_plain"]
+
+
+def test_a_plain_retire_of_an_ordinary_directive_that_is_named_retires_it() -> None:
+    """Twin of the test above: the contribution names c_plain, so the retire stands."""
+    from tests.test_scope_manager import NEW_CONTRIBUTION  # noqa: PLC0415
+
+    client = MagicMock()
+    client.messages.create.return_value = _fake_response(
+        {
+            "decision": "accept_as_directive",
+            "reasoning": "The rule no longer holds.",
+            "directive_ops": [
+                {"op": "retire", "id": "c_plain", "changed_circumstance": "no longer true"}
+            ],
+            "new_context": None,
+        }
+    )
+    judgment = ScopeManager(client=client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=_JUDGED_SUMMARY,
+        recent_contributions=[],
+        new_contribution=replace(NEW_CONTRIBUTION, supersedes="c_plain"),
+    )
     assert [op.op for op in judgment.directive_ops] == ["retire"]
     assert judgment.directive_ops[0].changed_circumstance == "no longer true"
 

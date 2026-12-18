@@ -1103,9 +1103,9 @@ def test_over_budget_triggers_one_corrective_retry() -> None:
     assert len(text_blocks) == 1
     assert "BUDGET" in text_blocks[0]["text"]
     assert str(small_budget) in text_blocks[0]["text"]
-    # ADR 0011 D1: the corrective asks for the two levers that now exist —
-    # retire ops and a shorter context — not for a rewritten summary.
-    assert "`retire`" in text_blocks[0]["text"]
+    # ADR 0011 D1: the corrective asks for a shorter context, not a rewritten summary.
+    # ADR 0020 D1: and never for a retirement (the judge is not the authority over directives).
+    assert "do not retire directives" in text_blocks[0]["text"]
     assert "`new_context`" in text_blocks[0]["text"]
     assert "do not restate them" in text_blocks[0]["text"]
 
@@ -3256,7 +3256,43 @@ def test_overflow_retry_may_retire_to_fit() -> None:
 
     assert mock_client.messages.create.call_count == 3  # +1: the own-directive re-ask
     assert judgment.new_summary is not None
-    assert judgment.new_summary.directives == []
+    # ADR 0020 D1: the overflow re-ask cannot retire a directive. It stays (over budget is
+    # strictly better than a rule the judge removed unasked) and the retire is a proposal.
+    assert [d.id for d in judgment.new_summary.directives] == [EXISTING_DIRECTIVE.id]
+    assert judgment.retired_directive_ids == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [EXISTING_DIRECTIVE.id]
+
+
+def test_overflow_retry_retire_that_is_named_by_the_contribution_still_stands() -> None:
+    """Twin of test_overflow_retry_may_retire_to_fit: named by the contribution, it retires."""
+    long_context = " ".join(f"word{i}" for i in range(40))
+    first = {
+        "decision": "accept_as_context",
+        "reasoning": "recording the observation",
+        "directive_ops": [],
+        "new_context": long_context,
+    }
+    second = {
+        "decision": "accept_as_context",
+        "reasoning": "recording the observation",
+        "directive_ops": [{"op": "retire", "id": EXISTING_DIRECTIVE.id}],
+        "new_context": "Short.",
+    }
+    mock_client = MagicMock()
+    mock_client.messages.create.side_effect = [_fake_response(first), _fake_response(second)]
+
+    judgment = ScopeManager(client=mock_client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=CURRENT_SUMMARY,
+        recent_contributions=[],
+        new_contribution=dataclasses.replace(
+            NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id, proposed_classification="directive"
+        ),
+        summary_max_words=5,
+    )
+
+    assert judgment.new_summary is not None
     assert judgment.retired_directive_ids == [EXISTING_DIRECTIVE.id]
     assert _summary_word_count(judgment.new_summary) <= 5
 
@@ -3596,7 +3632,9 @@ def test_input_change_refresh_amendment_drops_admitting_ops_keeps_lifecycle() ->
 
     assert judgment.new_summary is not None
     assert judgment.new_summary.context == "Reconciled context."
-    assert [op.op for op in judgment.directive_ops] == ["retire"]
+    # ADR 0020 D1: a refresh never removes a directive; the retire is dropped and proposed.
+    assert [op.op for op in judgment.directive_ops] == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [EXISTING_DIRECTIVE.id]
     assert len(judgment.dropped_ops) == 2
     assert "publish" in judgment.record_notes and "append" in judgment.record_notes
 

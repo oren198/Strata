@@ -303,7 +303,9 @@ def test_a_refresh_is_not_given_the_line() -> None:
         new_contribution=NEW_CONTRIBUTION,
         mode="input_change_refresh",
     )
-    assert judgment.retired_directive_ids == [EXISTING_DIRECTIVE.id]
+    # ADR 0020 D1: a refresh never removes a directive; the removal is filed as a proposal.
+    assert judgment.retired_directive_ids == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [EXISTING_DIRECTIVE.id]
     assert judgment.position_provenance is None
     assert "[Engine:" not in judgment.record_notes
 
