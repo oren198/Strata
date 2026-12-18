@@ -11087,6 +11087,17 @@ class ScopeManager:
             ancestor_directives=ancestor_directives,
             operator_memory=operator_memory,
         )
+        judgment = self._enforce_sources_given(
+            judgment,
+            scope=scope,
+            current_summary=current_summary,
+            new_contribution=new_contribution,
+            mode=mode,
+            parties=_parties,
+            rendered_ids=_rendered_source_scopes(
+                scope.id, current_publication, peer_publications, parent_publication
+            ),
+        )
         if acted_on_target is None:
             judgment = self._drop_context_directive_changes(
                 judgment,
@@ -11120,17 +11131,6 @@ class ScopeManager:
                 mode=mode,
                 current_summary=current_summary,
             )
-        judgment = self._enforce_sources_given(
-            judgment,
-            scope=scope,
-            current_summary=current_summary,
-            new_contribution=new_contribution,
-            mode=mode,
-            parties=_parties,
-            rendered_ids=_rendered_source_scopes(
-                scope.id, current_publication, peer_publications, parent_publication
-            ),
-        )
         return _with_departure_labels_restored(
             _authority_gate(
                 _guard_judged_end_condition_retires(
