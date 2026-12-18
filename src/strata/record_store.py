@@ -3254,19 +3254,21 @@ class RecordStore:
         scope_id: str,
         ground: str,
         evidence_ids: Sequence[str] = (),
+        note: str | None = None,
     ) -> RetirementCandidate | None:
         """Open a candidate unless one is already open for (directive, ground).
 
         Returns the new row, or ``None`` when an open one exists (a recompute never
-        duplicates). A candidate never changes the directive."""
+        duplicates). A candidate never changes the directive. *note* is the judge's stated
+        reason for a ``judge_proposal`` (ADR 0020 D1); the SQL grounds leave it empty."""
         candidate_id = _new_candidate_id()
         cur = self._conn.execute(
             """
             INSERT OR IGNORE INTO retirement_candidates
-                (id, directive_id, scope_id, ground, evidence_ids)
-            VALUES (?, ?, ?, ?, ?)
+                (id, directive_id, scope_id, ground, evidence_ids, note)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (candidate_id, directive_id, scope_id, ground, json.dumps(list(evidence_ids))),
+            (candidate_id, directive_id, scope_id, ground, json.dumps(list(evidence_ids)), note),
         )
         self._conn.commit()
         return self.get_retirement_candidate(candidate_id) if cur.rowcount else None
