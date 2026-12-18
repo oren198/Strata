@@ -153,7 +153,7 @@ Naming the requester is required. It serves the audit trail, monitoring (D17), a
 
 ### D14. The judge writes a source only if it was given
 
-The judge never invents an attribution ("per operator directive <id>", "according to X"). An attribution stays in context only if the contribution gave it, or the prior context already held it (D6 keeps existing sources through condensing). This fixes the false source the judge added to an operator rule, when material only seemed to echo it.
+The judge never invents an attribution ("per operator directive <id>", "according to X"). An attribution stays in context only if the contribution gave it, the prior context already held it (D6 keeps existing sources through condensing), or it names a publication rendered to the judge in that same call (the "according to <scope>" citation ADR 0013 requires). This fixes the false source the judge added to an operator rule, when material only seemed to echo it.
 
 **An uncited operator echo is sent back** (the operator, 2026-12-18, option b). ADR 0008 D3 requires an echo of an operator directive to carry "per operator directive X". When a contribution restates an operator directive without citing it, the judge doesn't add the citation itself: it declines the contribution with "cite the operator directive <id>", and the decline goes back to the writer (D11), who resubmits with the citation. So nothing false is written, and ADR 0008's O3 still holds: no echo is stored unattributed.
 
