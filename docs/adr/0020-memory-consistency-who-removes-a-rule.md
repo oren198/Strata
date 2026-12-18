@@ -62,6 +62,8 @@ A periodic pass audits the store and reports. It never retires, deletes or rewri
 - a scope gets reports about its own memory, quoting only what its perspective already holds;
 - a parent gets a clash only as D5 allows.
 
+**When it runs** (the operator, 2026-12-18). The pass is triggered by a counter, not a clock: it runs after a set number of judgments (a setting), so the engine needs no scheduler and stays standalone. It runs after the judgment that triggers it has completed, never inside it, so no contribution waits for it. It can also be run as a command.
+
 **Cost.** The pass has no spending cap, by the operator's decision. This is a deliberate exception to the mission directive that every unbounded cost is hard-metered: the pass's cost is measured and shown, not capped. Each pass's cost is measured and shown in the operator's digest, and how often the pass runs is a setting.
 
 **Sources.** Unlike the judge (D14), the pass reads across scopes, so its reports may name where a claim came from in another scope. That is a report to the operator or to a scope entitled to it (above), never a source written into any scope's memory.
@@ -69,7 +71,7 @@ A periodic pass audits the store and reports. It never retires, deletes or rewri
 ### D4. Directives sit outside the word budget; size raises an alert, never a trim
 
 - **The budget.** The summary's word budget (500 by default) bounds context only. Space pressure may condense context, but never a directive.
-- **The alert.** When a scope's own directives grow large, the operator gets an alert.
+- **The alert.** When a scope's own directives grow large, the operator gets an alert: a warning at 300 words and a second alert at 400 (both settings; the operator, 2026-12-18).
 - **The review list.** The review pass may list that scope's oldest rules for review only.
 - **No refusal, no trim.** Nothing is ever trimmed, and no write is ever refused, for size.
 
@@ -121,7 +123,7 @@ Three rules hold at every level:
 **A retirement removes an item from working memory and nothing more:**
 - the record keeps it, with its reason;
 - the retirement is announced to the scopes it reached (ADR 0014 D3 already sends `directive_retired` down the chain);
-- each agent the announcement reaches is asked to acknowledge it, and the acknowledgement is recorded per session. Today reads are recorded per scope only, so per-agent acknowledgements are new. Like D2, the engine can ask but can't enforce: acknowledgements are measured (D16), and a missing one blocks nothing, so older harnesses and sessions that never acknowledge keep working (op_fec8fe38b9659c43).
+- each agent the announcement reaches acknowledges it automatically: when a session's read delivers the notice, the delivery is recorded for that session (the operator, 2026-12-18). This proves delivery, not reading; a separate acknowledge tool is added only if the metric shows a need. Today reads are recorded per scope only, so per-agent acknowledgements are new. Like D2, the engine can ask but can't enforce: acknowledgements are measured (D16), and a missing one blocks nothing, so older harnesses and sessions that never acknowledge keep working (op_fec8fe38b9659c43).
 
 **A retired directive can be restored, as an act of its authority.**
 - Today's `strata_restore` restores only published items that a correction sweep withdrew (a deliberate `strata_withdraw` is re-published, not restored), so restoring a directive is new.
