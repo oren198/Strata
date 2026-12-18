@@ -106,7 +106,7 @@ def cmd_judge_check(args: Any) -> int:
     """Run the frozen set with the configured judge and write the report."""
     import strata.judgecheck as judgecheck
     from strata import __version__
-    from strata.judgecheck.items import SET_V1_SHA256
+    from strata.judgecheck.items import SET_V2_SHA256
     from strata.judgecheck.report import build_report, render_text, run_header, write_report
     from strata.settings import Settings
 
@@ -193,7 +193,7 @@ def cmd_judge_check(args: Any) -> int:
     header = run_header(
         described,
         engine_version=__version__,
-        set_sha256=SET_V1_SHA256,
+        set_sha256=SET_V2_SHA256,
         reps=reps,
         spent_usd=outcome.spent_usd,
     )

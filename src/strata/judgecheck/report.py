@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-SET_VERSION = "v1"
+SET_VERSION = "v2"
 
 _HEADER_KEYS = (
     "model",
