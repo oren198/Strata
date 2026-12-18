@@ -151,7 +151,13 @@ Naming the requester is required. It serves the audit trail, monitoring (D17), a
 
 ### D14. The judge writes a source only if it was given
 
-The judge keeps an attribution ("per operator directive <id>", "according to X") in context only if the contribution gave it, or the prior context already held it (D6 keeps existing sources through condensing). Otherwise it drops the attribution and notes that it did. This fixes the false source the judge added to an operator rule, when material only seemed to echo it. The review pass is different (D3), because it reads across scopes.
+The judge never invents an attribution ("per operator directive <id>", "according to X"). An attribution stays in context only if the contribution gave it, or the prior context already held it (D6 keeps existing sources through condensing). This fixes the false source the judge added to an operator rule, when material only seemed to echo it.
+
+**An uncited operator echo is sent back** (the operator, 2026-12-18, option b). ADR 0008 D3 requires an echo of an operator directive to carry "per operator directive X". When a contribution restates an operator directive without citing it, the judge doesn't add the citation itself: it declines the contribution with "cite the operator directive <id>", and the decline goes back to the writer (D11), who resubmits with the citation. So nothing false is written, and ADR 0008's O3 still holds: no echo is stored unattributed.
+
+The judge still decides what counts as an echo. Over-matching now costs a decline the writer can answer, not a false source in memory. Declines for this reason are counted (D16).
+
+The review pass is different (D3), because it reads across scopes.
 
 ### D15. No limit on inherited rules; measure them
 
@@ -159,7 +165,7 @@ An agent receives every ancestor's directives. There is no size limit or warning
 
 ### D16. Features get metrics
 
-Every feature this ADR adds collects metrics, so later decisions rest on data. At least: the total inherited per agent (D15); each review pass's cost and findings (D3); rule changes by requester and by level (D8, D13); pending items shown and how long until they were handled (D2); acknowledgements per retirement (D9); dropped attributions (D14).
+Every feature this ADR adds collects metrics, so later decisions rest on data. At least: the total inherited per agent (D15); each review pass's cost and findings (D3); rule changes by requester and by level (D8, D13); pending items shown and how long until they were handled (D2); acknowledgements per retirement (D9); echoes declined for a missing citation (D14).
 
 ### D17. Pending items are measured
 
@@ -172,7 +178,7 @@ D2 can't be enforced, so its metric (D16) shows whether sessions handle what the
 - **Context gets the whole budget.** On upgrade a scope's context may grow to fill it. Nothing breaks.
 - **Unbounded rules.** Directives can grow without bound. The safeguard is D4's alert, followed by the authority's own retirements.
 - **The default level is Auto** (D8), which matches today's behaviour, so an upgraded fleet behaves the same until someone changes it.
-- **New for upgraded users:** per-agent acknowledgements (D9) and dropped attributions (D14). Both ship with a CHANGELOG note.
+- **New for upgraded users:** per-agent acknowledgements (D9), and uncited operator echoes declined with a request to cite (D14). Both ship with a CHANGELOG note.
 
 ## Open
 
