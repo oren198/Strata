@@ -25,7 +25,7 @@ Much of the rest is already built:
 
 ### D1. Authority is the scope
 
-A directive is removed, retired or replaced only by an explicit act of the scope that holds it, or by the operator. Explicit means a request that names the directive: a retire act (`strata_retire`, `strata operator retire`), or a contribution that names the directive it supersedes (`supersedes=<id>`). Being bound to the scope is not enough. Every contribution to a scope's own memory comes from a bound session, so a status note that happens to come back with a retire op is not an act of authority:
+A directive is removed, retired or replaced only by an explicit act of the scope that holds it, or by the operator. Explicit means a request that names the directive: a retire act (`strata_retire`, `strata operator retire`), a contribution that names the directive it supersedes (`supersedes=<id>`), or the scope's own contribution confirming that a directive's end condition is met (`fulfils=<id>`, with evidence; owner-only, as in 1.20). Being bound to the scope is not enough. Every contribution to a scope's own memory comes from a bound session, so a status note that happens to come back with a retire op is not an act of authority:
 - **the scope's act** means a session bound to that scope (any session, not the one that wrote it);
 - **the operator** is the person who defined the fleet.
 
@@ -35,7 +35,7 @@ The act carries a reason, and the record keeps it.
 - **This covers all three places named above:**
   - the budget re-ask may not retire;
   - the refresh on an input change flags an undercut directive and leaves it binding;
-  - a retire or supersede op the judge returns is applied only when the scope's authority asked for that removal explicitly, as above. Any other such op becomes a flag or a proposal (D2, D8).
+  - any op the judge returns that would remove a directive (`retire`, `supersede`, or a `publish` carrying `supersedes`) is applied only when the scope's authority asked for that removal explicitly, as above. Otherwise the removal becomes a flag or a proposal (D2, D8); an addition in the same op still stands.
 - **"Newer wins" is precedence between context items, not between directives** (Concept 5). A newer directive replaces an older one only when it names the one it replaces, or when a bound session confirms the replacement.
 - **A parent never deletes a child's rule.** The parent's directive outranks it at read time, and retiring the child's rule stays the child's act or the operator's.
 
@@ -63,6 +63,8 @@ A periodic pass audits the store and reports. It never retires, deletes or rewri
 - a parent gets a clash only as D5 allows.
 
 **When it runs** (the operator, 2026-12-18). The pass is triggered by a counter, not a clock: it runs after a set number of judgments (a setting), so the engine needs no scheduler and stays standalone. It runs after the judgment that triggers it has completed, never inside it, so no contribution waits for it. It can also be run as a command.
+
+**Defaults** (the operator, 2026-12-18). The pass is off by default in 1.24.0 (`review_pass.enabled = false`), and runs every 100 judgments when enabled (`review_pass.every = 100`). The release notes say so and give the enable command.
 
 **Cost.** The pass has no spending cap, by the operator's decision. This is a deliberate exception to the mission directive that every unbounded cost is hard-metered: the pass's cost is measured and shown, not capped. Each pass's cost is measured and shown in the operator's digest, and how often the pass runs is a setting.
 
@@ -149,7 +151,7 @@ Agreed with the philosopher, with the operator's additions:
 
 > "The judge manages the scope's memory. It creates, rewords or retires a rule only on the explicit request of a session bound to that scope or of the operator, or when the rule's own end date has passed. Every change records who asked for it."
 
-Naming the requester is required. It serves the audit trail, monitoring (D17), and finding contradictions (D3). The lapse of an author-set end date is the engine's mechanical act (D7), recorded as the engine's, not the judge's. This wording will replace Concept 3's "ratifying what rises from below" in `docs/philosophy.md`; the philosopher applies it there in a separate change.
+Naming the requester is required. It serves the audit trail, monitoring (D17), and finding contradictions (D3). The lapse of an author-set end date is the engine's mechanical act (D7), recorded as the engine's, not the judge's. This wording will replace Concept 3's "ratifying what rises from below" in `docs/philosophy.md`; the philosopher applied it there in a separate change (2521db0).
 
 ### D14. The judge writes a source only if it was given
 
@@ -179,7 +181,7 @@ D2 can't be enforced, so its metric (D16) shows whether sessions handle what the
 - **Behaviour change for upgraded users.** A refresh that today retires an undercut rule will leave it binding and flagged. This needs the operator's yes under the compatibility rule (op_fec8fe38b9659c43). The operator's D1 makes that call. It ships with a CHANGELOG note.
 - **Context gets the whole budget.** On upgrade a scope's context may grow to fill it. Nothing breaks.
 - **Unbounded rules.** Directives can grow without bound. The safeguard is D4's alert, followed by the authority's own retirements.
-- **The default level is Auto** (D8), which matches today's behaviour, so an upgraded fleet behaves the same until someone changes it.
+- **The default level is Auto** (D8). Auto keeps today's operator approvals; D1's change applies at every level.
 - **New for upgraded users:** per-agent acknowledgements (D9), and uncited operator echoes declined with a request to cite (D14). Both ship with a CHANGELOG note.
 
 ## Open
