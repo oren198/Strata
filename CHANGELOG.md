@@ -5,6 +5,23 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## Unreleased
+
+### Changed
+
+- **A refresh no longer retires an undercut rule; it flags it.** The judge no longer removes one of a scope's
+  rules on its own say-so. A rule is removed only when a contribution from the owning scope names it
+  (`supersedes` or `fulfils`) in an ordinary judgment. Any other removal the judge suggests is not applied: the
+  rule stays, and the suggestion appears in the retirement candidates (ground `judge_proposal`) with the judge's
+  reason, for the owning scope or the operator to act on or dismiss. A refresh or a budget re-ask now asks the
+  judge to name the rules a change undercuts in a new optional `flag_directives` field instead.
+- **A removal that goes through always has a reason.** When the judge states none, the record uses the
+  contribution's own text (one line, up to 200 characters). (#209)
+- A new loader, `strata.memory_settings`, reads the memory settings in `.strata/config.toml`; a missing value
+  is its default and a bad value gives a warning and the default. It adds no setting yet.
+
+Upgrading: the store gets one migration (0031) that widens the candidate grounds; existing rows are kept.
+
 ## 1.23.1 (2026-12-15)
 
 A patch for the Hermes Agent plugin (now version 0.2.1). The engine is unchanged; only the version moved.
