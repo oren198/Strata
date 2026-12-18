@@ -3348,6 +3348,13 @@ def _judge_calls(mock_client: MagicMock) -> list:
     ]
 
 
+#: ADR 0020 D14: a judge may write "per operator directive <id>" only when the contribution gives
+#: it, so the echo tests below script a contribution that cites the id.
+CITED_CONTRIBUTION = dataclasses.replace(
+    NEW_CONTRIBUTION,
+    content=f"{NEW_CONTRIBUTION.content} (per operator directive {OPERATOR_DIRECTIVE.id})",
+)
+
 _CITING_REASONING = f"Consistent with operator directive {OPERATOR_DIRECTIVE.id}; recording it."
 
 ATTRIBUTED_CONTEXT = (
@@ -3397,7 +3404,14 @@ def test_unattributed_echo_triggers_one_corrective_naming_the_operator_directive
         _fake_response(_echo_input(context=ATTRIBUTED_CONTEXT)),
     ]
 
-    judgment = _judge_with_operator_memory(mock_client)
+    judgment = ScopeManager(client=mock_client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=CURRENT_SUMMARY,
+        recent_contributions=[],
+        new_contribution=CITED_CONTRIBUTION,
+        operator_memory=OPERATOR_MEMORY,
+    )
 
     assert len(_judge_calls(mock_client)) == 2
     followup = mock_client.messages.create.call_args_list[1].kwargs["messages"][-1]
@@ -3455,7 +3469,7 @@ def test_attributed_echo_makes_exactly_one_call() -> None:
         stratum=STRATUM,
         current_summary=CURRENT_SUMMARY,
         recent_contributions=[],
-        new_contribution=NEW_CONTRIBUTION,
+        new_contribution=CITED_CONTRIBUTION,
         operator_memory=OPERATOR_MEMORY,
     )
 
@@ -3553,7 +3567,15 @@ def test_attribution_corrective_rewrite_is_still_budget_checked() -> None:
 
     # EXISTING_DIRECTIVE is 5 words: the first and third contexts fit, the
     # attribution rewrite does not.
-    judgment = _judge_with_operator_memory(mock_client, summary_max_words=20)
+    judgment = ScopeManager(client=mock_client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=CURRENT_SUMMARY,
+        recent_contributions=[],
+        new_contribution=CITED_CONTRIBUTION,
+        operator_memory=OPERATOR_MEMORY,
+        summary_max_words=20,
+    )
 
     assert len(_judge_calls(mock_client)) == 3
     attribution_followup = mock_client.messages.create.call_args_list[1].kwargs["messages"][-1]

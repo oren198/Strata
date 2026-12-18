@@ -1309,26 +1309,40 @@ composes into every perspective verbatim on its own. Do not `append` or
 `publish` one, and never reuse its `op_` id as a summary directive id — a
 copied operator directive masquerades as ratified scope memory.
 
-RULE 2 — EVERY OPERATOR ECHO CARRIES ITS ATTRIBUTION (ADR 0008 D3, as
-narrowed by ADR 0011 D1). Whenever material you admit echoes the SUBSTANCE
-of an operator directive, the attribution "per operator directive <id>"
-(substituting the real id) is PART of the echoed text and must be written
+RULE 2 — EVERY OPERATOR ECHO CARRIES ITS ATTRIBUTION, AND YOU NEVER WRITE ONE THE
+CONTRIBUTION DID NOT GIVE (ADR 0008 D3, as narrowed by ADR 0011 D1 and ADR 0020
+D14). When material you admit echoes the
+SUBSTANCE of an operator directive and the contribution CITES it ("per operator
+directive <id>"), that attribution is PART of the echoed text and must be written
 INTO text you author — a `publish`ed directive of this scope's own, or
-`new_context`. An `append` is byte-exact, so there is nowhere in it to put
-the attribution: an operator echo whose own bytes do NOT carry the
-attribution must never be `append`ed — `publish` it with the attribution
-written in, or carry it in `new_context` with the attribution. Citing the
-id in your reasoning does NOT satisfy this — reasoning is never composed
-into anyone's perspective; the summary is. Worked example — operator
-directive op_1a2b3c4d freezes deploys through Q3, and the context line you
-write is: "Deploy freezes remain in effect through Q3 — per operator
-directive op_1a2b3c4d." The failure mode, plainly: an unattributed echo
-masquerades as native scope memory, and no reader can then tell what this
-scope decided from what the operator decreed. Final check before submitting
-an accept while OPERATOR MEMORY is present: if the substance you admit
-echoes an operator directive, confirm the exact phrase "per operator
-directive <id>" appears in the text your amendment authors — not only in
-your reasoning.
+`new_context` — byte for byte. An `append` is byte-exact, so there is nowhere in
+it to put the attribution: an operator echo whose own bytes do NOT carry the
+attribution must never be `append`ed — `publish` it with the attribution written
+in, or carry it in `new_context` with the attribution. Citing the id in your
+reasoning does NOT satisfy this — reasoning is never composed into anyone's
+perspective; the summary is. Worked example — operator directive op_1a2b3c4d
+freezes deploys through Q3, the contribution says "per operator directive
+op_1a2b3c4d, deploys stay frozen through Q3", and the context line you write is:
+"Deploy freezes remain in effect through Q3 — per operator directive
+op_1a2b3c4d." The attribution you write must be one the contribution or the
+current context already gives. You never invent one. The failure mode, plainly: an
+unattributed echo masquerades as native scope memory, and no reader can then tell
+what this scope decided from what the operator decreed; an attribution you add to
+a contribution that did not give it is worse, a false label that makes the scope's
+own note look decreed by the operator. So when a contribution RESTATES an operator
+directive as binding, or CLAIMS operator backing ("the operator wants...", "per the
+operator") without citing its id, DECLINE it, and give this reason: "This restates
+operator directive <id> without citing it. Add 'per operator directive <id>' and contribute again."
+A note that merely MENTIONS an operator rule — it talks about the rule, reports
+acting under it, or asks about it — is NOT an echo: judge it as usual and add no
+attribution. The same holds for "according to <scope>": write it only for a scope
+whose publication is rendered in this message, or one the contribution or the
+current context already names; any other "according to <scope>" is a source you
+invented, and the engine will not let it stand. Final check before submitting an
+accept while OPERATOR MEMORY is present: if the contribution cites an operator
+directive, confirm the exact phrase "per operator directive <id>" appears in the
+text your amendment authors — not only in your reasoning; if it restates one
+without citing it, you decline.
 
 When an OPERATOR MEMORY section is present in the user message (ADR 0008 D3):
 this is verbatim operator memory binding this scope — attached here or at
@@ -3152,6 +3166,130 @@ def _attribution_corrective_text(cited: Sequence[str], engine_only: Sequence[str
     return text
 
 
+# ADR 0020 D14 (1.24, slice 1b): sources only if given. The judge never writes an attribution
+# the contribution did not give. Both checks are mechanical, after the judgment, and fire only on
+# an attribution the judge WROTE: a note that merely mentions an operator rule, and that the judge
+# leaves unattributed, never reaches them.
+
+_OPERATOR_ATTRIBUTION_RE = re.compile(
+    r"per\s+operator\s+directive\s+(op_[A-Za-z0-9]+)", re.IGNORECASE
+)
+
+#: The record-note openers for these two outcomes. Slice 2 counts declines by the first one.
+SOURCE_NOTE_DECLINED = "Engine: source not given, declined: "
+SOURCE_NOTE_KEPT = "Engine: source not given, kept as written: "
+
+
+def ungiven_operator_reason(operator_ids: Sequence[str]) -> str:
+    """The decline reason for an operator directive restated uncited (D14, option b)."""
+    return " ".join(
+        f"This restates operator directive {operator_id} without citing it. "
+        f"Add 'per operator directive {operator_id}' and contribute again."
+        for operator_id in operator_ids
+    )
+
+
+def _authored_texts(judgment: _AmendmentJudgment) -> tuple[str, list[tuple[DirectiveOp, str]]]:
+    """``(new_context, [(op, content)])``: the text the judge wrote, in its two places."""
+    publishes = [
+        (op, op.content) for op in judgment.directive_ops if op.op == "publish" and op.content
+    ]
+    return judgment.new_context or "", publishes
+
+
+def _rendered_source_scopes(
+    scope_id: str,
+    current_publication: Sequence[_PublishedItemLike] | None,
+    peer_publications: Sequence[tuple[str, Sequence[_PublishedItemLike]]] | None,
+    parent_publication: tuple[str, Sequence[_PublishedItemLike]] | None,
+) -> frozenset[str]:
+    """Scope ids whose publication this call rendered to the judge (ADR 0013 D2 / ADR 0007 D5):
+    the judged scope itself, each referenced peer, the parent, and the origin or relay scope an
+    item says it came through."""
+    ids = {scope_id}
+    groups: list[tuple[str | None, Sequence[_PublishedItemLike]]] = [
+        (None, current_publication or ())
+    ]
+    groups += [(sid, items) for sid, items in peer_publications or ()]
+    if parent_publication is not None:
+        groups.append(parent_publication)
+    for sid, items in groups:
+        if sid:
+            ids.add(sid)
+        for item in items:
+            for attr in ("origin_scope_id", "relay_scope_id"):
+                value = getattr(item, attr, None)
+                if value:
+                    ids.add(value)
+    return frozenset(ids)
+
+
+def _phrase_re(alias: str) -> re.Pattern[str]:
+    return re.compile(rf"according\s+to\s+(?<![\w-]){re.escape(alias)}(?![\w-])", re.IGNORECASE)
+
+
+def _ungiven_scope_phrases(
+    texts: Sequence[str],
+    *,
+    given_texts: Sequence[str],
+    parties: Sequence[frozenset[str]],
+    rendered_ids: Collection[str],
+) -> list[str]:
+    """The ``according to <scope>`` phrases in *texts* naming a scope the call knows as a party
+    whose publication was not rendered and whose phrase is not in *given_texts*. Only scopes the
+    engine knows are checked, so ordinary prose ("according to the runbook") is never one."""
+    rendered_aliases: set[str] = set()
+    for rendered_id in rendered_ids:
+        rendered_aliases |= _party_aliases(rendered_id, None)
+    found: list[str] = []
+    for aliases in parties:
+        if "operator" in aliases or aliases & rendered_aliases:
+            continue
+        for alias in sorted(aliases, key=len, reverse=True):
+            pattern = _phrase_re(alias)
+            written = next((m.group(0) for text in texts if (m := pattern.search(text))), None)
+            if written is None:
+                continue
+            if not any(pattern.search(given) for given in given_texts):
+                found.append(" ".join(written.split()))
+            break
+    return found
+
+
+def _ungiven_operator_ids(
+    texts: Sequence[str], *, contribution_text: str, prior_context: str
+) -> list[str]:
+    """Operator directive ids a ``per operator directive <id>`` in *texts* attributes without the
+    contribution giving them: the phrase (or the bare id) is in the contribution, or the phrase
+    is already in the prior context."""
+    ungiven: list[str] = []
+    for text in texts:
+        for match in _OPERATOR_ATTRIBUTION_RE.finditer(text):
+            operator_id = match.group(1)
+            pattern = _attribution_pattern(operator_id)
+            if (
+                operator_id in ungiven
+                or operator_id in contribution_text
+                or pattern.search(prior_context)
+            ):
+                continue
+            ungiven.append(operator_id)
+    return ungiven
+
+
+def _source_gaps_corrective_text(phrases: Sequence[str]) -> str:
+    """The one re-ask for an ``according to <scope>`` the call never gave the judge."""
+    return (
+        f"Your amendment writes {', '.join(repr(p) for p in phrases)}, but that scope's "
+        "publication is not rendered in this message and neither the contribution nor the "
+        "current context gives it. Never write an attribution the contribution did not give: "
+        "naming a source makes its claim look attested. Call submit_judgment again with the "
+        "SAME decision and the SAME ops, with a `new_context` and `publish`ed content that carry "
+        "no such attribution — leave out the sentence that needs it rather than editing the "
+        "phrase out of it."
+    )
+
+
 def _collapse_whitespace(text: str) -> str:
     """*text* with every run of whitespace collapsed to one space, casefolded.
 
@@ -4313,6 +4451,11 @@ _ENGINE_WHOLE_NOTE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"Contradicts inherited \S+ \([^)]*\)\. An exception to it is .+? to make; "
         r"propose it there\."
+    ),
+    # ungiven_operator_reason (ADR 0020 D14), one or more ids
+    re.compile(
+        r"(?:This restates operator directive \S+ without citing it\. "
+        r"Add 'per operator directive \S+' and contribute again\. ?)+"
     ),
     # _directive_relation_note, hold
     re.compile(
@@ -10752,6 +10895,29 @@ class ScopeManager:
         def _attribution_corrective(_gap_ids: Sequence[str]) -> str:
             return _attribution_corrective_text(echo_state["cited"], echo_state["engine_only"])
 
+        _rendered_scopes = _rendered_source_scopes(
+            scope.id, current_publication, peer_publications, parent_publication
+        )
+
+        def _sources_gaps(judgment: ScopeManagerJudgment) -> list[str]:
+            if mode != "ordinary" or not verdict_admits(judgment.decision):
+                return []
+            context_text, publishes = _authored_texts(judgment)
+            return _ungiven_scope_phrases(
+                [context_text, *(content for _op, content in publishes)],
+                given_texts=[
+                    new_contribution.content,
+                    current_summary.context if current_summary is not None else "",
+                ],
+                parties=_party_vocabulary(
+                    scope,
+                    entitlement,
+                    [ancestor_scope_id for ancestor_scope_id, _d in (ancestor_directives or ())],
+                    [(new_contribution.contributor.scope_id, new_contribution.contributor.skill)],
+                )[0],
+                rendered_ids=_rendered_scopes,
+            )
+
         # Superseded-claim backstop (#199): the mechanical half of "a
         # superseded or retracted claim leaves the context". Everything it
         # needs is already in this call's arguments — the summary and the
@@ -10847,6 +11013,7 @@ class ScopeManager:
             attribution_gaps=_attribution_gaps,
             attribution_corrective=_attribution_corrective,
             attribution_checked=_attribution_checked,
+            sources_gaps=_sources_gaps,
             stale_claims=_stale_claims,
             stale_claim_corrective=_stale_claim_corrective,
             drop_stale_context=_drop_stale_context,
@@ -10955,6 +11122,17 @@ class ScopeManager:
                 mode=mode,
                 current_summary=current_summary,
             )
+        judgment = self._enforce_sources_given(
+            judgment,
+            scope=scope,
+            current_summary=current_summary,
+            new_contribution=new_contribution,
+            mode=mode,
+            parties=_parties,
+            rendered_ids=_rendered_source_scopes(
+                scope.id, current_publication, peer_publications, parent_publication
+            ),
+        )
         return _with_departure_labels_restored(
             _authority_gate(
                 _guard_judged_end_condition_retires(
@@ -11126,6 +11304,228 @@ class ScopeManager:
                         current_summary=current_summary,
                         contributions=contributions,
                         ops=kept,
+                        new_context=context,
+                    )
+                    if any_accepted
+                    else None
+                ),
+            }
+        )
+
+    @staticmethod
+    def _enforce_sources_given(
+        judgment: ScopeManagerJudgment,
+        *,
+        scope: Scope,
+        current_summary: ScopeSummary | None,
+        new_contribution: Contribution,
+        mode: JudgeMode,
+        parties: Sequence[frozenset[str]],
+        rendered_ids: Collection[str],
+    ) -> ScopeManagerJudgment:
+        """ADR 0020 D14: sources only if given, mechanically, after the judgment.
+
+        An ``according to <scope>`` or ``per operator directive <id>`` the judge wrote must be
+        given: in the contribution, in the prior context, or (``according to``) a scope whose
+        publication was rendered in this call. An ungiven operator id declines the contribution
+        with the D14 reason and applies no context change. An ungiven ``according to`` that
+        survived the one re-ask drops the judge's context change and keeps the contribution as
+        a verbatim context line (a ``publish`` carrying it becomes the contribution's own words);
+        the phrase is never stripped from the judge's sentence, which would turn a report into
+        the scope's own claim.
+        """
+        if mode != "ordinary" or not verdict_admits(judgment.decision):
+            return judgment
+        context_text, publishes = _authored_texts(judgment)
+        texts = [context_text, *(content for _op, content in publishes)]
+        prior = current_summary.context if current_summary is not None else ""
+        operator_ids = _ungiven_operator_ids(
+            texts, contribution_text=new_contribution.content, prior_context=prior
+        )
+        if operator_ids:
+            return judgment.model_copy(
+                update={
+                    "decision": "decline",
+                    "reasoning": ungiven_operator_reason(operator_ids),
+                    "directive_ops": [],
+                    "new_context": None,
+                    "new_summary": None,
+                    "withdraw_published": [],
+                    "context_sources": [],
+                    "protocol_notes": [
+                        *judgment.protocol_notes,
+                        SOURCE_NOTE_DECLINED + ", ".join(operator_ids),
+                    ],
+                }
+            )
+        given = [new_contribution.content, prior]
+        in_context = _ungiven_scope_phrases(
+            [context_text], given_texts=given, parties=parties, rendered_ids=rendered_ids
+        )
+        bad_ops = [
+            (op, phrases)
+            for op, content in publishes
+            if (
+                phrases := _ungiven_scope_phrases(
+                    [content], given_texts=given, parties=parties, rendered_ids=rendered_ids
+                )
+            )
+        ]
+        if not in_context and not bad_ops:
+            return judgment
+        ops = list(judgment.directive_ops)
+        for op, _phrases in bad_ops:
+            ops[ops.index(op)] = op.model_copy(update={"content": new_contribution.content})
+        new_context = judgment.new_context
+        if in_context:
+            new_context = None
+            if judgment.decision == "accept_as_context":
+                new_context = _append_line(
+                    prior,
+                    f"[{new_contribution.id}] {_who(new_contribution.contributor)}"
+                    f" ({new_contribution.contributor.scope_id}) observed: "
+                    f"{new_contribution.content.strip()}",
+                )
+        phrases_all = [*in_context, *(p for _op, ps in bad_ops for p in ps)]
+        return judgment.model_copy(
+            update={
+                "directive_ops": ops,
+                "new_context": new_context,
+                "new_summary": _apply_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contribution=new_contribution,
+                    ops=ops,
+                    new_context=new_context,
+                ),
+                "protocol_notes": [
+                    *judgment.protocol_notes,
+                    SOURCE_NOTE_KEPT + ", ".join(dict.fromkeys(phrases_all)),
+                ],
+            }
+        )
+
+    @staticmethod
+    def _enforce_batch_sources_given(
+        judgment: ScopeManagerBatchJudgment,
+        *,
+        scope: Scope,
+        current_summary: ScopeSummary | None,
+        contributions: Mapping[str, Contribution],
+        mode: JudgeMode,
+        parties: Sequence[frozenset[str]],
+        rendered_ids: Collection[str],
+        operator_directives: Sequence[tuple[str, str]],
+    ) -> ScopeManagerBatchJudgment:
+        """:meth:`_enforce_sources_given`, carried to the batch.
+
+        An ungiven operator id in a ``publish`` declines the member whose op wrote it. In the
+        batch's ONE context rewrite it declines the accepted members whose text echoes that
+        directive (every accepted member when none can be told apart). Declined members lose
+        their ops, and the context is withheld and rebuilt from the previous context plus each
+        remaining context-admitted member's verbatim text, as on the inherited-conflict hold.
+        An ungiven ``according to`` leaves the members alone and rebuilds the context the same
+        way, or turns that member's ``publish`` into the member's own words.
+        """
+        if mode != "ordinary":
+            return judgment
+        accepted = {v.contribution_id for v in judgment.accepted_verdicts}
+        if not accepted:
+            return judgment
+        prior = current_summary.context if current_summary is not None else ""
+        member_text = "\n".join(contributions[cid].content for cid in accepted)
+        reasons: dict[str, list[str]] = {}
+        for op in judgment.directive_ops:
+            cid = op.contribution_id
+            if op.op == "publish" and op.content and cid in accepted:
+                ids = _ungiven_operator_ids(
+                    [op.content], contribution_text=contributions[cid].content, prior_context=prior
+                )
+                if ids:
+                    reasons.setdefault(cid, []).extend(
+                        i for i in ids if i not in reasons.get(cid, [])
+                    )
+        for operator_id in _ungiven_operator_ids(
+            [judgment.new_context or ""], contribution_text=member_text, prior_context=prior
+        ):
+            text = dict(operator_directives).get(operator_id)
+            culprits = [
+                cid
+                for cid in sorted(accepted)
+                if text is not None and _note_echoes_directive(text, contributions[cid].content)
+            ] or sorted(accepted)
+            for cid in culprits:
+                reasons.setdefault(cid, []).append(operator_id)
+
+        given_for = {cid: [contributions[cid].content, prior] for cid in accepted}
+        context_phrases = _ungiven_scope_phrases(
+            [judgment.new_context or ""],
+            given_texts=[member_text, prior],
+            parties=parties,
+            rendered_ids=rendered_ids,
+        )
+        bad_ops: list[tuple[DirectiveOp, list[str]]] = []
+        for op in judgment.directive_ops:
+            cid = op.contribution_id
+            if op.op == "publish" and op.content and cid in accepted and cid not in reasons:
+                phrases = _ungiven_scope_phrases(
+                    [op.content],
+                    given_texts=given_for[cid],
+                    parties=parties,
+                    rendered_ids=rendered_ids,
+                )
+                if phrases:
+                    bad_ops.append((op, phrases))
+        if not reasons and not context_phrases and not bad_ops:
+            return judgment
+
+        ops = [op for op in judgment.directive_ops if op.contribution_id not in reasons]
+        for op, _phrases in bad_ops:
+            ops[ops.index(op)] = op.model_copy(
+                update={"content": contributions[op.contribution_id or ""].content}
+            )
+        verdicts = [
+            v.model_copy(
+                update={
+                    "decision": "decline",
+                    "reasoning": ungiven_operator_reason(reasons[v.contribution_id]),
+                }
+            )
+            if v.contribution_id in reasons
+            else v
+            for v in judgment.verdicts
+        ]
+        context = judgment.new_context
+        if reasons or context_phrases:
+            context = prior
+            for v in verdicts:
+                if v.decision == "accept_as_context":
+                    member = contributions[v.contribution_id]
+                    context = _append_line(
+                        context,
+                        f"[{member.id}] {_who(member.contributor)} "
+                        f"({member.contributor.scope_id}) observed: {member.content.strip()}",
+                    )
+        any_accepted = any(v.decision != "decline" for v in verdicts)
+        notes = list(judgment.protocol_notes)
+        if reasons:
+            declined = sorted(i for ids in reasons.values() for i in ids)
+            notes.append(SOURCE_NOTE_DECLINED + ", ".join(dict.fromkeys(declined)))
+        kept = [*context_phrases, *(p for _op, ps in bad_ops for p in ps)]
+        if kept:
+            notes.append(SOURCE_NOTE_KEPT + ", ".join(dict.fromkeys(kept)))
+        return judgment.model_copy(
+            update={
+                "verdicts": verdicts,
+                "directive_ops": ops,
+                "new_context": context if any_accepted else None,
+                "protocol_notes": notes,
+                "new_summary": (
+                    _apply_batch_amendment(
+                        scope=scope,
+                        current_summary=current_summary,
+                        contributions=contributions,
+                        ops=ops,
                         new_context=context,
                     )
                     if any_accepted
@@ -11549,6 +11949,7 @@ class ScopeManager:
         attribution_gaps: Callable[[_JudgmentT], list[str]] | None = None,
         attribution_corrective: Callable[[Sequence[str]], str] | None = None,
         attribution_checked: Callable[[_JudgmentT], int] | None = None,
+        sources_gaps: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claims: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claim_corrective: Callable[[Sequence[str]], str] | None = None,
         drop_stale_context: Callable[[_JudgmentT], _JudgmentT] | None = None,
@@ -11917,6 +12318,37 @@ class ScopeManager:
                 kept = attribution_gaps(judgment)
                 if kept:
                     judgment = judgment.model_copy(update={"attribution_gap_kept": kept})
+
+        # Sources only if given (ADR 0020 D14): an ``according to <scope>`` the judge wrote that
+        # the call never gave it. Exactly ONE re-ask, text only: a retry that changes the verdict
+        # (or has no summary) is discarded whole. What survives it is the engine's fallback, after
+        # the judgment (:meth:`_enforce_sources_given`); the phrase is never stripped here.
+        if sources_gaps is not None:
+            phrases = sources_gaps(judgment)
+            if phrases:
+                retry_messages = [
+                    *first_messages,
+                    *_corrective_turn(
+                        response, tool_use_block, _source_gaps_corrective_text(phrases)
+                    ),
+                ]
+                try:
+                    retry_response = _call(retry_messages)
+                    retry_block = self._extract_tool_use_block(retry_response)
+                    retry_judgment = parse(retry_block)
+                except Exception:  # noqa: BLE001 — deliberate: retry is best-effort
+                    retry_judgment = None
+                if (
+                    retry_judgment is not None
+                    and retry_judgment.new_summary is not None
+                    and _decision_signature(retry_judgment) == _decision_signature(judgment)
+                ):
+                    if invalid_ops(retry_judgment):
+                        retry_judgment = drop_invalid(retry_judgment)
+                    judgment = retry_judgment
+                    response = retry_response
+                    tool_use_block = retry_block
+                    first_messages = retry_messages
 
         # Superseded-claim backstop (#199): the amendment removes an item and
         # the rewritten context puts its own words straight back — the dead
@@ -13631,6 +14063,27 @@ class ScopeManager:
                 batch_echo_state["cited"], batch_echo_state["engine_only"]
             )
 
+        def _batch_sources_gaps(judgment: ScopeManagerBatchJudgment) -> list[str]:
+            if mode != "ordinary" or not judgment.accepted_verdicts:
+                return []
+            context_text, publishes = _authored_texts(judgment)
+            return _ungiven_scope_phrases(
+                [context_text, *(content for _op, content in publishes)],
+                given_texts=[
+                    *(c.content for c in contributions.values()),
+                    current_summary.context if current_summary is not None else "",
+                ],
+                parties=_party_vocabulary(
+                    scope,
+                    entitlement,
+                    [ancestor_scope_id for ancestor_scope_id, _d in (ancestor_directives or ())],
+                    [(c.contributor.scope_id, c.contributor.skill) for c in contributions.values()],
+                )[0],
+                rendered_ids=_rendered_source_scopes(
+                    scope.id, current_publication, peer_publications, parent_publication
+                ),
+            )
+
         batch_judgment = self._call_with_correctives(
             user_message=user_message,
             system_prompt=_BATCH_SYSTEM_PROMPT,
@@ -13642,6 +14095,7 @@ class ScopeManager:
             attribution_gaps=_batch_attribution_gap_ids,
             attribution_corrective=_batch_attribution_corrective,
             attribution_checked=_batch_attribution_checked,
+            sources_gaps=_batch_sources_gaps,
             reasoning_gaps=_batch_reasoning_gaps,
             reasoning_withdraw=_batch_reasoning_withdraw,
             reasoning_adopt=_batch_reasoning_adopt,
@@ -13715,6 +14169,24 @@ class ScopeManager:
             mode=mode,
             ancestor_directives=ancestor_directives,
             operator_memory=operator_memory,
+        )
+        _batch_parties, _batch_own = _party_vocabulary(
+            scope,
+            entitlement,
+            [ancestor_scope_id for ancestor_scope_id, _d in (ancestor_directives or ())],
+            [(c.contributor.scope_id, c.contributor.skill) for c in contributions.values()],
+        )
+        batch_judgment = self._enforce_batch_sources_given(
+            batch_judgment,
+            scope=scope,
+            current_summary=current_summary,
+            contributions=contributions,
+            mode=mode,
+            parties=_batch_parties,
+            rendered_ids=_rendered_source_scopes(
+                scope.id, current_publication, peer_publications, parent_publication
+            ),
+            operator_directives=batch_operator_directives,
         )
         return _with_departure_labels_restored(
             _authority_gate(
