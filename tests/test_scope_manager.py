@@ -3065,7 +3065,7 @@ def test_invalid_id_triggers_one_corrective_listing_the_valid_ids() -> None:
         stratum=STRATUM,
         current_summary=CURRENT_SUMMARY,
         recent_contributions=[],
-        new_contribution=NEW_CONTRIBUTION,
+        new_contribution=dataclasses.replace(NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id),
     )
 
     assert mock_client.messages.create.call_count == 3  # +1: the own-directive re-ask
@@ -3219,7 +3219,7 @@ def test_already_retired_id_named_twice_is_invalid() -> None:
         stratum=STRATUM,
         current_summary=CURRENT_SUMMARY,
         recent_contributions=[],
-        new_contribution=NEW_CONTRIBUTION,
+        new_contribution=dataclasses.replace(NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id),
     )
 
     assert judgment.retired_directive_ids == [EXISTING_DIRECTIVE.id]
@@ -5285,7 +5285,7 @@ def test_dropping_the_context_keeps_the_supersede_and_append_ops() -> None:
         stratum=STRATUM,
         current_summary=CURRENT_SUMMARY,
         recent_contributions=[],
-        new_contribution=NEW_CONTRIBUTION,
+        new_contribution=dataclasses.replace(NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id),
     )
 
     assert judgment.dropped_superseded_context is True

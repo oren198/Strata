@@ -50,7 +50,7 @@ def _stored_once(w: OrgWorld) -> None:
 
 def test_a_held_change_that_names_the_removal_twice_is_approved_and_stored_once(tmp_path: Path):
     w = OrgWorld(tmp_path, {"g_org": 1})  # level 1: the operator approves directive changes
-    held = w.propose(directive_answer(TWICE))
+    held = w.propose(directive_answer(TWICE), supersedes="c_tokens")
     assert "c_tokens" in w.org_ids()  # held, nothing applied yet
     review.approve(held.contribution_id, operator="oren", **w.kw())
     assert w.store.get_judgment(held.contribution_id).disposition == "approved"
@@ -74,7 +74,7 @@ def test_a_crash_after_the_journal_is_finished_by_recovery_and_stores_the_direct
 
     monkeypatch.setattr(RecordStore, "stamp_summary_version", die_once)
     with pytest.raises(Crash):
-        w.propose(directive_answer(TWICE))
+        w.propose(directive_answer(TWICE), supersedes="c_tokens")
     (intent,) = w.store.list_amendment_intents(scope_id="g_org")
     assert intent.state == "pending"
     with scope_lock("g_org"):
@@ -92,7 +92,7 @@ def test_a_pending_contribution_that_is_rejudged_stores_the_directive_once(tmp_p
     old = w.seed()
     with pytest.raises(JudgeUnavailable) as failed:
         # the judge fails: the contribution stays pending
-        w.single([], replies=[RuntimeError("the judge is down")])
+        w.single([], replies=[RuntimeError("the judge is down")], name_removal=True)
     w.script = [
         {
             "decision": "accept_as_directive",

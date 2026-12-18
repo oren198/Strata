@@ -139,10 +139,21 @@ class World:
         return op
 
     # -- run -------------------------------------------------------------------
-    def single(self, ops: list[dict], decision: str = "accept_as_directive", replies=None) -> dict:
+    def single(
+        self,
+        ops: list[dict],
+        decision: str = "accept_as_directive",
+        replies=None,
+        name_removal: bool = False,
+    ) -> dict:
+        """``name_removal=True``: the contribution names the old directive (``supersedes``), as a
+        contribution that asks for its removal does (ADR 0020 D1). Default: names nothing."""
         self.script = replies if replies is not None else [_single(decision, ops)]
         self.calls.clear()
-        outcome = run_contribution(**self._kw(NEW_TEXT))
+        kw = self._kw(NEW_TEXT)
+        if name_removal:
+            kw["supersedes"] = self.old
+        outcome = run_contribution(**kw)
         return self.observe([outcome.contribution_id], [outcome.decision])
 
     def batch(
@@ -150,15 +161,17 @@ class World:
         members: list[tuple[str, str]],
         ops: Callable[[list[str]], list[dict]],
         replies=None,
+        name_removal: bool = False,
     ) -> dict:
-        """*members* are ``(content, verdict)``; *ops* gets the member ids and returns the ops."""
+        """*members* are ``(content, verdict)``; *ops* gets the member ids and returns the ops.
+        ``name_removal=True``: every member names the old directive (``supersedes``)."""
         contributions = [
             self.rs.append_contribution(
                 scope_id=self.scope_id,
                 content=text,
                 proposed_classification="directive",
                 subject=None,
-                supersedes=None,
+                supersedes=self.old if name_removal else None,
                 contributor=contributor(self.scope_id),
             )
             for text, _ in members

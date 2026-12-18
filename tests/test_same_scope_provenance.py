@@ -197,6 +197,7 @@ def test_bound_append_supersede_and_retire_each_carry_the_exact_line(client: Tes
             "new_context": "Retries are no longer capped here.",
         },
         content="Retire the retry cap; the retry layer was removed.",
+        supersedes=second,
         then=({"kind": "unrelated", "inherited_id": second, "reasoning": "r"},),
     )
     assert notes == (

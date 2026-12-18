@@ -155,17 +155,31 @@ class World:
         fulfils: str | None = None,
         session: str | None = None,
         contributor_scope: str | None = None,
+        supersedes: str | None = None,
     ):  # noqa: ANN201
         client = MagicMock()
         client.messages.create.return_value = _fake_response(answer)
         scope = self.fleet.get_scope(scope_id)
+        if supersedes is not None:
+            # A contribution can only name (supersedes) a directive that is a contribution row;
+            # the seeded directives have none. Created on demand, only for a test that names one,
+            # so every other test sees exactly the store it saw before. subject "seed" keeps the
+            # row out of the lookups for the contribution under test (subject None).
+            self.store._conn.execute(
+                "INSERT OR IGNORE INTO contributions (id, scope_id, content, "
+                "proposed_classification, subject, contributor_scope_id, contributor_session_id, "
+                "contributor_ts) VALUES (?, 'g_org', 'seeded', 'directive', 'seed', 'g_org', "
+                "'s_seed', 't')",
+                (supersedes,),
+            )
+            self.store._conn.commit()
         return run_contribution(
             scope=scope,
             stratum=next(s for s in self.fleet.strata if s.id == scope.stratum_id),
             content=content,
             proposed_classification=classification,  # type: ignore[arg-type]
             subject=None,
-            supersedes=None,
+            supersedes=supersedes,
             contributor=ContributorRef(
                 scope_id=contributor_scope or scope_id,
                 skill=None,
