@@ -2,8 +2,8 @@
 
 "Skipping canary is never permitted" restates a prohibition; the normative-marker scan read
 "permitted" as an exception and declined it for every classifier answer (the N03 false decline).
-A closed, literal list of negated permission phrases is blanked under the same tail rule as slice 1e,
-whose list gains "unless". No general negation parsing. No live calls.
+A closed, literal list of negated permission phrases is blanked under the same tail rule as
+slice 1e, whose list gains "unless". No general negation parsing. No live calls.
 """
 
 from __future__ import annotations
