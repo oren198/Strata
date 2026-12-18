@@ -1,6 +1,6 @@
 # 20. Memory consistency: only authority removes a rule; the judge and the review pass flag
 
-**Status:** Accepted (2026-12-17: the operator's decisions, after review by the philosopher and the architect). Nothing is built yet. The open items at the end are still the operator's to decide.
+**Status:** Accepted (2026-12-17: the operator's decisions, after review by the philosopher and the architect; 2026-12-18: the operator decided the twelve open items, D13 to D17). Nothing is built yet.
 
 ## Context
 
@@ -39,9 +39,9 @@ The act carries a reason, and the record keeps it.
 - **"Newer wins" is precedence between context items, not between directives** (Concept 5). A newer directive replaces an older one only when it names the one it replaces, or when a bound session confirms the replacement.
 - **A parent never deletes a child's rule.** The parent's directive outranks it at read time, and retiring the child's rule stays the child's act or the operator's.
 
-### D2. Pending items are dealt with before real work
+### D2. Pending items are shown first
 
-When a removal or another decision waits for a scope's authority, it is shown to the next session bound to that scope. That session deals with it before it starts real work.
+When a removal or another decision waits for a scope's authority, it is shown first to the next session bound to that scope, at session start, and the session is asked to handle it. The engine can show it first but can't enforce the order, so whether sessions act on pending items is measured (D17).
 - A held item never acts on its own while it waits.
 - The rule it concerns stays binding until the authority acts.
 
@@ -62,7 +62,9 @@ A periodic pass audits the store and reports. It never retires, deletes or rewri
 - a scope gets reports about its own memory, quoting only what its perspective already holds;
 - a parent gets a clash only as D5 allows.
 
-**Cost.** The pass has no spending cap, by the operator's decision. See Open item 6.
+**Cost.** The pass has no spending cap, by the operator's decision. Each pass's cost is measured and shown in the operator's digest, and how often the pass runs is a setting.
+
+**Sources.** Unlike the judge (D14), the pass reads across scopes, so its reports may name where a claim came from in another scope. That is a report to the operator or to a scope entitled to it (above), never a source written into any scope's memory.
 
 ### D4. Directives sit outside the word budget; size raises an alert, never a trim
 
@@ -89,28 +91,28 @@ The clash report is a report, not a contribution. The parent's memory doesn't ab
 The judge keeps condensing context into the budget. That is forgetting (Concept 7), not a retirement:
 - the automation level (D8) doesn't govern it;
 - it isn't announced;
-- each item keeps its source.
+- condensing never drops an item's source while keeping its claim.
 
 We revisit this only if real drift in context shows up.
 
 ### D7. Self-expiring rules
 
-When a directive's text bounds itself in time or by a condition, the judge may tag an expiry on it. The tag never changes the directive's text.
-
-The review pass flags directives whose expiry has passed, and the scope or the operator retires them. See Open item 1 for date-bounded directives, which lapse mechanically today.
+Two kinds of expiry:
+- **Set by the rule's author** (the end date of 1.20): it keeps lapsing automatically, because the author decided it in advance. Each lapse is recorded and announced like a retirement (D9).
+- **Tagged by the judge**, when a directive's text bounds itself in time or by a condition: the tag never changes the directive's text, and it is recorded as set by the judge, the way `set_by` records the contributor today. The review pass flags directives whose tagged expiry has passed, and the scope or the operator retires them.
 
 ### D8. One automation level, built on ADR 0018
 
-One fleet-wide level governs every retirement of a rule or a note, whatever proposed it (the judge, the review pass or an expiry):
+One fleet-wide level governs changes to rules (directives) only, whatever proposed them. Context notes are not on the dial (D6). The default is **Auto**.
 
 | Level | What happens |
 |---|---|
-| **Auto** | The deciding authority acts, and the operator gets a digest. "Auto" skips only the operator's approval; it never skips the act of the scope's own authority (D1). |
-| **Supervised** | Retiring a context note runs on its own. Directive changes wait for the operator. |
-| **Manual** | The operator approves every retirement. |
+| **Auto** (default) | Nothing is held for the operator; the system runs on its own, and the operator gets a digest. Auto never skips the act of the scope's own authority (D1): a removal nobody asked for stays a flag or a proposal. |
+| **Supervised** | Adding a rule runs on its own. Retiring or replacing a rule waits for the operator. |
+| **Manual** | Every rule change waits for the operator, additions included. This is ADR 0018 level 1. |
 
 Three rules hold at every level:
-- **Stricter only.** A scope may be set stricter than the fleet's level, never looser. ADR 0018's per-scope `human_review` stays valid as the scope's setting.
+- **Stricter only.** A scope may be set stricter than the fleet's level, never looser. ADR 0018's per-scope `human_review` stays valid as the scope's setting, so a scope at level 1 is Manual even when the fleet is Auto.
 - **Operator memory.** Nothing automatic changes operator memory.
 - **The record.** Every decision is recorded with its reason.
 
@@ -118,7 +120,8 @@ Three rules hold at every level:
 
 **A retirement removes an item from working memory and nothing more:**
 - the record keeps it, with its reason;
-- the retirement is announced to the scopes it reached (ADR 0014 D3 already sends `directive_retired` down the chain).
+- the retirement is announced to the scopes it reached (ADR 0014 D3 already sends `directive_retired` down the chain);
+- each agent the announcement reaches acknowledges it, and the acknowledgement is recorded per session. Today reads are recorded per scope only, so per-agent acknowledgements are new.
 
 **A retired directive can be restored, as an act of its authority.**
 - Today's `strata_restore` restores only published items that a correction sweep withdrew (a deliberate `strata_withdraw` is re-published, not restored), so restoring a directive is new.
@@ -138,25 +141,43 @@ A declined contribution goes to the contributing scope, where its next session s
 
 The work builds on the 1.23 retire act, retirement candidates, end dates and conditions, ADR 0018's review holds, and ADR 0014's change notices. It adds no new memory kind and no new concept to the theory.
 
+### D13. The judge's charter (Concept 3 wording)
+
+Agreed with the philosopher, with the operator's additions:
+
+> "The judge manages the scope's memory. It creates, rewords or retires a rule only on the explicit request of a session bound to that scope or of the operator, or when the rule's own end date has passed. Every change records who asked for it."
+
+Naming the requester is required. It serves the audit trail, monitoring (D17), and finding contradictions (D3). This wording replaces Concept 3's "ratifying what rises from below" in `docs/philosophy.md`.
+
+### D14. The judge writes a source only if it was given
+
+The judge keeps an attribution ("per operator directive <id>", "according to X") in context only if the contribution gave it, or the prior context already held it (D6 keeps existing sources through condensing). Otherwise it drops the attribution and notes that it did. This fixes the false source the judge added to an operator rule, when material only seemed to echo it. The review pass is different (D3), because it reads across scopes.
+
+### D15. No limit on inherited rules; measure them
+
+An agent receives every ancestor's directives. There is no size limit or warning on that total. Instead, the total an agent inherits is collected as a metric. D4's alert on a scope's own rules stays.
+
+### D16. Features get metrics
+
+Every feature this ADR adds collects metrics, so later decisions rest on data. At least: the total inherited per agent (D15); each review pass's cost and findings (D3); rule changes by requester and by level (D8, D13); pending items shown and how long until they were handled (D2); acknowledgements per retirement (D9); dropped attributions (D14).
+
+### D17. Pending items are measured
+
+D2 can't be enforced, so its metric (D16) shows whether sessions handle what they are shown first.
+
 ## Consequences
 
 - **Rules survive.** A directive can no longer disappear because a model judged it surplus, and every removal has an author and a reason.
 - **Behaviour change for upgraded users.** A refresh that today retires an undercut rule will leave it binding and flagged. This needs the operator's yes under the compatibility rule (op_fec8fe38b9659c43). The operator's D1 makes that call. It ships with a CHANGELOG note.
 - **Context gets the whole budget.** On upgrade a scope's context may grow to fill it. Nothing breaks.
 - **Unbounded rules.** Directives can grow without bound. The safeguard is D4's alert, followed by the authority's own retirements.
-- **The default level.** It must match today's behaviour, so an upgraded fleet behaves the same until someone changes it (see Open item 2).
+- **The default level is Auto** (D8), which matches today's behaviour, so an upgraded fleet behaves the same until someone changes it.
+- **New for upgraded users:** per-agent acknowledgements (D9) and dropped attributions (D14). Both ship with a CHANGELOG note.
 
-## Open (the operator's to decide)
+## Open
 
-1. **Date-bounded directives** (1.20) lapse mechanically today, because the author set the date in advance. D7 would make them wait for the authority, which changes what upgraded users see. The philosopher's reading: a date lapse is the issuer's own act made in advance, so it may keep running mechanically if recorded and shown. Recommendation: keep authority-set dates mechanical, and apply D7 to expiries that the judge tagged.
-2. **The fleet's default automation level.** Recommended: Auto, with ADR 0018 at 0, equal to today.
-3. **A size warning for inherited rules.** An agent also receives every ancestor's directives. Should there be a warning on that total, as well as D4's per-scope alert?
-4. **Receipts.** Should retirement notices have per-agent receipts, or is per scope enough? Reads are recorded per scope today.
-5. **The judge's operator attributions.** The judge writes "per operator directive <id>" into context when material seems to echo an operator directive, and it over-matches. Proposed mechanical fix: keep an attribution only if the contribution or the prior context already states it. This isn't in the operator's concept, but it is the cause of a false source seen in a live fleet.
-6. **Cost and the mission.** The operator directive on bounded economics says every unbounded cost is hard-metered. D3 has no cap. At minimum, the pass's spend should be measured and shown in the digest, and how often it runs should be a setting.
-7. **Philosophy wording.** Concept 3's "ratifying what rises from below" can be read as the judge making directives. The philosopher proposes: the judge admits and surfaces, and bound sessions ratify.
-8. **Condensing and sources.** D6 should state that condensing context must never drop an item's source while keeping its claim.
-9. **What "retiring a context note" means in D8.** No act retires a context note today: context changes only through the judge's rewrite (D6), and published items through withdrawal. Supervised and Manual differ only on that object, so it must be named: a published item's withdrawal, or a context item once context items have ids.
-10. **D8 and ADR 0018.** ADR 0018 level 1 holds every directive-changing op, additions included, while D8 governs retirements only. Presumed: a scope at level 1 keeps holding additions, which is stricter than Supervised and so allowed.
-11. **Who set an expiry (D7).** Today only the contributor sets an end condition. A judge-set expiry tag is a new write by the judge onto a directive's metadata; it leaves the text alone (D10) and must be recorded as the judge's, as `set_by` records the contributor today.
-12. **D2's order.** The engine can show pending items first, at session start and in the perspective, but it can't enforce that a session deals with them before other work. The spec should say "shown first" and measure whether sessions act on them.
+None. The operator decided the twelve open items on 2026-12-18 (D2, D3, D6 to D9, D13 to D17).
+
+## Later, not part of this ADR
+
+Annotations attached to specific content, such as a rule's reasoning or an exception to it (the operator, 2026-12-18).
