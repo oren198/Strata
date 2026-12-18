@@ -145,14 +145,18 @@ class World:
         decision: str = "accept_as_directive",
         replies=None,
         name_removal: bool = False,
+        subject: str | None = None,
     ) -> dict:
-        """``name_removal=True``: the contribution names the old directive (``supersedes``), as a
+        """``subject``: the contribution's own subject tag (default: none).
+        ``name_removal=True``: the contribution names the old directive (``supersedes``), as a
         contribution that asks for its removal does (ADR 0020 D1). Default: names nothing."""
         self.script = replies if replies is not None else [_single(decision, ops)]
         self.calls.clear()
         kw = self._kw(NEW_TEXT)
         if name_removal:
             kw["supersedes"] = self.old
+        if subject is not None:
+            kw["subject"] = subject
         outcome = run_contribution(**kw)
         return self.observe([outcome.contribution_id], [outcome.decision])
 

@@ -58,7 +58,7 @@ def test_an_old_store_opens_with_its_candidate_rows_intact_and_accepts_the_new_g
         with pytest.raises(sqlite3.IntegrityError):  # the old CHECK refuses the new ground
             _insert(conn, "r3", "judge_proposal")
     before = _rows(db)
-    assert run_migrations(db) == ["0031_judge_proposal.sql"]
+    assert run_migrations(db) == ["0031_judge_proposal.sql", "0032_directive_proposals.sql"]
     assert _rows(db) == before  # every old row carried across verbatim
     with sqlite3.connect(db) as conn:
         _insert(conn, "r3", "judge_proposal")  # accepted now

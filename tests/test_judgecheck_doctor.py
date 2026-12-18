@@ -56,9 +56,9 @@ def test_doctor_meets_line_names_the_report_date(
     rc, _out, err = invoke(capsys, ["judge-check", "--yes", "--price", "0.2,0.8", "--reps", "1"])
     assert rc == 0, err
     report = json.loads(report_json(state).read_text(encoding="utf-8"))
-    assert report["verdict"].startswith("meets the judge-check v1 bar")
+    assert report["verdict"].startswith("meets the judge-check bar")
     doc_rc, out, err = _doctor(capsys)
-    assert f"Judge check: meets the v1 bar (report {report['header']['date']})" in out
+    assert f"Judge check: meets the bar (report {report['header']['date']})" in out
     assert len(_judge_lines(out, err)) == 1
     assert "Judge check:" not in err
     assert doc_rc == 1
@@ -217,7 +217,7 @@ def test_doctor_multiline_message_is_report_not_understood(
     date = report["header"]["date"]
 
     def multiline() -> str:
-        return f"meets the v1 bar (report {date})\nMULTI-LINE-SECRET"
+        return f"meets the bar (report {date})\nMULTI-LINE-SECRET"
 
     monkeypatch.setattr("strata.judgecheck.report.doctor_judge_check_message", multiline)
     doc_rc, out, err = _doctor(capsys)
@@ -400,7 +400,7 @@ def test_doctor_meets_with_missing_date_says_date_unknown(
     assert rc == 0, err
     _strip_date(report_json(state))
     doc_rc, out, err = _doctor(capsys)
-    line = "Judge check: meets the v1 bar (report date unknown)"
+    line = "Judge check: meets the bar (report date unknown)"
     assert line in out
     assert "(report unknown)" not in out
     assert _judge_lines(out, err) == [f"  ✓ {line}"] or _judge_lines(out, err) == [f"  OK {line}"]

@@ -53,7 +53,7 @@ def _relation_item() -> str:
 
 def test_a_clean_run_still_meets() -> None:
     _, s = _go(GoldenClient(ITEMS))
-    assert s.verdict == f"meets the judge-check v1 bar for Strata {VERSION}"
+    assert s.verdict == f"meets the judge-check bar for Strata {VERSION}"
     assert s.incomplete is None
 
 

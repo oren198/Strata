@@ -210,7 +210,8 @@ def test_an_ungiven_according_to_in_a_publish_becomes_the_contributions_own_word
     )
     judgment = _judge(client, NEW_CONTRIBUTION)
     (op,) = judgment.directive_ops
-    assert op.content == NEW_CONTRIBUTION.content
+    assert op.op == "append"  # the contribution's own words (ADR 0020 D10/D13)
+    assert judgment.new_summary.directives[-1].content == NEW_CONTRIBUTION.content
     assert not any(PARENT in d.content for d in judgment.new_summary.directives)
     assert _mine(judgment) == [SOURCE_NOTE_KEPT + f"according to {PARENT}"]
 

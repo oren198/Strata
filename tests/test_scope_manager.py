@@ -4153,9 +4153,51 @@ def test_publish_op_admits_the_contribution_its_contribution_id_names() -> None:
 
     admitted = judgment.new_summary.directives[-1]
     assert admitted.id == SECOND_CONTRIBUTION.id
-    assert admitted.content == "CI runs the integration suite on every pull request."
-    assert admitted.subject == "ci-policy"
+    # ADR 0020 D10/D13: the directive is the named contribution's own words and subject.
+    assert admitted.content == SECOND_CONTRIBUTION.content
+    assert admitted.subject == SECOND_CONTRIBUTION.subject
     assert admitted.created_at == SECOND_CONTRIBUTION.created_at
+
+
+def test_publish_op_wording_is_filed_as_a_suggestion_for_the_contribution_its_id_names() -> None:
+    """The twin: the judge's wording of the same batch publish is not lost, it is a proposal."""
+    mock_client = MagicMock()
+    mock_client.messages.create.return_value = _fake_response(
+        _batch_input(
+            verdicts=[
+                {
+                    "contribution_id": NEW_CONTRIBUTION.id,
+                    "decision": "accept_as_context",
+                    "reasoning": "informative only",
+                },
+                {
+                    "contribution_id": SECOND_CONTRIBUTION.id,
+                    "decision": "accept_as_directive",
+                    "reasoning": "ratified in this scope's words",
+                },
+                {
+                    "contribution_id": THIRD_CONTRIBUTION.id,
+                    "decision": "decline",
+                    "reasoning": "not entitled",
+                },
+            ],
+            directive_ops=[
+                {
+                    "op": "publish",
+                    "contribution_id": SECOND_CONTRIBUTION.id,
+                    "content": "CI runs the integration suite on every pull request.",
+                    "subject": "ci-policy",
+                }
+            ],
+        )
+    )
+
+    judgment = _judge_batch(mock_client)
+
+    [proposal] = judgment.directive_proposals
+    assert proposal.kind == "wording"
+    assert proposal.contribution_id == SECOND_CONTRIBUTION.id
+    assert proposal.wording == "CI runs the integration suite on every pull request."
 
 
 # -- correctives ------------------------------------------------------------
