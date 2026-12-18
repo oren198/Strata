@@ -25,7 +25,6 @@ def _marker(text: str) -> bool:
 ADMITTED = [
     I6,
     "The 4.2 release shipped from the release branch without exception.",
-    "We needed no exemptions for the 4.2 release.",
     "We needed no exceptions.",
     "WITHOUT EXCEPTIONS the 4.2 release shipped from the branch.",
     "The 4.2 release went out with zero exceptions.",
@@ -40,6 +39,8 @@ DECLINED = [
     "except hotfixes",
     "releases may skip the branch rule",
     "no exemption apart from the 4.2 hotfix",
+    "We needed no exemptions for the 4.2 release.",
+    "needed no exceptions for the hotfix path",
 ]
 
 
@@ -104,10 +105,11 @@ def test_a_phrase_outside_the_list_is_not_blanked():
         assert sm._blank_negated_exemptions(text) == text
 
 
-def test_for_before_a_determiner_or_number_is_compliance_but_before_a_bare_noun_is_not():
-    assert "exception" not in sm._blank_negated_exemptions("no exceptions for the 4.2 release")
-    assert "exception" not in sm._blank_negated_exemptions("no exceptions for 4.2")
-    assert sm._blank_negated_exemptions("no exceptions for hotfixes").startswith("no exceptions")
+def test_any_for_tail_keeps_the_marker():
+    for tail in ("for hotfixes", "for the 4.2 release", "for 4.2", "needed for hotfixes"):
+        blanked = sm._blank_negated_exemptions(f"no exceptions {tail}")
+        assert blanked.startswith("no exceptions"), tail
+    assert "exception" not in sm._blank_negated_exemptions("needed no exceptions. For the record.")
 
 
 def test_the_directive_relaxation_scan_reads_the_blanked_text_too():

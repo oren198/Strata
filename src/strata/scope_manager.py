@@ -7531,11 +7531,10 @@ _NEGATED_EXEMPTION_RE = re.compile(
     + r")(?!\w)",
     re.IGNORECASE,
 )
-#: What, in the rest of the clause, turns a listed phrase back into an exemption. ``for`` counts
-#: only before a bare noun ("for hotfixes"), not before a determiner or a number ("for the 4.2
-#: release").
+#: What, in the rest of the clause, turns a listed phrase back into an exemption: any of these words
+#: after it keeps the marker. Literal only (CEO): no telling a noun from a determiner after "for".
 _NEGATED_EXEMPTION_TAIL_RE = re.compile(
-    r"\b(?:except|other\s+than|apart\s+from|but|besides)\b|\bfor\s+(?!\d)(\w+)", re.IGNORECASE
+    r"\b(?:except|other\s+than|apart\s+from|but|besides|for)\b", re.IGNORECASE
 )
 _NOT_BEFORE_RE = re.compile(r"\bnot\s*$", re.IGNORECASE)
 _CLAUSE_END_RE = re.compile(r"[.;:!?\n]")
@@ -7551,10 +7550,7 @@ def _blank_negated_exemptions(text: str) -> str:
         rest = text[match.end() :]
         end = _CLAUSE_END_RE.search(rest)
         clause = rest[: end.start()] if end else rest
-        if any(
-            not (t.group(1) and t.group(1).casefold() in _DETERMINERS)
-            for t in _NEGATED_EXEMPTION_TAIL_RE.finditer(clause)
-        ):
+        if _NEGATED_EXEMPTION_TAIL_RE.search(clause):
             continue
         out = out[: match.start()] + " " * (match.end() - match.start()) + out[match.end() :]
     return out
