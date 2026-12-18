@@ -7504,7 +7504,7 @@ _EXEMPTION_MODAL_CONDITIONAL_RE = re.compile(
 )
 
 
-#: ADR 0020 / slice 1e (CEO ruling 2026-12-18; .work/v124/task-bob-slice-1e.md): a negated
+#: ADR 0020 / slice 1e (ruling 2026-12-18): a negated
 #: exemption noun is COMPLIANCE, not an exemption ("needed no exceptions"). This is a CLOSED,
 #: LITERAL list: no general negation parsing. Before the exemption-marker and normative-marker
 #: scans these exact phrases (case-insensitive, on word boundaries, with only the lead-ins below)
