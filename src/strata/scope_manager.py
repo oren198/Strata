@@ -7543,28 +7543,57 @@ _NEGATED_EXEMPTION_RE = re.compile(
     + r")(?!\w)",
     re.IGNORECASE,
 )
+#: ADR 0020 / slice 1h (ruling 2026-12-18): a negated permission word is a PROHIBITION, not a
+#: grant ("Skipping canary is never permitted"). The normative-marker scan reads "permitted" and
+#: "allowed to" as an exception, so the same closed, literal treatment as above: these exact
+#: phrases (case-insensitive, on word boundaries, optionally after is/are/was/were/be) are blanked,
+#: under the same tail rule ("never permitted except in emergencies", "not permitted unless
+#: approved" keep the marker) and the same "not before it" rule. No other negation is parsed.
+NEGATED_PERMISSION_PHRASES: tuple[str, ...] = (
+    "not permitted",
+    "never permitted",
+    "not allowed",
+    "never allowed",
+    "not allowed to",
+    "never allowed to",
+)
+NEGATED_PERMISSION_LEAD_INS: tuple[str, ...] = ("is", "are", "was", "were", "be")
+_NEGATED_PERMISSION_RE = re.compile(
+    r"(?<![\w'\u2019-])(?:(?:"
+    + "|".join(NEGATED_PERMISSION_LEAD_INS)
+    + r")\s+)?(?:"
+    + "|".join(
+        r"\s+".join(map(re.escape, ph.split()))
+        for ph in sorted(NEGATED_PERMISSION_PHRASES, key=len, reverse=True)
+    )
+    + r")(?!\w)",
+    re.IGNORECASE,
+)
 #: What, in the rest of the clause, turns a listed phrase back into an exemption: any of these words
 #: after it keeps the marker. Literal only (CEO): no telling a noun from a determiner after "for".
+#: Slice 1h (ruling 2026-12-18) added "unless"; the list is shared by both phrase lists below.
 _NEGATED_EXEMPTION_TAIL_RE = re.compile(
-    r"\b(?:except|other\s+than|apart\s+from|but|besides|for)\b", re.IGNORECASE
+    r"\b(?:except|other\s+than|apart\s+from|but|besides|for|unless)\b", re.IGNORECASE
 )
 _NOT_BEFORE_RE = re.compile(r"\bnot\s*$", re.IGNORECASE)
 _CLAUSE_END_RE = re.compile(r"[.;:!?\n]")
 
 
 def _blank_negated_exemptions(text: str) -> str:
-    """*text* with each listed negated-exemption phrase replaced by spaces (same length, so every
-    offset into the text stays valid), except where the clause continues with an exception."""
+    """*text* with each listed negated phrase (exemption nouns, slice 1e; permission words, slice
+    1h) replaced by spaces (same length, so every offset into the text stays valid), except where
+    the clause continues with an exception."""
     out = text
-    for match in _NEGATED_EXEMPTION_RE.finditer(text):
-        if _NOT_BEFORE_RE.search(text[: match.start()]):
-            continue
-        rest = text[match.end() :]
-        end = _CLAUSE_END_RE.search(rest)
-        clause = rest[: end.start()] if end else rest
-        if _NEGATED_EXEMPTION_TAIL_RE.search(clause):
-            continue
-        out = out[: match.start()] + " " * (match.end() - match.start()) + out[match.end() :]
+    for pattern in (_NEGATED_EXEMPTION_RE, _NEGATED_PERMISSION_RE):
+        for match in pattern.finditer(text):
+            if _NOT_BEFORE_RE.search(text[: match.start()]):
+                continue
+            rest = text[match.end() :]
+            end = _CLAUSE_END_RE.search(rest)
+            clause = rest[: end.start()] if end else rest
+            if _NEGATED_EXEMPTION_TAIL_RE.search(clause):
+                continue
+            out = out[: match.start()] + " " * (match.end() - match.start()) + out[match.end() :]
     return out
 
 
