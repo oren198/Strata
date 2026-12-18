@@ -3316,6 +3316,97 @@ def _attribution_corrective_text(cited: Sequence[str], engine_only: Sequence[str
     return text
 
 
+def _operator_directive_given(
+    operator_id: str, *, contribution_text: str, prior_context: str
+) -> bool:
+    """Whether the contribution (or the prior context) gives operator directive *operator_id*:
+    the same test :func:`_ungiven_operator_ids` applies to an attribution the judge wrote."""
+    return operator_id in contribution_text or bool(
+        _attribution_pattern(operator_id).search(prior_context)
+    )
+
+
+def _uncited_attribution_corrective_text(
+    cited: Sequence[str], engine_only: Sequence[str], reasons: Mapping[str, str]
+) -> str:
+    """The re-ask for an echo the contribution does not cite (D14 option b, slice 1d).
+
+    Never asks the judge to write the attribution. If the admitted text restates the operator
+    directive as binding, or claims operator backing, the judge declines with the D14 reason;
+    if it only mentions the rule, the amendment comes back unchanged. *reasons* maps the key
+    each gap carries (an id, or ``<contribution id>:<id>`` in a batch) to its exact reason."""
+    keys = [*cited, *engine_only]
+    names = ", ".join(keys)
+    opening = (
+        f"Your reasoning cites operator directive(s) {', '.join(cited)}, but the contribution "
+        "does not cite them. "
+        if cited
+        else f"Your amendment may restate operator directive(s) {names}, which the contribution "
+        "does not cite. "
+    )
+    asks = " ".join(
+        f"For {key}: '{reason}'" if ":" in key else f"'{reason}'" for key, reason in reasons.items()
+    )
+    text = (
+        f"{opening}"
+        "Never write an attribution the contribution did not give. If the admitted text "
+        "restates that operator directive as binding, or claims operator backing, DECLINE it: "
+        "call submit_judgment again with the decision decline and exactly this reason, "
+        f"word for word: {asks} If it does not (a mention, a report of acting under the "
+        "rule, a question), return the same amendment unchanged."
+    )
+    if engine_only:
+        text += " " + _ECHO_MATCH_SENTENCE.format(ids=", ".join(engine_only))
+    return text
+
+
+def _batch_with_declines_rebuilt(
+    judgment: ScopeManagerBatchJudgment,
+    declined: Mapping[str, list[str]],
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    contributions: Mapping[str, Contribution],
+) -> ScopeManagerBatchJudgment:
+    """A batch whose uncited echoing members declined on the re-ask (D14, slice 1d): their ops go,
+    and the one context is rebuilt from the previous context plus the verbatim line of every
+    member that was admitted as context, exactly as the post-judgment sources check does."""
+    ops = [op for op in judgment.directive_ops if op.contribution_id not in declined]
+    prior = current_summary.context if current_summary is not None else ""
+    context = prior
+    for v in judgment.verdicts:
+        if v.decision == "accept_as_context":
+            member = contributions[v.contribution_id]
+            context = _append_line(
+                context,
+                f"[{member.id}] {_who(member.contributor)} "
+                f"({member.contributor.scope_id}) observed: {member.content.strip()}",
+            )
+    any_accepted = any(v.decision != "decline" for v in judgment.verdicts)
+    ids = sorted(i for found in declined.values() for i in found)
+    return judgment.model_copy(
+        update={
+            "directive_ops": ops,
+            "new_context": context if any_accepted else None,
+            "protocol_notes": [
+                *judgment.protocol_notes,
+                SOURCE_NOTE_DECLINED + ", ".join(dict.fromkeys(ids)),
+            ],
+            "new_summary": (
+                _apply_batch_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contributions=contributions,
+                    ops=ops,
+                    new_context=context,
+                )
+                if any_accepted
+                else None
+            ),
+        }
+    )
+
+
 # ADR 0020 D14 (1.24, slice 1b): sources only if given. The judge never writes an attribution
 # the contribution did not give. Both checks are mechanical, after the judgment, and fire only on
 # an attribution the judge WROTE: a note that merely mentions an operator rule, and that the judge
@@ -11019,7 +11110,13 @@ class ScopeManager:
             if item.kind == "directive"
         ]
         operator_directive_ids = [operator_id for operator_id, _text in operator_directives]
-        echo_state: dict[str, list[str]] = {"cited": [], "engine_only": []}
+        echo_state: dict[str, list[str]] = {
+            "cited": [],
+            "engine_only": [],
+            "uncited": [],  # every gap id is one the contribution does not give (D14, slice 1d)
+            "declined": [],  # the ids a retry declined with the D14 reason
+        }
+        _prior_context = current_summary.context if current_summary is not None else ""
 
         def _attribution_gaps(judgment: ScopeManagerJudgment) -> list[str]:
             cited = _unattributed_operator_echoes(
@@ -11037,13 +11134,46 @@ class ScopeManager:
                 if operator_id not in cited
             ]
             echo_state["cited"], echo_state["engine_only"] = cited, engine_only
-            return [*cited, *engine_only]
+            gap_ids = [*cited, *engine_only]
+            echo_state["uncited"] = (
+                gap_ids
+                if gap_ids
+                and not any(
+                    _operator_directive_given(
+                        operator_id,
+                        contribution_text=new_contribution.content,
+                        prior_context=_prior_context,
+                    )
+                    for operator_id in gap_ids
+                )
+                else []
+            )
+            return gap_ids
 
         def _attribution_checked(judgment: ScopeManagerJudgment) -> int:
             return int(bool(operator_directives) and verdict_admits(judgment.decision))
 
         def _attribution_corrective(_gap_ids: Sequence[str]) -> str:
+            if echo_state["uncited"]:
+                return _uncited_attribution_corrective_text(
+                    echo_state["cited"],
+                    echo_state["engine_only"],
+                    {_i: ungiven_operator_reason([_i]) for _i in echo_state["uncited"]},
+                )
             return _attribution_corrective_text(echo_state["cited"], echo_state["engine_only"])
+
+        def _uncited_decline(first: ScopeManagerJudgment, retry: ScopeManagerJudgment) -> bool:
+            """A retry decline with exactly the D14 reason for the ids the engine matched."""
+            ids = echo_state["uncited"]
+            if (
+                not ids
+                or not verdict_admits(first.decision)
+                or retry.decision != "decline"
+                or retry.reasoning != ungiven_operator_reason(ids)
+            ):
+                return False
+            echo_state["declined"] = list(ids)
+            return True
 
         _rendered_scopes = _rendered_source_scopes(
             scope.id, current_publication, peer_publications, parent_publication
@@ -11163,6 +11293,7 @@ class ScopeManager:
             attribution_gaps=_attribution_gaps,
             attribution_corrective=_attribution_corrective,
             attribution_checked=_attribution_checked,
+            uncited_decline=_uncited_decline,
             sources_gaps=_sources_gaps,
             stale_claims=_stale_claims,
             stale_claim_corrective=_stale_claim_corrective,
@@ -11271,6 +11402,15 @@ class ScopeManager:
                 operator_memory=operator_memory,
                 mode=mode,
                 current_summary=current_summary,
+            )
+        if echo_state["declined"]:
+            judgment = judgment.model_copy(
+                update={
+                    "protocol_notes": [
+                        *judgment.protocol_notes,
+                        SOURCE_NOTE_DECLINED + ", ".join(echo_state["declined"]),
+                    ]
+                }
             )
         judgment = self._enforce_sources_given(
             judgment,
@@ -12106,6 +12246,7 @@ class ScopeManager:
         attribution_gaps: Callable[[_JudgmentT], list[str]] | None = None,
         attribution_corrective: Callable[[Sequence[str]], str] | None = None,
         attribution_checked: Callable[[_JudgmentT], int] | None = None,
+        uncited_decline: Callable[[_JudgmentT, _JudgmentT], bool] | None = None,
         sources_gaps: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claims: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claim_corrective: Callable[[Sequence[str]], str] | None = None,
@@ -12456,10 +12597,14 @@ class ScopeManager:
                 # that comes back with a different decision (or no summary) is
                 # discarded whole. Only the single-judgment path wires this in,
                 # and its judgment shape carries exactly one decision.
-                if (
-                    retry_judgment is not None
-                    and retry_judgment.new_summary is not None
-                    and _decision_signature(retry_judgment) == _decision_signature(judgment)
+                if retry_judgment is not None and (
+                    (
+                        retry_judgment.new_summary is not None
+                        and _decision_signature(retry_judgment) == _decision_signature(judgment)
+                    )
+                    # The one exception (ADR 0020 D14, slice 1d): on an uncited echo, a decline
+                    # carrying exactly the D14 reason. Anything else is still discarded whole.
+                    or (uncited_decline is not None and uncited_decline(judgment, retry_judgment))
                 ):
                     # A rewrite that resolves the attribution by naming a bad
                     # id is still subject to D1's drop-and-note rule.
@@ -14200,6 +14345,11 @@ class ScopeManager:
             if item.kind == "directive"
         ]
         batch_echo_state: dict[str, list[str]] = {"cited": [], "engine_only": []}
+        # member id -> the operator directive ids it echoes without citing them, when EVERY gap of
+        # the batch is such a member's (D14, slice 1d); and the members a retry declined.
+        batch_uncited: dict[str, list[str]] = {}
+        batch_declined: dict[str, list[str]] = {}
+        _batch_prior = current_summary.context if current_summary is not None else ""
 
         def _batch_attribution_gap_ids(judgment: ScopeManagerBatchJudgment) -> list[str]:
             cited, engine_only = _batch_attribution_gaps(
@@ -14208,7 +14358,22 @@ class ScopeManager:
                 contributions=contributions,
             )
             batch_echo_state["cited"], batch_echo_state["engine_only"] = cited, engine_only
-            return [*cited, *engine_only]
+            batch_uncited.clear()
+            keys = [*cited, *engine_only]
+            for key in keys:
+                member_id, operator_id = key.split(":", 1)
+                batch_uncited.setdefault(member_id, []).append(operator_id)
+            if any(
+                _operator_directive_given(
+                    operator_id,
+                    contribution_text=contributions[member_id].content,
+                    prior_context=_batch_prior,
+                )
+                for member_id, ids in batch_uncited.items()
+                for operator_id in ids
+            ):
+                batch_uncited.clear()
+            return keys
 
         def _batch_attribution_checked(judgment: ScopeManagerBatchJudgment) -> int:
             if not batch_operator_directives:
@@ -14216,9 +14381,44 @@ class ScopeManager:
             return sum(1 for v in judgment.verdicts if verdict_admits(v.decision))
 
         def _batch_attribution_corrective(_gap_ids: Sequence[str]) -> str:
+            if batch_uncited:
+                return _uncited_attribution_corrective_text(
+                    batch_echo_state["cited"],
+                    batch_echo_state["engine_only"],
+                    {
+                        f"{member_id}:{operator_id}": ungiven_operator_reason([operator_id])
+                        for member_id, ids in batch_uncited.items()
+                        for operator_id in ids
+                    },
+                )
             return _attribution_corrective_text(
                 batch_echo_state["cited"], batch_echo_state["engine_only"]
             )
+
+        def _batch_uncited_decline(
+            first: ScopeManagerBatchJudgment, retry: ScopeManagerBatchJudgment
+        ) -> bool:
+            """Only the echoing members may change, each to a decline with the D14 reason."""
+            if not batch_uncited or retry.new_summary is None:
+                return False
+            before = {v.contribution_id: v.decision for v in first.verdicts}
+            declined: dict[str, list[str]] = {}
+            for v in retry.verdicts:
+                if v.decision == before.get(v.contribution_id):
+                    continue
+                ids = batch_uncited.get(v.contribution_id)
+                if (
+                    not ids
+                    or not verdict_admits(before.get(v.contribution_id, "decline"))
+                    or v.decision != "decline"
+                    or v.reasoning != ungiven_operator_reason(ids)
+                ):
+                    return False
+                declined[v.contribution_id] = list(ids)
+            if not declined or set(before) != {v.contribution_id for v in retry.verdicts}:
+                return False
+            batch_declined.update(declined)
+            return True
 
         def _batch_sources_gaps(judgment: ScopeManagerBatchJudgment) -> list[str]:
             if mode != "ordinary" or not judgment.accepted_verdicts:
@@ -14252,6 +14452,7 @@ class ScopeManager:
             attribution_gaps=_batch_attribution_gap_ids,
             attribution_corrective=_batch_attribution_corrective,
             attribution_checked=_batch_attribution_checked,
+            uncited_decline=_batch_uncited_decline,
             sources_gaps=_batch_sources_gaps,
             reasoning_gaps=_batch_reasoning_gaps,
             reasoning_withdraw=_batch_reasoning_withdraw,
@@ -14333,6 +14534,14 @@ class ScopeManager:
             [ancestor_scope_id for ancestor_scope_id, _d in (ancestor_directives or ())],
             [(c.contributor.scope_id, c.contributor.skill) for c in contributions.values()],
         )
+        if batch_declined:
+            batch_judgment = _batch_with_declines_rebuilt(
+                batch_judgment,
+                batch_declined,
+                scope=scope,
+                current_summary=current_summary,
+                contributions=contributions,
+            )
         batch_judgment = self._enforce_batch_sources_given(
             batch_judgment,
             scope=scope,
