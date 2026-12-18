@@ -12660,7 +12660,7 @@ class ScopeManager:
                 # The gap that survives the one re-ask is the judge's call (it returned the
                 # amendment unchanged, or the retry was unusable): recorded, never filled in by
                 # the engine, because a label on a false match is a false attribution.
-                kept = [] if deferred_decline else attribution_gaps(judgment)
+                kept = attribution_gaps(judgment)
                 if kept:
                     judgment = judgment.model_copy(update={"attribution_gap_kept": kept})
 
