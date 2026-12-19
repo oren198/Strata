@@ -78,7 +78,7 @@ def episode(record_store: Any, scope_id: str) -> dict[str, Any]:  # noqa: ANN401
         if verdict is not None and (row["at"], row["crow"]) <= (verdict["at"], verdict["crow"]):
             continue
         failures.append({"id": row["aid"], "at": row["at"], "error_class": row["error_class"]})
-        if row["error_class"] in ("ContextLossHold", "NoticeLossHold") or (
+        if row["error_class"] == "ContextLossHold" or (
             row["error_class"] == "CondenseFailed"
             and (row["message"] or "").startswith(("ContextLossHold", "CondenseNoticeHold"))
         ):  # a condense the guard held is a hold too (slice 2c)

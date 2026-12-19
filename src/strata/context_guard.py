@@ -77,18 +77,3 @@ def evaluate(
     if lost:
         return ContextLossFinding("B", old_words, new_words, sorted(lost))
     return None
-
-
-class NoticeLossHold(Exception):  # noqa: N818 — the recorded error_class name is the contract
-    """The write would drop a line that records a correction, retirement or withdrawal (the
-    heuristic ``condense_notice_markers`` lexicon); nothing was applied and the contribution stays
-    pending."""
-
-    def __init__(self, lines: list[str]) -> None:
-        self.lines = list(lines)
-        shown = " | ".join(" ".join(ln.split())[:120] for ln in self.lines[:3])
-        super().__init__(
-            f"The rewritten context was held: it would drop {len(self.lines)} notice line(s) "
-            f"(a correction, retirement or withdrawal): {shown}. Nothing was applied; the "
-            "contribution stays pending."
-        )

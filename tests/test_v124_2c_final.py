@@ -54,68 +54,121 @@ def _health(w: CondenseWorld) -> list[dict]:
     return [i for i in (block or {"items": []})["items"] if i["kind"] == "memory_health"]
 
 
-# -- (i) the notice check on the verdict's own rewrite ---------------------------------
+# -- (i) the verdict's rewrite keeps its notice lines: RE-INSERT, never hold ---------------
 
 
-def test_a_verdict_that_drops_a_notice_is_held_pending_and_visible(w):
-    old = _with_notice(300)
-    w.set_context(old)
-    w.script = [resp(verdict("accept_as_context", text(280, "v")))]
-    err = _fails(w)
-    assert err.error_class == "NoticeLossHold" and "notice line" in str(err)
-    assert w.context() == old and w.rs.get_judgment(err.contribution_id) is None
-    (row,) = w.rows("context_loss_hold")
-    assert row["detail"]["rule"] == "notice" and NOTICE[:30] in row["detail"]["lost_lines"][0]
-    (item,) = _health(w)  # a hold opens memory_health on the first one
-    assert item["about"]["context_loss_holds"] == 1
+def _restored_ctx(old: str, new: str) -> str:
+    return new + "\n" + NOTICE
 
 
-def test_a_verdict_that_keeps_the_notice_is_written(w):
+def test_a_verdict_that_drops_a_notice_gets_it_back_verbatim_and_is_admitted(w):
+    w.set_context(_with_notice(300))
+    new = text(280, "v")
+    w.script = [resp(verdict("accept_as_context", new))]
+    out = w.contribute()
+    assert out is not None and not w.rows("context_loss_hold")
+    assert w.context() == _restored_ctx("", new)  # appended at the END, verbatim
+    (row,) = w.rows("notice_restored")
+    assert row["detail"]["lines"] == [NOTICE] and row["detail"]["words_after"] > 280
+    (shrink,) = w.rows("context_shrink")
+    assert shrink["detail"]["notice_restored"] == [NOTICE]
+    assert _health(w) == []  # a restore is not a hold: memory_health stays closed
+
+
+def test_a_verdict_that_keeps_the_notice_is_written_untouched(w):
     w.set_context(_with_notice(300))
     new = NOTICE + "\n" + text(250, "v")
     w.script = [resp(verdict("accept_as_context", new))]
     w.contribute()
-    assert w.context() == new and not w.rows("context_loss_hold")
+    assert w.context() == new and not w.rows("notice_restored")
 
 
-def test_the_notice_check_follows_the_markers_setting(w, tmp_path):
+def test_a_false_positive_over_keeps_one_line_and_still_admits(w):
+    line = "the old build server was retired last year"
+    w.set_context(line + "\n" + text(300))
+    w.script = [
+        resp(
+            verdict("accept_as_context", "Short digest after the budget change. " + text(250, "v"))
+        )
+    ]
+    w.contribute()
+    ctx = w.context()
+    assert ctx.endswith(line) and ctx.startswith("Short digest")
+    assert len(w.rows("notice_restored")) == 1 and not w.rows("context_loss_hold")
+
+
+def test_the_a6_scenario_an_ordinary_correction_line_is_kept_and_the_contribution_admitted(w):
+    digest = "Short digest after the budget correction. [n1]"
+    w.set_context(digest)
+    long_ctx = " ".join(f"word{i}" for i in range(60))
+    w.script = [resp(verdict("accept_as_context", long_ctx))]
+    w.contribute()
+    ctx = w.context()
+    assert digest in ctx and long_ctx in ctx
+    assert w.rs.get_judgment(w.rs.list_contributions(scope_id=w.scope_id)[-1].id) is not None
+
+
+def test_the_notice_check_follows_the_markers_setting(w):
     cfg = w.root / ".strata"
     cfg.mkdir(exist_ok=True)
     (cfg / "config.toml").write_text("[memory]\ncondense_notice_markers = []\n")
     w.manager.config_path = cfg / "config.toml"
     w.set_context(_with_notice(300))
-    w.script = [resp(verdict("accept_as_context", text(280, "v")))]
-    w.contribute()  # the check is off: written
-    assert not w.rows("context_loss_hold")
+    new = text(280, "v")
+    w.script = [resp(verdict("accept_as_context", new))]
+    w.contribute()
+    assert w.context() == new and not w.rows("notice_restored")
 
 
-def test_batch_twin_a_batch_that_drops_a_notice_holds_every_member(w):
-    old = _with_notice(300)
-    w.set_context(old)
+def test_a_restore_that_takes_the_context_over_budget_is_written_and_the_next_condense_fixes_it(w):
+    big_notice = "withdrawal notice: " + " ".join(f"n{i}" for i in range(120))
+    w.set_context(big_notice + "\n" + text(360))  # 480 words, within budget
+    new = text(440, "v")  # the verdict rewrites to 440 words and drops the notice
+    w.script = [resp(verdict("accept_as_context", new))]
+    w.contribute()
+    assert big_notice in w.context() and len(w.context().split()) > 500  # over budget, written
+    assert len(w.rows("notice_restored")) == 1
+    # the NEXT contribution: condense runs first, keeps the notice verbatim, and fits
+    w.reset_calls()
+    w.condense_script = [resp(_answer(big_notice, words=250))]
+    w.script = [resp(verdict("accept_as_context", None))]
+    w.contribute()
+    assert w.order[0] == CONDENSE
+    assert big_notice in w.context() and len(w.context().split()) <= 500
+
+
+def test_batch_twin_a_batch_that_drops_a_notice_gets_it_back(w):
+    w.set_context(_with_notice(300))
     members = _members(w)
     w.reset_calls()
-    w.script = [resp({**_batch_answer(members), "new_context": text(280, "v")})]
+    new = text(280, "v")
+    w.script = [resp({**_batch_answer(members), "new_context": new})]
     results = _batch(w, members)
-    assert {r.error_class for r in results} == {"NoticeLossHold"} and w.context() == old
+    assert not any(getattr(r, "error_class", None) for r in results)
+    assert w.context() == _restored_ctx("", new) and len(w.rows("notice_restored")) == 1
 
 
-def test_refresh_twin_a_refresh_that_drops_a_notice_holds(w):
-    old = _with_notice(300)
-    w.set_context(old)
+def test_refresh_twin_a_refresh_that_drops_a_notice_gets_it_back(w):
+    w.set_context(_with_notice(300))
     members = _members(w)
     w.reset_calls()
-    w.script = [resp({**_batch_answer(members), "new_context": text(280, "v")})]
+    new = text(280, "v")
+    w.script = [resp({**_batch_answer(members), "new_context": new})]
     results = _batch(w, members, mode="input_change_refresh", input_changes=[], change_ids=[])
-    assert {r.error_class for r in results} == {"NoticeLossHold"} and w.context() == old
+    assert not any(getattr(r, "error_class", None) for r in results)
+    assert w.context() == _restored_ctx("", new) and len(w.rows("notice_restored")) == 1
 
 
-def test_a_notice_hold_is_counted_in_stats_memory(w):
+def test_notice_restored_is_counted_in_stats_memory_text_and_json(w):
+    import json
+
     w.set_context(_with_notice(300))
     w.script = [resp(verdict("accept_as_context", text(280, "v")))]
-    _fails(w)
+    w.contribute()
     report = memory_report(w.rs, since_days=30, now=datetime.now(UTC))
-    assert report["scopes"][w.scope_id]["context_loss_holds_since_success"] == 1
-    assert report["judge_output"]["context_loss_hold"] == 1
+    assert report["notice_restored"] == 1 and json.loads(json.dumps(report))["notice_restored"] == 1
+    assert "notice_restored" in {t["kind"] for t in report["totals"]}
+    assert "notice_restored): 1" in format_memory_report(report)
 
 
 # -- (ii) the progressive condense ---------------------------------------------------------------

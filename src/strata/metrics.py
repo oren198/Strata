@@ -263,6 +263,9 @@ def memory_report(
         ],
         "open_size_alerts": alerts,
         "pending": pending_report(record_store, scope_id=scope_id),
+        "notice_restored": _notice_restored_count(
+            record_store, since_days=since_days, scope_id=scope_id
+        ),
         "judge_output": _judge_output_counts(
             record_store, since_days=since_days, scope_id=scope_id
         ),
@@ -284,11 +287,31 @@ KIND_MEMORY_HEALTH_DISMISSED = "memory_health_dismissed"
 # Names reserved here: written by slice 2c (the condense call) and slice 5a (alert delivery).
 KIND_CONDENSE_FAILED = "condense_failed"
 KIND_CONDENSE_PARTIAL = "condense_partial"
+KIND_NOTICE_RESTORED = "notice_restored"
 KIND_ALERT_COMMAND_FAILED = "alert_command_failed"
 
 #: Slice 2a: the three counts `strata stats memory` shows for the truncation retry and the
 #: context-loss guard.
 JUDGE_OUTPUT_KINDS = ("judge_output_truncated", "judge_retry_higher_limit", "context_loss_hold")
+
+
+def _notice_restored_count(
+    record_store: Any,  # noqa: ANN401
+    *,
+    since_days: int,
+    scope_id: str | None,
+) -> int:
+    """How many verdict writes had a correction/retirement/withdrawal line re-inserted."""
+    try:
+        return sum(
+            rows
+            for kind, rows, _ in record_store.list_metric_totals(
+                since_days=since_days, scope_id=scope_id
+            )
+            if kind == KIND_NOTICE_RESTORED
+        )
+    except Exception:  # noqa: BLE001 — an unreadable metrics table counts as none
+        return 0
 
 
 def _judge_output_counts(
@@ -339,6 +362,12 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
     if counts is not None:
         lines += ["", "Judge output (cut-offs, retries, held context rewrites):"]
         lines += [f"  {kind} {counts[kind]}" for kind in JUDGE_OUTPUT_KINDS]
+    restored = report.get("notice_restored")
+    if restored is not None:
+        lines += [
+            "",
+            f"Notice lines re-inserted into a verdict's rewrite (notice_restored): {restored}",
+        ]
     scopes = report.get("scopes")
     if scopes:
         lines += ["", "Per scope (last success, failures since it, waiting, context):"]

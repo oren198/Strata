@@ -1037,6 +1037,7 @@ def _record_context_rows(
     condense_dropped: Sequence[str] | None = None,
     lineage_warnings: Sequence[str] = (),
     partial: bool = False,
+    notice_restored: Sequence[str] = (),
 ) -> None:
     """Slice 2b: after a summary write that changed the context, ``context_size`` always,
     ``context_shrink`` when it got smaller (``drastic`` is the guard's rule A predicate, evaluated
@@ -1086,9 +1087,13 @@ def _record_context_rows(
                 if lineage_warnings:
                     shrink["lineage_warnings"] = list(lineage_warnings)
                     _logger.warning("condense lineage: %s", "; ".join(lineage_warnings))
+            if notice_restored:
+                shrink["notice_restored"] = list(notice_restored)
             events.append(
                 _MetricEvent(_metrics.KIND_CONTEXT_SHRINK, scope_id=scope_id, detail=shrink)
             )
+        elif notice_restored:
+            events[0].detail["notice_restored"] = list(notice_restored)
         if over:
             events.append(
                 _MetricEvent(
@@ -1182,7 +1187,8 @@ def _check_context_write(
         recorded_ids=recorded,
     )
     if finding is None:
-        _check_notices_kept(
+        _restore_notices(
+            judgment,
             old,
             new,
             scope=scope,
@@ -1210,7 +1216,26 @@ def _check_context_write(
     raise _context_guard.ContextLossHold(finding)
 
 
-def _check_notices_kept(
+def _restored_notice_lines(
+    record_store: RecordStore, scope_id: str, contribution_ids: Sequence[str]
+) -> list[str]:
+    """The lines the verdict path re-inserted for these contributions (the ``notice_restored``
+    row written when the context was checked)."""
+    try:
+        wanted = set(contribution_ids)
+        for row in record_store.list_metric_events(
+            kind=_metrics.KIND_NOTICE_RESTORED, scope_id=scope_id, descending=True, limit=5
+        ):
+            detail = row["detail"] or {}
+            if wanted & set(detail.get("contribution_ids") or ()):
+                return list(detail.get("lines") or [])
+    except Exception:  # noqa: BLE001 — a metric lookup must never change a write
+        return []
+    return []
+
+
+def _restore_notices(
+    judgment: ScopeManagerJudgment | ScopeManagerBatchJudgment,
     old: str,
     new: str,
     *,
@@ -1219,10 +1244,12 @@ def _check_notices_kept(
     config_path: object,
     record_store: RecordStore,
 ) -> None:
-    """Slice 2c ruling 4: EVERY context write, the verdict's included, keeps the old lines that
-    record a correction, retirement or withdrawal (a heuristic lexicon,
-    ``condense_notice_markers``). A write that drops one raises :class:`NoticeLossHold`: nothing
-    is applied, the contribution stays pending, and memory_health counts it as a hold."""
+    """Slice 2c ruling 4 (amended): EVERY context write keeps the old lines that record a
+    correction, retirement or withdrawal (a heuristic lexicon, ``condense_notice_markers``). On the
+    verdict path a missing line is RE-INSERTED verbatim at the end of the new context (so the
+    judge's lineage line numbers stay valid) and a ``notice_restored`` row names it. Never a hold:
+    a false match only over-keeps a line. The restore may take the context over budget; the next
+    attempt's condense handles that."""
     markers = _memory_settings.read(
         config_path,  # type: ignore[arg-type]
         _memory_settings.CONDENSE_NOTICE_MARKERS,
@@ -1230,26 +1257,32 @@ def _check_notices_kept(
     lost = _condense_missing_notices(_condense_notice_lines(old, markers), new)
     if not lost:
         return
+    restored = [" ".join(ln.split()) for ln in lost]
+    text = (new.rstrip("\n") + "\n" if new.strip() else "") + "\n".join(restored)
+    judgment.new_summary = judgment.new_summary.model_copy(  # type: ignore[union-attr]
+        update={"context": text}
+    )
+    if getattr(judgment, "new_context", None) is not None:
+        judgment.new_context = text
+    _logger.warning("notice_restored: %d line(s) re-inserted into the context", len(restored))
     try:
         record_store.record_metric_events(
             [
                 _MetricEvent(
-                    "context_loss_hold",
+                    _metrics.KIND_NOTICE_RESTORED,
                     scope_id=scope.id,
                     detail={
-                        "rule": "notice",
-                        "old_words": words_of(old),
-                        "new_words": words_of(new),
-                        "lost_lines": [ln.strip()[:200] for ln in lost],
+                        "lines": [ln[:200] for ln in restored],
+                        "words_before": words_of(new),
+                        "words_after": words_of(text),
                         "contribution_ids": [c.id for c in contributions],
                     },
                 )
             ],
             retention_days=_retention_days(),
         )
-    except Exception:  # noqa: BLE001 — the hold stands even if the row cannot be written
-        _logger.warning("notice hold metric row could not be written", exc_info=True)
-    raise _context_guard.NoticeLossHold(lost)
+    except Exception:  # noqa: BLE001 — a metric must never change a write
+        _logger.warning("notice_restored metric row could not be written", exc_info=True)
 
 
 def _condense_drop_rows(
@@ -2274,7 +2307,14 @@ def _write_amendment(
     _metrics.check_directive_size(
         record_store, scope.id, written, config_path=_memory_settings.project_config_path()
     )
-    _record_context_rows(record_store, scope.id, previous_summary, written, summary_max_words)
+    _record_context_rows(
+        record_store,
+        scope.id,
+        previous_summary,
+        written,
+        summary_max_words,
+        notice_restored=_restored_notice_lines(record_store, scope.id, judged_contribution_ids),
+    )
 
     def _after_stamp() -> None:
         # v1.20 item 7(d): lineage and the order check. Never load-bearing: the summary is written.
