@@ -229,7 +229,9 @@ _LIMIT_EXCEPTION_WORDS = (
     "an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that "
     "states it follows the rule. A fix is planned for 1.25."
 )
-_LIMIT_UNDECLARED_NOTICE = "A verdict that clears a small context loses an undeclared notice."
+_LIMIT_SMALL_MEMORY_NOTICE = "If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25."
+_LIMIT_CONDENSE = "When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25."
+_LIMIT_BUDGET = "A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25."
 _OFF_REVIEW = "The review pass is OFF by default; turn it on with `strata review-pass enable`."
 _OFF_CONDENSE = (
     "Condense-first is OFF by default (opt-in): set `condense_enabled = true` in "
@@ -250,12 +252,18 @@ def test_the_exception_wording_decline_limit_is_stated() -> None:
     _in_every_place(_LIMIT_EXCEPTION_WORDS, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
 
 
-def test_the_condense_limits_are_stated() -> None:
-    _in_every_place(_LIMIT_UNDECLARED_NOTICE, ("REFERENCE", "CHANGELOG 1.24.0"))
-    _in_every_place(
-        "a condense may paraphrase a source attribution", ("REFERENCE", "CHANGELOG 1.24.0")
-    )
-    _in_every_place("a condense may not converge", ("REFERENCE", "CHANGELOG 1.24.0"))
+def test_the_small_memory_notice_limit_is_stated() -> None:
+    _in_every_place(_LIMIT_SMALL_MEMORY_NOTICE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+
+
+def test_the_condense_limit_is_stated_once() -> None:
+    _in_every_place(_LIMIT_CONDENSE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+    for place in ("REFERENCE", "CHANGELOG 1.24.0"):  # the old 2c wording is gone: no duplicate
+        assert "may paraphrase a source attribution" not in _PLACES[place], place
+
+
+def test_the_over_budget_limit_is_stated() -> None:
+    _in_every_place(_LIMIT_BUDGET, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
 
 
 def test_the_review_pass_is_stated_off_by_default_next_to_the_limits() -> None:
