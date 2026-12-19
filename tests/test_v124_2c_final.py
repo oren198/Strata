@@ -109,7 +109,7 @@ def test_the_a6_scenario_an_ordinary_correction_line_is_kept_and_the_contributio
 
 
 def test_known_gap_a_verdict_that_clears_the_context_outright_is_not_patched(w):
-    w.set_context(_with_notice(60)  # a big wipe is held by rule A; a small one is the gap)
+    w.set_context(_with_notice(60))  # a big wipe is held by rule A; a small one is the gap
     w.script = [resp(verdict("accept_as_context", ""))]
     w.contribute()
     assert w.context() == "" and not w.rows("notice_restored")  # documented: not a rewrite
