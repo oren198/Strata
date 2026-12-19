@@ -169,6 +169,17 @@ DATE_NEAR_DAYS_SETTING = register(SettingSpec("date_near_days", "forgetting", 7,
 ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int", minimum=0))
 
 
+# -- the 1.24.0 settings (slice 3): the pending list --------------------------------------------
+
+PENDING_SHOWN_MAX = register(SettingSpec("pending_shown_max", "pending", 20, "int", minimum=0))
+PENDING_ESCALATE_SESSIONS = register(
+    SettingSpec("pending_escalate_sessions", "pending", 3, "int", minimum=0)
+)
+PENDING_ESCALATE_DAYS = register(
+    SettingSpec("pending_escalate_days", "pending", 7, "int", minimum=0)
+)
+
+
 def alert_levels(config_path: Path | None) -> tuple[int, int]:
     """``(warn, alert)`` words for the own-directive size alerts. ``directive_alert_words`` must
     be greater than ``directive_warn_words``; if it is not, ONE warning is given and both fall

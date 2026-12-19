@@ -3023,6 +3023,12 @@ class _AmendmentJudgment(BaseModel):
     proposals, echo declines. The app persists them in the judgment's transaction; the manager
     never touches a store."""
 
+    not_stored: dict[str, str] = Field(default_factory=dict)
+    """Slice 3 (D11): contribution id -> the record text, for each ADMITTED contribution whose
+    change stored nothing and was withheld by an engine gate (or, in a batch, was admitted with
+    nothing stored). The app files each as a ``not_stored`` pending notice for the contributing
+    scope. Set only by the settle steps; empty on every ordinary judgment."""
+
     removal_proposals: list[RemovalProposal] = Field(default_factory=list)
     """Removals not applied and filed as ``judge_proposal`` candidates (ADR 0020 D1)."""
 
@@ -13551,7 +13557,9 @@ class ScopeManager:
             protocol_notes=judgment.protocol_notes,
         ):
             self.admit_counts["admit_change_withheld_by_gate"] += 1
-            return judgment
+            return judgment.model_copy(
+                update={"not_stored": {new_contribution.id: judgment.record_notes}}
+            )
         where = _already_held_where(new_contribution.content, current_summary)
         if where is not None:
             self.admit_counts["admit_already_held"] += 1
@@ -13676,9 +13684,17 @@ class ScopeManager:
         if unheld:
             self.admit_counts["batch_member_nothing_stored"] += len(unheld)
             notes.append(BATCH_NOTHING_STORED_NOTE.format(ids=", ".join(unheld)))
-        if not notes:
+        if not notes and not withheld:
             return judgment
-        return judgment.model_copy(update={"protocol_notes": [*judgment.protocol_notes, *notes]})
+        noted = judgment.model_copy(update={"protocol_notes": [*judgment.protocol_notes, *notes]})
+        # Slice 3 (D11): the members that stored nothing without an already-held note, and the
+        # members an engine gate withheld, each get a not-stored pending notice.
+        flagged = [*withheld, *unheld]
+        if not flagged:
+            return noted
+        return noted.model_copy(
+            update={"not_stored": {cid: noted.record_notes_for(cid) for cid in flagged}}
+        )
 
     def recheck_attribution_decline(
         self,

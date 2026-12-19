@@ -91,6 +91,10 @@ def _new_directive_proposal_id() -> str:
     return f"dp_{secrets.token_hex(8)}"
 
 
+def _new_pending_notice_id() -> str:
+    return f"pn_{secrets.token_hex(8)}"
+
+
 def _new_amendment_intent_id() -> str:
     return f"ai_{secrets.token_hex(8)}"
 
@@ -1064,6 +1068,32 @@ class DirectiveProposal:
 
 
 @dataclass(frozen=True)
+class PendingNoticeInput:
+    """A pending notice a judgment produced (migration 0034): the contribution was declined, or an
+    admit stored nothing. The row's scope is the CONTRIBUTING scope; it is written in the same
+    transaction as the judgment row it describes."""
+
+    kind: Literal["declined", "not_stored"]
+    reason: str
+
+
+@dataclass(frozen=True)
+class PendingNotice:
+    """A stored pending notice (migration 0034)."""
+
+    id: str
+    scope_id: str
+    kind: str
+    contribution_id: str
+    judgment_id: str
+    reason: str
+    created_at: str
+    state: str
+    resolved_at: str | None
+    resolved_note: str | None
+
+
+@dataclass(frozen=True)
 class ClaimEventInput:
     """What :meth:`RecordStore.record_judgment` needs to write a failed outcome's
     linking event, atomically with its judgment (ADR 0017 P3).
@@ -1518,6 +1548,7 @@ class RecordStore:
         directive_proposals: Sequence[DirectiveProposalInput] = (),
         metric_events: Sequence[MetricEvent] = (),
         metrics_retention_days: int = 90,
+        pending_notices: Sequence[PendingNoticeInput] = (),
     ) -> Judgment:
         """Record the scope-manager's verdict on a contribution.
 
@@ -1565,6 +1596,10 @@ class RecordStore:
         *metric_events* (migration 0033) are the metrics rows the judgment produced; they ride in
         the same transaction but a failing metrics write is rolled back on its own savepoint and
         logged once: it never fails the judgment.
+
+        *pending_notices* (migration 0034) are the declined / not-stored notices this verdict
+        produced for the CONTRIBUTING scope's pending list; they are written in the same
+        transaction, so a judgment never survives without its notice or the reverse.
         """
         judgment_id = _new_judgment_id()
         with self._conn:  # one transaction: the judgment, and the event if given
@@ -1590,6 +1625,9 @@ class RecordStore:
                 )
             self._insert_relation_calls(relations, contribution_id=contribution_id)
             self._insert_directive_proposals(directive_proposals, contribution_id=contribution_id)
+            self._insert_pending_notices(
+                pending_notices, contribution_id=contribution_id, judgment_id=judgment_id
+            )
             if claim_event is not None:
                 self._insert_change_event(
                     change_id=claim_event.change_id,
@@ -1805,6 +1843,151 @@ class RecordStore:
                     contribution_id,
                 ),
             )
+
+    # ------------------------------------------------------------------
+    # The pending list (migration 0034, ADR 0020 D2/D11/D17)
+    # ------------------------------------------------------------------
+
+    def _insert_pending_notices(
+        self,
+        notices: Sequence[PendingNoticeInput],
+        *,
+        contribution_id: str,
+        judgment_id: str,
+    ) -> None:
+        """Insert *notices* for *contribution_id*'s CONTRIBUTOR scope (D11), inside the caller's
+        transaction."""
+        if not notices:
+            return
+        row = self._conn.execute(
+            "SELECT contributor_scope_id FROM contributions WHERE id = ?", (contribution_id,)
+        ).fetchone()
+        if row is None:
+            return  # the judgment insert already raised for an unknown contribution
+        for notice in notices:
+            self._conn.execute(
+                "INSERT INTO pending_notices (id, scope_id, kind, contribution_id, judgment_id, "
+                "reason) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    _new_pending_notice_id(),
+                    row["contributor_scope_id"],
+                    notice.kind,
+                    contribution_id,
+                    judgment_id,
+                    notice.reason,
+                ),
+            )
+
+    _NOTICE_COLUMNS = (
+        "id, scope_id, kind, contribution_id, judgment_id, reason, created_at, state, "
+        "resolved_at, resolved_note"
+    )
+
+    def list_pending_notices(
+        self, *, scope_id: str, states: Sequence[str] = ("open",)
+    ) -> list[PendingNotice]:
+        """*scope_id*'s notices in *states*, newest first."""
+        marks = ", ".join("?" for _ in states)
+        rows = self._conn.execute(
+            f"SELECT {self._NOTICE_COLUMNS} FROM pending_notices "
+            f"WHERE scope_id = ? AND state IN ({marks}) ORDER BY created_at DESC, rowid DESC",
+            (scope_id, *states),
+        ).fetchall()
+        return [PendingNotice(**dict(row)) for row in rows]
+
+    def get_pending_notice(self, notice_id: str) -> PendingNotice | None:
+        row = self._conn.execute(
+            f"SELECT {self._NOTICE_COLUMNS} FROM pending_notices WHERE id = ?", (notice_id,)
+        ).fetchone()
+        return None if row is None else PendingNotice(**dict(row))
+
+    def resolve_pending_notice(
+        self, notice_id: str, *, state: str, note: str | None = None
+    ) -> bool:
+        """Move an OPEN notice to *state* (``dismissed`` | ``resubmitted`` | ``acted``).
+        Returns whether a row changed: a notice is resolved once."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE pending_notices SET state = ?, resolved_at = datetime('now'), "
+                "resolved_note = ? WHERE id = ? AND state = 'open'",
+                (state, note, notice_id),
+            )
+        return cursor.rowcount == 1
+
+    def close_pending_notices_for_contribution(
+        self, contribution_id: str, *, state: str = "acted", note: str | None = None
+    ) -> int:
+        """Close every OPEN notice of *contribution_id* (a re-judged admit closes its own)."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE pending_notices SET state = ?, resolved_at = datetime('now'), "
+                "resolved_note = ? WHERE contribution_id = ? AND state = 'open'",
+                (state, note, contribution_id),
+            )
+        return cursor.rowcount
+
+    def set_directive_proposal_state(self, proposal_id: str, *, state: str) -> bool:
+        """Move an OPEN wording/ratification proposal to ``dismissed`` or ``adopted``."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE directive_proposals SET state = ?, resolved_at = datetime('now') "
+                "WHERE id = ? AND state = 'open'",
+                (state, proposal_id),
+            )
+        return cursor.rowcount == 1
+
+    def get_directive_proposal(self, proposal_id: str) -> DirectiveProposal | None:
+        row = self._conn.execute(
+            "SELECT id, scope_id, contribution_id, kind, wording, note, state, created_at, "
+            "resolved_at FROM directive_proposals WHERE id = ?",
+            (proposal_id,),
+        ).fetchone()
+        return None if row is None else DirectiveProposal(**dict(row))
+
+    def record_pending_shown(
+        self, *, scope_id: str, item_ids: Sequence[str], session_id: str
+    ) -> None:
+        """Note that *session_id* was shown *item_ids* (the first ``shown_at`` is kept)."""
+        if not item_ids:
+            return
+        with self._conn:
+            self._conn.executemany(
+                "INSERT OR IGNORE INTO pending_shown (item_id, session_id, scope_id) "
+                "VALUES (?, ?, ?)",
+                [(item_id, session_id, scope_id) for item_id in item_ids],
+            )
+
+    def pending_shown_info(self, item_ids: Sequence[str]) -> dict[str, tuple[str, int]]:
+        """``{item_id: (first shown_at, distinct sessions shown)}`` for the items ever shown."""
+        if not item_ids:
+            return {}
+        marks = ", ".join("?" for _ in item_ids)
+        rows = self._conn.execute(
+            f"SELECT item_id, MIN(shown_at) AS first_at, COUNT(DISTINCT session_id) AS sessions "
+            f"FROM pending_shown WHERE item_id IN ({marks}) GROUP BY item_id",
+            tuple(item_ids),
+        ).fetchall()
+        return {row["item_id"]: (row["first_at"], row["sessions"]) for row in rows}
+
+    def escalate_pending(self, *, item_id: str, scope_id: str, kind: str, reason: str) -> bool:
+        """Mark *item_id* escalated. Returns True only the first time (one row per item)."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "INSERT OR IGNORE INTO pending_escalations (item_id, scope_id, kind, reason) "
+                "VALUES (?, ?, ?, ?)",
+                (item_id, scope_id, kind, reason),
+            )
+        return cursor.rowcount == 1
+
+    def list_pending_escalations(self, *, scope_id: str | None = None) -> list[dict[str, str]]:
+        """Escalated items, oldest first: ``item_id, scope_id, kind, reason, escalated_at``."""
+        where, params = ("WHERE scope_id = ?", (scope_id,)) if scope_id else ("", ())
+        rows = self._conn.execute(
+            f"SELECT item_id, scope_id, kind, reason, escalated_at FROM pending_escalations "
+            f"{where} ORDER BY escalated_at ASC, rowid ASC",
+            params,
+        ).fetchall()
+        return [dict(row) for row in rows]
 
     def list_directive_proposals(
         self,
@@ -3585,12 +3768,32 @@ class RecordStore:
         note: str | None = None,
     ) -> None:
         """Move a candidate to ``dismissed`` or ``acted``. Never touches a directive."""
+        row = self._conn.execute(
+            "SELECT scope_id, ground, state FROM retirement_candidates WHERE id = ?",
+            (candidate_id,),
+        ).fetchone()
         self._conn.execute(
             "UPDATE retirement_candidates SET state = ?, dismissed_until = ?, note = ? "
             "WHERE id = ?",
             (state, dismissed_until, note, candidate_id),
         )
         self._conn.commit()
+        if row is not None and row["ground"] == "judge_proposal" and row["state"] == "open":
+            # D17 (slice 3): a judge's retire proposal on the pending list was handled.
+            self.record_metric_events(
+                [
+                    MetricEvent(
+                        kind="pending_handled",
+                        scope_id=row["scope_id"],
+                        value=1,
+                        detail={
+                            "item_id": candidate_id,
+                            "item_kind": "retire_proposal",
+                            "how": state,
+                        },
+                    )
+                ]
+            )
 
     def list_retirements(self, *, scope_id: str | None = None) -> list[Retirement]:
         """Return retirement events ordered by ``created_at`` ascending.

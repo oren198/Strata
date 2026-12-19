@@ -2936,6 +2936,43 @@ def cmd_operator_review_reject(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_operator_pending(args: argparse.Namespace) -> int:
+    """``strata operator pending [--scope ID] [--json]`` — the pending items that escalated.
+
+    Read-only. An item escalates when it stays open past ``pending_escalate_sessions`` distinct
+    sessions shown it or ``pending_escalate_days`` days, whichever comes first (slice 3). The
+    operator digest that will carry these arrives in slice 5; until then this is the surface."""
+    import json
+
+    from strata.pending import operator_pending  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if args.scope is not None and stores.fleet_config.get_scope(args.scope) is None:
+            print(f"Scope not found: {args.scope}", file=sys.stderr)
+            return 1
+        rows = operator_pending(stores.record_store, scope_id=args.scope)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("(no escalated pending items)")
+        return 0
+    for row in rows:
+        print(
+            f"{row['scope_id']}  {row['item_id']}  {row['kind']}  escalated {row['escalated_at']} "
+            f"(by {row['reason']})  since {row['since']}"
+        )
+        if row.get("text"):
+            print(f"    {row['text']}")
+    return 0
+
+
 def cmd_operator_evidence_root(args: argparse.Namespace) -> int:
     """``strata operator evidence`` with no subcommand — print the group's help."""
     if _operator_evidence_parser is not None:
@@ -6475,6 +6512,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_review_reject.set_defaults(func=cmd_operator_review_reject)
 
     global _operator_evidence_parser
+    p_op_pending = operator_sub.add_parser(
+        "pending",
+        help="List the pending items that escalated (a scope left them open too long).",
+    )
+    p_op_pending.add_argument("--scope", default=None, help="Only this scope's items.")
+    p_op_pending.add_argument("--json", action="store_true", help="Print JSON.")
+    p_op_pending.set_defaults(func=cmd_operator_pending)
+
     p_op_evidence = operator_sub.add_parser(
         "evidence",
         help="List operator_evidence rows, shown with the directive each concerns.",
