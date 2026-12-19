@@ -28,6 +28,7 @@ from pydantic import ValidationError
 
 import strata.change_events as change_events
 from strata.fleet_config import (
+    AUTOMATION_LEVELS,
     FleetConfig,
     FleetConfigError,
     _resolve_edges,
@@ -51,6 +52,7 @@ ChangeType = Literal[
     "add_edge",
     "remove_edge",
     "describe",
+    "set_automation",
 ]
 
 CHANGE_TYPES: tuple[str, ...] = (
@@ -60,6 +62,7 @@ CHANGE_TYPES: tuple[str, ...] = (
     "add_edge",
     "remove_edge",
     "describe",
+    "set_automation",
 )
 
 FLAG_WIDENS = "widens the proposer's own reach"
@@ -98,6 +101,7 @@ _PAYLOAD_FIELDS: dict[str, frozenset[str]] = {
     "add_edge": frozenset({"from", "to"}),
     "remove_edge": frozenset({"from", "to"}),
     "describe": frozenset({"scope_id", "description"}),
+    "set_automation": frozenset({"level"}),
 }
 
 
@@ -222,6 +226,8 @@ def owner_scope(fleet: FleetConfig, change: FleetChange) -> str | None:
         return _lca(fleet, nodes)
     if change.change_type in ("add_edge", "remove_edge"):
         return _lca(fleet, [payload["from"], payload["to"]])
+    if change.change_type == "set_automation":
+        return None  # a fleet-wide level belongs to the operator alone
     raise FleetChangeError("invalid_change", f"Unknown change type {change.change_type!r}.")
 
 
@@ -497,6 +503,14 @@ def _normalize_payload(change_type: str, payload: dict) -> dict:
         }
     if change_type in ("add_edge", "remove_edge"):
         return {"from": _require_str(payload, "from"), "to": _require_str(payload, "to")}
+    if change_type == "set_automation":
+        level = _require_str(payload, "level")
+        if level not in AUTOMATION_LEVELS:
+            raise FleetChangeError(
+                "invalid_change",
+                f"automation level {level!r} is not one of {', '.join(AUTOMATION_LEVELS)}.",
+            )
+        return {"level": level}
     if "description" not in payload:
         raise FleetChangeError("invalid_change", "describe requires description.")
     return {
@@ -741,6 +755,9 @@ def _transform(raw: dict, change: FleetChange) -> dict:
         return _transform_add_edge(raw, change.payload["from"], change.payload["to"])
     if kind == "remove_edge":
         return _transform_remove_edge(raw, change.payload["from"], change.payload["to"])
+    if kind == "set_automation":
+        raw["automation"] = change.payload["level"]
+        return raw
     return _transform_describe(raw, change.payload["scope_id"], change.payload["description"])
 
 
@@ -932,6 +949,8 @@ def _touched_scope_ids(fleet: FleetConfig, change: FleetChange) -> list[str]:
         return [payload["id"]]
     if change.change_type in ("remove_scope", "reparent", "describe"):
         return [payload["scope_id"]]
+    if change.change_type == "set_automation":
+        return []
     return [payload["from"], payload["to"]]
 
 
@@ -991,9 +1010,19 @@ def _cli_dispatch(args: object, fleet: FleetConfig, store: RecordStore) -> int:
         return 0
     if command == "reemit":
         return _reemit(store, args.act_id)
+    if command == "show":
+        return _show(fleet)
     change = _change_from_cli(args, command)
     result = apply_as_operator(fleet, store, change)
     _print_result(result)
+    return 0
+
+
+def _show(fleet: FleetConfig) -> int:
+    """``strata fleet show``: the fleet's automation level and each scope's effective level."""
+    print(f"automation: {fleet.automation}")
+    for scope in fleet.scopes:
+        print(f"  {scope.id}: {fleet.effective_automation(scope.id)}")
     return 0
 
 
@@ -1021,6 +1050,8 @@ def _change_from_cli(args: object, command: str | None) -> FleetChange:
         return parse_change("add_edge", {"from": args.edge_from, "to": args.edge_to})
     if command == "remove-edge":
         return parse_change("remove_edge", {"from": args.edge_from, "to": args.edge_to})
+    if command == "set-automation":
+        return parse_change("set_automation", {"level": args.level})
     if command == "describe":
         return parse_change(
             "describe",

@@ -123,7 +123,7 @@ def test_supervised_holds_a_judge_supersede(tmp_path: Path) -> None:
 def test_supervised_still_applies_an_addition(tmp_path: Path) -> None:
     w = _world(tmp_path, "supervised")
     outcome = w.propose(directive_answer([{"op": "append"}]))
-    assert NEW_RULE in w.binding_contents("g_org")
+    assert NEW_RULE in [d.content for d in w.summaries.read("g_org").directives]
     assert _held(w, outcome.contribution_id) != "held"
     assert review.list_held(record_store=w.store).count == 0
     w.close()
@@ -150,7 +150,7 @@ def test_auto_lets_a_bound_sessions_retire_through(tmp_path: Path) -> None:
 def test_manual_is_level_one_it_holds_an_addition_too(tmp_path: Path) -> None:
     w = _world(tmp_path, "manual")
     outcome = w.propose(directive_answer([{"op": "append"}]))
-    assert NEW_RULE not in w.binding_contents("g_org")
+    assert NEW_RULE not in [d.content for d in w.summaries.read("g_org").directives]
     assert _held(w, outcome.contribution_id) == "held"
     w.close()
 
@@ -266,3 +266,24 @@ def test_no_automatic_path_writes_the_operator_stratum() -> None:
         text = (src / name).read_text(encoding="utf-8")
         for entry in operator_entry_points:
             assert f"{entry}(" not in text, f"{name} calls {entry}"
+
+
+def test_stats_memory_shows_the_level(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from strata.__main__ import main
+    from strata.settings import get_settings
+
+    w = _world(tmp_path, "supervised")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("STRATA_FLEET_CONFIG", str(tmp_path / "fleet.yaml"))
+    monkeypatch.setenv("STRATA_DB_PATH", str(tmp_path / "strata.db"))
+    monkeypatch.setenv("STRATA_SUMMARIES_DIR", str(tmp_path / "summaries"))
+    get_settings.cache_clear()
+    assert main(["stats", "memory"]) == 0
+    assert "Fleet automation level: supervised" in capsys.readouterr().out
+    assert main(["stats", "memory", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["automation"] == "supervised"
+    w.close()

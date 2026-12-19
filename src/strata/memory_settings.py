@@ -249,6 +249,11 @@ CONDENSE_NOTICE_MARKERS = register(
 #: Off: no rows, and the checks that wait for acknowledgement treat every reader as acked.
 ACKNOWLEDGEMENTS = register(SettingSpec("acknowledgements", "notices", True, "bool"))
 
+# -- slice 5: the digest ----------------------------------------------------------------------
+
+#: The window ``strata digest`` covers when no ``--since`` is given.
+DIGEST_DAYS = register(SettingSpec("digest_days", "digest", 7, "int", minimum=1))
+
 # -- slice 2b: monitoring ----------------------------------------------------------------------
 
 MEMORY_HEALTH_FAILURES = register(

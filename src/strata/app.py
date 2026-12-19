@@ -192,7 +192,7 @@ from strata.record_store import (
     verdict_admits,
 )
 from strata.review import _HELD_OPS as _REVIEW_HELD_OPS
-from strata.review import encode_held, perspective_notes, review_holds
+from strata.review import _SUPERVISED_HELD_OPS, encode_held, perspective_notes, review_holds
 from strata.scope_manager import (
     IMPLIED_PURPOSE_MIN_WORDS,
     WINDOW_VERBATIM_TAIL,
@@ -2051,7 +2051,8 @@ def _judge_and_record(
     # the inherited-conflict check, the R2 guard), before any amendment, so nothing below runs for
     # a held item. The verdict is recorded verbatim with disposition `held`, and the judge's whole
     # answer rides beside it so an approval can apply exactly those ops later.
-    if scope.human_review >= 1 and review_holds(judgment):
+    level = fleet.effective_automation(scope.id)
+    if level != "auto" and review_holds(judgment, level):
         record_store.record_judgment(
             contribution_id=contribution.id,
             decision=judgment.decision,
@@ -3316,7 +3317,7 @@ def _judge_batch_and_record(
     # ADR 0018 (#126): at level 1 a member whose verdict reads as binding, or who owns an op
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim
     # with its own ops beside it, and the batch's one amendment is rebuilt without those ops.
-    held_ids = _batch_held_member_ids(batch, scope)
+    held_ids = _batch_held_member_ids(batch, fleet.effective_automation(scope.id))
     _file_removal_proposals(batch, scope_id=scope.id, record_store=record_store)
 
     # One judgment row per verdict, against its own contribution id, in
@@ -3463,19 +3464,21 @@ def _judge_batch_and_record(
     ]
 
 
-def _batch_held_member_ids(batch: ScopeManagerBatchJudgment, scope: Scope) -> set[str]:
-    """The batch members a review scope HOLDS (ADR 0018): empty below level 1."""
-    if scope.human_review < 1:
+def _batch_held_member_ids(batch: ScopeManagerBatchJudgment, level: str) -> set[str]:
+    """The batch members a review scope HOLDS (ADR 0018, ADR 0020 D8): none at ``auto``; at
+    ``supervised`` the members that own a supersede or retire op; at ``manual`` every binding
+    member and every member that owns an op that changes the directives."""
+    if level == "auto":
         return set()
     accepted = [v for v in batch.verdicts if v.decision != "decline"]
     if not accepted:
         return set()
     held: set[str] = set()
     for verdict in accepted:
-        if verdict.decision == "accept_as_directive":
+        if verdict.decision == "accept_as_directive" and level == "manual":
             held.add(verdict.contribution_id)
     for op in batch.directive_ops:
-        if op.op in _REVIEW_HELD_OPS:
+        if op.op in (_REVIEW_HELD_OPS if level == "manual" else _SUPERVISED_HELD_OPS):
             # an op that names no member belongs to the first accepted one
             held.add(op.contribution_id or accepted[0].contribution_id)
     return held & {v.contribution_id for v in accepted}
