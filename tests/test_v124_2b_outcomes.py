@@ -28,7 +28,7 @@ def _outcomes(w: OutcomeWorld) -> list[dict]:
 
 def test_a_success_writes_exactly_one_outcome_row_with_the_call_facts(w):
     before = len(_outcomes(w))
-    w.script = [resp(answer("accept_as_context"), input_tokens=120, output_tokens=40)]
+    w.script = [resp(answer("accept_as_context", text(20)), input_tokens=120, output_tokens=40)]
     outcome = w.contribute()
     rows = _outcomes(w)[before:]
     assert len(rows) == 1
@@ -36,7 +36,8 @@ def test_a_success_writes_exactly_one_outcome_row_with_the_call_facts(w):
     assert detail["outcome"] == outcome.decision == "accept_as_context"
     assert detail["error_class"] is None
     assert detail["contribution_id"] == outcome.contribution_id
-    assert detail["stop_reasons"] == ["tool_use"]
+    assert detail["stop_reasons"] and set(detail["stop_reasons"]) == {"tool_use"}
+    assert detail["judge_calls"] == len(detail["stop_reasons"])
     assert detail["input_tokens"] >= 120 and detail["output_tokens"] >= 40
     assert detail["judge_calls"] >= 1 and detail["batch_size"] == 1
 
@@ -53,10 +54,7 @@ def test_a_decline_is_an_outcome_not_a_failure(w):
     ("script", "error_class"),
     [
         ([cut(), cut(output_tokens=8192)], "JudgeOutputTruncated"),
-        (
-            [resp({"decision": None, "reasoning": "r", "directive_ops": [], "new_context": None})],
-            None,
-        ),
+        ([resp({})], None),
         ([RuntimeError("connection reset")], "RuntimeError"),
     ],
     ids=["truncated_twice", "malformed", "transport"],
@@ -159,7 +157,7 @@ def test_a_rejudge_writes_its_own_outcome_row(w):
     with pytest.raises(JudgeUnavailable) as caught:
         w.contribute()
     before = len(_outcomes(w))
-    w.script = [resp(answer("accept_as_context"))]
+    w.script = [resp(answer("accept_as_context", text(20)))]
     rejudge_contribution(
         caught.value.contribution_id,
         fleet=w.fleet,

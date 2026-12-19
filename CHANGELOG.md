@@ -9,6 +9,15 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Changed
 
+- **Every judgment attempt leaves one outcome row** (ADR 0020 slice 2b). `judgment_outcome` (decision or
+  `failed`, error class, calls, tokens, stop reasons) for single, batch, refresh and rejudge attempts, plus
+  `context_size`, `context_shrink`, `over_budget_after_reask` and `daily_token_cap_reached`. `strata stats memory`
+  shows, per scope, the last success, failures since it, contributions waiting and the context against its
+  budget, and the waiting contributions by age.
+- **A frozen scope is told** (ADR 0020 slice 2b). A `memory_health` item opens first in the scope's pending list
+  after `memory_health_failures` (default 3, `[pending]`) consecutive failed outcomes or any context-loss hold, and
+  closes at the next verdict; the scope can dismiss it with a reason.
+
 - **A cut-off judge answer is retried once, then fails by name** (ADR 0020 slice 2a). An answer that stopped at
   its output limit used to be read as an empty answer ("decision None") and could collapse a scope's context.
   The engine now repeats the request once with `judge_retry_max_tokens` (default 8192, `[judge]`; 0 never

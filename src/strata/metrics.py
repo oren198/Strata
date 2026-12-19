@@ -19,6 +19,7 @@ import json
 import logging
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 _logger = logging.getLogger(__name__)
@@ -239,10 +240,14 @@ def memory_report(
     *,
     since_days: int,
     scope_id: str | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """What ``strata stats memory`` prints: per-kind totals over the window, plus the open
     own-directive size alerts (scopes currently above a level). Read-only."""
+    from strata import health  # noqa: PLC0415 — health imports this module
     from strata.pending import pending_report  # noqa: PLC0415 — pending imports this module
+
+    now = now or datetime.now(UTC)
 
     alerts = record_store.list_open_size_alerts()
     if scope_id is not None:
@@ -261,8 +266,24 @@ def memory_report(
         "judge_output": _judge_output_counts(
             record_store, since_days=since_days, scope_id=scope_id
         ),
+        "scopes": {
+            owner: health.scope_stats(record_store, owner, now=now)
+            for owner in health.scopes_with_outcomes(record_store, scope_id=scope_id)
+        },
+        "pending_ages": health.pending_ages(record_store, scope_id=scope_id, now=now),
     }
 
+
+# Slice 2b row kinds (every one falls under `metrics_retention_days`).
+KIND_JUDGMENT_OUTCOME = "judgment_outcome"
+KIND_CONTEXT_SIZE = "context_size"
+KIND_CONTEXT_SHRINK = "context_shrink"
+KIND_OVER_BUDGET_AFTER_REASK = "over_budget_after_reask"
+KIND_DAILY_CAP = "daily_token_cap_reached"
+KIND_MEMORY_HEALTH_DISMISSED = "memory_health_dismissed"
+# Names reserved here: written by slice 2c (the condense call) and slice 5a (alert delivery).
+KIND_CONDENSE_FAILED = "condense_failed"
+KIND_ALERT_COMMAND_FAILED = "alert_command_failed"
 
 #: Slice 2a: the three counts `strata stats memory` shows for the truncation retry and the
 #: context-loss guard.
@@ -317,4 +338,34 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
     if counts is not None:
         lines += ["", "Judge output (cut-offs, retries, held context rewrites):"]
         lines += [f"  {kind} {counts[kind]}" for kind in JUDGE_OUTPUT_KINDS]
+    scopes = report.get("scopes")
+    if scopes:
+        lines += ["", "Per scope (last success, failures since it, waiting, context):"]
+        for owner, st in scopes.items():
+            age = st["last_success_age_seconds"]
+            last = "never" if age is None else f"{_age(age)} ago"
+            fails = ", ".join(f"{k} {v}" for k, v in st["failures_since_success"].items()) or "none"
+            words = (
+                "no context rows"
+                if st["context_words"] is None
+                else f"{st['context_words']}/{st['context_budget']} words"
+            )
+            lines.append(
+                f"  {owner}  last success {last}; failures since: {fails}; "
+                f"waiting {st['waiting']}; context {words}; "
+                f"over-budget streak {st['over_budget_streak']}"
+            )
+    ages = report.get("pending_ages")
+    if ages is not None:
+        buckets = ", ".join(f"{k} {v}" for k, v in ages["waiting"].items())
+        failed = ", ".join(f"{k} {v}" for k, v in ages["failed_by_class"].items()) or "none"
+        lines += ["", f"Contributions without a verdict: {buckets}", f"  failed by class: {failed}"]
     return "\n".join(lines)
+
+
+def _age(seconds: int) -> str:
+    if seconds < 3600:
+        return f"{seconds // 60}m"
+    if seconds < 86400:
+        return f"{seconds // 3600}h"
+    return f"{seconds // 86400}d"

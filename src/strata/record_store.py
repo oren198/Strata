@@ -1741,13 +1741,36 @@ class RecordStore:
         ).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
 
-    def list_metric_events(self, *, kind: str | None = None) -> list[dict[str, Any]]:
-        """The raw rows, oldest first (tests and `strata stats memory --json`)."""
+    def list_metric_events(
+        self,
+        *,
+        kind: str | None = None,
+        kinds: Sequence[str] | None = None,
+        scope_id: str | None = None,
+        descending: bool = False,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """The raw rows, oldest first unless *descending* (tests, the 2b derivations and
+        `strata stats memory --json`). *kind* / *kinds* / *scope_id* filter; *limit* caps."""
+        where, params = [], []
+        if kind is not None:
+            where.append("kind = ?")
+            params.append(kind)
+        if kinds:
+            where.append(f"kind IN ({', '.join('?' for _ in kinds)})")
+            params.extend(kinds)
+        if scope_id is not None:
+            where.append("scope_id = ?")
+            params.append(scope_id)
+        clause = f"WHERE {' AND '.join(where)} " if where else ""
+        tail = f"ORDER BY id {'DESC' if descending else 'ASC'}"
+        if limit is not None:
+            tail += f" LIMIT {int(limit)}"
         rows = self._conn.execute(
             "SELECT id, kind, scope_id, session_id, value, detail, at FROM metrics_events "
-            + ("WHERE kind = ? " if kind is not None else "")
-            + "ORDER BY id",
-            (kind,) if kind is not None else (),
+            + clause
+            + tail,
+            params,
         ).fetchall()
         return [
             {**dict(r), "detail": json.loads(r["detail"]) if r["detail"] else None} for r in rows

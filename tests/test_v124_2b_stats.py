@@ -102,7 +102,7 @@ def test_a_scope_that_never_succeeded_says_so(w):
 
 def test_waiting_contributions_are_bucketed_by_age_with_the_clock_pinned(w):
     ages = {"<1h": 30, "<1d": 5 * 3600, "<7d": 3 * 86400, "older": 20 * 86400}
-    conn = sqlite3.connect(w.db)
+    conn = w.rs._conn  # noqa: SLF001 — one connection: the store holds the write lock
     for i, (_, seconds) in enumerate(ages.items()):
         c = w.rs.append_contribution(
             scope_id=w.scope_id, content=f"wait {i}", proposed_classification="context",
@@ -113,8 +113,7 @@ def test_waiting_contributions_are_bucketed_by_age_with_the_clock_pinned(w):
             ((NOW - timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S"), c.id),
         )
     conn.commit()
-    conn.close()
-    report = memory_report(w.rs, since_days=30, now=NOW)
+    report = memory_report(w.rs, since_days=30, scope_id=w.scope_id, now=NOW)
     assert report["pending_ages"]["waiting"] == {"<1h": 1, "<1d": 1, "<7d": 1, "older": 1}
     assert report["scopes"][w.scope_id]["waiting"] == 4
 

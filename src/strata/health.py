@@ -1,0 +1,231 @@
+"""Memory health, derived from the outcome rows (1.24.0 slice 2b).
+
+Every judgment attempt writes one ``judgment_outcome`` row (success or a named failure). Nothing
+here is stored apart from those rows (and a ``memory_health_dismissed`` row when a scope
+dismisses an item): the open ``memory_health`` item, the per-scope stats and the pending ages are
+all read off them, so "no news" can never hide a frozen scope.
+
+An EPISODE is the run of attempts after a scope's last success (a verdict, accept or decline). The
+item opens when the episode holds ``memory_health_failures`` failed outcomes or any
+context-loss hold, closes at the next success (a new episode then gets a new id), and is one item
+per scope: later failures update its counts and classes. ``JudgeDailyCapReached`` failures are
+fleet-wide: they are shown in the stats but never count toward an item.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from strata import memory_settings as _memory_settings
+from strata import metrics as _metrics
+from strata.record_store import is_engine_note
+
+#: A failure of this class is the operator's fleet-wide cap, not the scope's own memory.
+FLEET_WIDE_CLASS = "JudgeDailyCapReached"
+
+_EPISODE_ROWS = 5000
+
+
+def parse_at(stamp: str) -> datetime:
+    return datetime.strptime(stamp[:19].replace("T", " "), "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+
+
+def item_id(scope_id: str, last_success_row: int) -> str:
+    return f"mh_{scope_id}_{last_success_row}"
+
+
+def scope_of_item(item: str) -> str | None:
+    """The scope an ``mh_<scope>_<n>`` id names, or ``None``."""
+    if not item.startswith("mh_") or item.count("_") < 2:
+        return None
+    return item[3:].rsplit("_", 1)[0]
+
+
+def episode(record_store: Any, scope_id: str) -> dict[str, Any]:  # noqa: ANN401
+    """The scope's rows since its last success: failures, holds, dismissal."""
+    rows = record_store.list_metric_events(
+        kinds=(
+            _metrics.KIND_JUDGMENT_OUTCOME,
+            "context_loss_hold",
+            _metrics.KIND_MEMORY_HEALTH_DISMISSED,
+        ),
+        scope_id=scope_id,
+        descending=True,
+        limit=_EPISODE_ROWS,
+    )
+    failures: list[dict[str, Any]] = []
+    holds: list[dict[str, Any]] = []
+    dismissed = False
+    success: dict[str, Any] | None = None
+    for row in rows:
+        kind = row["kind"]
+        detail = row["detail"] or {}
+        if kind == _metrics.KIND_JUDGMENT_OUTCOME:
+            if detail.get("outcome") != "failed":
+                success = row
+                break
+            failures.append(
+                {"id": row["id"], "at": row["at"], "error_class": detail.get("error_class")}
+            )
+        elif kind == "context_loss_hold":
+            holds.append({"id": row["id"], "at": row["at"], **detail})
+        else:
+            dismissed = True
+    return {
+        "last_success_id": success["id"] if success else 0,
+        "last_success_at": success["at"] if success else None,
+        "failures": failures,  # newest first
+        "holds": holds,  # newest first
+        "dismissed": dismissed,
+    }
+
+
+def _classes(failures: list[dict[str, Any]], *, counted_only: bool) -> dict[str, int]:
+    counts = Counter(
+        f["error_class"] or "unknown"
+        for f in failures
+        if not counted_only or f["error_class"] != FLEET_WIDE_CLASS
+    )
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
+def open_item(
+    record_store: Any,  # noqa: ANN401
+    scope_id: str,
+    *,
+    config_path: Path | None = None,
+) -> dict[str, Any] | None:
+    """The scope's open ``memory_health`` item, or ``None``. One per scope: the one for the
+    current episode."""
+    ep = episode(record_store, scope_id)
+    counted = [f for f in ep["failures"] if f["error_class"] != FLEET_WIDE_CLASS]
+    threshold = _memory_settings.read(config_path, _memory_settings.MEMORY_HEALTH_FAILURES)
+    if ep["dismissed"] or not (len(counted) >= threshold or ep["holds"]):
+        return None
+    classes = _classes(ep["failures"], counted_only=True)
+    if ep["holds"]:
+        hold = ep["holds"][0]
+        reason = (
+            "A rewrite of your scope's context was refused because it would have lost "
+            f"{hold.get('old_words')}→{hold.get('new_words')} words; the contribution is pending."
+        )
+        since = ep["holds"][-1]["at"]
+    else:
+        when = (
+            f"since {ep['last_success_at'][:10]}"
+            if ep["last_success_at"]
+            else "in the period these rows cover"
+        )
+        listed = ", ".join(f"{name} ×{n}" for name, n in classes.items())
+        reason = (
+            f"Your scope's memory has not accepted a contribution {when}: the last "
+            f"{len(counted)} attempts failed ({listed}). Contributions are kept and will be "
+            "judged again; nothing is lost. If this continues, tell the operator."
+        )
+        since = counted[-1]["at"]
+    return {
+        "id": item_id(scope_id, ep["last_success_id"]),
+        "since": since,
+        "reason": reason,
+        "about": {
+            "failures": len(counted),
+            "classes": classes,
+            "context_loss_holds": len(ep["holds"]),
+            "last_success_at": ep["last_success_at"],
+        },
+    }
+
+
+def scope_stats(
+    record_store: Any,  # noqa: ANN401
+    scope_id: str,
+    *,
+    now: datetime,
+) -> dict[str, Any]:
+    """The per-scope section of ``strata stats memory``."""
+    ep = episode(record_store, scope_id)
+    sizes = record_store.list_metric_events(
+        kind=_metrics.KIND_CONTEXT_SIZE, scope_id=scope_id, descending=True, limit=200
+    )
+    streak = 0
+    for row in sizes:
+        if not (row["detail"] or {}).get("over"):
+            break
+        streak += 1
+    latest = (sizes[0]["detail"] or {}) if sizes else {}
+    last = ep["last_success_at"]
+    return {
+        "last_success_at": last,
+        "last_success_age_seconds": (
+            None if last is None else int((now - parse_at(last)).total_seconds())
+        ),
+        "failures_since_success": _classes(ep["failures"], counted_only=False),
+        "context_loss_holds_since_success": len(ep["holds"]),
+        "waiting": len(waiting_contributions(record_store, scope_id=scope_id)),
+        "context_words": latest.get("words"),
+        "context_budget": latest.get("budget"),
+        "over_budget_streak": streak,
+    }
+
+
+def waiting_contributions(
+    record_store: Any,  # noqa: ANN401
+    *,
+    scope_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Contributions with no verdict: ``{id, created_at, error_class}`` (the last attempt's class,
+    or ``None`` when none was recorded)."""
+    where = "AND c.scope_id = ?" if scope_id else ""
+    rows = record_store._conn.execute(  # noqa: SLF001
+        "SELECT c.id, c.created_at, c.subject, "
+        "(SELECT a.error_class FROM judgment_attempts a WHERE a.contribution_id = c.id "
+        " ORDER BY a.attempted_at DESC, a.rowid DESC LIMIT 1) AS error_class "
+        "FROM contributions c WHERE NOT EXISTS "
+        f"(SELECT 1 FROM judgments j WHERE j.contribution_id = c.id) {where}",
+        (scope_id,) if scope_id else (),
+    ).fetchall()
+    # engine notes are never judged: they are not waiting for a verdict
+    return [
+        {"id": r["id"], "created_at": r["created_at"], "error_class": r["error_class"]}
+        for r in rows
+        if not is_engine_note(r["subject"])
+    ]
+
+
+BUCKETS = (("<1h", 3600), ("<1d", 86400), ("<7d", 7 * 86400), ("older", None))
+
+
+def pending_ages(
+    record_store: Any,  # noqa: ANN401
+    *,
+    scope_id: str | None,
+    now: datetime,
+) -> dict[str, Any]:
+    """Contributions without a verdict by age bucket, and the failed ones by error class."""
+    waiting = {name: 0 for name, _ in BUCKETS}
+    failed: Counter[str] = Counter()
+    for row in waiting_contributions(record_store, scope_id=scope_id):
+        age = (now - parse_at(row["created_at"])).total_seconds()
+        for name, limit in BUCKETS:
+            if limit is None or age < limit:
+                waiting[name] += 1
+                break
+        if row["error_class"]:
+            failed[row["error_class"]] += 1
+    return {"waiting": waiting, "failed_by_class": dict(sorted(failed.items()))}
+
+
+def scopes_with_outcomes(record_store: Any, *, scope_id: str | None = None) -> list[str]:  # noqa: ANN401
+    rows = record_store._conn.execute(  # noqa: SLF001
+        "SELECT DISTINCT scope_id FROM metrics_events WHERE scope_id IS NOT NULL "
+        "AND kind IN (?, ?)" + (" AND scope_id = ?" if scope_id else ""),
+        (
+            _metrics.KIND_JUDGMENT_OUTCOME,
+            _metrics.KIND_CONTEXT_SIZE,
+            *((scope_id,) if scope_id else ()),
+        ),
+    ).fetchall()
+    return sorted(r[0] for r in rows)

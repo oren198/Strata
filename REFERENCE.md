@@ -1502,7 +1502,30 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `judge_retry_max_tokens` | `[judge]` | 8192 | 0 | A judge answer cut off at its output limit is repeated ONCE with this limit (a batch adds its usual per-extra increment). Cut off again, or already at this limit, the call fails as `JudgeOutputTruncated` and the contribution stays pending. 0 never retries. |
 | `context_loss_floor` | `[memory]` | 0.5 | 0 | A rewrite whose new context is below this fraction of the smaller of the old context and the word budget (and lost at least `context_loss_min_words` words) is held, not applied. Between 0 and 1. |
 | `context_loss_min_words` | `[memory]` | 100 | 0 | A rewrite is only held for shrinking when it lost at least this many words. |
+| `memory_health_failures` | `[pending]` | 3 | 1 | A scope with this many consecutive failed judgment outcomes (since its last verdict) gets a `memory_health` item in its pending list. A context-loss hold opens one at once. Daily-token-cap refusals never count. |
 <!-- settings-table:end -->
+
+### Monitoring: every judgment attempt leaves a row (1.24.0)
+
+Each judgment attempt (single, batch member, refresh, rejudge) writes ONE `judgment_outcome` metrics
+row: the `outcome` (the decision, or `failed`), its `error_class`, the judge calls it used, input and
+output tokens summed, the `stop_reasons`, and the `batch_size`. A batch's members share its totals. A
+context write adds `context_size` (words, budget, over), `context_shrink` (old and new words, ratio,
+and `drastic`, rule A's predicate evaluated even where nothing held the write) and, when the written
+context is still over budget after the overflow re-ask, `over_budget_after_reask`. A refused call at
+the daily token cap writes `daily_token_cap_reached` (fleet-wide: never counted toward a scope's
+health). Every row falls under `metrics_retention_days`, and a metrics failure never changes a
+judgment. `condense_failed` and `alert_command_failed` are names reserved for later slices.
+
+`strata stats memory` (and `--json`) adds, per scope: last success (age), failures since it by class,
+contributions waiting, context words and budget, and the over-budget streak; and the contributions
+without a verdict by age (<1 h, <1 d, <7 d, older) with the failed ones by error class.
+
+The `memory_health` pending item (first in the list) is derived from those rows: it opens when the
+scope's run since its last verdict holds `memory_health_failures` failed outcomes or any context-loss
+hold, and says so in the scope's own words ("nothing is lost"; "tell the operator"). One item per
+scope: later failures update it. It closes by itself at the next verdict (a decline counts), and the
+scope can dismiss it with a reason (`strata_dismiss_pending`); a dismissal covers the current run only.
 
 ### Truncated judge answers and the context-loss guard (1.24.0)
 

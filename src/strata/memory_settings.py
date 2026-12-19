@@ -202,6 +202,12 @@ CONTEXT_LOSS_MIN_WORDS = register(
     SettingSpec("context_loss_min_words", "memory", 100, "int", minimum=0)
 )
 
+# -- slice 2b: monitoring ----------------------------------------------------------------------
+
+MEMORY_HEALTH_FAILURES = register(
+    SettingSpec("memory_health_failures", "pending", 3, "int", minimum=1)
+)
+
 
 def alert_levels(config_path: Path | None) -> tuple[int, int]:
     """``(warn, alert)`` words for the own-directive size alerts. ``directive_alert_words`` must

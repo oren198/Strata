@@ -57,6 +57,7 @@ import json
 import logging
 import re
 import secrets
+import threading
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -10577,6 +10578,8 @@ class ScopeManager:
         self.config_path = config_path
         # slice 2a: judge_output_truncated / judge_retry_higher_limit rows, drained by the app
         self._truncation_events: list[Any] = []
+        # slice 2b: one entry per judge API call since the last drain (the attempt's outcome row)
+        self._thread_state = threading.local()
         # What a relation re-ask's answer said beyond the outcome dict (the quoted spans, the
         # marker the engine fired on), keyed (contribution id, call), for the record's
         # `relation_calls`. Kept off the outcome dict, whose shape callers compare exactly.
@@ -10643,7 +10646,21 @@ class ScopeManager:
             provider=self._judge_provider,
             retry_max_tokens=ceiling + extra if ceiling > 0 else 0,
             events=self._truncation_events,
+            call_log=self._call_log,
         )
+
+    @property
+    def _call_log(self) -> list[dict[str, Any]]:
+        """This thread's judge calls since the last drain: a judgment runs on its caller's thread
+        under the scope lock, so two scopes judging at once never share a log."""
+        return self._thread_state.__dict__.setdefault("log", [])
+
+    def drain_call_log(self) -> list[dict[str, Any]]:
+        """The judge calls this thread made since the last drain (tokens, stop reason), removed
+        on read."""
+        log = self._call_log
+        self._thread_state.log = []
+        return log
 
     def drain_truncation_events(self) -> list[Any]:
         """The truncation/retry metric rows collected since the last drain (removed on read)."""
