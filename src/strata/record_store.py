@@ -3510,6 +3510,7 @@ class RecordStore:
         end_condition: str | None = None,
         evidence_contribution_id: str | None = None,
         intent_id: str | None = None,
+        directive_json: str | None = None,
     ) -> Retirement:
         """Append a retirement event to *scope_id*'s own record.
 
@@ -3549,9 +3550,9 @@ class RecordStore:
             INSERT INTO retirements (
                 id, scope_id, directive_id, retired_by, reason, changed_circumstance,
                 kind, notice, actor_session_id, cause, end_condition, evidence_contribution_id,
-                intent_id
+                intent_id, directive_json
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 retirement_id,
@@ -3567,6 +3568,7 @@ class RecordStore:
                 end_condition,
                 evidence_contribution_id,
                 intent_id,
+                directive_json,
             ),
         )
         self._conn.commit()
@@ -3680,6 +3682,116 @@ class RecordStore:
             params.append(scope_id)
         row = self._conn.execute(sql + " ORDER BY created_at DESC, rowid DESC", params).fetchone()
         return Retirement(**dict(row)) if row is not None else None
+
+    def notice_delivery_counts(
+        self, *, since_days: int | None = None, scope_id: str | None = None
+    ) -> dict[str, int]:
+        """Counts over a window for the acknowledgement metric: notice rows written
+        (``notices``), deliveries recorded, distinct sessions reached, and date lapses."""
+        window = (
+            ""
+            if since_days is None
+            else f" AND created_at >= datetime('now', '-{int(since_days)} days')"
+        )
+        scope = "" if scope_id is None else " AND scope_id = ?"
+        params: tuple[str, ...] = () if scope_id is None else (scope_id,)
+        kinds = "('directive_retired', 'directive_superseded', 'directive_restored')"
+        notices = self._conn.execute(
+            f"SELECT COUNT(*) AS n FROM change_events WHERE kind IN {kinds}{window}{scope}", params
+        ).fetchone()["n"]
+        sub = f"SELECT id FROM change_events WHERE kind IN {kinds}{window}{scope}"
+        row = self._conn.execute(
+            f"SELECT COUNT(*) AS n, COUNT(DISTINCT session_id) AS s FROM notice_deliveries "
+            f"WHERE change_event_id IN ({sub})",
+            params,
+        ).fetchone()
+        lapses = self._conn.execute(
+            f"SELECT COUNT(*) AS n FROM retirements WHERE cause = 'date_lapse'{window}{scope}",
+            params,
+        ).fetchone()["n"]
+        return {
+            "notices": notices,
+            "deliveries": row["n"],
+            "sessions_reached": row["s"],
+            "lapses": lapses,
+        }
+
+    def retirements_citing(self, contribution_id: str) -> list[Retirement]:
+        """Retirements whose evidence note is *contribution_id*."""
+        rows = self._conn.execute(
+            "SELECT id FROM retirements WHERE evidence_contribution_id = ? ORDER BY created_at",
+            (contribution_id,),
+        ).fetchall()
+        return [self._get_retirement(r["id"]) for r in rows]
+
+    def retired_directive_json(self, retirement_id: str) -> str | None:
+        """The retired directive as it stood (slice 4), or ``None`` for a row that predates it."""
+        row = self._conn.execute(
+            "SELECT directive_json FROM retirements WHERE id = ?", (retirement_id,)
+        ).fetchone()
+        return None if row is None else row["directive_json"]
+
+    def mark_retirement_restored(self, retirement_id: str, *, restored_by: str) -> None:
+        """Record that a restore act brought this retirement's directive back."""
+        with self._conn:
+            self._conn.execute(
+                "UPDATE retirements SET restored_at = datetime('now'), restored_by = ? "
+                "WHERE id = ?",
+                (restored_by, retirement_id),
+            )
+
+    def restoration_of(self, retirement_id: str) -> tuple[str, str] | None:
+        """``(restored_at, restored_by)`` of a restored retirement, else ``None``."""
+        row = self._conn.execute(
+            "SELECT restored_at, restored_by FROM retirements WHERE id = ?", (retirement_id,)
+        ).fetchone()
+        if row is None or row["restored_at"] is None:
+            return None
+        return row["restored_at"], row["restored_by"]
+
+    # -- acknowledgements (slice 4, ADR 0020 D9) -------------------------------------------------
+
+    def record_notice_delivery(self, change_event_id: str, session_id: str) -> bool:
+        """Note that *session_id* was delivered the notice of *change_event_id*. Returns True for
+        the first delivery, False for a repeat (the primary key makes it a no-op)."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "INSERT OR IGNORE INTO notice_deliveries (change_event_id, session_id) "
+                "VALUES (?, ?)",
+                (change_event_id, session_id),
+            )
+        return cursor.rowcount == 1
+
+    def list_notice_deliveries(
+        self, change_event_ids: Sequence[str] | None = None
+    ) -> list[dict[str, str]]:
+        """Delivery rows ``{change_event_id, session_id, delivered_at}``, oldest first (all of
+        them when no ids are given)."""
+        sql = "SELECT change_event_id, session_id, delivered_at FROM notice_deliveries"
+        params: tuple[str, ...] = ()
+        if change_event_ids is not None:
+            if not change_event_ids:
+                return []
+            sql += " WHERE change_event_id IN (" + ", ".join("?" for _ in change_event_ids) + ")"
+            params = tuple(change_event_ids)
+        rows = self._conn.execute(sql + " ORDER BY delivered_at, rowid", params).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_change_events_for_item(
+        self, item_id: str, *, kinds: Sequence[str] | None = None
+    ) -> list[ChangeEvent]:
+        """Every scope's change-event row about *item_id* (optionally of *kinds*), oldest first."""
+        sql = (
+            "SELECT id, change_id, contribution_id, scope_id, source_scope_id, item_id, kind, "
+            "before, after, hop, processed_at, created_at, self_notice, shown_at, claim_id "
+            "FROM change_events WHERE item_id = ?"
+        )
+        params: list[str] = [item_id]
+        if kinds:
+            sql += " AND kind IN (" + ", ".join("?" for _ in kinds) + ")"
+            params.extend(kinds)
+        rows = self._conn.execute(sql + " ORDER BY created_at, rowid", params).fetchall()
+        return [ChangeEvent(**dict(r)) for r in rows]
 
     def set_operator_act_forgetting(
         self,

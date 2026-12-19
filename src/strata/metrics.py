@@ -245,6 +245,7 @@ def memory_report(
     """What ``strata stats memory`` prints: per-kind totals over the window, plus the open
     own-directive size alerts (scopes currently above a level). Read-only."""
     from strata import health  # noqa: PLC0415 — health imports this module
+    from strata import notices as _notices  # noqa: PLC0415
     from strata.pending import pending_report  # noqa: PLC0415 — pending imports this module
 
     now = now or datetime.now(UTC)
@@ -274,6 +275,7 @@ def memory_report(
             for owner in health.scopes_with_outcomes(record_store, scope_id=scope_id)
         },
         "pending_ages": health.pending_ages(record_store, scope_id=scope_id, now=now),
+        "notices": _notices.delivery_stats(record_store, since_days=since_days, scope_id=scope_id),
     }
 
 
@@ -362,6 +364,17 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
     if counts is not None:
         lines += ["", "Judge output (cut-offs, retries, held context rewrites):"]
         lines += [f"  {kind} {counts[kind]}" for kind in JUDGE_OUTPUT_KINDS]
+    notices = report.get("notices")
+    if notices is not None:
+        per = notices["deliveries_per_notice"]
+        lines += [
+            "",
+            "Notices (retire / supersede / restore) and acknowledgements:",
+            f"  notices {notices['notices']}, deliveries {notices['deliveries']}, "
+            f"per notice {'n/a' if per is None else per}, "
+            f"sessions reached {notices['sessions_reached']}",
+            f"  date lapses {notices['lapses']}",
+        ]
     restored = report.get("notice_restored")
     if restored is not None:
         lines += [

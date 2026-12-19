@@ -13,6 +13,7 @@ import json
 import logging
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
@@ -225,6 +226,7 @@ def _retire_locked(
         "end_condition": end_condition.model_dump_json() if end_condition is not None else None,
         "evidence_contribution_id": evidence_contribution_id,
         "before": existing.content,
+        "directive_json": existing.model_dump_json(),
         "remaining_ids": sorted(d.id for d in remaining),
         "change_id": new_change_id(),
     }
@@ -284,6 +286,7 @@ def apply_retire_effects(
         end_condition=plan["end_condition"],
         evidence_contribution_id=plan["evidence_contribution_id"],
         intent_id=intent_id,
+        directive_json=plan.get("directive_json"),
     )
     propagate_directive_removals(
         scope_id,
@@ -307,6 +310,212 @@ def apply_retire_effects(
         if candidate.directive_id == directive_id:
             record_store.set_retirement_candidate_state(candidate.id, state="acted")
     return retirement
+
+
+# -- restore a retired directive (slice 4) ---------------------------------------------------
+
+
+class RestoreNotAuthority(PermissionError):  # noqa: N818 — the named refusal is the contract
+    """A restore by anyone but the issuing scope's bound session (or the operator). Nothing was
+    written."""
+
+
+class RestoreRefused(ValueError):  # noqa: N818
+    """The directive cannot be restored: unknown, not retired, superseded, or in conflict with an
+    inherited directive. The reason is in the message; nothing was written."""
+
+
+@dataclass(frozen=True)
+class Restoration:
+    directive_id: str
+    scope_id: str
+    retirement_id: str
+    change_ids: list[str]
+
+
+def _superseder_of(record_store: RecordStore, directive_id: str) -> str | None:
+    row = record_store._conn.execute(  # noqa: SLF001
+        "SELECT id FROM contributions WHERE supersedes = ? ORDER BY created_at LIMIT 1",
+        (directive_id,),
+    ).fetchone()
+    return None if row is None else row["id"]
+
+
+def restore_directive(
+    directive_id: str,
+    reason: str,
+    actor: ContributorRef,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> Restoration:
+    """Restore a retired directive to its scope, under its ORIGINAL id and bytes.
+
+    The authority's act: only a session bound to the scope that issued the directive may make it
+    (the operator has its own door). *actor* MUST come from the server-side binding. A session of
+    any other scope, a parent or a child included, gets :class:`RestoreNotAuthority` and nothing
+    is written.
+
+    Raises:
+        RestoreNotAuthority: *actor* is not bound to the directive's scope, or is the engine.
+        RestoreRefused: unknown id, not retired, superseded, or a conflict with an inherited
+            directive (the same mechanical check an addition meets).
+    """
+    retirement = record_store.retirement_for_directive(directive_id)
+    if retirement is None:
+        superseder = _superseder_of(record_store, directive_id)
+        if superseder is not None:
+            raise RestoreRefused(
+                f"{directive_id} was superseded by {superseder}, not retired: restore does not "
+                f"undo a supersession. Act on its superseder {superseder} instead."
+            )
+        raise RestoreRefused(f"No retirement on record for {directive_id!r}: nothing to restore.")
+    if actor.scope_id != retirement.scope_id or actor.session_id == ENGINE_ACTOR:
+        raise RestoreNotAuthority(
+            f"RestoreNotAuthority: only a session bound to {retirement.scope_id!r}, which issued "
+            f"{directive_id}, may restore it (got a session of {actor.scope_id!r})."
+        )
+    return restore_locked(
+        retirement.scope_id,
+        directive_id,
+        reason,
+        restored_by=f"session:{actor.session_id}",
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+    )
+
+
+def restore_locked(
+    scope_id: str,
+    directive_id: str,
+    reason: str,
+    *,
+    restored_by: str,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> Restoration:
+    """The restore act itself, after the authority check (shared with the operator's door)."""
+    from strata.change_events import DIRECTIVE_RESTORED  # noqa: PLC0415
+
+    if not reason or not reason.strip():
+        raise ValueError("A restore needs a reason of at least one sentence.")
+    if fleet.get_scope(scope_id) is None:
+        raise ValueError(f"Scope not found: {scope_id!r}")
+    with scope_lock(scope_id):
+        retirement = record_store.retirement_for_directive(directive_id, scope_id=scope_id)
+        if retirement is None:
+            raise RestoreRefused(f"No retirement on record for {directive_id!r} in {scope_id!r}.")
+        summary = summary_store.read(scope_id)
+        if summary is None:
+            raise RestoreRefused(f"Scope {scope_id!r} has no summary to restore into.")
+        if any(d.id == directive_id for d in summary.directives):
+            raise RestoreRefused(f"{directive_id} is not retired: it is in the scope's summary.")
+        if record_store.restoration_of(retirement.id) is not None:
+            raise RestoreRefused(f"{directive_id} was already restored.")
+        saved = record_store.retired_directive_json(retirement.id)
+        directive = (
+            Directive.model_validate_json(saved)
+            if saved
+            else _rebuild_directive(record_store, retirement)
+        )
+        if directive is None:
+            raise RestoreRefused(
+                f"The text of {directive_id} was not kept when it was retired (before 1.24.0): "
+                "it cannot be restored; contribute it again."
+            )
+        conflict = _inherited_conflict_for(directive, scope_id, fleet, summary_store)
+        if conflict is not None:
+            raise RestoreRefused(conflict)
+        written = summary_store.write(
+            scope_id,
+            summary.model_copy(
+                update={
+                    "directives": [*summary.directives, directive],
+                    "updated_at": datetime.now(tz=UTC).isoformat(),
+                }
+            ),
+        )
+        from strata import memory_settings, metrics  # noqa: PLC0415
+
+        metrics.check_directive_size(
+            record_store, scope_id, written, config_path=memory_settings.project_config_path()
+        )
+        record_store.mark_retirement_restored(retirement.id, restored_by=restored_by)
+        change_id = new_change_id()
+        ids = emit_change_event(
+            fleet=fleet,
+            record_store=record_store,
+            item=directive_id,
+            kind=DIRECTIVE_RESTORED,
+            source_scope_id=scope_id,
+            before=None,
+            after=directive.content,
+            wave_ids=[change_id],
+        )
+        try:
+            record_store.record_metric_events(
+                [
+                    metrics.MetricEvent(
+                        "directive_restored",
+                        scope_id=scope_id,
+                        detail={
+                            "directive_id": directive_id,
+                            "retirement_id": retirement.id,
+                            "restored_by": restored_by,
+                            "reason": collapse(reason),
+                        },
+                    )
+                ],
+                retention_days=memory_settings.read(
+                    memory_settings.project_config_path(), memory_settings.METRICS_RETENTION_DAYS
+                ),
+            )
+        except Exception:  # noqa: BLE001 — the act stands; its metric row is best-effort
+            _logger.warning("directive_restored metric row could not be written", exc_info=True)
+        return Restoration(directive_id, scope_id, retirement.id, list(ids))
+
+
+def _rebuild_directive(record_store: RecordStore, retirement: Retirement) -> Directive | None:
+    """A directive retired before slice 4 kept no snapshot: rebuild it from its contribution
+    (its id IS the contribution id) when there is one."""
+    contribution = record_store.get_contribution(retirement.directive_id)
+    if contribution is None:
+        return None
+    return Directive(
+        id=contribution.id,
+        content=contribution.content,
+        subject=contribution.subject,
+        source_scope_id=retirement.scope_id,
+        source_skill=getattr(contribution.contributor, "skill", None),
+        created_at=contribution.created_at,
+    )
+
+
+def _inherited_conflict_for(
+    directive: Directive, scope_id: str, fleet: FleetConfig, summary_store: SummaryStore
+) -> str | None:
+    """The reason *directive* conflicts with an inherited directive, or ``None``: the same
+    mechanical check an addition meets (:func:`strata.scope_manager.inherited_conflict`)."""
+    from strata.operator import operator_memory_binding  # noqa: PLC0415
+    from strata.perspective import ancestor_directives  # noqa: PLC0415
+    from strata.scope_manager import (  # noqa: PLC0415
+        _first_inherited_conflict,
+        _inherited_directive_texts,
+        _inherited_hold_note,
+    )
+
+    inherited = _inherited_directive_texts(
+        ancestor_directives(scope_id, fleet=fleet, summary_store=summary_store),
+        operator_memory_binding(scope_id, fleet=fleet, summaries_dir=summary_store.summaries_dir),
+    )
+    hit = _first_inherited_conflict(directive.content, inherited)
+    if hit is None:
+        return None
+    inherited_id, origin, _reason = hit
+    return "Restore refused: " + _inherited_hold_note(inherited_id, origin)
 
 
 # -- the date-lapse sweep ------------------------------------------------------------------

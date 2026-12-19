@@ -78,6 +78,7 @@ from pydantic import BaseModel, Field
 from strata import binding_persist
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
+from strata import notices as _notices
 from strata import pending as _pending
 from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
@@ -2960,6 +2961,60 @@ async def strata_retire(
 
 
 # ---------------------------------------------------------------------------
+# Tool: strata_restore_directive
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+@_with_read_signal
+async def strata_restore_directive(directive_id: str, reason: str) -> dict:
+    """Restore a directive of this session's own scope that was retired, under its ORIGINAL id
+    and bytes.
+
+    Only the scope that issued the directive may restore it (a session bound to it, or the
+    operator through the CLI). The same mechanical checks an addition meets apply, the
+    inherited-conflict check included: a conflict refuses, with the reason, and nothing is
+    written. A directive that was superseded is not restored (act on its superseder). The
+    readers the retirement told get a ``directive_restored`` notice. This tool takes no scope
+    and no actor: both come from the session binding.
+
+    Args:
+        directive_id: The id of the retired directive.
+        reason: Why it is restored.
+
+    Raises:
+        RuntimeError: ``RestoreNotAuthority`` for a session of any other scope; a refusal
+            (unknown, not retired, superseded, conflict) with its reason. Nothing is written.
+    """
+    await _require_bound_or_elicit()
+    actor = _bound_actor()
+    fleet = _load_fleet()
+    from strata.forgetting import (  # noqa: PLC0415
+        RestoreNotAuthority,
+        RestoreRefused,
+        restore_directive,
+    )
+
+    try:
+        done = restore_directive(
+            directive_id,
+            reason,
+            actor,
+            fleet=fleet,
+            record_store=_record_store,
+            summary_store=_summary_store,
+        )
+    except (RestoreNotAuthority, RestoreRefused, ValueError) as exc:
+        raise RuntimeError(str(exc)) from exc
+    return {
+        "directive_id": done.directive_id,
+        "scope_id": done.scope_id,
+        "restored": True,
+        "message": f"{done.directive_id} is restored; the readers its retirement told are told.",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Tool: strata_retirement_candidates
 # ---------------------------------------------------------------------------
 
@@ -3752,6 +3807,16 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
         _record_store.mark_self_notices_shown(
             scope_id=scope_id,
             contribution_ids=[e["contribution_id"] for e in perspective["input_changes"]],
+        )
+    # Slice 4 (ADR 0020 D9): the read that DELIVERS a retire / supersede / restore notice is its
+    # acknowledgement, written for the server-derived session id. Best effort, blocks nothing.
+    if scope_id == _AGENT_SCOPE:
+        _notices.record_deliveries(
+            _record_store,
+            perspective,
+            scope_id=scope_id,
+            session_id=_AGENT_SESSION_ID,
+            config_path=_memory_settings.project_config_path(),
         )
     # What the drain could NOT bring up to date (ADR 0014 D6). Present only
     # when non-zero — the same discipline `fleet_notice` and `unbound_notice`

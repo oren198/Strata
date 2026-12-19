@@ -90,7 +90,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Literal
+from typing import Any, Literal
 
 import anthropic
 import yaml
@@ -103,6 +103,7 @@ from strata import __version__
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
+from strata import notices as _notices
 from strata import pending as _pending
 from strata.bootstrap import load_fleet_config
 from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
@@ -1187,6 +1188,16 @@ def _check_context_write(
         recorded_ids=recorded,
     )
     if finding is None:
+        new = _restore_declared_notices(
+            judgment,
+            old,
+            new,
+            scope=scope,
+            contributions=contributions,
+            config_path=config_path,
+            record_store=record_store,
+            carried=carried,
+        )
         _restore_notices(
             judgment,
             old,
@@ -1234,6 +1245,108 @@ def _restored_notice_lines(
     return []
 
 
+def _hold_unacked_declared_drops(
+    dropped: Sequence[str],
+    *,
+    candidates: Sequence[Contribution],
+    scope: Scope,
+    parsed: Any,  # noqa: ANN401
+    ids: Sequence[str],
+    old_words: int,
+    version: int,
+    config_path: object,
+    record_store: RecordStore,
+) -> None:
+    """Slice 4 (D9): a condense that drops a DECLARED notice while a scope its change event reached
+    has not yet been delivered it is held (0035 review item, "declared notice not yet
+    acknowledged"). After every audience scope has it, the drop is allowed. Past
+    ``pending_escalate_days`` the held item shows as escalated, derived when it is read
+    (:func:`strata.notices.overdue_holds`); the operator can approve it."""
+    by_id = {c.id: c for c in candidates}
+    unacked = _notices.declared_unacked(
+        record_store,
+        [by_id[i] for i in dict.fromkeys(dropped) if i in by_id],
+        config_path=config_path,  # type: ignore[arg-type]
+    )
+    if not unacked:
+        return
+    names = ", ".join(sorted(unacked))
+    waiting = sorted({u.scope_id for scopes in unacked.values() for u in scopes})
+    reason = f"{_notices.HOLD_REASON}: {names} (not yet delivered to {', '.join(waiting)})"
+    try:
+        record_store.append_held_condense(
+            scope_id=scope.id,
+            contribution_ids=list(ids),
+            new_context=parsed.new_context,
+            lineage=parsed.raw_lineage,
+            dropped_note_ids=parsed.dropped,
+            old_words=old_words,
+            new_words=words_of(parsed.new_context),
+            summary_version=version,
+            reason=reason,
+        )
+    except Exception:  # noqa: BLE001 — the hold stands; the operator item is best-effort
+        _logger.warning("held condense could not be stored", exc_info=True)
+    raise CondenseFailed("CondenseNoticeHold", reason)
+
+
+def _restore_declared_notices(
+    judgment: ScopeManagerJudgment | ScopeManagerBatchJudgment,
+    old: str,
+    new: str,
+    *,
+    scope: Scope,
+    contributions: Sequence[Contribution],
+    config_path: object,
+    record_store: RecordStore,
+    carried: set[str],
+) -> str:
+    """Slice 4 (D9), verdict path: a DECLARED notice in the old context that the new context no
+    longer represents (verbatim, or by lineage) while a reached scope has not been delivered it is
+    written back: appended to the new context, or, for a blank context, written AS the context.
+    Never a silent loss. Returns the context to keep (``new`` when nothing was lost)."""
+    candidates = record_store.list_accepted_context_contributions(scope_id=scope.id)
+    gone_ids = set(dropped_context_contribution_ids(old, new, candidates))
+    gone = [c for c in candidates if c.id in gone_ids and c.id not in carried]
+    unacked = _notices.declared_unacked(
+        record_store,
+        gone,
+        config_path=config_path,  # type: ignore[arg-type]
+    )
+    if not unacked:
+        return new
+    by_id = {c.id: c for c in gone}
+    lines = [" ".join(by_id[i].content.split()) for i in unacked]
+    text = (new.rstrip("\n") + "\n" if new.strip() else "") + "\n".join(lines)
+    judgment.new_summary = judgment.new_summary.model_copy(  # type: ignore[union-attr]
+        update={"context": text}
+    )
+    if getattr(judgment, "new_context", None) is not None:
+        judgment.new_context = text
+    _logger.warning("notice_restored: %d declared notice(s) written back", len(lines))
+    try:
+        record_store.record_metric_events(
+            [
+                _MetricEvent(
+                    _metrics.KIND_NOTICE_RESTORED,
+                    scope_id=scope.id,
+                    detail={
+                        "lines": [ln[:200] for ln in lines],
+                        "declared": True,
+                        "blank_context": not new.strip(),
+                        "words_before": words_of(new),
+                        "words_after": words_of(text),
+                        "contribution_ids": [c.id for c in contributions],
+                    },
+                )
+            ],
+            retention_days=_retention_days(),
+        )
+    except Exception:  # noqa: BLE001 — a metric must never change a write
+        _logger.warning("notice_restored metric row could not be written", exc_info=True)
+    return text
+
+
 def _restore_notices(
     judgment: ScopeManagerJudgment | ScopeManagerBatchJudgment,
     old: str,
@@ -1255,7 +1368,7 @@ def _restore_notices(
         _memory_settings.CONDENSE_NOTICE_MARKERS,
     )
     if not new.strip():
-        return  # a verdict that clears the context outright is not a rewrite to patch (known gap)
+        return  # a blank verdict is not patched with marker lines (known gap); declared: above
     lost = _condense_missing_notices(_condense_notice_lines(old, markers), new)
     if not lost:
         return
@@ -1453,6 +1566,17 @@ def _condense_first(
         carried = {i for e in parsed.lineage for i in e.sources}
         mechanical = dropped_context_contribution_ids(old, parsed.new_context, candidates)
         recorded = {*parsed.dropped, *mechanical}
+        _hold_unacked_declared_drops(
+            recorded,
+            candidates=candidates,
+            scope=scope,
+            parsed=parsed,
+            ids=ids,
+            old_words=old_words,
+            version=current.version,
+            config_path=config_path,
+            record_store=record_store,
+        )
         recorded.update(c.supersedes for c in contributions if getattr(c, "supersedes", None))
         finding = _context_guard.evaluate(
             old,
@@ -2526,12 +2650,22 @@ def _amendment_plan(
                 "end_condition": judged_condition.end_condition.model_dump_json(),
                 "evidence_contribution_id": evidence.id if evidence else None,
             }
+        held = next(
+            (
+                d
+                for d in (previous_summary.directives if previous_summary else [])
+                if d.id == directive_id
+            ),
+            None,
+        )
         resolved.append(
             {
                 "directive_id": directive_id,
                 "reason": reason,
                 "changed_circumstance": changed_circumstance,
                 "extra": extra,
+                # slice 4: the directive as it stood, so a restore brings back the same bytes
+                "directive_json": held.model_dump_json() if held is not None else None,
             }
         )
     return {
@@ -2585,6 +2719,7 @@ def _apply_amendment_effects(
             reason=item["reason"],
             changed_circumstance=item["changed_circumstance"],
             intent_id=intent_id,
+            directive_json=item.get("directive_json"),
             **item["extra"],
         )
 

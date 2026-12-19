@@ -177,7 +177,9 @@ _JUDGE_MODES: tuple[str, ...] = ("ordinary", "input_change_refresh")
 #: #198 third form). Nothing of the scope's OWN moved: the added item is
 #: already composed for every reader (ADR 0013/0015), so the only thing a
 #: `new_context` can say about it is a restatement.
-_REFRESH_ADDITION_KINDS: frozenset[str] = frozenset({"published", "amended", "directive_appended"})
+_REFRESH_ADDITION_KINDS: frozenset[str] = frozenset(
+    {"published", "amended", "directive_appended", "directive_restored"}
+)
 
 #: The kinds that REMOVE or REPLACE an input. Here the scope's own context may
 #: genuinely no longer stand — it may be asserting something its inputs no

@@ -243,6 +243,12 @@ CONDENSE_NOTICE_MARKERS = register(
     )
 )
 
+# -- slice 4: acknowledgements -----------------------------------------------------------------
+
+#: A perspective read that delivers a retire / supersede / restore notice records it per session.
+#: Off: no rows, and the checks that wait for acknowledgement treat every reader as acked.
+ACKNOWLEDGEMENTS = register(SettingSpec("acknowledgements", "notices", True, "bool"))
+
 # -- slice 2b: monitoring ----------------------------------------------------------------------
 
 MEMORY_HEALTH_FAILURES = register(
