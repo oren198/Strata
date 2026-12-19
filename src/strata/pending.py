@@ -36,6 +36,7 @@ from typing import Any
 from strata import health as _health
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
+from strata import notices as _notices
 from strata.record_store import PendingNoticeInput
 
 #: The characters of a contribution's text shown in an item's ``about``.
@@ -562,13 +563,28 @@ def dismiss_pending(
 # -- the operator and stats surfaces --------------------------------------------------------------
 
 
-def operator_pending(record_store: Any, *, scope_id: str | None = None) -> list[dict[str, str]]:  # noqa: ANN401
+def operator_pending(
+    record_store: Any,  # noqa: ANN401
+    *,
+    scope_id: str | None = None,
+    now: datetime | None = None,
+) -> list[dict[str, str]]:
     """The escalated items still open, for ``strata operator pending``."""
     out = []
     for row in record_store.list_pending_escalations(scope_id=scope_id):
         item = _item_state(record_store, row["item_id"])
         if item is not None:
             out.append({**row, **item})
+    # slice 4: a declared-notice hold past pending_escalate_days is escalated by being read, with
+    # no retry or sweep needed (never blocks indefinitely)
+    out.extend(
+        _notices.overdue_holds(
+            record_store,
+            scope_id=scope_id,
+            config_path=_memory_settings.project_config_path(),
+            now=now,
+        )
+    )
     return out
 
 
@@ -653,7 +669,14 @@ def pending_report(
         ages.extend(health_ages)
     escalated = conn.execute(
         f"SELECT COUNT(*) AS n FROM pending_escalations WHERE 1 = 1{where}", params
-    ).fetchone()["n"]
+    ).fetchone()["n"] + len(
+        _notices.overdue_holds(
+            record_store,
+            scope_id=scope_id,
+            config_path=_memory_settings.project_config_path(),
+            now=now,
+        )
+    )
     return {
         "open_by_kind": open_by_kind,
         "open_total": sum(open_by_kind.values()),

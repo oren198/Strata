@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -165,4 +165,48 @@ def declared_unacked(
         pending = unacked_scopes(record_store, contribution, config_path=config_path)
         if pending:
             out[contribution.id] = pending
+    return out
+
+
+def overdue_holds(
+    record_store: Any,  # noqa: ANN401
+    *,
+    scope_id: str | None = None,
+    config_path: Path | None = None,
+    now: datetime | None = None,
+) -> list[dict[str, str]]:
+    """The held condenses a declared notice holds that are ESCALATED, derived at read time.
+
+    A hold is escalated when some scope its notice reached still has had it delivered to no
+    session after ``pending_escalate_days`` (0 never). Nothing is stored and nothing waits for a
+    retry or a sweep: whoever lists the operator's items sees it. Rows are
+    ``{item_id, scope_id, kind, reason, escalated_at, since, text}``."""
+    days = _settings.read(config_path, _settings.PENDING_ESCALATE_DAYS)
+    if not days or not acknowledgements_on(config_path):
+        return []
+    now = now or datetime.now(tz=UTC)
+    out: list[dict[str, str]] = []
+    for held in record_store.list_held_condenses(scope_id=scope_id, disposition="held"):
+        if not held.reason.startswith(HOLD_REASON):
+            continue
+        waiting: list[UnackedScope] = []
+        for note_id in held.dropped_note_ids:
+            note = record_store.get_contribution(note_id)
+            if note is not None:
+                waiting += unacked_scopes(record_store, note, config_path=config_path)
+        if not escalation_due(waiting, config_path=config_path, now=now):
+            continue
+        since = min(u.since for u in waiting)
+        due = (_utc(since) + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        out.append(
+            {
+                "item_id": held.id,
+                "scope_id": held.scope_id,
+                "kind": "held_condense",
+                "reason": "days",
+                "escalated_at": due,
+                "since": held.created_at,
+                "text": held.reason,
+            }
+        )
     return out

@@ -110,6 +110,15 @@ def list_held(
                 requester=request.actor_session_id,
             )
         )
+    from strata import memory_settings as _ms  # noqa: PLC0415
+    from strata import notices as _notices  # noqa: PLC0415
+
+    overdue = {
+        row["item_id"]
+        for row in _notices.overdue_holds(
+            record_store, scope_id=scope_id, config_path=_ms.project_config_path(), now=now
+        )
+    }
     for condense in record_store.list_held_condenses(scope_id=scope_id, disposition=HELD):
         items.append(
             HeldItem(
@@ -119,7 +128,8 @@ def list_held(
                 condense.created_at,
                 f"a condensed context of {condense.new_words} words (from {condense.old_words}) "
                 f"for the pending contribution(s) {', '.join(condense.contribution_ids)}: "
-                f"{condense.reason}",
+                f"{condense.reason}"
+                + (" [ESCALATED: unacknowledged past the limit]" if condense.id in overdue else ""),
             )
         )
     items.sort(key=lambda item: _parse(item.held_at))

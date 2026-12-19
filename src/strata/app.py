@@ -1260,7 +1260,8 @@ def _hold_unacked_declared_drops(
     """Slice 4 (D9): a condense that drops a DECLARED notice while a scope its change event reached
     has not yet been delivered it is held (0035 review item, "declared notice not yet
     acknowledged"). After every audience scope has it, the drop is allowed. Past
-    ``pending_escalate_days`` the held item escalates to the operator, who can approve it."""
+    ``pending_escalate_days`` the held item shows as escalated, derived when it is read
+    (:func:`strata.notices.overdue_holds`); the operator can approve it."""
     by_id = {c.id: c for c in candidates}
     unacked = _notices.declared_unacked(
         record_store,
@@ -1273,7 +1274,7 @@ def _hold_unacked_declared_drops(
     waiting = sorted({u.scope_id for scopes in unacked.values() for u in scopes})
     reason = f"{_notices.HOLD_REASON}: {names} (not yet delivered to {', '.join(waiting)})"
     try:
-        held = record_store.append_held_condense(
+        record_store.append_held_condense(
             scope_id=scope.id,
             contribution_ids=list(ids),
             new_context=parsed.new_context,
@@ -1284,13 +1285,6 @@ def _hold_unacked_declared_drops(
             summary_version=version,
             reason=reason,
         )
-        if _notices.escalation_due(
-            [u for scopes in unacked.values() for u in scopes],
-            config_path=config_path,  # type: ignore[arg-type]
-        ):
-            record_store.escalate_pending(
-                item_id=held.id, scope_id=scope.id, kind="held_review", reason="days"
-            )
     except Exception:  # noqa: BLE001 — the hold stands; the operator item is best-effort
         _logger.warning("held condense could not be stored", exc_info=True)
     raise CondenseFailed("CondenseNoticeHold", reason)
@@ -2656,12 +2650,22 @@ def _amendment_plan(
                 "end_condition": judged_condition.end_condition.model_dump_json(),
                 "evidence_contribution_id": evidence.id if evidence else None,
             }
+        held = next(
+            (
+                d
+                for d in (previous_summary.directives if previous_summary else [])
+                if d.id == directive_id
+            ),
+            None,
+        )
         resolved.append(
             {
                 "directive_id": directive_id,
                 "reason": reason,
                 "changed_circumstance": changed_circumstance,
                 "extra": extra,
+                # slice 4: the directive as it stood, so a restore brings back the same bytes
+                "directive_json": held.model_dump_json() if held is not None else None,
             }
         )
     return {
@@ -2715,6 +2719,7 @@ def _apply_amendment_effects(
             reason=item["reason"],
             changed_circumstance=item["changed_circumstance"],
             intent_id=intent_id,
+            directive_json=item.get("directive_json"),
             **item["extra"],
         )
 

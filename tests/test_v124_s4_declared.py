@@ -138,8 +138,9 @@ def test_the_hold_escalates_to_the_operator_after_the_days(w) -> None:
     with pytest.raises(JudgeUnavailable):
         w.contribute()
     (row,) = _held(w)
-    escalated = {e["item_id"] for e in w.rs.list_pending_escalations(scope_id=w.scope_id)}
-    assert row.id in escalated
+    from strata import pending
+
+    assert row.id in {r["item_id"] for r in pending.operator_pending(w.rs, scope_id=w.scope_id)}
 
 
 def test_a_young_hold_is_not_escalated(w) -> None:
@@ -148,7 +149,9 @@ def test_a_young_hold_is_not_escalated(w) -> None:
     w.condense_script = [resp(condensed(400, dropped=(note.id,)))]
     with pytest.raises(JudgeUnavailable):
         w.contribute()
-    assert w.rs.list_pending_escalations(scope_id=w.scope_id) == []
+    from strata import pending
+
+    assert pending.operator_pending(w.rs, scope_id=w.scope_id) == []
 
 
 def test_the_setting_off_treats_every_reader_as_acked(w, tmp_path) -> None:
