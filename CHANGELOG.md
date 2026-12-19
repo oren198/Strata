@@ -9,6 +9,16 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Changed
 
+- **A cut-off judge answer is retried once, then fails by name** (ADR 0020 slice 2a). An answer that stopped at
+  its output limit used to be read as an empty answer ("decision None") and could collapse a scope's context.
+  The engine now repeats the request once with `judge_retry_max_tokens` (default 8192, `[judge]`; 0 never
+  retries); a second cut-off fails the judgment as `JudgeOutputTruncated` and the contribution stays pending.
+- **A context rewrite that loses the context is held** (ADR 0020 slice 2a). A write that drops at least
+  `context_loss_min_words` (100) words and lands below `context_loss_floor` (0.5) of the smaller of the old
+  context and the budget, or loses notes the old context rested on with no recorded drop, is held:
+  nothing is applied, the contribution stays pending (`ContextLossHold`). Metric rows
+  `judge_output_truncated`, `judge_retry_higher_limit` and `context_loss_hold`, counted by `strata stats memory`.
+
 - **The word budget counts the context only** (ADR 0020 D4). A scope's directives are never trimmed to fit
   `summary_max_words`, so they no longer count against it: the overflow re-ask fires on the context alone, and its
   text says so. The two budget lines in the judge prompt say "context only". The description suggestion still

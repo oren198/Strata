@@ -1087,6 +1087,7 @@ def _default_draft_fn(
     if not api_key or not transcript_tail.strip():
         return None
     try:
+        from strata import memory_settings  # noqa: PLC0415
         from strata.judge_usage import metered_messages_create  # noqa: PLC0415
         from strata.settings import construct_judge_client  # noqa: PLC0415
 
@@ -1107,6 +1108,9 @@ def _default_draft_fn(
                 ],
             },
             provider=provider,
+            retry_max_tokens=memory_settings.read(
+                memory_settings.project_config_path(), memory_settings.JUDGE_RETRY_MAX_TOKENS
+            ),
         )
     except Exception as exc:  # noqa: BLE001 — drafting is best-effort
         _logger.debug("freshness evaluator draft call failed: %s", exc)
