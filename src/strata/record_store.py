@@ -1914,6 +1914,17 @@ class RecordStore:
             )
         return cursor.rowcount == 1
 
+    def close_resubmitted_notice(self, notice_id: str, *, note: str | None = None) -> bool:
+        """Move a ``resubmitted`` notice to ``acted``: its new contribution was admitted."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE pending_notices SET state = 'acted', resolved_at = datetime('now'), "
+                "resolved_note = COALESCE(?, resolved_note) "
+                "WHERE id = ? AND state = 'resubmitted'",
+                (note, notice_id),
+            )
+        return cursor.rowcount == 1
+
     def close_pending_notices_for_contribution(
         self, contribution_id: str, *, state: str = "acted", note: str | None = None
     ) -> int:

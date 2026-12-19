@@ -1496,7 +1496,33 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `candidate_disuse_days` | `[forgetting]` | 60 | 1 | A directive not acted on for this long opens a `disuse` retirement candidate. |
 | `date_near_days` | `[forgetting]` | 7 | 0 | A directive whose end date is within this many days opens a `date_near` candidate. |
 | `attribution_reask` | `[judge]` | 1 | 0 | Re-asks when the judge writes an operator attribution nobody gave, before the engine keeps the contribution verbatim. 0 goes straight to keeping it verbatim. |
+| `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
+| `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |
+| `pending_escalate_days` | `[pending]` | 7 | 0 | An item still open after this many days escalates. 0 never escalates by days. |
 <!-- settings-table:end -->
+
+## The pending list (1.24.0)
+
+A scope's perspective starts with ONE `pending` list, every session, until each item is handled.
+It is absent when nothing is pending, so a quiet scope's perspective is unchanged. Each item has
+`id`, `kind`, `since`, `about`, `reason` (verbatim) and `how_to_handle`. Kinds, in list order:
+`declined` and `not_stored` (a contribution of this scope that a judge declined, or admitted
+without storing anything; written whichever scope judged it, newest first), `retire_proposal`
+(a judge's proposal to retire one of your directives; the directive carries a `flagged` entry and
+still binds), `suggested_wording`, and `held_review` (waiting for the operator, read-only).
+`count`, `shown`, `more` say how much was cut by `pending_shown_max`.
+
+- `strata_contribute(..., answers_pending=<item id>)` (optional): the item becomes `resubmitted`
+  when the new contribution is recorded, and `acted` if that contribution is then admitted. A
+  decline leaves it `resubmitted` and files its own new item.
+- `strata_dismiss_pending(item_id, reason)`: `reason` is required; only a session bound to the
+  item's scope may dismiss a `declined`, `not_stored` or `suggested_wording` item. Retirement
+  proposals are handled with `strata_dismiss_candidate` / `strata_retire`.
+- Escalation: an item open after `pending_escalate_sessions` distinct sessions were shown it, or
+  `pending_escalate_days` days, whichever comes first, is escalated and recorded. It stays in the
+  scope's list. `strata operator pending [--scope ID] [--json]` lists the escalated items.
+- `strata stats memory` has a pending section: open count by kind, median open age, escalated.
+- Declines from before 1.24.0 are not listed.
 
 The summary budget (`summary_max_words`) counts a scope's context only: directives are never trimmed
 to fit it. A scope's own directives are watched by the two size levels above instead. The alerts

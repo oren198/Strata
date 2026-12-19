@@ -259,21 +259,9 @@ def build_pending(
     cap = _memory_settings.read(config_path, _memory_settings.PENDING_SHOWN_MAX)
     shown = items if cap == 0 else items[:cap]
     try:
-        if record_shown:
-            escalated = _escalate(
-                record_store,
-                scope_id,
-                items,
-                config_path=config_path,
-                now=now,
-                session_id=session_id,
-            )
-        else:  # a viewer (the Console) writes nothing: it only shows what already escalated
-            escalated = {
-                row["item_id"]: {"at": row["escalated_at"], "reason": row["reason"]}
-                for row in record_store.list_pending_escalations(scope_id=scope_id)
-            }
         if record_shown and session_id:
+            # Shown FIRST: the read that shows an item to its Nth distinct session is the one
+            # that escalates it.
             first = record_store.pending_shown_info([item["id"] for item in shown])
             record_store.record_pending_shown(
                 scope_id=scope_id, item_ids=[item["id"] for item in shown], session_id=session_id
@@ -293,6 +281,20 @@ def build_pending(
                 ],
                 config_path,
             )
+        if record_shown:
+            escalated = _escalate(
+                record_store,
+                scope_id,
+                items,
+                config_path=config_path,
+                now=now,
+                session_id=session_id,
+            )
+        else:  # a viewer (the Console) writes nothing: it only shows what already escalated
+            escalated = {
+                row["item_id"]: {"at": row["escalated_at"], "reason": row["reason"]}
+                for row in record_store.list_pending_escalations(scope_id=scope_id)
+            }
     except Exception as exc:  # noqa: BLE001
         _metrics.log_failure_once("the pending list bookkeeping", exc)
         escalated = {}
@@ -410,19 +412,27 @@ def resolve_resubmitted(
     agent_scope: str,
     session_id: str | None,
     config_path: Path | None,
+    decision: str | None = None,
 ) -> None:
-    """Mark *notice_id* ``resubmitted`` (the new contribution is recorded) and write its D17 row."""
+    """Mark *notice_id* ``resubmitted`` (the new contribution is recorded) and write its D17 row.
+
+    When the new contribution was then ADMITTED (*decision* is an accept and the judgment is not
+    held for the operator), the notice moves on to ``acted``. If it was declined the notice stays
+    ``resubmitted``, and the new decline has its own notice."""
     notice = record_store.get_pending_notice(notice_id)
     if notice is None:
         return
-    if record_store.resolve_pending_notice(
+    if not record_store.resolve_pending_notice(
         notice_id, state="resubmitted", note=new_contribution_id
     ):
-        _emit(
-            record_store,
-            [handled_event(agent_scope, session_id, notice_id, notice.kind, "resubmitted")],
-            config_path,
-        )
+        return
+    events = [handled_event(agent_scope, session_id, notice_id, notice.kind, "resubmitted")]
+    if decision is not None and decision != "decline":
+        judgment = record_store.get_judgment(new_contribution_id)
+        if judgment is not None and getattr(judgment, "disposition", None) != "held":
+            record_store.close_resubmitted_notice(notice_id, note=new_contribution_id)
+            events.append(handled_event(agent_scope, session_id, notice_id, notice.kind, "acted"))
+    _emit(record_store, events, config_path)
 
 
 def dismiss_pending(

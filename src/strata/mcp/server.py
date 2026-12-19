@@ -2767,6 +2767,7 @@ async def strata_contribute(
             _record_store,
             answers_pending,
             new_contribution_id=outcome.contribution_id,
+            decision=outcome.decision,
             agent_scope=agent_scope,
             session_id=agent_session_id,
             config_path=_memory_settings.project_config_path(),

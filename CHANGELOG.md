@@ -26,6 +26,17 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   (`attribution_reask_counts.*`, `cited_decline_counts.*`, `invented_attribution_counts.*`, `admit_counts.*`).
   `strata stats memory [--since DAYS] [--scope ID] [--json]` prints per-kind totals and the open size alerts. A
   metrics write that fails is logged once and never fails a judgment or a read.
+- **The pending list** (ADR 0020 D2/D11/D17, migration 0034). A scope's perspective now starts with ONE `pending`
+  list, every session, until each item is handled: contributions of its own that a judge declined (whichever scope
+  judged them) or admitted without storing anything, a judge's proposals to retire its directives (the directive
+  carries a `flagged` entry and still binds), suggested wordings, and items held for the operator (read-only). With
+  nothing pending the key is absent and the perspective is unchanged. `strata_contribute` takes an optional
+  `answers_pending`; the new tool `strata_dismiss_pending(item_id, reason)` needs a reason and a session bound to the
+  item's scope. An item left open for `pending_escalate_sessions` (3) distinct sessions or `pending_escalate_days`
+  (7) days escalates and is listed by `strata operator pending`; the operator digest that carries these comes in
+  slice 5. `strata stats memory` gains a pending section. **Declines from before 1.24.0 are not listed.** New
+  settings: `[pending]` `pending_shown_max` (20), `pending_escalate_sessions` (3), `pending_escalate_days` (7). The
+  session-start hook adds one fixed sentence pointing at the list.
 - **New memory settings** in `.strata/config.toml`, each documented in the README's settings table with its default:
   `[memory]` `directive_warn_words`, `directive_alert_words`, `alert_oldest_listed`; `[metrics]`
   `metrics_retention_days`; `[forgetting]` `candidate_age_days`, `candidate_disuse_days`, `date_near_days`;
