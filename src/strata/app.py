@@ -101,6 +101,7 @@ from pydantic import BaseModel, Field, field_validator, model_serializer
 from strata import __version__
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
+from strata import pending as _pending
 from strata.bootstrap import load_fleet_config
 from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
 from strata.change_events import emit as emit_change_event
@@ -1315,6 +1316,7 @@ def _judge_and_record(
             directive_proposals=_proposal_inputs(judgment, contribution.id),
             metric_events=judgment.metric_events,
             metrics_retention_days=_retention_days(),
+            pending_notices=_pending.notices_for_judgment(judgment),
         )
 
     # ADR 0017 P4: the correction's fan-out, split on who authored it.
@@ -2408,6 +2410,11 @@ def _judge_batch_and_record(
                 else ()
             ),
             metrics_retention_days=_retention_days(),
+            pending_notices=(
+                []
+                if verdict.contribution_id in held_ids
+                else _pending.notices_for_verdict(batch, verdict)
+            ),
         )
 
     amend = _batch_without_held(
@@ -4535,7 +4542,18 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         composed["token_estimate_method"] = "characters divided by 4 — an estimate, not a tokenizer"
         # A conflicting own directive's ``annotation`` is written by the core
         # onto the self layer (perspective.py). This route does not compute one.
-        return composed
+        # Slice 3: the same pending block the MCP read returns, first, and the flagged marks. The
+        # Console is a viewer, not a session: it records nothing as shown and escalates nothing.
+        _pending.apply_flagged(composed, _pending.flagged_marks(record_store, scope_id))
+        block = _pending.build_pending(
+            record_store,
+            scope_id,
+            session_id=None,
+            config_path=_memory_settings.project_config_path(),
+            directive_content=_pending.self_directive_content(composed),
+            record_shown=False,
+        )
+        return _pending.with_pending_first(composed, block)
 
     # -----------------------------------------------------------------------
     # GET /scopes/{scope_id}/operator-evidence

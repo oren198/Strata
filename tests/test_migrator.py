@@ -115,6 +115,7 @@ def test_full_chain_drops_fleet_tables_and_preserves_record(tmp_path: Path) -> N
         "0031_judge_proposal.sql",
         "0032_directive_proposals.sql",
         "0033_metrics_events.sql",
+        "0034_pending_list.sql",
     ]
 
     # Fleet tables gone.
@@ -396,6 +397,7 @@ def test_idempotent_reapply(tmp_path: Path) -> None:
         "0031_judge_proposal.sql",
         "0032_directive_proposals.sql",
         "0033_metrics_events.sql",
+        "0034_pending_list.sql",
     ]
 
     second = run_migrations(db_path, migrations_dir=migrations_dir)
@@ -625,6 +627,7 @@ def test_crash_at_tracking_insert_rolls_back_script_too(
         "0031_judge_proposal.sql",
         "0032_directive_proposals.sql",
         "0033_metrics_events.sql",
+        "0034_pending_list.sql",
     ]
 
 
@@ -1013,6 +1016,7 @@ def test_0011_preserves_change_events_written_before_it(tmp_path: Path) -> None:
         "0031_judge_proposal.sql",
         "0032_directive_proposals.sql",
         "0033_metrics_events.sql",
+        "0034_pending_list.sql",
     ]
 
     conn = sqlite3.connect(db_path)

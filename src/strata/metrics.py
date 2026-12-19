@@ -242,6 +242,8 @@ def memory_report(
 ) -> dict[str, Any]:
     """What ``strata stats memory`` prints: per-kind totals over the window, plus the open
     own-directive size alerts (scopes currently above a level). Read-only."""
+    from strata.pending import pending_report  # noqa: PLC0415 — pending imports this module
+
     alerts = record_store.list_open_size_alerts()
     if scope_id is not None:
         alerts = [a for a in alerts if a["scope_id"] == scope_id]
@@ -255,6 +257,7 @@ def memory_report(
             )
         ],
         "open_size_alerts": alerts,
+        "pending": pending_report(record_store, scope_id=scope_id),
     }
 
 
@@ -279,4 +282,14 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
             )
     else:
         lines.append("  none")
+    pending = report.get("pending")
+    if pending is not None:
+        lines += ["", "Pending list (D17):"]
+        if pending["open_total"]:
+            kinds = ", ".join(f"{k} {n}" for k, n in sorted(pending["open_by_kind"].items()))
+            lines.append(f"  open {pending['open_total']} ({kinds})")
+            lines.append(f"  median open age {pending['median_open_age_days']} days")
+        else:
+            lines.append("  open 0")
+        lines.append(f"  escalated {pending['escalated']}")
     return "\n".join(lines)

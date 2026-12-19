@@ -46,7 +46,8 @@ SESSION_START_MESSAGE = (
     "substantive answer, call strata_read_perspective to read your "
     "perspective. If it reports this session is not bound, ask the user "
     "which scope this session should act as{scopes}, then call strata_bind "
-    "with their answer."
+    "with their answer. Your perspective starts with a pending list: handle those "
+    "items before other work."
 )
 
 
