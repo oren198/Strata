@@ -1408,7 +1408,10 @@ def _condense_first(
         except Exception as exc:  # noqa: BLE001 — any slip is a named condense failure
             name = type(exc).__name__
             raise CondenseFailed(
-                "CondenseUnreadable" if name == "_NoToolUseBlock" else name, str(exc)
+                "CondenseUnreadable"
+                if name in ("_NoToolUseBlock", "JSONDecodeError") or isinstance(exc, ValueError)
+                else name,
+                str(exc),
             ) from exc
         proposal = answer.get("new_context") if isinstance(answer, dict) else None
         if required and isinstance(proposal, str) and proposal.strip():

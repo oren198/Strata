@@ -42,6 +42,11 @@ class CondenseWorld(OutcomeWorld):
 
     def __init__(self, root):  # noqa: ANN001, ANN204
         super().__init__(root)
+        # condense-first is OFF by default in 1.24: these tests turn it on explicitly
+        self.config_on = self.root / ".strata" / "config_on.toml"
+        self.config_on.parent.mkdir(parents=True, exist_ok=True)
+        self.config_on.write_text("[memory]\ncondense_enabled = true\n")
+        self.manager.config_path = self.config_on
         self.condense_script: list[object] = []
         self.order: list[str] = []
         self._condense_calls = 0

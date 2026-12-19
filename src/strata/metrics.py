@@ -385,6 +385,8 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
                 f"waiting {st['waiting']}; context {words}; "
                 f"over-budget streak {st['over_budget_streak']}"
             )
+            if st.get("over_budget_hint"):
+                lines.append(f"    {st['over_budget_hint']}")
             cp = st.get("last_partial")
             if cp is not None:
                 lines.append(

@@ -175,13 +175,13 @@ def test_the_label_prefix_is_ignored_and_matching_is_case_insensitive_on_whole_w
 
 
 def test_an_empty_marker_list_switches_the_check_off_and_a_custom_list_replaces_it(w):
-    _config(w, "[memory]\ncondense_notice_markers = []\n")
+    _config(w, "[memory]\ncondense_enabled = true\ncondense_notice_markers = []\n")
     w.set_context(_context(RETIRED))
     w.condense_script = [resp(_answer("status"))]
     w.script = [resp(verdict("accept_as_context", text(30, "v")))]
     w.contribute()
     assert w.order.count(CONDENSE) == 1 and not _held(w)
-    _config(w, '[memory]\ncondense_notice_markers = ["decommissioned"]\n')
+    _config(w, '[memory]\ncondense_enabled = true\ncondense_notice_markers = ["decommissioned"]\n')
     w.reset_calls()
     old = _context("the gateway was decommissioned in May")
     w.set_context(old)
@@ -346,7 +346,7 @@ def test_the_fits_check_stays_at_the_budget_so_an_answer_between_target_and_budg
 
 def test_the_target_ratio_setting_default_override_and_bad_values(w, tmp_path):
     assert ms.read(None, ms.CONDENSE_TARGET_RATIO) == 0.8
-    _config(w, "[memory]\ncondense_target_ratio = 0.5\n")
+    _config(w, "[memory]\ncondense_enabled = true\ncondense_target_ratio = 0.5\n")
     w.set_context(text(900))
     w.condense_script = [resp(condensed(240))]
     w.script = [resp(verdict("accept_as_context", text(250, "v")))]

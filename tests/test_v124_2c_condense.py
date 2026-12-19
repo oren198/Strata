@@ -160,7 +160,9 @@ def test_the_condense_floor_is_005_of_the_budget(w, words, held):
 
 
 def test_the_condense_floor_setting_changes_what_is_held(w):
-    _config(w, "[memory]\ncondense_loss_floor = 0.4\n")  # 200 words at a 500 budget
+    _config(
+        w, "[memory]\ncondense_enabled = true\ncondense_loss_floor = 0.4\n"
+    )  # 200 words at a 500 budget
     w.set_context(text(900))
     w.condense_script = [resp(condensed(150))]
     assert _fails(w).error_class == "CondenseFailed"
@@ -399,7 +401,7 @@ def test_condense_max_tokens_default_and_override(w, tmp_path):
     w.script = [resp(verdict())]
     w.contribute()
     assert w.condense_calls()[0]["max_tokens"] == 8192
-    _config(w, "[judge]\ncondense_max_tokens = 3000\n")
+    _config(w, "[memory]\ncondense_enabled = true\n[judge]\ncondense_max_tokens = 3000\n")
     w.set_context(text(700))
     w.condense_script = [resp(condensed(400))]
     w.contribute()
@@ -414,14 +416,14 @@ def test_condense_max_tokens_bad_value_falls_back(tmp_path):
 
 
 def test_condense_enabled_default_override_and_bad_value(tmp_path):
-    assert ms.read(None, ms.CONDENSE_ENABLED) is True
+    assert ms.read(None, ms.CONDENSE_ENABLED) is False  # off by default in 1.24
     assert ms.CONDENSE_ENABLED.section == "memory"
     cfg = tmp_path / ".strata" / "config.toml"
     cfg.parent.mkdir()
-    cfg.write_text("[memory]\ncondense_enabled = false\n")
-    assert ms.read(cfg, ms.CONDENSE_ENABLED) is False
-    cfg.write_text('[memory]\ncondense_enabled = "no"\n')
+    cfg.write_text("[memory]\ncondense_enabled = true\n")
     assert ms.read(cfg, ms.CONDENSE_ENABLED) is True
+    cfg.write_text('[memory]\ncondense_enabled = "yes"\n')
+    assert ms.read(cfg, ms.CONDENSE_ENABLED) is False
 
 
 def test_condense_loss_floor_default_override_and_bad_value(tmp_path):

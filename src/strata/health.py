@@ -170,6 +170,9 @@ def open_item(
             "judged again; nothing is lost. If this continues, tell the operator."
         )
         since = counted[-1]["at"]
+    hint = over_budget_hint(record_store, scope_id)
+    if hint is not None:
+        reason = f"{reason} {hint['text']}"
     return {
         "id": item_id(scope_id, ep["last_success_id"]),
         "since": since,
@@ -180,6 +183,33 @@ def open_item(
             "context_loss_holds": len(ep["holds"]),
             "last_success_at": ep["last_success_at"],
         },
+    }
+
+
+def over_budget_hint(
+    record_store: Any,  # noqa: ANN401
+    scope_id: str,
+) -> dict[str, Any] | None:
+    """When the scope's latest ``context_size`` row is over its budget: ``{words, budget, text}``,
+    where text is what the operator should do about it. ``None`` when within budget (or unknown)."""
+    try:
+        rows = record_store.list_metric_events(
+            kind=_metrics.KIND_CONTEXT_SIZE, scope_id=scope_id, descending=True, limit=1
+        )
+    except Exception:  # noqa: BLE001 — an unreadable metrics table shows no hint
+        return None
+    detail = (rows[0]["detail"] or {}) if rows else {}
+    if not detail.get("over"):
+        return None
+    words, budget = detail.get("words"), detail.get("budget")
+    return {
+        "words": words,
+        "budget": budget,
+        "text": (
+            f"Your scope's memory is over its word budget ({words} of {budget} words). Tell the "
+            f"operator: raising STRATA_SUMMARY_MAX_WORDS above {words} lets contributions be "
+            "judged again."
+        ),
     }
 
 
@@ -275,6 +305,7 @@ def scope_stats(
             break
     partials, last_partial = partial_streak(record_store, scope_id)
     return {
+        "over_budget_hint": (over_budget_hint(record_store, scope_id) or {}).get("text"),
         "last_condense": last_condense,
         "last_partial": last_partial,
         "partial_streak": partials,

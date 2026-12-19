@@ -118,7 +118,9 @@ def test_known_gap_a_verdict_that_clears_the_context_outright_is_not_patched(w):
 def test_the_notice_check_follows_the_markers_setting(w):
     cfg = w.root / ".strata"
     cfg.mkdir(exist_ok=True)
-    (cfg / "config.toml").write_text("[memory]\ncondense_notice_markers = []\n")
+    (cfg / "config.toml").write_text(
+        "[memory]\ncondense_enabled = true\ncondense_notice_markers = []\n"
+    )
     w.manager.config_path = cfg / "config.toml"
     w.set_context(_with_notice(300))
     new = text(280, "v")
@@ -315,7 +317,9 @@ def test_the_partial_min_shrink_setting_default_override_and_bad_values(w, tmp_p
     # a stricter value turns the 1000-of-1741 partial (42.6%) into a failure
     c = w.root / ".strata"
     c.mkdir(exist_ok=True)
-    (c / "config.toml").write_text("[memory]\ncondense_partial_min_shrink = 0.5\n")
+    (c / "config.toml").write_text(
+        "[memory]\ncondense_enabled = true\ncondense_partial_min_shrink = 0.5\n"
+    )
     w.manager.config_path = c / "config.toml"
     w.set_context(text(1741))
     w.condense_script = [resp(condensed(1000)), resp(condensed(1000))]
@@ -332,3 +336,60 @@ def test_line_labels_in_dropped_note_ids_do_not_fail_the_condense(w):
     w.script = [resp(verdict("accept_as_context", None))]
     w.contribute()
     assert not w.rows("condense_failed") and len(w.context().split()) == 300
+
+
+# -- the off-by-default release: the operator's way out, a named unreadable answer ------------
+
+
+def test_condense_is_off_by_default_in_1_24():
+    assert ms.read(None, ms.CONDENSE_ENABLED) is False
+
+
+def test_a_malformed_condense_answer_is_the_named_unreadable(w):
+    import json
+
+    w.condense_script = [json.JSONDecodeError("Expecting value", "{", 1)]
+    w.set_context(text(900))
+    err = _fails(w)
+    assert "CondenseUnreadable" in str(err)
+    assert w.rows("condense_failed")[0]["detail"]["cause"] == "CondenseUnreadable"
+
+
+def test_the_health_item_and_the_stats_mirror_name_n_b_and_the_setting_when_over_budget(w):
+    w.set_context(text(900))
+    w.condense_script = [resp(_answer(text(700, "z"))), resp(_answer(text(700, "z")))]
+    assert "CondenseOverBudget" in str(_fails(w))
+    w.set_context(text(900))  # the scope's context is still over its budget
+    w.rs.record_metric_events(
+        [
+            _metric("context_size", w.scope_id, {"words": 900, "budget": 500, "over": True}),
+        ],
+        retention_days=30,
+    )
+    for _ in range(2):
+        w.condense_script = [resp(_answer(text(700, "z"))), resp(_answer(text(700, "z")))]
+        _fails(w)
+    (item,) = _health(w)
+    assert (
+        "(900 of 500 words)" in item["reason"]
+        and "STRATA_SUMMARY_MAX_WORDS above 900" in item["reason"]
+    )
+    report = memory_report(w.rs, since_days=30, now=datetime.now(UTC))
+    hint = report["scopes"][w.scope_id]["over_budget_hint"]
+    assert "900 of 500" in hint and "STRATA_SUMMARY_MAX_WORDS" in hint
+    assert hint in format_memory_report(report)
+
+
+def test_no_hint_when_the_context_is_within_budget(w):
+    w.set_context(text(300))
+    w.script = [resp(verdict("accept_as_context", text(310, "v")))]
+    w.contribute()
+    report = memory_report(w.rs, since_days=30, now=datetime.now(UTC))
+    assert report["scopes"][w.scope_id]["over_budget_hint"] is None
+    assert "STRATA_SUMMARY_MAX_WORDS" not in format_memory_report(report)
+
+
+def _metric(kind: str, scope_id: str, detail: dict):  # noqa: ANN202
+    from strata.metrics import MetricEvent
+
+    return MetricEvent(kind, scope_id=scope_id, detail=detail)
