@@ -638,6 +638,44 @@ def _publications_relied_on(
     return found
 
 
+#: A scope-facing reason that shares this many words in a row with a sibling's rule is a quote.
+_SHINGLE = 6
+
+
+def _norm_words(text: str) -> list[str]:
+    return re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split()
+
+
+def _quotes_a_sibling(reason: str, universe: dict[str, dict[str, Any]]) -> bool:
+    words = _norm_words(reason)
+    grams = {tuple(words[i : i + _SHINGLE]) for i in range(len(words) - _SHINGLE + 1)}
+    if not grams:
+        return False
+    for item in universe.values():
+        if item["rel"] != "sibling":
+            continue
+        rule = _norm_words(item["text"])
+        if grams & {tuple(rule[i : i + _SHINGLE]) for i in range(len(rule) - _SHINGLE + 1)}:
+            return True
+    return False
+
+
+def _scope_facing_text(
+    finding: dict[str, Any],
+    kept: list[str],
+    sibling_ids: list[str],
+    universe: dict[str, dict[str, Any]],
+) -> tuple[str, str]:
+    """The reason and the candidate note a SCOPE is shown (ADR 0020 D5: it quotes only what its own
+    perspective holds). The judge saw the siblings' rules, so its free text could carry them back:
+    a finding that cited a sibling id, or whose reason shares a 6-word run with a sibling's rule,
+    gets a fixed text instead. The operator's report keeps the full reason."""
+    if sibling_ids or _quotes_a_sibling(finding["reason"], universe):
+        fixed = f"review pass: {finding['kind']} on {', '.join(kept)}"
+        return fixed, fixed
+    return finding["reason"], f"Review pass ({finding['kind']}): {finding['reason']}"
+
+
 def _classify(
     scope_id: str,
     finding: dict[str, Any],
@@ -683,6 +721,9 @@ def _classify(
         return None
     own = [i for i in kept if rel[i] == "own"]
     found = _finding(finding["kind"], scope_id, kept, finding["reason"])
+    found["scope_reason"], found["scope_note"] = _scope_facing_text(
+        finding, kept, [i for i in ids if rel[i] == "sibling"], universe
+    )
     found["route"] = {"operator": True, "scope": scope_id if own else None, "parent": None}
     found["target"] = own[0] if own else None
     return found
@@ -749,7 +790,8 @@ def _file(store: Any, pass_id: str, findings: list[dict[str, Any]]) -> None:  # 
             elif f["scope_id"] is not None:
                 _add_report(
                     conn, pass_id, f["scope_id"], f["kind"], f["item_ids"],
-                    finding_scope=f["scope_id"], reason=f["reason"], payload=None,
+                    finding_scope=f["scope_id"], reason=f.get("scope_reason", f["reason"]),
+                    payload=None,
                 )  # fmt: skip
     for f in findings:
         if f.get("duplicate"):
@@ -761,7 +803,7 @@ def _file(store: Any, pass_id: str, findings: list[dict[str, Any]]) -> None:  # 
                 scope_id=f["route"]["scope"],
                 ground="judge_proposal",
                 evidence_ids=f["item_ids"],
-                note=f"Review pass ({f['kind']}): {f['reason']}",
+                note=f.get("scope_note") or f"Review pass ({f['kind']}): {f['reason']}",
             )
     findings[:] = [f for f in findings if not f.get("duplicate")]
 
