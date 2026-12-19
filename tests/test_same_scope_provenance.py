@@ -384,9 +384,15 @@ def test_batch_member_accepted_without_own_ops_gets_no_line() -> None:
 
     judgment = _judge_batch(mock_client)
 
+    # 1m / ADR 0020 D11: the engine now notes a batch member admitted with nothing stored; the
+    # member still gets no same-scope provenance line (asserted on the engine's own format below).
     assert judgment.record_notes_for(SECOND_CONTRIBUTION.id) == (
-        "[accept_as_directive; no ops] also enforceable"
+        "[accept_as_directive; no ops] also enforceable "
+        f"[Engine: admitted with nothing stored: {SECOND_CONTRIBUTION.id}.]"
     )
+    marker = _provenance_line(NEW_CONTRIBUTION.contributor, "x").partition(" by ")[0]
+    assert marker not in judgment.record_notes_for(SECOND_CONTRIBUTION.id)
+    assert marker in judgment.record_notes_for(NEW_CONTRIBUTION.id)  # the check bites
 
 
 # ---------------------------------------------------------------------------

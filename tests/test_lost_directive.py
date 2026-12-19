@@ -70,7 +70,7 @@ UNCHANGED_ROWS = [
     ("pub(old)+sup", D, ["NEW"], 2, 3),
     ("sup+append", D, ["NEW"], 1, 2),
     ("pub(old)", D, ["NEW"], 1, 2),
-    ("none", D, ["OLD"], 1, 2),  # out of scope: pinned as it is today
+    ("none", D, ["OLD"], 2, 2),  # 1m (D11): single path re-asks the empty admit, then declines
     ("retire only", D, [], 1, 2),  # out of scope: pinned as it is today
 ]
 REMOVALS = {"NEW": 1, "OLD": 0, "OLD,NEW": 0, "": 1}

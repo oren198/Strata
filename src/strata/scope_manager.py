@@ -3562,6 +3562,132 @@ def _normalise_invented_decline(reasoning: str, ids: Sequence[str]) -> str:
     return reasoning
 
 
+#: ADR 0020 D11, slice 1m (CEO-approved 2026-12-19): an ADMIT whose final judgment stores nothing
+#: (no directive op for the contribution, the context unchanged) never drops silently. Substance
+#: already held is noted; anything else is re-asked once; a second empty admit is recorded as a
+#: decline that blames neither the contributor nor claims anything was stored.
+ADMIT_ALREADY_HELD_NOTE = "Engine: accepted, already held: {where}."
+ADMIT_NOTHING_STORED_REASK = (
+    "You admitted this contribution but your answer stores nothing: no directive op for it, "
+    "and the context is unchanged. Answer again with exactly one of: (1) the op or context "
+    "change that stores it; (2) if its substance is already held, set `already_held` to the "
+    "directive id or the exact existing context line that holds it, and keep your admit; "
+    "(3) decline it, with your reason."
+)
+ADMIT_NOTHING_STORED_REASON = (
+    "The scope manager accepted this contribution but its answer stored nothing, so it was not "
+    "recorded. This is not a problem with your contribution: contribute it again."
+)
+ADMIT_NOTHING_STORED_NOTE = (
+    "Engine: the judge admitted with nothing stored twice; recorded as declined."
+)
+BATCH_NOTHING_STORED_NOTE = "Engine: admitted with nothing stored: {ids}."
+_HELD_QUOTE_LIMIT = 160
+_HELD_MIN_CHARS = 20
+
+
+def _held_norm(text: str) -> str:
+    """Case and whitespace collapsed, trailing punctuation dropped: how held text is compared."""
+    return " ".join((text or "").split()).casefold().rstrip(".;:,!? ")
+
+
+def _context_norm(text: str | None) -> str:
+    return " ".join((text or "").split())
+
+
+def _summary_unchanged(prior: ScopeSummary | None, new: ScopeSummary | None) -> bool:
+    """True when *new* stores nothing over *prior*: same directive rows, same context (whitespace
+    collapsed). A missing *new* summary stores nothing."""
+    if new is None:
+        return True
+    old_rows = [(d.id, d.content) for d in (prior.directives if prior is not None else [])]
+    new_rows = [(d.id, d.content) for d in new.directives]
+    old_context = prior.context if prior is not None else ""
+    return old_rows == new_rows and _context_norm(old_context) == _context_norm(new.context)
+
+
+def _held_line(text: str, context: str) -> str | None:
+    """The context line holding *text* (quoted, truncated), when its normal form is in *context*."""
+    needle = _held_norm(text)
+    if not needle or needle not in _held_norm(context):
+        return None
+    line = next((ln.strip() for ln in context.split("\n") if needle in _held_norm(ln)), None)
+    return f'"{(line or context.strip())[:_HELD_QUOTE_LIMIT]}"'
+
+
+def _already_held_where(text: str, prior: ScopeSummary | None) -> str | None:
+    """Mechanical: *text* equals a current directive, or is held in the prior context."""
+    if prior is None:
+        return None
+    needle = _held_norm(text)
+    if not needle:
+        return None
+    for directive in prior.directives:
+        if _held_norm(directive.content) == needle:
+            return f"directive {directive.id}"
+    return _held_line(text, prior.context)
+
+
+def _verified_held(value: str | None, prior: ScopeSummary | None) -> str | None:
+    """The judge's ``already_held``, verified: a directive id in the current summary, or text
+    present in the prior context after normalisation. ``None`` when it does not check out."""
+    if prior is None or not value or not value.strip():
+        return None
+    value = value.strip()
+    for directive in prior.directives:
+        if value == directive.id:
+            return f"directive {directive.id}"
+    if len(_held_norm(value)) < _HELD_MIN_CHARS:
+        return None
+    return _held_line(value, prior.context)
+
+
+_WITHHELD_NOTE_RES = (
+    re.compile(r"^retire of \S+ refused:"),
+    re.compile(r"^(?:retire|supersede|publish|append) of \S+ not applied:"),
+    re.compile(r"^Dropped \S+ on \S+:"),
+)
+
+
+def _gate_withheld(
+    *,
+    dropped_ops: Sequence[object],
+    engine_notes: Sequence[str],
+    dropped_new_context: bool,
+    dropped_superseded_context: bool,
+    protocol_notes: Sequence[str],
+) -> bool:
+    """True when an ENGINE gate withheld the contribution's change AND its record note names what
+    it withheld (slice 1m, CEO ruling C'): a dropped op, a kept removal, a dropped context rewrite,
+    a refused retire. A gate that withholds without naming it does not count."""
+    return bool(
+        dropped_ops
+        or engine_notes
+        or dropped_new_context
+        or dropped_superseded_context
+        or any(
+            note.startswith(VERBATIM_NOTE_DROPPED)
+            or any(r.search(note) for r in _WITHHELD_NOTE_RES)
+            for note in protocol_notes
+        )
+    )
+
+
+def _with_already_held_field(tool: dict) -> dict:
+    """*tool* plus the optional ``already_held`` field, offered ONLY on the nothing-stored re-ask
+    (slice 1m), so the tool every other call sees is byte for byte unchanged."""
+    tool = copy.deepcopy(tool)
+    tool["input_schema"]["properties"]["already_held"] = {
+        "type": ["string", "null"],
+        "description": (
+            "Only when asked to answer again because your answer stored nothing: the "
+            "directive id or the exact existing context line that already holds this "
+            "contribution's substance. Omit or null otherwise."
+        ),
+    }
+    return tool
+
+
 def _authored_texts(judgment: _AmendmentJudgment) -> tuple[str, list[tuple[DirectiveOp, str]]]:
     """``(new_context, [(op, content)])``: the text the judge wrote, in its two places."""
     publishes = [
@@ -3961,6 +4087,11 @@ class ScopeManagerJudgment(_AmendmentJudgment):
     :attr:`held_directive_changes` and :attr:`held_ops` both empty. The held
     note in :attr:`record_notes` keys off this flag, so every hold is recorded
     and the proposal stays adoptable."""
+
+    already_held: str | None = None
+    """Slice 1m: the judge's claim, on the nothing-stored re-ask only, that this contribution's
+    substance is already held (a directive id or an existing context line). Read by the engine
+    and VERIFIED there; ``None`` on every other answer."""
 
     contribution_id: str | None = None
     """The judged contribution's id, set by :meth:`ScopeManager.judge`. Names the
@@ -10428,6 +10559,16 @@ class ScopeManager:
         self.cited_decline_counts: dict[str, int] = {"reasks_fired": 0, "declined_twice": 0}
         # slice 1j: judge-invented operator attributions re-asked / kept verbatim after a second one
         self.invented_attribution_counts: dict[str, int] = {"reasks_fired": 0, "kept_verbatim": 0}
+        # slice 1m (ADR 0020 D11): admits that stored nothing; persisted in slice 2
+        self.admit_counts: dict[str, int] = {
+            "admit_already_held": 0,
+            "admit_already_held_judge": 0,
+            "admit_nothing_stored_reask": 0,
+            "admit_nothing_stored_declined": 0,
+            "batch_member_stored_by_shared_context": 0,
+            "admit_change_withheld_by_gate": 0,
+            "batch_member_nothing_stored": 0,
+        }
 
     def take_relation_extras(self, contribution_id: str, call: str) -> dict:
         """The recorded-only detail of the relation re-ask for *contribution_id* (``call`` is
@@ -10507,6 +10648,7 @@ class ScopeManager:
         examined_context: Sequence[ExaminedContextItem] | None = None,
         adopted_proposal: Contribution | None = None,
         lineage_view: Sequence[LineageLineView] | None = None,
+        _admit_reask: dict | None = None,
         **_extra: object,
     ) -> ScopeManagerJudgment:
         """Judge a new contribution against the scope's current state.
@@ -10689,6 +10831,14 @@ class ScopeManager:
                 verdict is still internally inconsistent (e.g. ``decline``
                 carrying an amendment, or an unpaired ``supersede`` op).
         """
+        # Slice 1m re-runs this very call with the nothing-stored corrective turn.
+        _call_kwargs = {
+            k: v
+            for k, v in locals().items()
+            if k not in ("self", "_extra", "_admit_reask", "__class__")
+        }
+        _call_kwargs.update(_extra)
+        _convo: dict = {}
         # Fail with an actionable message when no API key is available — the
         # SDK's own error never names the env var the user needs.
         if getattr(self._client, "api_key", None) is None:
@@ -11540,7 +11690,13 @@ class ScopeManager:
         judgment = self._call_with_correctives(
             user_message=user_message,
             system_prompt=_SYSTEM_PROMPT,
-            tool=_judge_tool_for_call(acted_on_target, offered=_lineage_offered_now),
+            tool=(
+                _with_already_held_field(
+                    _judge_tool_for_call(acted_on_target, offered=_lineage_offered_now)
+                )
+                if _admit_reask
+                else _judge_tool_for_call(acted_on_target, offered=_lineage_offered_now)
+            ),
             reasoning_gaps=_reasoning_gaps,
             reasoning_withdraw=_reasoning_withdraw,
             reasoning_adopt=_reasoning_adopt,
@@ -11564,6 +11720,8 @@ class ScopeManager:
             cited_decline_stands=_cited_decline_stands,
             invented_attribution=_invented_attribution,
             invented_adopt=_invented_adopt,
+            seed_messages=_admit_reask["messages"] if _admit_reask else None,
+            convo_out=_convo,
             sources_gaps=_sources_gaps,
             stale_claims=_stale_claims,
             stale_claim_corrective=_stale_claim_corrective,
@@ -11708,7 +11866,7 @@ class ScopeManager:
             contributions={new_contribution.id: new_contribution},
             mode=mode,
         )
-        return _with_departure_labels_restored(
+        final = _with_departure_labels_restored(
             _authority_gate(
                 _guard_judged_end_condition_retires(
                     self._hold_directive_changes(
@@ -11730,6 +11888,17 @@ class ScopeManager:
             ),
             current_summary,
             summary_max_words,
+        )
+        if _admit_reask is not None:
+            return final  # the re-ask's own pass: the caller settles it
+        return self._settle_admit_nothing_stored(
+            final,
+            current_summary=current_summary,
+            new_contribution=new_contribution,
+            mode=mode,
+            acted_on_target=acted_on_target,
+            convo=_convo,
+            recall=lambda seed: self.judge(**_call_kwargs, _admit_reask=seed),
         )
 
     @staticmethod
@@ -12554,6 +12723,8 @@ class ScopeManager:
         cited_decline_stands: Callable[[_JudgmentT, Sequence[str]], bool] | None = None,
         invented_attribution: Callable[[_JudgmentT], list[str]] | None = None,
         invented_adopt: Callable[[_JudgmentT, Sequence[str]], _JudgmentT] | None = None,
+        seed_messages: list[dict] | None = None,
+        convo_out: dict | None = None,
         sources_gaps: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claims: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claim_corrective: Callable[[Sequence[str]], str] | None = None,
@@ -12715,7 +12886,10 @@ class ScopeManager:
         # replace `judgment` with a freshly parsed one, which would drop it.
         protocol_notes: list[str] = []
 
-        first_messages = [{"role": "user", "content": user_message}]
+        # Slice 1m: the nothing-stored re-ask replays the conversation plus one corrective turn.
+        first_messages = (
+            list(seed_messages) if seed_messages else [{"role": "user", "content": user_message}]
+        )
         response = _call(first_messages)
         # #225: stays None whenever no attempt here ever produced a valid
         # block to build a follow-up on (every path below that reaches a
@@ -13196,7 +13370,218 @@ class ScopeManager:
         if post_judgment is not None:
             judgment = post_judgment(judgment, first_messages, response, tool_use_block)
 
+        if convo_out is not None:
+            convo_out.update(
+                messages=first_messages, response=response, tool_use_block=tool_use_block
+            )
         return judgment
+
+    # ------------------------------------------------------------------
+    # Slice 1m (ADR 0020 D11): an admit that stores nothing never drops silently.
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _admit_stores_nothing(
+        judgment: ScopeManagerJudgment,
+        *,
+        current_summary: ScopeSummary | None,
+        mode: JudgeMode,
+        acted_on_target: ActedOnTarget | None,
+    ) -> bool:
+        """The FINAL, post-gate judgment of an ordinary contribution admits and changes nothing:
+        no directive op, no withdrawal or flag, and a summary equal to the prior one."""
+        if mode != "ordinary" or acted_on_target is not None:
+            return False
+        if not verdict_admits(judgment.decision) or judgment.position_held:
+            return False
+        if (
+            judgment.directive_ops
+            or judgment.withdraw_published
+            or judgment.flag_directives
+            or judgment.held_directive_changes
+            or judgment.held_ops
+            or judgment.held_context
+            or judgment.removal_proposals
+            or judgment.directive_proposals
+            or judgment.departure_label_restored
+        ):
+            return False  # a held change is recorded for the operator: stored, as a proposal
+        return _summary_unchanged(current_summary, judgment.new_summary)
+
+    def _declined_nothing_stored(self, judgment: ScopeManagerJudgment) -> ScopeManagerJudgment:
+        """The engine-written decline of a second empty admit (never blames the contributor)."""
+        self.admit_counts["admit_nothing_stored_declined"] += 1
+        return judgment.model_copy(
+            update={
+                "decision": "decline",
+                "reasoning": ADMIT_NOTHING_STORED_REASON,
+                "directive_ops": [],
+                "new_context": None,
+                "new_summary": None,
+                "withdraw_published": [],
+                "context_sources": [],
+                "flag_directives": [],
+                "protocol_notes": [*judgment.protocol_notes, ADMIT_NOTHING_STORED_NOTE],
+            }
+        )
+
+    def _settle_admit_nothing_stored(
+        self,
+        judgment: ScopeManagerJudgment,
+        *,
+        current_summary: ScopeSummary | None,
+        new_contribution: Contribution,
+        mode: JudgeMode,
+        acted_on_target: ActedOnTarget | None,
+        convo: dict,
+        recall: Callable[[dict], ScopeManagerJudgment],
+    ) -> ScopeManagerJudgment:
+        """Run LAST on the final judgment: already held is noted, otherwise one re-ask, and a
+        second empty admit becomes the engine's decline."""
+
+        def empty(j: ScopeManagerJudgment) -> bool:
+            return self._admit_stores_nothing(
+                j, current_summary=current_summary, mode=mode, acted_on_target=acted_on_target
+            )
+
+        if not empty(judgment):
+            return judgment
+        if _gate_withheld(
+            dropped_ops=judgment.dropped_ops,
+            engine_notes=judgment.engine_notes,
+            dropped_new_context=judgment.dropped_new_context,
+            dropped_superseded_context=judgment.dropped_superseded_context,
+            protocol_notes=judgment.protocol_notes,
+        ):
+            self.admit_counts["admit_change_withheld_by_gate"] += 1
+            return judgment
+        where = _already_held_where(new_contribution.content, current_summary)
+        if where is not None:
+            self.admit_counts["admit_already_held"] += 1
+            return judgment.model_copy(
+                update={
+                    "protocol_notes": [
+                        *judgment.protocol_notes,
+                        ADMIT_ALREADY_HELD_NOTE.format(where=where),
+                    ]
+                }
+            )
+        if convo.get("tool_use_block") is None:
+            return self._declined_nothing_stored(judgment)
+        self.admit_counts["admit_nothing_stored_reask"] += 1
+        seed = {
+            "messages": [
+                *convo["messages"],
+                *_corrective_turn(
+                    convo["response"], convo["tool_use_block"], ADMIT_NOTHING_STORED_REASK
+                ),
+            ]
+        }
+        try:
+            second = recall(seed)
+        except Exception:  # noqa: BLE001 — deliberate: the re-ask is best-effort
+            return self._declined_nothing_stored(judgment)
+        if not empty(second):
+            return second
+        held = _verified_held(second.already_held, current_summary)
+        if held is not None:
+            self.admit_counts["admit_already_held_judge"] += 1
+            return second.model_copy(
+                update={
+                    "protocol_notes": [
+                        *second.protocol_notes,
+                        ADMIT_ALREADY_HELD_NOTE.format(where=held),
+                    ]
+                }
+            )
+        return self._declined_nothing_stored(second)
+
+    @staticmethod
+    def _batch_members_storing_nothing(
+        judgment: ScopeManagerBatchJudgment,
+        *,
+        current_summary: ScopeSummary | None,
+        mode: JudgeMode,
+    ) -> tuple[list[str], list[str], list[str]]:
+        """``(empty, shared, withheld)``: the admitted members whose own answer stores nothing; the
+        context-admitted members that count as stored ONLY because the batch rewrote its one
+        context (the stated limitation: the engine cannot tell which member that rewrite stores);
+        and the members whose change an engine gate withheld WITH a naming note (not re-asked)."""
+        if mode != "ordinary":
+            return [], [], []
+        if (
+            judgment.withdraw_published
+            or judgment.flag_directives
+            or judgment.held_directive_changes
+            or judgment.held_ops
+            or judgment.held_context
+            or judgment.removal_proposals
+            or judgment.directive_proposals
+            or judgment.departure_label_restored
+        ):
+            return [], [], []  # a batch-level held or flagged change belongs to no one member
+        prior = current_summary.context if current_summary is not None else ""
+        new = judgment.new_summary
+        context_changed = new is not None and _context_norm(new.context) != _context_norm(prior)
+        own = {op.contribution_id for op in judgment.directive_ops}
+        empty: list[str] = []
+        shared: list[str] = []
+        withheld: list[str] = []
+        for verdict in judgment.verdicts:
+            cid = verdict.contribution_id
+            if not verdict_admits(verdict.decision) or cid in own:
+                continue
+            if _gate_withheld(
+                dropped_ops=judgment.dropped_ops_by_contribution.get(cid, []),
+                engine_notes=judgment.engine_notes_by_contribution.get(cid, []),
+                dropped_new_context=judgment.dropped_new_context,
+                dropped_superseded_context=judgment.dropped_superseded_context,
+                protocol_notes=judgment.protocol_notes,
+            ):
+                withheld.append(cid)
+                continue
+            if verdict.decision == "accept_as_context" and context_changed:
+                shared.append(verdict.contribution_id)
+            else:
+                empty.append(verdict.contribution_id)
+        return empty, shared, withheld
+
+    def _settle_batch_admits_nothing_stored(
+        self,
+        judgment: ScopeManagerBatchJudgment,
+        *,
+        current_summary: ScopeSummary | None,
+        contributions: Mapping[str, Contribution],
+        mode: JudgeMode,
+    ) -> ScopeManagerBatchJudgment:
+        """The batch path of slice 1m (CEO ruling b2): NOTE, never re-ask or decline.
+
+        A member whose substance is mechanically held gets the already-held note; any other member
+        admitted with nothing stored gets :data:`BATCH_NOTHING_STORED_NOTE` and the counter
+        ``batch_member_nothing_stored``. The decision is unchanged. Context-admitted members the
+        batch's one rewrite stores are counted ``batch_member_stored_by_shared_context`` (the
+        stated limitation).
+        """
+        empty, shared, withheld = self._batch_members_storing_nothing(
+            judgment, current_summary=current_summary, mode=mode
+        )
+        self.admit_counts["batch_member_stored_by_shared_context"] += len(shared)
+        self.admit_counts["admit_change_withheld_by_gate"] += len(withheld)
+        notes: list[str] = []
+        unheld: list[str] = []
+        for cid in empty:
+            where = _already_held_where(contributions[cid].content, current_summary)
+            if where is None:
+                unheld.append(cid)
+            else:
+                self.admit_counts["admit_already_held"] += 1
+                notes.append(ADMIT_ALREADY_HELD_NOTE.format(where=f"{where} [{cid}]"))
+        if unheld:
+            self.admit_counts["batch_member_nothing_stored"] += len(unheld)
+            notes.append(BATCH_NOTHING_STORED_NOTE.format(ids=", ".join(unheld)))
+        if not notes:
+            return judgment
+        return judgment.model_copy(update={"protocol_notes": [*judgment.protocol_notes, *notes]})
 
     def recheck_attribution_decline(
         self,
@@ -15026,7 +15411,7 @@ class ScopeManager:
             contributions=contributions,
             mode=mode,
         )
-        return _with_departure_labels_restored(
+        final = _with_departure_labels_restored(
             _authority_gate(
                 _guard_judged_end_condition_retires(
                     self._hold_batch_directive_changes(
@@ -15048,6 +15433,12 @@ class ScopeManager:
             ),
             current_summary,
             summary_max_words,
+        )
+        return self._settle_batch_admits_nothing_stored(
+            final,
+            current_summary=current_summary,
+            contributions=contributions,
+            mode=mode,
         )
 
     @staticmethod
@@ -15619,6 +16010,9 @@ class ScopeManager:
             context_lineage=_raw_context_lineage(raw),
             protocol_notes=protocol_notes,
             outcome_disposition=outcome_disposition,
+            already_held=(
+                str(raw["already_held"]) if isinstance(raw.get("already_held"), str) else None
+            ),
         )
 
     # ------------------------------------------------------------------

@@ -61,6 +61,7 @@ _FOLLOW_KIND = {
     "submit_batch_judgment": "batch_corrective_reask",
 }
 
+_NOTHING_STORED_MARK = "You admitted this contribution but your answer stores nothing"
 _INVENTED_REASK_MARK = "You attributed this to "
 _CITED_REASK_MARK = "so it is not uncited. Judge it as usual"
 _ECHO_MATCH_MARK = "The engine matched the admitted text to operator directive"
@@ -171,6 +172,8 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
     if _is_follow_up(messages) and tool in _FOLLOW_KIND:
         if _is_overflow(messages):
             return "condensation" if tool == "submit_judgment" else "batch_condensation"
+        if _last_user_has(messages, _NOTHING_STORED_MARK):
+            return "admit_nothing_stored_reask"
         if _last_user_has(messages, _INVENTED_REASK_MARK):
             return "invented_attribution_reask"
         if _is_cited_decline_reask(messages):

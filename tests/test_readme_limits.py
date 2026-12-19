@@ -193,3 +193,16 @@ def test_the_invented_informant_limit_is_stated_with_its_numbers() -> None:
     assert "tracked in #225" in _README
     assert "hearsay from an informant the judge invented" in _README
     assert "22 admits" in _README
+
+
+def test_the_batch_nothing_stored_limit_is_stated() -> None:
+    """ADR 0020 D11, slice 1m: the stated limit of the batch path."""
+    assert (
+        "in a batch, a member counts as stored if the batch rewrote its context at all; "
+        "the engine can't tell which member a shared context rewrite stores."
+    ) in _README
+    assert "`batch_member_nothing_stored`" in _README
+    changelog = " ".join(
+        (Path(__file__).parent.parent / "CHANGELOG.md").read_text(encoding="utf-8").split()
+    )
+    assert "the engine can't tell which member a shared context rewrite stores." in changelog

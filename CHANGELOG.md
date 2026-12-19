@@ -9,6 +9,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Changed
 
+- **An admit that stores nothing never drops silently** (ADR 0020 D11). A single contribution the judge admits whose answer stores
+  nothing is noted when already held, re-asked once otherwise, and recorded as an engine decline if still empty. Known limit (ADR 0020 D11, slice 1m): in a batch, a member counts as stored if the batch rewrote its context at all; the engine can't tell which member a shared context rewrite stores. A batch member admitted with nothing stored (no directive op of its own, context unchanged) gets an engine note and the counter `batch_member_nothing_stored`; unlike a single contribution, it is not re-asked or declined.
+
 - **A refresh no longer retires an undercut rule; it flags it.** The judge no longer removes one of a scope's
   rules on its own say-so. A rule is removed only when a contribution from the owning scope names it
   (`supersedes` or `fulfils`) in an ordinary judgment. Any other removal the judge suggests is not applied: the

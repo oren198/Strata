@@ -745,20 +745,22 @@ def test_decline_with_directive_ops_raises() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_accept_with_empty_amendment_still_produces_a_summary() -> None:
-    """An accept never comes back without a summary to write.
+def test_accept_with_empty_amendment_is_reasked_then_not_recorded() -> None:
+    """An admit that stores nothing is never recorded as accepted (ADR 0020 D11, slice 1m).
 
-    Under ADR 0011 D1 the judge can accept while amending nothing; the engine
-    still produces the amended summary (here: the current one, unchanged), so
-    the caller always has something to write and a version to bump.
+    The judge accepts while amending nothing (the same answer comes back on the one re-ask): the
+    engine records the decline it wrote, with nothing stored, instead of an accept that holds
+    nothing. Its twin, an empty admit the re-ask fixes, is in test_v124_admit_nothing_stored.py.
     """
+    from strata.scope_manager import ADMIT_NOTHING_STORED_REASON  # noqa: PLC0415
+
     empty_amendment = {
         "decision": "accept_as_context",
         "reasoning": "Accepting; nothing to change.",
         "directive_ops": None,
         "new_context": None,
     }
-    manager, _ = _make_manager(empty_amendment)
+    manager, client = _make_manager(empty_amendment)
 
     judgment = manager.judge(
         scope=SCOPE,
@@ -768,9 +770,15 @@ def test_accept_with_empty_amendment_still_produces_a_summary() -> None:
         new_contribution=NEW_CONTRIBUTION,
     )
 
-    assert judgment.new_summary is not None
-    assert judgment.new_summary.directives == CURRENT_SUMMARY.directives
-    assert judgment.new_summary.context == CURRENT_SUMMARY.context
+    asked = [
+        c
+        for c in client.messages.create.call_args_list
+        if c.kwargs["tool_choice"]["name"] == "submit_judgment"
+    ]
+    assert len(asked) == 2  # the judgment, and the one nothing-stored re-ask
+    assert judgment.decision == "decline"
+    assert judgment.reasoning == ADMIT_NOTHING_STORED_REASON
+    assert judgment.new_summary is None and judgment.new_context is None
 
 
 # ---------------------------------------------------------------------------
