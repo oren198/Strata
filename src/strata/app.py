@@ -1029,6 +1029,8 @@ def _record_context_rows(
     previous_summary: ScopeSummary | None,
     written: ScopeSummary,
     summary_max_words: int,
+    *,
+    condense_dropped: Sequence[str] | None = None,
 ) -> None:
     """Slice 2b: after a summary write that changed the context, ``context_size`` always,
     ``context_shrink`` when it got smaller (``drastic`` is the guard's rule A predicate, evaluated
@@ -1050,27 +1052,32 @@ def _record_context_rows(
         ]
         if old_words and new_words < old_words:
             config_path = _memory_settings.project_config_path()
+            is_condense = condense_dropped is not None
+            shrink = {
+                "old_words": old_words,
+                "new_words": new_words,
+                "ratio": round(new_words / old_words, 3),
+                "drastic": _context_guard.is_drastic(
+                    old_words,
+                    new_words,
+                    budget=summary_max_words,
+                    min_words=_memory_settings.read(
+                        config_path, _memory_settings.CONTEXT_LOSS_MIN_WORDS
+                    ),
+                    floor=_memory_settings.read(
+                        config_path,
+                        _memory_settings.CONDENSE_LOSS_FLOOR
+                        if is_condense
+                        else _memory_settings.CONTEXT_LOSS_FLOOR,
+                    ),
+                ),
+            }
+            if is_condense:
+                # a condense that drops notes leaves its drop list visible (ADR 0020, CEO 12-20)
+                shrink["source"] = "condense"
+                shrink["dropped_note_ids"] = list(condense_dropped or [])
             events.append(
-                _MetricEvent(
-                    _metrics.KIND_CONTEXT_SHRINK,
-                    scope_id=scope_id,
-                    detail={
-                        "old_words": old_words,
-                        "new_words": new_words,
-                        "ratio": round(new_words / old_words, 3),
-                        "drastic": _context_guard.is_drastic(
-                            old_words,
-                            new_words,
-                            budget=summary_max_words,
-                            min_words=_memory_settings.read(
-                                config_path, _memory_settings.CONTEXT_LOSS_MIN_WORDS
-                            ),
-                            floor=_memory_settings.read(
-                                config_path, _memory_settings.CONTEXT_LOSS_FLOOR
-                            ),
-                        ),
-                    },
-                )
+                _MetricEvent(_metrics.KIND_CONTEXT_SHRINK, scope_id=scope_id, detail=shrink)
             )
         if over:
             events.append(
@@ -1388,7 +1395,14 @@ def write_condensed_context(
     )
     assert new_summary.directives == current.directives  # noqa: S101 — directives untouched
     written = summary_store.write(scope.id, new_summary)
-    _record_context_rows(record_store, scope.id, current, written, summary_max_words)
+    _record_context_rows(
+        record_store,
+        scope.id,
+        current,
+        written,
+        summary_max_words,
+        condense_dropped=list(dict.fromkeys([*dropped, *mechanical])),
+    )
     try:
         _record_lineage(
             scope=scope,

@@ -355,6 +355,14 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
                 f"waiting {st['waiting']}; context {words}; "
                 f"over-budget streak {st['over_budget_streak']}"
             )
+            cd = st.get("last_condense")
+            if cd is not None:
+                ids = ", ".join(cd["dropped_note_ids"]) or "none"
+                drastic = " (drastic)" if cd["drastic"] else ""
+                lines.append(
+                    f"    last condense {cd['at']}: {cd['old_words']} -> {cd['new_words']} words"
+                    f"{drastic}; dropped {cd['dropped_n']} note(s): {ids}"
+                )
     ages = report.get("pending_ages")
     if ages is not None:
         buckets = ", ".join(f"{k} {v}" for k, v in ages["waiting"].items())

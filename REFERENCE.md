@@ -1504,7 +1504,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `context_loss_min_words` | `[memory]` | 100 | 0 | A rewrite is only held for shrinking when it lost at least this many words. |
 | `condense_enabled` | `[memory]` | true | | When true, a context over its budget is condensed in its own call before a contribution is judged. false keeps the earlier behaviour (the verdict rewrites; the context-loss guard still applies). |
 | `condense_max_tokens` | `[judge]` | 8192 | 1 | Output limit of the condense call. A cut-off answer is repeated once with the retry limit, then fails as `JudgeOutputTruncated` (call kind `condense`). |
-| `condense_loss_floor` | `[memory]` | 0.15 | 0 | A condensed context below this fraction of the word budget (and lost at least `context_loss_min_words` words) is held, not written. Between 0 and 1. It sits far below `context_loss_floor` because a condense may legitimately go far below the budget when superseded status goes; a verdict rewrite of a within-budget context should not. |
+| `condense_loss_floor` | `[memory]` | 0.05 | 0 | A condensed context below this fraction of the word budget (and lost at least `context_loss_min_words` words) is held, not written. Between 0 and 1. It sits far below `context_loss_floor` because a condense may legitimately go far below the budget when superseded status goes (the labelled-correct condenses of the c2c set are 43–68 words, 9–14% of a 500-word budget); a verdict rewrite of a within-budget context should not. Every condense that drops notes lists them on its `context_shrink` row and in `strata stats memory`. |
 | `memory_health_failures` | `[pending]` | 3 | 1 | A scope with this many consecutive failed judgment outcomes (since its last verdict) gets a `memory_health` item in its pending list. A context-loss hold opens one at once. Daily-token-cap refusals never count. |
 <!-- settings-table:end -->
 
@@ -1559,7 +1559,7 @@ dropped. Its prompt asks it to keep the current state of each topic, let superse
 and retirement or withdrawal notices, keep a kept claim's source ("per X") verbatim, and fit the budget.
 
 Before anything is written the engine checks that the result fits the budget (one retry naming the overage, then
-`CondenseOverBudget`), that it does not collapse (below `condense_loss_floor` of the budget and at least
+`CondenseOverBudget`), that it does not collapse (below `condense_loss_floor` (0.05) of the budget and at least
 `context_loss_min_words` words lost: held as `ContextLossHold`; notes it rested on vanishing with no drop listed:
 rule B), that every lineage and dropped id is an admitted note of this scope (`CondenseBadLineage`), and that the
 directives are untouched. Notes the condense lists as dropped are recorded in `condensation_drops` first, so a

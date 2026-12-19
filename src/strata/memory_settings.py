@@ -207,7 +207,7 @@ CONTEXT_LOSS_MIN_WORDS = register(
 CONDENSE_ENABLED = register(SettingSpec("condense_enabled", "memory", True, "bool"))
 CONDENSE_MAX_TOKENS = register(SettingSpec("condense_max_tokens", "judge", 8192, "int", minimum=1))
 CONDENSE_LOSS_FLOOR = register(
-    SettingSpec("condense_loss_floor", "memory", 0.15, "float", minimum=0.0, maximum=1.0)
+    SettingSpec("condense_loss_floor", "memory", 0.05, "float", minimum=0.0, maximum=1.0)
 )
 
 # -- slice 2b: monitoring ----------------------------------------------------------------------

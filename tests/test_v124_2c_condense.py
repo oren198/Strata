@@ -139,16 +139,16 @@ def test_batch_twin_over_budget_twice_fails_every_member_and_writes_nothing(w):
 def test_a_collapse_below_the_condense_floor_is_held_and_the_verdict_skipped(w):
     old = text(1741)
     w.set_context(old)
-    w.condense_script = [resp(condensed(33))]
+    w.condense_script = [resp(condensed(20))]
     err = _fails(w)
     assert err.error_class == "CondenseFailed" and "ContextLossHold" in str(err)
     assert VERDICT not in w.order and w.context() == old
     (hold,) = w.rows("context_loss_hold")
-    assert (hold["detail"]["old_words"], hold["detail"]["new_words"]) == (1741, 33)
+    assert (hold["detail"]["old_words"], hold["detail"]["new_words"]) == (1741, 20)
 
 
-@pytest.mark.parametrize(("words", "held"), [(74, True), (75, False), (180, False)])
-def test_the_condense_floor_is_015_of_the_budget(w, words, held):
+@pytest.mark.parametrize(("words", "held"), [(24, True), (25, False), (180, False)])
+def test_the_condense_floor_is_005_of_the_budget(w, words, held):
     w.set_context(text(900))
     w.condense_script = [resp(condensed(words))]
     w.script = [resp(verdict())]
@@ -367,7 +367,7 @@ def test_batch_twin_a_failed_condense_fails_every_member_and_skips_the_batch(w):
     w.set_context(old)
     members = _members(w)
     w.reset_calls()
-    w.condense_script = [resp(condensed(30))]
+    w.condense_script = [resp(condensed(20))]
     results = _batch(w, members)
     assert {getattr(r, "error_class", None) for r in results} == {"CondenseFailed"}
     assert "submit_batch_judgment" not in w.order and w.context() == old
@@ -420,14 +420,14 @@ def test_condense_enabled_default_override_and_bad_value(tmp_path):
 
 
 def test_condense_loss_floor_default_override_and_bad_value(tmp_path):
-    assert ms.read(None, ms.CONDENSE_LOSS_FLOOR) == 0.15
+    assert ms.read(None, ms.CONDENSE_LOSS_FLOOR) == 0.05
     assert ms.CONDENSE_LOSS_FLOOR.section == "memory"
     cfg = tmp_path / ".strata" / "config.toml"
     cfg.parent.mkdir()
     cfg.write_text("[memory]\ncondense_loss_floor = 0.3\n")
     assert ms.read(cfg, ms.CONDENSE_LOSS_FLOOR) == 0.3
     cfg.write_text("[memory]\ncondense_loss_floor = 2\n")
-    assert ms.read(cfg, ms.CONDENSE_LOSS_FLOOR) == 0.15
+    assert ms.read(cfg, ms.CONDENSE_LOSS_FLOOR) == 0.05
 
 
 def test_the_verdict_path_floor_stays_at_half(w):

@@ -26,7 +26,7 @@ def _words(s: str) -> int:
     return len(s.split())
 
 
-def _hold(w: CondenseWorld, proposal_words: int = 33, base: int = 900):  # noqa: ANN202
+def _hold(w: CondenseWorld, proposal_words: int = 20, base: int = 900):  # noqa: ANN202
     """Run one contribution into a held condense; return (held row, contribution id)."""
     w.set_context(text(base))
     w.condense_script = [resp(condensed(proposal_words, dropped=()))]
@@ -61,17 +61,17 @@ def _attempts(w: CondenseWorld, contribution_id: str):  # noqa: ANN202
 
 def test_a_held_condense_is_stored_with_its_text_and_listed_for_the_operator(w):
     row, cid = _hold(w)
-    assert row.new_words == 33 and row.old_words == 900 and row.disposition == "held"
+    assert row.new_words == 20 and row.old_words == 900 and row.disposition == "held"
     assert row.new_context.startswith("n0 n1 n2") and cid in row.contribution_ids
     assert row.summary_version == w.summaries.read(w.scope_id).version
     listing = review.list_held(record_store=w.rs, scope_id=w.scope_id)
     item = next(i for i in listing.items if i.id == row.id)
-    assert item.kind == "condense" and "900" in item.summary and "33" in item.summary
+    assert item.kind == "condense" and "900" in item.summary and "20" in item.summary
 
 
 def test_show_gives_the_proposed_text_and_the_drop_list(w):
     w.set_context(text(900))
-    w.condense_script = [resp(condensed(33, dropped=()))]
+    w.condense_script = [resp(condensed(20, dropped=()))]
     with pytest.raises(JudgeUnavailable):
         w.contribute()
     (row,) = w.rs.list_held_condenses(scope_id=w.scope_id, disposition="held")
@@ -109,7 +109,7 @@ def test_hold_then_approve_then_the_verdict_fails_keeps_the_context_and_the_cont
     result = review.approve_held_condense(row.id, **_kw(w))
     assert isinstance(result.outcomes[0], JudgeUnavailable)
     assert result.outcomes[0].error_class == "RuntimeError"
-    assert _words(w.context()) == 33  # the approved context stays
+    assert _words(w.context()) == 20  # the approved context stays
     assert w.rs.get_judgment(cid) is None
     assert _attempts(w, cid)[-1].error_class == "RuntimeError"
     assert w.rs.get_held_condense(row.id).disposition == "approved"
@@ -141,7 +141,7 @@ def test_hold_then_reject_runs_a_fresh_attempt_that_condenses_again_then_judges(
 
 def test_hold_then_reject_then_held_again_makes_a_new_row_and_the_old_is_retried(w):
     row, cid = _hold(w)
-    w.condense_script = [resp(condensed(30))]
+    w.condense_script = [resp(condensed(20))]
     result = review.reject_held_condense(row.id, "again", **_kw(w))
     assert isinstance(result.outcomes[0], JudgeUnavailable)
     assert result.outcomes[0].error_class == "CondenseFailed"
@@ -240,4 +240,4 @@ def test_the_cli_show_prints_the_proposed_text_and_the_drops(w, monkeypatch, cap
     monkeypatch.setattr(stores, "open_embedded_stores", lambda: _Stores())
     assert cli.cmd_operator_review_show(argparse.Namespace(id=row.id)) == 0
     out = capsys.readouterr().out
-    assert row.id in out and "900 -> 33" in out and "n0 n1 n2" in out and "Notes it dropped" in out
+    assert row.id in out and "900 -> 20" in out and "n0 n1 n2" in out and "Notes it dropped" in out

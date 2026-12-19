@@ -97,11 +97,11 @@ def test_g_arch_twin_a_condense_to_500_then_the_verdict_admits(w):
     assert _words(w.context()) == 510 and w.order[0] == CONDENSE
 
 
-def test_g_arch_twin_a_condense_answering_33_words_is_held_and_nothing_is_written(w):
+def test_g_arch_twin_a_condense_answering_20_words_is_held_and_nothing_is_written(w):
     """twin of test_g_arch_replay_a_cut_off_then_the_33_word_answer_is_held"""
     old = text(1741)
     w.set_context(old)
-    w.condense_script = [resp(condensed(33))]
+    w.condense_script = [resp(condensed(20))]
     err = _held(w)
     assert err.error_class == "CondenseFailed" and "ContextLossHold" in str(err)
     assert w.context() == old and w.rs.get_judgment(err.contribution_id) is None
@@ -112,7 +112,7 @@ def test_g_arch_twin_a_condense_answering_33_words_is_held_and_nothing_is_writte
     ]
     assert attempt.error_class == "CondenseFailed"
     (row,) = w.rs.list_metric_events(kind="context_loss_hold")
-    assert (row["detail"]["old_words"], row["detail"]["new_words"]) == (1741, 33)
+    assert (row["detail"]["old_words"], row["detail"]["new_words"]) == (1741, 20)
     assert row["detail"]["source"] == "condense"
 
 
@@ -125,13 +125,13 @@ def test_an_ordinary_condensation_twin_a_condense_to_the_budget_passes(w):
     assert not w.rows("context_loss_hold") and not w.rows("condense_failed")
 
 
-def test_batch_twin_a_condense_answering_33_holds_every_member_and_skips_the_batch(w):
+def test_batch_twin_a_condense_answering_20_holds_every_member_and_skips_the_batch(w):
     """twin of test_batch_twin_a_batch_that_would_collapse_the_context_holds_every_member"""
     old = text(900)
     w.set_context(old)
     members = _members(w)
     w.reset_calls()
-    w.condense_script = [resp(condensed(33))]
+    w.condense_script = [resp(condensed(20))]
     results = _batch(w, members)
     assert [r.contribution_id for r in results] == [m.id for m in members]
     assert {r.error_class for r in results} == {"CondenseFailed"}
@@ -149,13 +149,13 @@ def test_batch_twin_a_good_condense_then_a_batch_that_collapses_it_holds_every_m
     assert _words(w.context()) == 300  # the condensed context stays
 
 
-def test_refresh_twin_a_condense_answering_33_holds_the_refresh(w):
+def test_refresh_twin_a_condense_answering_20_holds_the_refresh(w):
     """twin of test_refresh_twin_a_refresh_that_would_collapse_the_context_holds"""
     old = text(900)
     w.set_context(old)
     members = _members(w)
     w.reset_calls()
-    w.condense_script = [resp(condensed(33))]
+    w.condense_script = [resp(condensed(20))]
     results = _batch(w, members, mode="input_change_refresh", input_changes=[], change_ids=[])
     assert {r.error_class for r in results} == {"CondenseFailed"} and w.context() == old
 
@@ -174,7 +174,7 @@ def test_refresh_twin_a_good_condense_then_a_refresh_that_collapses_it_holds(w):
 def test_the_hold_is_visible_in_stats_memory_twin(w):
     """twin of test_the_hold_is_visible_in_stats_memory"""
     w.set_context(text(1741))
-    w.condense_script = [resp(condensed(33))]
+    w.condense_script = [resp(condensed(20))]
     _held(w)
     report = memory_report(w.rs, since_days=30)
     assert {t["kind"] for t in report["totals"]} >= {"context_loss_hold", "condense_failed"}
@@ -188,10 +188,10 @@ def test_the_hold_is_visible_in_stats_memory_twin(w):
 def test_memory_health_opens_on_the_first_condense_hold(w):
     """twin of test_it_opens_on_the_first_context_loss_hold"""
     w.set_context(text(900))
-    w.condense_script = [resp(condensed(30))]
+    w.condense_script = [resp(condensed(20))]
     _held(w)
     (item,) = _health(w)
-    assert "context" in item["reason"] and "900" in item["reason"] and "30" in item["reason"]
+    assert "context" in item["reason"] and "900" in item["reason"] and "20" in item["reason"]
     assert "the contribution is pending" in item["reason"]
 
 
@@ -199,7 +199,7 @@ def test_g_arch_twin_three_condense_holds_open_memory_health_and_the_stats_show_
     """twin of test_g_arch_replay_three_holds_open_memory_health_and_the_stats_show_it"""
     w.set_context(text(1741))
     for _ in range(3):
-        w.condense_script = [resp(condensed(33))]
+        w.condense_script = [resp(condensed(20))]
         assert _held(w).error_class == "CondenseFailed"
     (item,) = _health(w)
     assert "context" in item["reason"] and "1741" in item["reason"]
@@ -213,19 +213,19 @@ def test_g_arch_twin_three_condense_holds_open_memory_health_and_the_stats_show_
 def test_a_condense_hold_item_is_read_from_the_record_too(w):
     """twin of test_a_loss_hold_item_is_read_from_the_record_too"""
     w.set_context(text(900))
-    w.condense_script = [resp(condensed(30))]
+    w.condense_script = [resp(condensed(20))]
     _held(w)
     w.rs._conn.execute("DELETE FROM metrics_events")  # noqa: SLF001
     w.rs._conn.commit()  # noqa: SLF001
     (item,) = _health(w)
-    assert "900→30" in item["reason"]
+    assert "900→20" in item["reason"]
 
 
 def test_a_condense_hold_writes_one_failed_outcome_row_named_for_the_condense(w):
     """twin of test_a_context_loss_hold_writes_one_failed_row_named_for_it"""
     w.set_context(text(900))
     before = len(w.rows("judgment_outcome"))
-    w.condense_script = [resp(condensed(30))]
+    w.condense_script = [resp(condensed(20))]
     _held(w)
     (row,) = w.rows("judgment_outcome")[before:]
     assert row["detail"]["error_class"] == "CondenseFailed" and row["detail"]["outcome"] == "failed"
@@ -233,7 +233,7 @@ def test_a_condense_hold_writes_one_failed_outcome_row_named_for_the_condense(w)
 
 def test_a_successful_verdict_closes_the_memory_health_item_a_condense_hold_opened(w):
     w.set_context(text(900))
-    w.condense_script = [resp(condensed(30))]
+    w.condense_script = [resp(condensed(20))]
     _held(w)
     assert len(_health(w)) == 1
     w.condense_script = [resp(condensed(400))]

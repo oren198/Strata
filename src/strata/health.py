@@ -188,7 +188,24 @@ def scope_stats(
         streak += 1
     latest = (sizes[0]["detail"] or {}) if sizes else {}
     last = ep["last_success_at"]
+    last_condense = None
+    for row in record_store.list_metric_events(
+        kind=_metrics.KIND_CONTEXT_SHRINK, scope_id=scope_id, descending=True, limit=50
+    ):
+        detail = row["detail"] or {}
+        if detail.get("source") == "condense":
+            dropped = list(detail.get("dropped_note_ids") or [])
+            last_condense = {
+                "at": row["at"],
+                "old_words": detail.get("old_words"),
+                "new_words": detail.get("new_words"),
+                "drastic": bool(detail.get("drastic")),
+                "dropped_n": len(dropped),
+                "dropped_note_ids": dropped,
+            }
+            break
     return {
+        "last_condense": last_condense,
         "last_success_at": last,
         "last_success_age_seconds": (
             None if last is None else int((now - parse_at(last)).total_seconds())
