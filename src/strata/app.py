@@ -100,6 +100,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
 from strata import __version__
+from strata import alerts as _alerts
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
@@ -1024,6 +1025,8 @@ def _record_outcomes(
             ],
             retention_days=_retention_days(),
         )
+        _alerts.on_outcomes(record_store, scope_id)
+        _alerts.on_engine_event(record_store)  # a judgment attempt is an engine event
     except Exception:  # noqa: BLE001 — a metric must never change a judgment
         _logger.warning("judgment outcome rows could not be written", exc_info=True)
 
@@ -1104,6 +1107,7 @@ def _record_context_rows(
                 )
             )
         record_store.record_metric_events(events, retention_days=_retention_days())
+        _alerts.on_context(record_store, scope_id, over=over)
     except Exception:  # noqa: BLE001 — a metric must never change a write
         _logger.warning("context rows could not be written", exc_info=True)
 
@@ -1222,6 +1226,7 @@ def _check_context_write(
             [_MetricEvent("context_loss_hold", scope_id=scope.id, detail=detail)],
             retention_days=_retention_days(),
         )
+        _alerts.on_hold(record_store, scope.id, detail)
     except Exception:  # noqa: BLE001 — the hold itself stands even if the row cannot be written
         _logger.warning("context_loss_hold metric row could not be written", exc_info=True)
     raise _context_guard.ContextLossHold(finding)
@@ -1273,6 +1278,9 @@ def _hold_unacked_declared_drops(
     names = ", ".join(sorted(unacked))
     waiting = sorted({u.scope_id for scopes in unacked.values() for u in scopes})
     reason = f"{_notices.HOLD_REASON}: {names} (not yet delivered to {', '.join(waiting)})"
+    _alerts.on_hold(
+        record_store, scope.id, {"rule": "notice", "source": "condense", "reason": reason}
+    )
     try:
         record_store.append_held_condense(
             scope_id=scope.id,
@@ -1601,6 +1609,7 @@ def _condense_first(
                 [_MetricEvent("context_loss_hold", scope_id=scope.id, detail=detail)],
                 retention_days=_retention_days(),
             )
+            _alerts.on_hold(record_store, scope.id, detail)
             reason = f"{finding.old_words} -> {finding.new_words} words (rule {finding.rule})" + (
                 f"; notes lost with no drop recorded: {finding.lost_ids}"
                 if finding.lost_ids
@@ -1683,6 +1692,7 @@ def _condense_first(
             )
         except Exception:  # noqa: BLE001 — a metric must never change a write
             _logger.warning("condense_partial metric row could not be written", exc_info=True)
+        _alerts.on_partial(record_store, scope.id)
     return written
 
 
@@ -3861,6 +3871,7 @@ def run_contribution(
             fulfils=fulfils,
             received_via=received_via,
         )
+        _alerts.on_engine_event(record_store)  # a contribution is an engine event
         ticket = queue.enqueue(contribution.id, contribution)
 
     while True:

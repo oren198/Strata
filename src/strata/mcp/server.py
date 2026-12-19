@@ -75,6 +75,7 @@ from mcp.types import (
 )
 from pydantic import BaseModel, Field
 
+from strata import alerts as _alerts
 from strata import binding_persist
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
@@ -3846,6 +3847,13 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
             directive_content=_pending.self_directive_content(result),
         )
         result = _pending.with_pending_first(result, block)
+    # Slice 5a (ADR 0020 D10): the alerts banner, FIRST (before `pending`), for the scopes that
+    # carry it. A read is an engine event: the time triggers are evaluated here, rate limited.
+    _alerts.on_engine_event(_record_store)
+    if scope_id == _AGENT_SCOPE:
+        result = _alerts.with_alerts_first(
+            result, _alerts.banner_block(_record_store, fleet, scope_id)
+        )
     return result
 
 
