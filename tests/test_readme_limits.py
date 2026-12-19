@@ -206,3 +206,61 @@ def test_the_batch_nothing_stored_limit_is_stated() -> None:
         (Path(__file__).parent.parent / "CHANGELOG.md").read_text(encoding="utf-8").split()
     )
     assert "the engine can't tell which member a shared context rewrite stores." in changelog
+
+
+# -- 1.24.0 release prep: the limits and the OFF-by-default lines are stated where users look ------
+
+_ROOT = Path(__file__).parent.parent
+_NORM = {
+    "REFERENCE": _README,
+    "README": " ".join((_ROOT / "README.md").read_text(encoding="utf-8").split()),
+}
+_CHANGELOG_ALL = " ".join((_ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split())
+_CHANGELOG_124 = _CHANGELOG_ALL.split("## 1.24.0", 1)[1].split("## 1.23.1", 1)[0]
+_PLACES = {**_NORM, "CHANGELOG 1.24.0": _CHANGELOG_124}
+
+_LIMIT_RESTATEMENT = (
+    "A scope's own rule may be declined as a restatement of an operator rule, even when the scope "
+    "wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. "
+    "A fix is planned for 1.25."
+)
+_LIMIT_EXCEPTION_WORDS = (
+    "A note that follows or tightens an operator rule may be declined when its wording resembles "
+    "an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that "
+    "states it follows the rule. A fix is planned for 1.25."
+)
+_LIMIT_UNDECLARED_NOTICE = "A verdict that clears a small context loses an undeclared notice."
+_OFF_REVIEW = "The review pass is OFF by default; turn it on with `strata review-pass enable`."
+_OFF_CONDENSE = (
+    "Condense-first is OFF by default (opt-in): set `condense_enabled = true` in "
+    "`.strata/config.toml` `[memory]`."
+)
+
+
+def _in_every_place(text: str, places: tuple[str, ...]) -> None:
+    for place in places:
+        assert text in _PLACES[place], f"missing in {place}: {text[:60]}"
+
+
+def test_the_restatement_decline_limit_is_stated() -> None:
+    _in_every_place(_LIMIT_RESTATEMENT, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+
+
+def test_the_exception_wording_decline_limit_is_stated() -> None:
+    _in_every_place(_LIMIT_EXCEPTION_WORDS, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+
+
+def test_the_condense_limits_are_stated() -> None:
+    _in_every_place(_LIMIT_UNDECLARED_NOTICE, ("REFERENCE", "CHANGELOG 1.24.0"))
+    _in_every_place(
+        "a condense may paraphrase a source attribution", ("REFERENCE", "CHANGELOG 1.24.0")
+    )
+    _in_every_place("a condense may not converge", ("REFERENCE", "CHANGELOG 1.24.0"))
+
+
+def test_the_review_pass_is_stated_off_by_default_next_to_the_limits() -> None:
+    _in_every_place(_OFF_REVIEW, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+
+
+def test_condense_first_is_stated_off_by_default_next_to_the_limits() -> None:
+    _in_every_place(_OFF_CONDENSE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
