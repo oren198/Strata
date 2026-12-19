@@ -93,6 +93,7 @@ class CondenseAnswer:
     reasoning: str
     words: int = field(default=0)
     warnings: list[str] = field(default_factory=list)
+    partial: bool = False
 
 
 def target_words(budget: int, ratio: float) -> int:
@@ -189,6 +190,14 @@ def overage_message(
     return "\n\n".join(parts) or None
 
 
+def is_partial_progress(old_words: int | None, new_words: int, min_shrink: float | None) -> bool:
+    """A result still over budget counts as progress when it is smaller than the old context by at
+    least *min_shrink* (a fraction)."""
+    if not old_words or min_shrink is None or new_words >= old_words:
+        return False
+    return new_words <= old_words * (1.0 - min_shrink)
+
+
 def _drop_unknown_sources(
     raw: object,
     allowed_ids: Collection[str],
@@ -220,18 +229,23 @@ def parse_answer(
     budget: int,
     allowed_ids: Collection[str],
     foreign=lambda _id: False,  # noqa: ANN001
+    old_words: int | None = None,
+    min_shrink: float | None = None,
 ) -> CondenseAnswer:
     """Check the answer; raise :class:`CondenseFailed` with the named cause, else return it."""
     new_context = answer.get("new_context")
     if not isinstance(new_context, str) or not new_context.strip():
         raise CondenseFailed("CondenseUnreadable", "the answer carried no context text")
     n = words_of(new_context)
+    partial = False
     if n > budget:
-        raise CondenseFailed(
-            "CondenseOverBudget",
-            f"the result is {n} words after one retry; the budget is {budget}",
-            extra={"new_words": n},
-        )
+        if not is_partial_progress(old_words, n, min_shrink):
+            raise CondenseFailed(
+                "CondenseOverBudget",
+                f"the result is {n} words after one retry; the budget is {budget}",
+                extra={"new_words": n},
+            )
+        partial = True
     raw, warnings = _drop_unknown_sources(answer.get("context_lineage"), allowed_ids, foreign)
     entries, reason = validate_lineage(raw, new_context, allowed_ids=allowed_ids, foreign=foreign)
     if entries is None:
@@ -241,12 +255,11 @@ def parse_answer(
         dropped_raw = []
     if not isinstance(dropped_raw, list) or not all(isinstance(d, str) for d in dropped_raw):
         raise CondenseFailed("CondenseBadLineage", "dropped_note_ids is not a list of ids")
-    unknown = [d for d in dropped_raw if d not in set(allowed_ids)]
-    if unknown:
-        raise CondenseFailed(
-            "CondenseBadLineage",
-            f"dropped_note_ids names notes that are not admitted notes of this scope: {unknown}",
-        )
+    known = set(allowed_ids)
+    for d in dropped_raw:
+        if d not in known:  # the model listed a line label or an invented id: ignored, recorded
+            warnings.append(f"dropped_note_ids: unknown id {d} ignored")
+    dropped_raw = [d for d in dropped_raw if d in known]
     return CondenseAnswer(
         new_context=new_context,
         lineage=entries,
@@ -255,4 +268,5 @@ def parse_answer(
         reasoning=str(answer.get("reasoning") or ""),
         words=n,
         warnings=warnings,
+        partial=partial,
     )

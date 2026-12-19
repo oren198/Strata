@@ -76,7 +76,7 @@ def _words(s: str) -> int:
 def test_a_missing_notice_gets_one_retry_naming_it_verbatim_then_the_condense_is_written(w):
     w.set_context(_context(RETIRED))
     w.condense_script = [resp(_answer("a short status line")), resp(_answer("short", RETIRED))]
-    w.script = [resp(verdict("accept_as_context", text(30, "v")))]
+    w.script = [resp(verdict("accept_as_context", RETIRED + "\n" + text(30, "v")))]
     w.contribute()
     assert w.order.count(CONDENSE) == 2
     retry = str(w.condense_calls()[1]["messages"][-1])
@@ -122,7 +122,7 @@ def test_notice_lines_that_alone_exceed_the_budget_hold_without_any_condense_cal
 def test_a_retry_over_budget_because_of_the_notices_is_held_not_a_failure(w):
     notice = "was retired: " + " ".join(f"n{i}" for i in range(300))
     w.set_context(_context(notice))
-    filler = " ".join(f"f{i}" for i in range(210))
+    filler = " ".join(f"f{i}" for i in range(400))
     w.condense_script = [resp(_answer("short")), resp(_answer(notice, filler))]
     err = _fails(w)
     assert "CondenseOverBudget" not in str(err) and len(_held(w)) == 1
@@ -143,7 +143,7 @@ def test_false_positive_an_ordinary_line_that_says_retired_is_kept_harmlessly(w)
     line = "the old build server was retired last year"
     w.set_context(_context(line))
     w.condense_script = [resp(_answer("status")), resp(_answer("status", line))]
-    w.script = [resp(verdict("accept_as_context", text(30, "v")))]
+    w.script = [resp(verdict("accept_as_context", line + "\n" + text(30, "v")))]
     w.contribute()
     assert line in w.rs_context_before_verdict()  # kept verbatim: it only over-keeps
 
@@ -161,7 +161,9 @@ def test_known_gap_a_free_text_notice_outside_the_lexicon_is_not_protected(w):
 def test_the_label_prefix_is_ignored_and_matching_is_case_insensitive_on_whole_words(w):
     w.set_context(_context("RETIRED rule, no replacement"))
     w.condense_script = [resp(_answer("status", "RETIRED rule, no replacement"))]
-    w.script = [resp(verdict("accept_as_context", text(30, "v")))]
+    w.script = [
+        resp(verdict("accept_as_context", "RETIRED rule, no replacement\n" + text(30, "v")))
+    ]
     w.contribute()
     assert w.order.count(CONDENSE) == 1  # the L99 prefix of the old line did not matter
     w.reset_calls()
@@ -253,13 +255,15 @@ def test_a_malformed_lineage_still_fails_by_name(w):
     assert "CondenseBadLineage" in str(_fails(w))
 
 
-def test_an_unknown_id_in_dropped_note_ids_still_fails(w):
+def test_an_unknown_id_in_dropped_note_ids_is_ignored_with_a_recorded_warning(w):
     w.set_context(text(700))
-    w.condense_script = [resp(_answer("a status line", dropped=("c_not_a_note",)))]
-    assert "CondenseBadLineage" in str(_fails(w))
-
-
-# -- (d): memory_health after failed condenses, and what retries ---------------------------
+    w.condense_script = [resp(_answer("a status line", dropped=("L01", "c_not_a_note")))]
+    w.script = [resp(verdict("accept_as_context", text(30, "v")))]
+    w.contribute()
+    (row,) = [r for r in w.rows("context_shrink") if r["detail"].get("source") == "condense"]
+    warned = " ".join(row["detail"]["lineage_warnings"])
+    assert "L01" in warned and "c_not_a_note" in warned
+    assert row["detail"]["dropped_note_ids"] == [] and not w.rows("condense_failed")
 
 
 def _health(w: CondenseWorld) -> list[dict]:
@@ -270,13 +274,15 @@ def _health(w: CondenseWorld) -> list[dict]:
     return [i for i in items if i["kind"] == "memory_health"]
 
 
-def _over_twice(w: CondenseWorld) -> None:
+def _over_twice(
+    w: CondenseWorld,
+) -> None:  # a 700-word context answered with 600: under 25% progress
     w.condense_script = [resp(_answer(text(600, "z"))), resp(_answer(text(600, "z")))]
     assert "CondenseOverBudget" in str(_fails(w))
 
 
 def test_memory_health_opens_at_three_consecutive_condense_failures_and_not_at_two(w):
-    w.set_context(text(900))
+    w.set_context(text(700))
     _over_twice(w)
     _over_twice(w)
     assert _health(w) == []
@@ -288,7 +294,7 @@ def test_memory_health_opens_at_three_consecutive_condense_failures_and_not_at_t
 def test_after_a_condense_over_budget_the_contribution_waits_and_the_next_attempt_condenses_afresh(
     w,
 ):
-    w.set_context(text(900))
+    w.set_context(text(700))
     w.condense_script = [resp(_answer(text(600, "z"))), resp(_answer(text(600, "z")))]
     err = _fails(w)
     assert w.rs.get_judgment(err.contribution_id) is None  # waits; nothing retries by itself

@@ -101,7 +101,7 @@ def test_an_over_budget_result_gets_one_retry_naming_the_overage_and_then_passes
 
 
 def test_over_budget_twice_fails_by_name_skips_the_verdict_and_leaves_it_pending(w):
-    old = text(900)
+    old = text(700)
     w.set_context(old)
     w.condense_script = [resp(condensed(600)), resp(condensed(550))]
     err = _fails(w)
@@ -115,7 +115,7 @@ def test_over_budget_twice_fails_by_name_skips_the_verdict_and_leaves_it_pending
 
 
 def test_one_word_over_the_budget_twice_fails_and_exactly_the_budget_passes(w):
-    old = text(900)
+    old = text(640)
     w.set_context(old)
     w.condense_script = [resp(condensed(501)), resp(condensed(501))]
     assert "CondenseOverBudget" in str(_fails(w)) and w.context() == old
@@ -126,7 +126,7 @@ def test_one_word_over_the_budget_twice_fails_and_exactly_the_budget_passes(w):
 
 
 def test_batch_twin_over_budget_twice_fails_every_member_and_writes_nothing(w):
-    old = text(900)
+    old = text(700)
     w.set_context(old)
     members = _members(w)
     w.reset_calls()
@@ -177,10 +177,13 @@ def test_a_lineage_line_that_does_not_exist_fails_by_name(w):
     assert "CondenseBadLineage" in str(err) and VERDICT not in w.order
 
 
-def test_a_dropped_id_that_is_not_a_note_of_this_scope_fails_by_name(w):
+def test_a_dropped_id_that_is_not_a_note_of_this_scope_is_ignored_with_a_warning(w):
+    """(CEO ruling 4: the drop list ignores unknown ids; the lineage drops them too.)"""
     w.set_context(text(700))
     w.condense_script = [resp(condensed(400, dropped=("c_not_a_note",)))]
-    assert "CondenseBadLineage" in str(_fails(w))
+    w.script = [resp(verdict())]
+    w.contribute()
+    assert not w.rows("condense_failed")
 
 
 def test_a_missing_lineage_fails_by_name(w):

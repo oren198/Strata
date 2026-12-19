@@ -283,6 +283,7 @@ KIND_DAILY_CAP = "daily_token_cap_reached"
 KIND_MEMORY_HEALTH_DISMISSED = "memory_health_dismissed"
 # Names reserved here: written by slice 2c (the condense call) and slice 5a (alert delivery).
 KIND_CONDENSE_FAILED = "condense_failed"
+KIND_CONDENSE_PARTIAL = "condense_partial"
 KIND_ALERT_COMMAND_FAILED = "alert_command_failed"
 
 #: Slice 2a: the three counts `strata stats memory` shows for the truncation retry and the
@@ -355,6 +356,12 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
                 f"waiting {st['waiting']}; context {words}; "
                 f"over-budget streak {st['over_budget_streak']}"
             )
+            cp = st.get("last_partial")
+            if cp is not None:
+                lines.append(
+                    f"    last partial condense {cp['at']}: {cp['old_words']} -> {cp['new_words']} "
+                    f"words (budget {cp['budget']}); consecutive partials {st['partial_streak']}"
+                )
             cd = st.get("last_condense")
             if cd is not None:
                 ids = ", ".join(cd["dropped_note_ids"]) or "none"

@@ -109,6 +109,7 @@ from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
 from strata.change_events import emit as emit_change_event
 from strata.condense import CondenseFailed, words_of
 from strata.condense import build_user_message as build_condense_message
+from strata.condense import is_partial_progress as _condense_is_partial
 from strata.condense import missing_notices as _condense_missing_notices
 from strata.condense import notice_lines as _condense_notice_lines
 from strata.condense import parse_answer as parse_condense_answer
@@ -1035,6 +1036,7 @@ def _record_context_rows(
     *,
     condense_dropped: Sequence[str] | None = None,
     lineage_warnings: Sequence[str] = (),
+    partial: bool = False,
 ) -> None:
     """Slice 2b: after a summary write that changed the context, ``context_size`` always,
     ``context_shrink`` when it got smaller (``drastic`` is the guard's rule A predicate, evaluated
@@ -1079,6 +1081,7 @@ def _record_context_rows(
             if is_condense:
                 # a condense that drops notes leaves its drop list visible (ADR 0020, CEO 12-20)
                 shrink["source"] = "condense"
+                shrink["partial"] = partial
                 shrink["dropped_note_ids"] = list(condense_dropped or [])
                 if lineage_warnings:
                     shrink["lineage_warnings"] = list(lineage_warnings)
@@ -1179,6 +1182,14 @@ def _check_context_write(
         recorded_ids=recorded,
     )
     if finding is None:
+        _check_notices_kept(
+            old,
+            new,
+            scope=scope,
+            contributions=contributions,
+            config_path=config_path,
+            record_store=record_store,
+        )
         return
     detail: dict = {
         "rule": finding.rule,
@@ -1197,6 +1208,48 @@ def _check_context_write(
     except Exception:  # noqa: BLE001 — the hold itself stands even if the row cannot be written
         _logger.warning("context_loss_hold metric row could not be written", exc_info=True)
     raise _context_guard.ContextLossHold(finding)
+
+
+def _check_notices_kept(
+    old: str,
+    new: str,
+    *,
+    scope: Scope,
+    contributions: Sequence[Contribution],
+    config_path: object,
+    record_store: RecordStore,
+) -> None:
+    """Slice 2c ruling 4: EVERY context write, the verdict's included, keeps the old lines that
+    record a correction, retirement or withdrawal (a heuristic lexicon,
+    ``condense_notice_markers``). A write that drops one raises :class:`NoticeLossHold`: nothing
+    is applied, the contribution stays pending, and memory_health counts it as a hold."""
+    markers = _memory_settings.read(
+        config_path,  # type: ignore[arg-type]
+        _memory_settings.CONDENSE_NOTICE_MARKERS,
+    )
+    lost = _condense_missing_notices(_condense_notice_lines(old, markers), new)
+    if not lost:
+        return
+    try:
+        record_store.record_metric_events(
+            [
+                _MetricEvent(
+                    "context_loss_hold",
+                    scope_id=scope.id,
+                    detail={
+                        "rule": "notice",
+                        "old_words": words_of(old),
+                        "new_words": words_of(new),
+                        "lost_lines": [ln.strip()[:200] for ln in lost],
+                        "contribution_ids": [c.id for c in contributions],
+                    },
+                )
+            ],
+            retention_days=_retention_days(),
+        )
+    except Exception:  # noqa: BLE001 — the hold stands even if the row cannot be written
+        _logger.warning("notice hold metric row could not be written", exc_info=True)
+    raise _context_guard.NoticeLossHold(lost)
 
 
 def _condense_drop_rows(
@@ -1333,7 +1386,14 @@ def _condense_first(
                     answer.get("context_lineage") or [],
                     [d for d in (answer.get("dropped_note_ids") or []) if d in allowed],
                 )
-            if words_of(proposal) > summary_max_words and required_words * 2 > summary_max_words:
+            min_shrink = _memory_settings.read(
+                config_path, _memory_settings.CONDENSE_PARTIAL_MIN_SHRINK
+            )
+            if (
+                words_of(proposal) > summary_max_words
+                and required_words * 2 > summary_max_words
+                and not _condense_is_partial(old_words, words_of(proposal), min_shrink)
+            ):
                 hold_notices(
                     f"the notice lines take {required_words} of the {summary_max_words} budget "
                     f"words and the result is still {words_of(proposal)} words",
@@ -1342,7 +1402,14 @@ def _condense_first(
                     [d for d in (answer.get("dropped_note_ids") or []) if d in allowed],
                 )
         parsed = parse_condense_answer(
-            answer, budget=summary_max_words, allowed_ids=allowed, foreign=foreign
+            answer,
+            budget=summary_max_words,
+            allowed_ids=allowed,
+            foreign=foreign,
+            old_words=old_words,
+            min_shrink=_memory_settings.read(
+                config_path, _memory_settings.CONDENSE_PARTIAL_MIN_SHRINK
+            ),
         )
         rested = sorted({i for e in stored or [] for i in e.sources})
         carried = {i for e in parsed.lineage for i in e.sources}
@@ -1426,6 +1493,7 @@ def _condense_first(
         raw_lineage=parsed.raw_lineage,
         dropped=parsed.dropped,
         lineage_warnings=parsed.warnings,
+        partial=parsed.partial,
         judged=ids,
         fleet=fleet,
         record_store=record_store,
@@ -1434,6 +1502,25 @@ def _condense_first(
     )
     # a later condense on the scope that succeeds ends any older held proposal
     record_store.lapse_held_condenses(scope.id, note="a later condense on this scope succeeded")
+    if parsed.partial:
+        try:  # a named event: progress, still over budget (the next attempt condenses again)
+            record_store.record_metric_events(
+                [
+                    _MetricEvent(
+                        _metrics.KIND_CONDENSE_PARTIAL,
+                        scope_id=scope.id,
+                        detail={
+                            "old_words": old_words,
+                            "new_words": parsed.words,
+                            "budget": summary_max_words,
+                            "contribution_ids": ids,
+                        },
+                    )
+                ],
+                retention_days=_retention_days(),
+            )
+        except Exception:  # noqa: BLE001 — a metric must never change a write
+            _logger.warning("condense_partial metric row could not be written", exc_info=True)
     return written
 
 
@@ -1450,6 +1537,7 @@ def write_condensed_context(
     summary_store: SummaryStore,
     summary_max_words: int,
     lineage_warnings: Sequence[str] = (),
+    partial: bool = False,
 ) -> ScopeSummary:
     """Write a condensed context as its own summary write (directives untouched), with its
     lineage, drop rows and a record note. Shared by the engine's condense and the operator's
@@ -1472,6 +1560,7 @@ def write_condensed_context(
         summary_max_words,
         condense_dropped=list(dict.fromkeys([*dropped, *mechanical])),
         lineage_warnings=list(lineage_warnings),
+        partial=partial,
     )
     try:
         _record_lineage(

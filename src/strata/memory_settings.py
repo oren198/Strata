@@ -218,6 +218,12 @@ CONDENSE_TARGET_RATIO = register(
     SettingSpec("condense_target_ratio", "memory", 0.8, "float", minimum=0.1, maximum=1.0)
 )
 
+#: A condense still over budget after its retry is WRITTEN as progress when it shrank the context by
+#: at least this fraction (and passed every safety check); the next attempt condenses again.
+CONDENSE_PARTIAL_MIN_SHRINK = register(
+    SettingSpec("condense_partial_min_shrink", "memory", 0.25, "float", minimum=0.0, maximum=1.0)
+)
+
 #: A HEURISTIC lexicon: an old context line containing one of these words or phrases must survive a
 #: condense verbatim. An empty list switches the check off. 1.25 replaces it with notice kinds.
 CONDENSE_NOTICE_MARKERS = register(
