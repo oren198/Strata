@@ -152,7 +152,8 @@ def test_an_echoed_operator_context_item_gets_no_corrective():
 
 def test_an_already_attributed_echo_gets_no_corrective():
     judgment, client = _judge(_accept(ATTRIBUTED))
-    assert len(_judge_calls(client)) == 1
+    assert len(_judge_calls(client)) == 2  # slice 1j: the judge-invented id is re-asked once
+    assert call_kind_from_request(_judge_calls(client)[1].kwargs) == "invented_attribution_reask"
     assert judgment.attribution_gap_kept == []
 
 
