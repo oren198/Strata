@@ -59,6 +59,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TextIO
 
+from strata import memory_settings as _memory_settings
 from strata.record_store import verdict_admits
 from strata.session_state import (
     NUDGE_MIN_READS,
@@ -989,6 +990,7 @@ def _submit_judged_contribution(
         client=settings.build_judge_client(),
         model=settings.manager_model,
         judge_provider=settings.judge_provider,
+        config_path=_memory_settings.project_config_path(),
     )
     with RecordStore(paths.db_path) as record_store:
         summary_store = SummaryStore(paths.summaries_dir)

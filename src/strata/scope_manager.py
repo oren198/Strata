@@ -61,11 +61,13 @@ import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal, Protocol, TypeVar
 
 import anthropic
 from pydantic import BaseModel, Field
 
+from strata import memory_settings
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.lineage import (
     LineageLineView,
@@ -1462,8 +1464,8 @@ you were shown. Name only ids that appear in this message; anything else is
 dropped and noted in the record.
 
 When a BUDGET is given in the user message:
-- The budget counts the context words plus every directive's content words,
-  as the summary stands AFTER your amendment is applied.
+- The budget counts the context words only, as the summary stands AFTER your
+  amendment is applied. Directives are not counted against it.
 - Directives are never trimmed below visibility — a directive leaves the
   summary only through a `retire` or a `supersede` op, never by being
   shortened, reworded, or quietly left out.
@@ -1707,18 +1709,25 @@ def _content_word_count(text: str) -> int:
 
 
 def _summary_word_count(summary: ScopeSummary) -> int:
-    """Return the budget-accounting word count for a scope summary.
+    """Return the budget-accounting word count for a scope summary (ADR 0020 D4).
 
-    This is the canonical definition of "words" against ``summary_max_words``:
-    a whitespace split of ``summary.context`` plus the sum of whitespace-split
-    word counts of every directive's ``content``.  Directive metadata (id,
-    subject, provenance) is not counted — only the prose that consumes the
-    reader's attention.
+    The canonical definition of "words" against ``summary_max_words``: a whitespace split of
+    ``summary.context`` ONLY. A scope's directives are never trimmed to fit a budget, so they
+    are not counted against it; their own size is watched separately (the own-directive size
+    alerts, ``metrics.check_directive_size``).
     """
-    count = _content_word_count(summary.context)
-    for directive in summary.directives:
-        count += _content_word_count(directive.content)
-    return count
+    return _content_word_count(summary.context)
+
+
+def _all_memory_word_count(summary: ScopeSummary) -> int:
+    """The word count of ALL of a scope's memory: the context plus every directive's content.
+
+    Not a budget: the report-only description suggestion (:func:`suggest_description`, #210)
+    asks how much a scope has said, so it keeps counting everything. Directive metadata (id,
+    subject, provenance) is not counted."""
+    return _content_word_count(summary.context) + sum(
+        _content_word_count(d.content) for d in summary.directives
+    )
 
 
 def _publication_word_count(items: Sequence[_PublishedItemLike]) -> int:
@@ -5437,7 +5446,7 @@ def suggest_description(summary: ScopeSummary | None, min_words: int) -> str | N
     or ``None``. Report-only (doctor, the Console): never a decline ground, never written.
     Needs at least *min_words* words of memory; the suggestion is its opening words (the
     context, else the first directive)."""
-    if summary is None or _summary_word_count(summary) < min_words:
+    if summary is None or _all_memory_word_count(summary) < min_words:
         return None
     source = summary.context.strip() or next(
         (d.content.strip() for d in summary.directives if d.content.strip()), ""
@@ -5575,7 +5584,7 @@ def _build_judge_preamble(
 
     budget_line = (
         "BUDGET: once your amendment is applied, this summary must be at most "
-        f"{summary_max_words} words (context plus every directive's content).\n\n"
+        f"{summary_max_words} words (the context only; directives are not counted).\n\n"
     )
     examined_context_block = _render_examined_context(examined_context or ())
 
@@ -10543,10 +10552,14 @@ class ScopeManager:
         client: anthropic.Anthropic,
         model: str = "claude-haiku-4-5",
         judge_provider: str | None = None,
+        config_path: Path | None = None,
     ) -> None:
         self._client = client
         self._model = model
         self._judge_provider = judge_provider
+        #: The project's ``.strata/config.toml`` (the memory settings), or ``None``: every
+        #: setting is then its default. The entry points pass the project's config path.
+        self.config_path = config_path
         # What a relation re-ask's answer said beyond the outcome dict (the quoted spans, the
         # marker the engine fired on), keyed (contribution id, call), for the record's
         # `relation_calls`. Kept off the outcome dict, whose shape callers compare exactly.
@@ -13066,7 +13079,15 @@ class ScopeManager:
         # unchanged. A second invention is marked so the check keeps the contribution verbatim.
         if invented_attribution is not None and invented_adopt is not None:
             invented_ids = invented_attribution(judgment)
-            if invented_ids:
+            # `[judge] attribution_reask = 0`: no re-ask, straight to the verbatim fallback.
+            reask_allowed = (
+                memory_settings.read(self.config_path, memory_settings.ATTRIBUTION_REASK) > 0
+            )
+            if invented_ids and not reask_allowed:
+                judgment = invented_adopt(judgment, invented_ids)
+                if _carries_invented_note(judgment.protocol_notes):
+                    self.invented_attribution_counts["kept_verbatim"] += 1
+            elif invented_ids:
                 self.invented_attribution_counts["reasks_fired"] += 1
                 retry_messages = [
                     *first_messages,
@@ -13308,8 +13329,9 @@ class ScopeManager:
             word_count = _summary_word_count(judgment.new_summary)
             if word_count > summary_max_words:
                 overflow_text = (
-                    f"With your amendment applied this summary is {word_count} words "
-                    f"— over the BUDGET of {summary_max_words} words. Call "
+                    f"With your amendment applied this summary's context is {word_count} "
+                    f"words (directives are not counted) — over the BUDGET of "
+                    f"{summary_max_words} words. Call "
                     f"{tool_name} again with the SAME {decision_noun} and an amendment "
                     f"that fits within {summary_max_words} words: shorten "
                     "`new_context`; do not retire directives. Directives you do not name "

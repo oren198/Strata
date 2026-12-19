@@ -1127,7 +1127,7 @@ def test_over_budget_triggers_one_corrective_retry() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_summary_word_count_counts_context_and_directives() -> None:
+def test_summary_word_count_counts_context_only() -> None:
     summary = ScopeSummary(
         scope_id=SCOPE.id,
         directives=[
@@ -1150,8 +1150,8 @@ def test_summary_word_count_counts_context_and_directives() -> None:
         updated_at="2026-01-01T00:00:00+00:00",
     )
 
-    # 3 (d1) + 2 (d2) + 4 (context) = 9
-    assert _summary_word_count(summary) == 9
+    # ADR 0020 D4 (slice 2): the budget counts the context only (4); directives are not counted.
+    assert _summary_word_count(summary) == 4
 
 
 # ---------------------------------------------------------------------------

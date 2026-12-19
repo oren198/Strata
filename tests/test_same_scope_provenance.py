@@ -407,11 +407,11 @@ _PROMPT_LINE = (
 
 # sha256 of the judge inputs captured at 3180f1f, before this change, for the
 # same fixed scenarios built below.
-_OLD_SYSTEM_PROMPT_SHA = "104e08c0d5daad6ec9d43f42a18a04da0f0778b30c895877b0bff638987b5045"
-_OLD_BATCH_SYSTEM_PROMPT_SHA = "056d8c5c3c0cfdce74083ee83fd003183f930e3880c7b9c1ccec35f76d34f004"
-_SINGLE_MESSAGES_SHA = "e9bb0459c9cd61259246ce0cf80feb32ac473b62d8da455b809b8f1f9914f315"
+_OLD_SYSTEM_PROMPT_SHA = "065766e3a5cb98e8c0b1d4687aca7c591d5df882e346840fcadb0beb05e0077e"
+_OLD_BATCH_SYSTEM_PROMPT_SHA = "7f0967825010f914b7345477b263ffa8ff9cf950e98fa2078611b5a972ee3876"
+_SINGLE_MESSAGES_SHA = "2811dd115bc6cb84b1a41509bd12bf42377033bc3c82885fc933023f0a0969f6"
 _SINGLE_TOOLS_SHA = "d5b9fce3efbf6ebfd72ecde18af80e1e722f93751582306b191cb0a3e2baa0ff"
-_BATCH_MESSAGES_SHA = "bbf322a8733cefbe98a9d1edf43eba8e0ee1953071fffd6cca8be10a07049688"
+_BATCH_MESSAGES_SHA = "010a0864a8aa95f9f7f07c7d93e66b903b96c58c83a6314524d56702b7a6bd54"
 _BATCH_TOOLS_SHA = "11e58d86f1c7fa2a43d64728cd1cddb228656a81dd541485698391bc57cb15d0"
 
 
@@ -483,8 +483,8 @@ def test_batch_judge_call_inputs_are_unchanged_except_the_system_prompt() -> Non
 # ---------------------------------------------------------------------------
 
 # sha256 of the `messages` sent for the window scenario below, captured at 3180f1f.
-_WINDOW_SINGLE_MESSAGES_SHA = "02de059d0240dd0a03b2933a5e87a399d7264a37fd79691cf0cbd45fd19d566c"
-_WINDOW_BATCH_MESSAGES_SHA = "7a68852d21313a113a31b389a238ee6fb67811e7810112c0448a1c7ecf402e42"
+_WINDOW_SINGLE_MESSAGES_SHA = "aa110566f961220bee2390f17b896246d1aade2a87a0ccc7e44d58ad0095543e"
+_WINDOW_BATCH_MESSAGES_SHA = "2c3b05c0624f8843430bc7943a371e235b6f6bfd7bd8df5b0e162941accda194"
 
 
 def _window_after_a_bound_change() -> tuple[list[RecentContribution], object, str]:

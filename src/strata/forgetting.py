@@ -427,8 +427,17 @@ def sweep_for_read(
                 fleet=fleet,
                 now=now,
             )
+        from strata import memory_settings  # noqa: PLC0415
+
+        config = memory_settings.project_config_path()
         compute_retirement_candidates(
-            scope_id, record_store=record_store, summary_store=summary_store, now=now
+            scope_id,
+            record_store=record_store,
+            summary_store=summary_store,
+            now=now,
+            age_days=memory_settings.read(config, memory_settings.CANDIDATE_AGE_DAYS_SETTING),
+            disuse_days=memory_settings.read(config, memory_settings.CANDIDATE_DISUSE_DAYS_SETTING),
+            date_near_days=memory_settings.read(config, memory_settings.DATE_NEAR_DAYS_SETTING),
         )
     except Exception:  # noqa: BLE001
         _logger.exception("forgetting housekeeping failed for scope %r", scope_id)
@@ -524,12 +533,14 @@ def compute_retirement_candidates(
     now: datetime | None = None,
     age_days: int = CANDIDATE_AGE_DAYS,
     disuse_days: int = CANDIDATE_DISUSE_DAYS,
+    date_near_days: int = DATE_NEAR_DAYS,
     force: bool = False,
 ) -> list[RetirementCandidate]:
     """Open the candidates for *scope_id*'s directives. SQL only; no judge; at most once an
     hour per scope (``force`` skips the guard). Returns the newly opened ones.
 
-    Grounds: ``date_near`` (the end date is within :data:`DATE_NEAR_DAYS` days),
+    Grounds: ``date_near`` (the end date is within ``date_near_days`` days; default
+    :data:`DATE_NEAR_DAYS`),
     ``condition_evidence`` (an admitted ``fulfils`` contributed outside the owning scope),
     ``age`` and ``disuse`` (these two only prompt the question). Nothing here touches a
     directive."""
@@ -575,7 +586,7 @@ def compute_retirement_candidates(
                 left = (date.fromisoformat(end.until) - now.date()).days
             except ValueError:
                 left = None
-            if left is not None and 0 <= left <= DATE_NEAR_DAYS:
+            if left is not None and 0 <= left <= date_near_days:
                 _open(d.id, "date_near")
         if end is not None and end.kind == "judged":
             # an operator item is the operator's: evidence from anywhere is worth showing it

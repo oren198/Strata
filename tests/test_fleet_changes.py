@@ -76,7 +76,7 @@ edges:
 """
 
 # re-pinned for #244 step 2: the exception rule joined the ancestor block of the user message
-_JUDGE_BUILDER_SHA256 = "5c8fdd3dc58e8f3473651191d51c5c28a99e8c07f10d74497c853218a54c2f46"
+_JUDGE_BUILDER_SHA256 = "1c6b30c473e7e7d7c352c26d81f6e5b78c68ead7315bda33c59588b9c1ee6a86"
 
 
 def _world(tmp_path: Path) -> tuple[FleetConfig, RecordStore]:

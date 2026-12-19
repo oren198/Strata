@@ -1,7 +1,7 @@
 SCOPE: p1-corpus (id=g_p1corpus)
 STRATUM: function (ordinal=1)
 
-BUDGET: once your amendment is applied, this summary must be at most 500 words (context plus every directive's content).
+BUDGET: once your amendment is applied, this summary must be at most 500 words (the context only; directives are not counted).
 
 ANCESTOR DIRECTIVES — g_p1parent (inherited, binding)
 ---

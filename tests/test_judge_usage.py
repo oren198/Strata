@@ -47,7 +47,7 @@ from .test_scope_manager import (
     _fake_response,
 )
 
-_JUDGE_BUILDER_SHA256 = "5c8fdd3dc58e8f3473651191d51c5c28a99e8c07f10d74497c853218a54c2f46"
+_JUDGE_BUILDER_SHA256 = "1c6b30c473e7e7d7c352c26d81f6e5b78c68ead7315bda33c59588b9c1ee6a86"
 
 _FLEET = """\
 strata:
