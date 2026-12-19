@@ -26,6 +26,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -351,6 +352,33 @@ def status(store: Any, *, config_path: Path | None = None) -> dict[str, Any]:  #
 
 
 # -- the SQL checks (no model) ------------------------------------------------------------------
+
+
+#: Seconds before the one retry of a review call that hit a 429 or a 5xx.
+_RETRY_BACKOFF_S = 2.0
+
+
+def _sleep(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _transient(exc: BaseException) -> bool:
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+    return isinstance(status, int) and (status == 429 or status >= 500)
+
+
+def _review_call(judge: Any, scope_id: str, message: str) -> Any:  # noqa: ANN401
+    """One review call, retried ONCE after a short backoff on a 429 or a 5xx."""
+    try:
+        return judge.review(scope_id=scope_id, user_message=message)
+    except Exception as exc:  # noqa: BLE001
+        if not _transient(exc):
+            raise
+        _logger.warning("review pass: the call for %s hit %s; retrying once", scope_id, exc)
+        _sleep(_RETRY_BACKOFF_S)
+        return judge.review(scope_id=scope_id, user_message=message)
 
 
 def _directives(summary_store: Any, scope_id: str) -> list[Any]:  # noqa: ANN401
@@ -729,6 +757,78 @@ def _classify(
     return found
 
 
+def _cited_ancestors(
+    store: Any,  # noqa: ANN401
+    fleet: Any,  # noqa: ANN401
+    summary_store: Any,  # noqa: ANN401
+    rules: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    """The directives of the closest common parent or above that BOTH rules' scopes inherit and that
+    either rule's text or provenance (``acted_on``) cites. Bytes come from the store."""
+    scopes = sorted({r["scope_id"] for r in rules})
+    chains = [
+        {
+            anc: dirs
+            for anc, dirs in ancestor_directives(s, fleet=fleet, summary_store=summary_store)
+        }
+        for s in scopes
+    ]
+    shared = [a for a in chains[0] if all(a in c for c in chains[1:])]
+    acted = {
+        row[0]
+        for r in rules
+        for row in store._conn.execute(  # noqa: SLF001
+            "SELECT acted_on FROM contributions WHERE id = ? AND acted_on IS NOT NULL", (r["id"],)
+        )
+    }
+    found = []
+    for anc in shared:
+        for d in chains[0][anc]:
+            if d.id in acted or any(d.id in r["text"] for r in rules):
+                found.append({"id": d.id, "scope_id": anc, "text": d.content})
+    return found
+
+
+def _merge_clashes(
+    findings: list[dict[str, Any]],
+    store: Any,  # noqa: ANN401
+    fleet: Any,  # noqa: ANN401
+    summary_store: Any,  # noqa: ANN401
+) -> list[dict[str, Any]]:
+    """ONE clash per rule pair per pass, whichever sibling's call found it. Its ancestors are the
+    union of what the calls cited plus the ones selected mechanically (``_cited_ancestors``); none
+    found means an empty list, and the operator's reason says so."""
+    merged: dict[frozenset[str], dict[str, Any]] = {}
+    out: list[dict[str, Any]] = []
+    for f in findings:
+        payload = f.get("payload")
+        if payload is None:
+            out.append(f)
+            continue
+        pair = frozenset(r["id"] for r in payload["rules"])
+        first = merged.get(pair)
+        if first is None:
+            merged[pair] = f
+            out.append(f)
+            continue
+        have = {a["id"] for a in first["payload"]["ancestor"]}
+        first["payload"]["ancestor"] += [a for a in payload["ancestor"] if a["id"] not in have]
+    for f in merged.values():
+        payload = f["payload"]
+        have = {a["id"] for a in payload["ancestor"]}
+        payload["ancestor"] += [
+            a
+            for a in _cited_ancestors(store, fleet, summary_store, payload["rules"])
+            if a["id"] not in have
+        ]
+        f["item_ids"] = sorted(r["id"] for r in payload["rules"]) + sorted(
+            a["id"] for a in payload["ancestor"]
+        )
+        if not payload["ancestor"]:
+            f["reason"] = f"{f['reason']} (no shared ancestor rule found)"
+    return out
+
+
 # -- filing -------------------------------------------------------------------------------------
 
 
@@ -773,7 +873,7 @@ def _file(store: Any, pass_id: str, findings: list[dict[str, Any]]) -> None:  # 
             route = f["route"]
             payload = f.get("payload")
             if payload is not None:
-                key = frozenset(f["item_ids"])
+                key = frozenset(r["id"] for r in payload["rules"])
                 if key in seen_clashes:
                     f["duplicate"] = True
                     continue
@@ -932,15 +1032,17 @@ def run(  # noqa: PLR0913
                 message, universe = _scope_view(scope_id, fleet, store, summary_store)
                 calls += 1
                 try:
-                    answer = judge.review(scope_id=scope_id, user_message=message)
+                    answer = _review_call(judge, scope_id, message)
                 except Exception as exc:  # noqa: BLE001 — one scope's failed call does not end the pass
                     _logger.warning("review pass: the call for %s failed: %s", scope_id, exc)
                     error = f"{scope_id}: {type(exc).__name__}: {exc}"
+                    skipped.append(scope_id)
                     continue
                 for raw in _clean(answer, universe, scope_id):
                     routed = _classify(scope_id, raw, universe, fleet, store, summary_store)
                     if routed is not None:
                         findings.append(routed)
+        findings = _merge_clashes(findings, store, fleet, summary_store)
         _file(store, pass_id, findings)
     except Exception as exc:  # noqa: BLE001
         error = f"{type(exc).__name__}: {exc}"
