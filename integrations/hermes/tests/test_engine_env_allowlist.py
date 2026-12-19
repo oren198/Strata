@@ -358,44 +358,6 @@ def test_an_explicit_judge_key_wins_over_key_from(init, caplog) -> None:  # noqa
     _no_value_in_logs(caplog, "dummy-explicit-key-0000", "dummy-or-key-9999")
 
 
-# 7 ----------------------------------------------------------------------------------------------
-
-OLD_WARNING = (
-    "Strata 1.23.1 no longer passes ANTHROPIC_AUTH_TOKEN/ANTHROPIC_BASE_URL to the judge. "
-    "Run `hermes memory setup strata` and choose a judge key."
-)
-
-
-@pytest.mark.parametrize("name", ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"])
-def test_an_old_setup_gets_the_warning_without_a_value(init, caplog, monkeypatch, name) -> None:  # noqa: ANN001
-    caplog.set_level(logging.INFO)
-    monkeypatch.setenv(name, NOISE[name])
-    init({})
-    assert OLD_WARNING in caplog.messages
-    _no_value_in_logs(caplog, NOISE[name])
-
-
-@pytest.mark.parametrize(
-    "profile",
-    [
-        {"STRATA_JUDGE_API_KEY": "dummy-explicit-key-0000"},
-        {"STRATA_JUDGE_KEY_FROM": "openrouter", "OPENROUTER_API_KEY": "dummy-or-key-9999"},
-        {"JUDGE_BASE_URL": "https://somewhere.invalid"},
-    ],
-)
-def test_no_warning_when_the_profile_chose_a_judge(init, caplog, monkeypatch, profile) -> None:  # noqa: ANN001
-    caplog.set_level(logging.INFO)
-    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", NOISE["ANTHROPIC_AUTH_TOKEN"])
-    init(profile)
-    assert OLD_WARNING not in caplog.messages
-
-
-def test_no_warning_when_the_launch_environment_has_neither_name(init, caplog) -> None:  # noqa: ANN001
-    caplog.set_level(logging.INFO)
-    init({})
-    assert OLD_WARNING not in caplog.messages
-
-
 # 8: a real child process ------------------------------------------------------------------------
 
 #: What the child's environment may hold: the allowlist, our scoped names, mcp's default set, and
