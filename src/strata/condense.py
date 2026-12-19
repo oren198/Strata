@@ -8,6 +8,7 @@ failures and the checks on the answer. The orchestration (reads, writes, rows) i
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -21,8 +22,9 @@ You condense one scope's context. You are given its context lines, the admitted 
 rest on (each by id), and a word budget. Rewrite the context so that it fits within the budget.
 
 Rules:
-- Keep the current state of each topic. A status that a later line supersedes may go.
-- Corrections, retirement notices and withdrawal notices must stay.
+- Keep the current state of each topic. A status line that a later status on the same topic \
+supersedes is removed.
+- Every line that records a correction, retirement or withdrawal is copied VERBATIM, word for word.
 - A kept claim keeps its source ("per X") verbatim.
 - Fit within the budget: the result must be at most the budget in words.
 - List what you dropped: every note id whose content no longer appears goes in `dropped_note_ids`.
@@ -89,10 +91,46 @@ class CondenseAnswer:
     dropped: list[str]
     reasoning: str
     words: int = field(default=0)
+    warnings: list[str] = field(default_factory=list)
 
 
 def words_of(text: str | None) -> int:
     return len((text or "").split())
+
+
+_LABEL = re.compile(r"^\s*L?\d+[.:)]?\s+")
+
+
+def _bare(line: str) -> str:
+    """A context line without a leading ``L41 `` / ``41. `` label, whitespace collapsed."""
+    return " ".join(_LABEL.sub("", line, count=1).split())
+
+
+def notice_lines(old_context: str | None, markers: Sequence[str]) -> list[str]:
+    """The old context lines that contain a notice marker (case-insensitive, whole words or
+    phrases), as written. A HEURISTIC lexicon, not a classifier: a false match only keeps a line."""
+    words = [m.strip() for m in markers if m and m.strip()]
+    if not words:
+        return []
+    pattern = re.compile(
+        r"(?<!\w)(?:" + "|".join(re.escape(w) for w in words) + r")(?!\w)", re.IGNORECASE
+    )
+    return [ln for ln in context_lines(old_context) if pattern.search(_bare(ln))]
+
+
+def missing_notices(required: Sequence[str], new_context: str | None) -> list[str]:
+    """The *required* lines that do not appear verbatim (label and whitespace aside) in the new
+    context."""
+    haystack = " ".join((new_context or "").split())
+    return [ln for ln in required if _bare(ln) not in haystack]
+
+
+def missing_message(missing: Sequence[str]) -> str:
+    listing = "\n".join(f"- {_bare(ln)}" for ln in missing)
+    return (
+        "These lines record a correction, retirement or withdrawal and are missing from your "
+        "result. Copy each one VERBATIM into the new context:\n" + listing
+    )
 
 
 def build_user_message(
@@ -117,18 +155,50 @@ def build_user_message(
     )
 
 
-def overage_message(answer: Mapping[str, object], budget: int) -> str | None:
-    """The one retry's text when the answer is over the budget, else ``None``."""
+def overage_message(
+    answer: Mapping[str, object], budget: int, required: Sequence[str] = ()
+) -> str | None:
+    """The one retry's text: the overage and/or the notice lines the answer left out, else
+    ``None``."""
     new_context = answer.get("new_context")
     if not isinstance(new_context, str):
         return None
     n = words_of(new_context)
-    if n <= budget:
-        return None
-    return (
-        f"Your result is {n} words; the budget is {budget}; shorten to {budget}. Keep the "
-        "corrections and notices, keep each kept claim's source, and list what you dropped."
-    )
+    parts = []
+    if n > budget:
+        parts.append(
+            f"Your result is {n} words; the budget is {budget}; shorten to {budget}. Keep the "
+            "corrections and notices, keep each kept claim's source, and list what you dropped."
+        )
+    missing = missing_notices(required, new_context)
+    if missing:
+        parts.append(missing_message(missing))
+    return "\n\n".join(parts) or None
+
+
+def _drop_unknown_sources(
+    raw: object,
+    allowed_ids: Collection[str],
+    foreign,  # noqa: ANN001
+) -> tuple[object, list[str]]:
+    """Remove ids that are no note of any scope from the lineage (the model cited ids the items do
+    not have), with one warning each. Any other defect is left for ``validate_lineage`` to name."""
+    if not isinstance(raw, list):
+        return raw, []
+    allowed = set(allowed_ids)
+    warnings: list[str] = []
+    cleaned: list[object] = []
+    for item in raw:
+        sources = item.get("sources") if isinstance(item, Mapping) else None
+        if isinstance(sources, list) and all(isinstance(s, str) for s in sources):
+            keep = [s for s in sources if s in allowed or foreign(s)]
+            for s in sources:
+                if s not in keep:
+                    warnings.append(f"line {item.get('line')}: unknown source id {s} dropped")
+            cleaned.append({**item, "sources": keep})
+        else:
+            cleaned.append(item)
+    return cleaned, warnings
 
 
 def parse_answer(
@@ -149,7 +219,7 @@ def parse_answer(
             f"the result is {n} words after one retry; the budget is {budget}",
             extra={"new_words": n},
         )
-    raw = answer.get("context_lineage")
+    raw, warnings = _drop_unknown_sources(answer.get("context_lineage"), allowed_ids, foreign)
     entries, reason = validate_lineage(raw, new_context, allowed_ids=allowed_ids, foreign=foreign)
     if entries is None:
         raise CondenseFailed("CondenseBadLineage", f"the lineage is not valid ({reason})")
@@ -171,4 +241,5 @@ def parse_answer(
         dropped=list(dict.fromkeys(dropped_raw)),
         reasoning=str(answer.get("reasoning") or ""),
         words=n,
+        warnings=warnings,
     )

@@ -63,6 +63,13 @@ class CondenseWorld(OutcomeWorld):
         self._condense_calls = 0
         return super().contribute(content)
 
+    def rs_context_before_verdict(self) -> str:
+        """The context the verdict was shown (the condensed one): read from the verdict call."""
+        for call in self.calls:
+            if (call.get("tool_choice") or {}).get("name") == "submit_judgment":
+                return str(call["messages"])
+        return ""
+
     def condense_calls(self) -> list[dict]:
         return [
             c

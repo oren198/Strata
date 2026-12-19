@@ -36,7 +36,7 @@ class SettingSpec:
     name: str
     section: str
     default: Any
-    kind: Literal["int", "float", "bool", "str"]
+    kind: Literal["int", "float", "bool", "str", "strlist"]
     minimum: float | None = None
     maximum: float | None = None
     choices: tuple[str, ...] | None = None
@@ -121,6 +121,8 @@ def _valid(spec: SettingSpec, value: Any) -> bool:  # noqa: ANN401
             and not isinstance(value, bool)
             and (spec.minimum is None or value >= spec.minimum)
         )
+    if spec.kind == "strlist":
+        return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
     return isinstance(value, str) and (spec.choices is None or value in spec.choices)
 
 
@@ -208,6 +210,25 @@ CONDENSE_ENABLED = register(SettingSpec("condense_enabled", "memory", True, "boo
 CONDENSE_MAX_TOKENS = register(SettingSpec("condense_max_tokens", "judge", 8192, "int", minimum=1))
 CONDENSE_LOSS_FLOOR = register(
     SettingSpec("condense_loss_floor", "memory", 0.05, "float", minimum=0.0, maximum=1.0)
+)
+
+#: A HEURISTIC lexicon: an old context line containing one of these words or phrases must survive a
+#: condense verbatim. An empty list switches the check off. 1.25 replaces it with notice kinds.
+CONDENSE_NOTICE_MARKERS = register(
+    SettingSpec(
+        "condense_notice_markers",
+        "memory",
+        [
+            "retired",
+            "withdrawn",
+            "withdrawal",
+            "correction",
+            "was wrong",
+            "superseded by",
+            "no longer applies",
+        ],
+        "strlist",
+    )
 )
 
 # -- slice 2b: monitoring ----------------------------------------------------------------------

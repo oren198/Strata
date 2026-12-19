@@ -109,6 +109,8 @@ from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
 from strata.change_events import emit as emit_change_event
 from strata.condense import CondenseFailed, words_of
 from strata.condense import build_user_message as build_condense_message
+from strata.condense import missing_notices as _condense_missing_notices
+from strata.condense import notice_lines as _condense_notice_lines
 from strata.condense import parse_answer as parse_condense_answer
 from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.fleet_changes import (
@@ -1031,6 +1033,7 @@ def _record_context_rows(
     summary_max_words: int,
     *,
     condense_dropped: Sequence[str] | None = None,
+    lineage_warnings: Sequence[str] = (),
 ) -> None:
     """Slice 2b: after a summary write that changed the context, ``context_size`` always,
     ``context_shrink`` when it got smaller (``drastic`` is the guard's rule A predicate, evaluated
@@ -1076,6 +1079,9 @@ def _record_context_rows(
                 # a condense that drops notes leaves its drop list visible (ADR 0020, CEO 12-20)
                 shrink["source"] = "condense"
                 shrink["dropped_note_ids"] = list(condense_dropped or [])
+                if lineage_warnings:
+                    shrink["lineage_warnings"] = list(lineage_warnings)
+                    _logger.warning("condense lineage: %s", "; ".join(lineage_warnings))
             events.append(
                 _MetricEvent(_metrics.KIND_CONTEXT_SHRINK, scope_id=scope_id, detail=shrink)
             )
@@ -1267,13 +1273,65 @@ def _condense_first(
             other = record_store.get_contribution(note_id)
             return other is not None and other.scope_id != scope.id
 
+        markers = _memory_settings.read(config_path, _memory_settings.CONDENSE_NOTICE_MARKERS)
+        required = _condense_notice_lines(old, markers)
+        required_words = sum(words_of(ln) for ln in required)
+
+        def hold_notices(why: str, proposal: str, raw: Sequence[object], dropped: Sequence[str]):
+            """Keep the proposal for the operator (0035) and fail the condense; never written."""
+            reason = f"notice lines missing: {why}"
+            try:
+                record_store.append_held_condense(
+                    scope_id=scope.id,
+                    contribution_ids=ids,
+                    new_context=proposal,
+                    lineage=raw,
+                    dropped_note_ids=dropped,
+                    old_words=old_words,
+                    new_words=words_of(proposal),
+                    summary_version=current.version,
+                    reason=reason,
+                )
+            except Exception:  # noqa: BLE001 — the hold stands; the operator item is best-effort
+                _logger.warning("held condense could not be stored", exc_info=True)
+            raise CondenseFailed("CondenseNoticeHold", reason)
+
+        if required_words > summary_max_words:
+            hold_notices(
+                f"the {len(required)} correction/retirement line(s) alone ({required_words} words) "
+                f"exceed the budget of {summary_max_words}; no condense was run",
+                old,
+                [],
+                [],
+            )
         try:
-            answer = condense(user_message=message, budget=summary_max_words)
+            answer = condense(
+                user_message=message, budget=summary_max_words, required_lines=required
+            )
         except Exception as exc:  # noqa: BLE001 — any slip is a named condense failure
             name = type(exc).__name__
             raise CondenseFailed(
                 "CondenseUnreadable" if name == "_NoToolUseBlock" else name, str(exc)
             ) from exc
+        proposal = answer.get("new_context") if isinstance(answer, dict) else None
+        if required and isinstance(proposal, str) and proposal.strip():
+            lost = _condense_missing_notices(required, proposal)
+            if lost:
+                hold_notices(
+                    "after one retry the condensed context still omits: "
+                    + " | ".join(ln.strip() for ln in lost),
+                    proposal,
+                    answer.get("context_lineage") or [],
+                    [d for d in (answer.get("dropped_note_ids") or []) if d in allowed],
+                )
+            if words_of(proposal) > summary_max_words and required_words * 2 > summary_max_words:
+                hold_notices(
+                    f"the notice lines take {required_words} of the {summary_max_words} budget "
+                    f"words and the result is still {words_of(proposal)} words",
+                    proposal,
+                    answer.get("context_lineage") or [],
+                    [d for d in (answer.get("dropped_note_ids") or []) if d in allowed],
+                )
         parsed = parse_condense_answer(
             answer, budget=summary_max_words, allowed_ids=allowed, foreign=foreign
         )
@@ -1358,6 +1416,7 @@ def _condense_first(
         new_context=parsed.new_context,
         raw_lineage=parsed.raw_lineage,
         dropped=parsed.dropped,
+        lineage_warnings=parsed.warnings,
         judged=ids,
         fleet=fleet,
         record_store=record_store,
@@ -1381,6 +1440,7 @@ def write_condensed_context(
     record_store: RecordStore,
     summary_store: SummaryStore,
     summary_max_words: int,
+    lineage_warnings: Sequence[str] = (),
 ) -> ScopeSummary:
     """Write a condensed context as its own summary write (directives untouched), with its
     lineage, drop rows and a record note. Shared by the engine's condense and the operator's
@@ -1402,6 +1462,7 @@ def write_condensed_context(
         written,
         summary_max_words,
         condense_dropped=list(dict.fromkeys([*dropped, *mechanical])),
+        lineage_warnings=list(lineage_warnings),
     )
     try:
         _record_lineage(

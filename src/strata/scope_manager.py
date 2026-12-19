@@ -10649,9 +10649,12 @@ class ScopeManager:
             call_log=self._call_log,
         )
 
-    def condense(self, *, user_message: str, budget: int) -> dict:
+    def condense(
+        self, *, user_message: str, budget: int, required_lines: Sequence[str] = ()
+    ) -> dict:
         """1.24 slice 2c: the condense call. One request; when the answer is over the budget, ONE
-        retry that names the overage. Returns the tool input of the last answer (the caller checks
+        retry that names the overage and/or the notice lines (*required_lines*) the answer left out.
+        Returns the tool input of the last answer (the caller checks
         it). Any error the call raises (a cut-off answer twice, a transport error) propagates."""
         from strata.condense import (  # noqa: PLC0415
             CONDENSE_SYSTEM_PROMPT,
@@ -10683,7 +10686,7 @@ class ScopeManager:
         response = self._messages_create(**request)
         block = self._extract_tool_use_block(response)
         answer = dict(block.input) if isinstance(block.input, dict) else {}
-        note = overage_message(answer, budget)
+        note = overage_message(answer, budget, required_lines)
         if note is None:
             return answer
         request["messages"] = [*request["messages"], *_corrective_turn(response, block, note)]

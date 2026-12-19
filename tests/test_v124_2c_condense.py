@@ -166,10 +166,12 @@ def test_the_condense_floor_setting_changes_what_is_held(w):
     assert _fails(w).error_class == "CondenseFailed"
 
 
-def test_a_lineage_id_that_is_not_a_note_of_this_scope_fails_by_name(w):
+def test_a_lineage_line_that_does_not_exist_fails_by_name(w):
+    """(CEO ruling 3: an unknown id in the lineage is dropped with a warning instead; a bad line
+    number is still a named failure.)"""
     w.set_context(text(700))
     answer = condensed(400)
-    answer["context_lineage"][0]["sources"] = ["c_not_a_note"]
+    answer["context_lineage"][0]["line"] = 999
     w.condense_script = [resp(answer)]
     err = _fails(w)
     assert "CondenseBadLineage" in str(err) and VERDICT not in w.order
