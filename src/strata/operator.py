@@ -1107,6 +1107,7 @@ def operator_retire(
             directive_id=directive_id,
             retired_by="operator",
             reason=reason,
+            directive_json=existing.model_dump_json(),
         )
 
         # The retirements row keeps its SQLite datetime('now') stamp; the
@@ -1151,4 +1152,32 @@ def _check_size(record_store: RecordStore, scope_id: str, written: ScopeSummary)
 
     metrics.check_directive_size(
         record_store, scope_id, written, config_path=memory_settings.project_config_path()
+    )
+
+
+def operator_restore_directive(
+    scope_id: str,
+    directive_id: str,
+    reason: str,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+):  # noqa: ANN201
+    """Restore a retired directive of *scope_id*, in person (slice 4). The operator's door of
+    :func:`strata.forgetting.restore_directive`: same id and bytes, the same mechanical checks,
+    a ``directive_restored`` notice to the retirement's audience."""
+    from strata.forgetting import RestoreRefused, restore_locked  # noqa: PLC0415
+
+    retirement = record_store.retirement_for_directive(directive_id, scope_id=scope_id)
+    if retirement is None:
+        raise RestoreRefused(f"No retirement on record for {directive_id!r} in {scope_id!r}.")
+    return restore_locked(
+        scope_id,
+        directive_id,
+        reason,
+        restored_by="operator",
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
     )

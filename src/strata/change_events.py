@@ -86,7 +86,13 @@ true when a directive is appended, and its own next read composes the addition
 anyway.
 """
 
-DIRECTIVE_KINDS = frozenset({"directive_appended", "directive_superseded", "directive_retired"})
+DIRECTIVE_RESTORED = "directive_restored"
+"""A retired directive was restored by its authority (1.24.0 slice 4): the same audience as the
+retirement it undoes (the subtree, and the scope's own readers by self-notice)."""
+
+DIRECTIVE_KINDS = frozenset(
+    {"directive_appended", "directive_superseded", "directive_retired", DIRECTIVE_RESTORED}
+)
 
 CLAIM_CORRECTED = "claim_corrected"
 """ADR 0017 P4: a context claim the judge found WRONG (``failed_corrected``),
@@ -103,7 +109,7 @@ id, never recomputed from today's topology (contract line 3) — see :func:`emit
 Evidence only: a reader's judge decides whether to re-admit or re-trust what it had
 doubted; nothing is inserted into its memory on its behalf (contract line 6)."""
 
-_SELF_NOTICING_KINDS = RETRACTION_KINDS | frozenset({CLAIM_CORRECTED})
+_SELF_NOTICING_KINDS = RETRACTION_KINDS | frozenset({CLAIM_CORRECTED, DIRECTIVE_RESTORED})
 """Kinds whose SOURCE, when excluded from its own change's affected set, is still
 owed a self-notice (issue #197's rule, extended by ADR 0017 P4 to the claim owner's
 readers: a correction is a retraction of the wrong claim's standing, and a correction

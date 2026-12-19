@@ -587,6 +587,10 @@ def _item_state(record_store: Any, item_id: str) -> dict[str, str] | None:  # no
         item = _health.open_item(record_store, owner) if owner else None
         if item is not None and item["id"] == item_id:
             return {"since": item["since"], "text": item["reason"]}
+    elif item_id.startswith("hc_"):
+        held = record_store.get_held_condense(item_id)
+        if held is not None and held.disposition == "held":
+            return {"since": held.created_at, "text": held.reason}
     elif item_id.startswith("rc_"):
         row = record_store._conn.execute(  # noqa: SLF001
             "SELECT opened_at, note FROM retirement_candidates WHERE id = ? AND state = 'open'",

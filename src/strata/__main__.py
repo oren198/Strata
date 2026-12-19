@@ -2637,6 +2637,42 @@ def cmd_operator_retire(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_operator_restore_directive(args: argparse.Namespace) -> int:
+    """``strata operator restore-directive <scope> <directive_id> --reason`` — bring a retired
+    directive back under its original id and bytes. The retirement's readers are told. Not
+    ``strata operator restore`` (that restores a publication)."""
+    from strata.forgetting import RestoreRefused
+    from strata.operator import operator_restore_directive
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if stores.fleet_config.get_scope(args.scope_id) is None:
+            print(f"Scope not found: {args.scope_id}", file=sys.stderr)
+            return 1
+        try:
+            done = operator_restore_directive(
+                args.scope_id,
+                args.directive_id,
+                args.reason,
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+            )
+        except (RestoreRefused, ValueError, KeyError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(
+            f"Restored directive {done.directive_id} to scope {args.scope_id!r} "
+            f"(retirement {done.retirement_id}); its readers were told."
+        )
+    return 0
+
+
 def cmd_operator_retire_item(args: argparse.Namespace) -> int:
     """``strata operator retire-item`` — retire an operator item, with an optional notice.
 
@@ -6498,6 +6534,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_retire.add_argument("id", help="An 'op_...' operator item id or a 'c_...' directive id.")
     p_op_retire.add_argument("--reason", default=None, help="Optional free-text rationale.")
     p_op_retire.set_defaults(func=cmd_operator_retire)
+
+    p_op_restore_directive = operator_sub.add_parser(
+        "restore-directive",
+        help="Restore a retired directive under its original id and bytes (operator).",
+    )
+    p_op_restore_directive.add_argument("scope_id")
+    p_op_restore_directive.add_argument("directive_id")
+    p_op_restore_directive.add_argument("--reason", required=True, help="Why it is restored.")
+    p_op_restore_directive.set_defaults(func=cmd_operator_restore_directive)
 
     p_op_retire_item = operator_sub.add_parser(
         "retire-item",
