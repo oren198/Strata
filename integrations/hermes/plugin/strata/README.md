@@ -20,7 +20,7 @@ repository) whose fleet has the scope. Then:
 Answer the prompts (scope, project folder, optional skill, optional judge key) and `y` to "Use
 'strata' as the memory provider now?". The answers go into the profile's own `.env`.
 
-The Strata engine (`strata-mem` 1.23.1, pinned exactly) is downloaded from PyPI the first time the
+The Strata engine (`strata-mem` 1.24.0, pinned exactly) is downloaded from PyPI the first time the
 profile starts a chat, by Hermes's own package manager into a side environment under the profile's
 Hermes home. The plugin declares no Python dependencies and
 installs nothing into Hermes's environment.
