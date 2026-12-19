@@ -114,6 +114,28 @@ def test_over_budget_twice_fails_by_name_skips_the_verdict_and_leaves_it_pending
     assert w.rows("judgment_outcome")[-1]["detail"]["error_class"] == "CondenseFailed"
 
 
+def test_one_word_over_the_budget_twice_fails_and_exactly_the_budget_passes(w):
+    old = text(900)
+    w.set_context(old)
+    w.condense_script = [resp(condensed(501)), resp(condensed(501))]
+    assert "CondenseOverBudget" in str(_fails(w)) and w.context() == old
+    w.condense_script = [resp(condensed(500))]
+    w.script = [resp(verdict())]
+    w.contribute()
+    assert _words(w.context()) >= 500 - 100  # the 500-word condense was written
+
+
+def test_batch_twin_over_budget_twice_fails_every_member_and_writes_nothing(w):
+    old = text(900)
+    w.set_context(old)
+    members = _members(w)
+    w.reset_calls()
+    w.condense_script = [resp(condensed(600)), resp(condensed(600))]
+    results = _batch(w, members)
+    assert {getattr(r, "error_class", None) for r in results} == {"CondenseFailed"}
+    assert all("CondenseOverBudget" in str(r) for r in results) and w.context() == old
+
+
 def test_a_collapse_below_the_condense_floor_is_held_and_the_verdict_skipped(w):
     old = text(1741)
     w.set_context(old)
