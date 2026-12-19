@@ -16,6 +16,10 @@ from tests.v124_s7_support import World, count
 
 ORIGINAL = """\
 # my project's strata settings
+db = "strata.db"
+fleet_yaml = "fleet.yaml"
+summaries_dir = "summaries"
+
 [memory]
 # the budget
 summary_max_words = 600   # keep it short
@@ -29,6 +33,9 @@ enabled = false
 every = 100
 max_judge_calls = 7
 """
+
+
+PATHS = 'db = "strata.db"\nfleet_yaml = "fleet.yaml"\nsummaries_dir = "summaries"\n\n'
 
 
 @pytest.fixture
@@ -80,7 +87,7 @@ def test_disable_turns_it_off_and_keeps_the_other_keys(env) -> None:  # noqa: AN
 
 def test_a_missing_section_is_appended_and_nothing_else_changes(env) -> None:  # noqa: ANN001
     _w, cfg = env
-    base = "[memory]\nsummary_max_words = 600\n# trailing comment\n"
+    base = PATHS.rstrip("\n") + "\n# trailing comment\n"
     _write(cfg, base)
     assert main(["review-pass", "enable", "--every", "10"]) == 0
     text = cfg.read_text()
@@ -88,19 +95,22 @@ def test_a_missing_section_is_appended_and_nothing_else_changes(env) -> None:  #
     assert _read("enabled", cfg) is True and _read("every", cfg) == 10
 
 
-def test_a_missing_file_is_created_and_a_missing_file_means_the_defaults(env) -> None:  # noqa: ANN001
+def test_with_no_config_file_the_switch_refuses_and_creates_nothing(env, capsys) -> None:  # noqa: ANN001
+    """A config.toml with only [review_pass] would break the project (db, fleet_yaml and
+    summaries_dir are required in it), so none is made; status still works on the defaults."""
     _w, cfg = env
-    assert not cfg.exists() and main(["review-pass", "status", "--json"]) == 0
-    assert main(["review-pass", "enable"]) == 0
-    assert cfg.exists() and _read("enabled", cfg) is True
+    assert main(["review-pass", "enable"]) == 1
+    assert not cfg.exists() and "config.toml" in capsys.readouterr().err
+    assert main(["review-pass", "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["enabled"] is False
 
 
 def test_a_section_with_only_one_key_gets_the_other_added_inside_it(env) -> None:  # noqa: ANN001
     _w, cfg = env
-    _write(cfg, "[review_pass]\nevery = 40\n\n[alerts]\nalert_failures_in_row = 2\n")
+    _write(cfg, PATHS + "[review_pass]\nevery = 40\n\n[alerts]\nalert_failures_in_row = 2\n")
     assert main(["review-pass", "enable"]) == 0
     assert cfg.read_text() == (
-        "[review_pass]\nenabled = true\nevery = 40\n\n[alerts]\nalert_failures_in_row = 2\n"
+        PATHS + "[review_pass]\nenabled = true\nevery = 40\n\n[alerts]\nalert_failures_in_row = 2\n"
     )
 
 
@@ -136,9 +146,10 @@ def test_an_invalid_every_is_refused_and_nothing_changes(env, capsys) -> None:  
     assert "every" in capsys.readouterr().err
 
 
-def test_status_shows_the_switch_and_the_next_trigger_point(env, capsys) -> None:  # noqa: ANN001
+def test_status_shows_the_switch_and_the_next_trigger_point(env, capsys, monkeypatch) -> None:  # noqa: ANN001
+    monkeypatch.setattr(review_pass, "spawn_detached", lambda *_a, **_k: None)  # (no real process)
     w, cfg = env
-    _write(cfg, "[review_pass]\nenabled = true\nevery = 3\n")
+    _write(cfg, PATHS + "[review_pass]\nenabled = true\nevery = 3\n")
     for i in range(4):
         w.propose(
             {
@@ -154,7 +165,7 @@ def test_status_shows_the_switch_and_the_next_trigger_point(env, capsys) -> None
     status = json.loads(capsys.readouterr().out)
     assert status["enabled"] is True and status["every"] == 3
     assert status["judgments"] == 4 and status["next_trigger_at_judgment"] == 6
-    assert status["running"] is None
+    assert status["running"]["id"].startswith("rp_")  # the 3rd judgment claimed the pass
 
 
 def test_the_pass_is_off_by_default_in_a_fresh_project(env, capsys) -> None:  # noqa: ANN001

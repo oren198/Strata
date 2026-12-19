@@ -12,7 +12,7 @@ from strata import review_pass
 from tests.v124_s7_support import (
     World,
     add_directive_row,
-    judge_expiry,
+    author_expiry,
     put_rules,
     rule,
     tree_bytes,
@@ -114,8 +114,8 @@ def test_a_held_condense_and_an_old_pending_notice_are_stuck(w: World) -> None:
 # -- expiries -----------------------------------------------------------------------------------
 
 
-def test_a_passed_judge_tagged_expiry_is_flagged_and_never_retired(w: World) -> None:
-    put_rules(w, "g_web", [judge_expiry("r_exp", "2026-12-01", "g_web")])
+def test_a_passed_expiry_not_yet_lapsed_is_flagged_and_never_retired(w: World) -> None:
+    put_rules(w, "g_web", [author_expiry("r_exp", "2026-12-01", "g_web")])
     before = tree_bytes(Path(w.summaries.summaries_dir))
     report = _run(w)
     (found,) = _kinds(report, "expiry_passed")
@@ -125,20 +125,10 @@ def test_a_passed_judge_tagged_expiry_is_flagged_and_never_retired(w: World) -> 
     assert w.store._conn.execute("SELECT COUNT(*) FROM retirements").fetchone()[0] == 0  # noqa: SLF001
 
 
-def test_a_future_expiry_and_an_authors_expiry_are_not_flagged(w: World) -> None:
-    author = rule("r_auth", "x", "g_web", set_by="c_r_auth")
-    put_rules(w, "g_web", [judge_expiry("r_future", "2027-06-01", "g_web"), author])
+def test_a_future_expiry_and_a_rule_with_no_end_are_not_flagged(w: World) -> None:
+    plain = rule("r_plain", "x", "g_web", set_by="c_r_plain")
+    put_rules(w, "g_web", [author_expiry("r_future", "2027-06-01", "g_web"), plain])
     assert _kinds(_run(w), "expiry_passed") == []
-
-
-def test_the_engine_date_lapse_leaves_a_judge_tagged_expiry_alone(w: World) -> None:
-    from strata.forgetting import sweep_date_lapses_locked
-
-    put_rules(w, "g_web", [judge_expiry("r_exp", "2026-12-01", "g_web")])
-    done = sweep_date_lapses_locked(
-        "g_web", fleet=w.fleet, record_store=w.store, summary_store=w.summaries, now=NOW
-    )
-    assert done == [] and [d.id for d in w.summaries.read("g_web").directives] == ["r_exp"]
 
 
 def test_an_authors_passed_date_still_lapses(w: World) -> None:
@@ -159,7 +149,7 @@ def test_an_authors_passed_date_still_lapses(w: World) -> None:
 
 def test_the_pass_writes_no_directive_no_summary_and_no_contribution(w: World) -> None:
     add_directive_row(w, "c_lost", "g_org")
-    put_rules(w, "g_web", [judge_expiry("r_exp", "2026-12-01", "g_web")])
+    put_rules(w, "g_web", [author_expiry("r_exp", "2026-12-01", "g_web")])
     root = Path(w.summaries.summaries_dir)
     before = tree_bytes(root)
     rows = w.store._conn.execute("SELECT COUNT(*) FROM contributions").fetchone()[0]  # noqa: SLF001

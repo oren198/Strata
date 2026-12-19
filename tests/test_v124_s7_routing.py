@@ -37,12 +37,7 @@ CLASH = [
 def w(tmp_path: Path):  # noqa: ANN201
     world = World(tmp_path)
     seed_siblings(world)
-    # r_web relied on a publication item; r_api acted on nothing
     add_directive_row(world, "r_web", "g_web")
-    world.store._conn.execute(  # noqa: SLF001
-        "UPDATE contributions SET acted_on = 'pub_tokens' WHERE id = 'r_web'"
-    )
-    world.store._conn.commit()  # noqa: SLF001
     yield world
     world.close()
 
@@ -128,7 +123,7 @@ def test_the_publications_each_side_relied_on_travel_with_the_report(w: World) -
 
     item = PublishedItem(
         id="pub_tokens", kind="context", content="Token lifetime is 15 minutes.", subject=None,
-        anchors=[], published_at="2026-12-01T00:00:00Z",
+        anchors=["r_web"], published_at="2026-12-01T00:00:00Z",
     )  # fmt: skip
     _write_publication("g_org", [item], summaries_dir=w.summaries.summaries_dir)
     _run(w)

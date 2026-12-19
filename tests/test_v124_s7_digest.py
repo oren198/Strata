@@ -50,7 +50,8 @@ def _seed_usage(w: World) -> None:
 
 
 def _pass_with_findings(w: World) -> dict:
-    add_directive_row(w, "c_lost", "g_org")
+    if not w.store._conn.execute("SELECT 1 FROM contributions WHERE id = 'c_lost'").fetchone():  # noqa: SLF001
+        add_directive_row(w, "c_lost", "g_org")
     finding = [{"kind": "contradiction", "item_ids": ["r_web", "c_suite"], "reason": "waives it"}]
     return review_pass.run(
         w.store, w.fleet, w.summaries, judge=FakeJudge({"g_web": finding}), now=NOW
@@ -118,8 +119,8 @@ def test_a_pass_with_findings_opens_one_fleet_wide_alert(w: World) -> None:
 
 def test_a_clean_pass_closes_it(w: World) -> None:
     _pass_with_findings(w)
-    w.store._conn.execute("DELETE FROM contributions WHERE id = 'c_lost'")  # noqa: SLF001
     w.store._conn.execute("DELETE FROM judgments WHERE contribution_id = 'c_lost'")  # noqa: SLF001
+    w.store._conn.execute("DELETE FROM contributions WHERE id = 'c_lost'")  # noqa: SLF001
     w.store._conn.commit()  # noqa: SLF001
     review_pass.run(w.store, w.fleet, w.summaries, judge=FakeJudge(), now=NOW)
     assert _open(w) == []

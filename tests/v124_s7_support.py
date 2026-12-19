@@ -72,13 +72,13 @@ def add_directive_row(
     w.store._conn.commit()  # noqa: SLF001
 
 
-def judge_expiry(rule_id: str, until: str, scope: str) -> Directive:
+def author_expiry(rule_id: str, until: str, scope: str) -> Directive:
     return rule(
         rule_id,
-        f"Rule {rule_id}, tagged by the judge.",
+        f"Rule {rule_id}, with its own end date.",
         scope,
         end_condition=EndCondition(kind="date", until=until),
-        set_by=f"judge:c_{rule_id}",
+        set_by=rule_id,
     )
 
 
