@@ -112,6 +112,7 @@ from strata.condense import build_user_message as build_condense_message
 from strata.condense import missing_notices as _condense_missing_notices
 from strata.condense import notice_lines as _condense_notice_lines
 from strata.condense import parse_answer as parse_condense_answer
+from strata.condense import target_words as _condense_target
 from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.fleet_changes import (
     Actor,
@@ -1262,11 +1263,16 @@ def _condense_first(
             note_ids = list(dict.fromkeys(i for e in stored for i in e.sources if i in by_id))
         else:
             note_ids = [c.id for c in present_context_contributions(old, candidates)]
+        target = _condense_target(
+            summary_max_words,
+            _memory_settings.read(config_path, _memory_settings.CONDENSE_TARGET_RATIO),
+        )
         message = _condense_input(
             old,
             summary_max_words,
             [(i, by_id[i].content) for i in note_ids],
             {e.line: e.sources for e in stored or []},
+            target,
         )
 
         def foreign(note_id: str) -> bool:
@@ -1306,7 +1312,10 @@ def _condense_first(
             )
         try:
             answer = condense(
-                user_message=message, budget=summary_max_words, required_lines=required
+                user_message=message,
+                budget=summary_max_words,
+                required_lines=required,
+                target=target,
             )
         except Exception as exc:  # noqa: BLE001 — any slip is a named condense failure
             name = type(exc).__name__
@@ -1507,9 +1516,10 @@ def _condense_input(
     budget: int,
     notes: Sequence[tuple[str, str]],
     line_sources: Mapping[int, Sequence[str]],
+    target: int | None = None,
 ) -> str:
     return build_condense_message(
-        context=context, budget=budget, notes=notes, line_sources=line_sources
+        context=context, budget=budget, notes=notes, line_sources=line_sources, target=target
     )
 
 

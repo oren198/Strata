@@ -26,7 +26,8 @@ Rules:
 supersedes is removed.
 - Every line that records a correction, retirement or withdrawal is copied VERBATIM, word for word.
 - A kept claim keeps its source ("per X") verbatim.
-- Fit within the budget: the result must be at most the budget in words.
+- Fit the target: the result must be at most the target in words (the target is below the budget, \
+so a miscount of a few words still fits).
 - List what you dropped: every note id whose content no longer appears goes in `dropped_note_ids`.
 - For every line of your result, give the ids of the notes it rests on in `context_lineage`.
 - Add nothing that is not already in the context or the notes. You are shown no directives and no \
@@ -94,6 +95,12 @@ class CondenseAnswer:
     warnings: list[str] = field(default_factory=list)
 
 
+def target_words(budget: int, ratio: float) -> int:
+    """The size the condense is asked for: *ratio* of the budget, at least one word, never above
+    the budget."""
+    return max(1, min(budget, int(budget * ratio)))
+
+
 def words_of(text: str | None) -> int:
     return len((text or "").split())
 
@@ -139,6 +146,7 @@ def build_user_message(
     budget: int,
     notes: Sequence[tuple[str, str]],
     line_sources: Mapping[int, Sequence[str]] | None = None,
+    target: int | None = None,
 ) -> str:
     """The input: the context lines (with their stored sources, when there are any), the notes
     they rest on by id, and the budget. No directives, no contribution."""
@@ -149,14 +157,18 @@ def build_user_message(
         lines.append(f"{n}. {line}{suffix}")
     listing = "\n".join(f"- {note_id}: {content}" for note_id, content in notes) or "(none)"
     return (
-        f"WORD BUDGET: {budget} words. The context is now {words_of(context)} words.\n\n"
+        f"WORD BUDGET: {budget} words. TARGET: at most {target or budget} words. "
+        f"The context is now {words_of(context)} words.\n\n"
         f"CONTEXT LINES:\n" + "\n".join(lines) + f"\n\nNOTES THE CONTEXT RESTS ON:\n{listing}\n\n"
         "Call `submit_condensed_context` exactly once."
     )
 
 
 def overage_message(
-    answer: Mapping[str, object], budget: int, required: Sequence[str] = ()
+    answer: Mapping[str, object],
+    budget: int,
+    required: Sequence[str] = (),
+    target: int | None = None,
 ) -> str | None:
     """The one retry's text: the overage and/or the notice lines the answer left out, else
     ``None``."""
@@ -167,8 +179,9 @@ def overage_message(
     parts = []
     if n > budget:
         parts.append(
-            f"Your result is {n} words; the budget is {budget}; shorten to {budget}. Keep the "
-            "corrections and notices, keep each kept claim's source, and list what you dropped."
+            f"Your result is {n} words by our count; the budget is {budget}; rewrite to at most "
+            f"{target or budget}. Keep the corrections and notices, keep each kept claim's "
+            "source, and list what you dropped."
         )
     missing = missing_notices(required, new_context)
     if missing:

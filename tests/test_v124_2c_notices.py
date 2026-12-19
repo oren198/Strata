@@ -10,7 +10,7 @@ from strata import pending
 from strata.app import JudgeUnavailable
 from strata.condense import CONDENSE_SYSTEM_PROMPT
 
-from .v124_2c_support import CondenseWorld, resp, text, verdict
+from .v124_2c_support import CondenseWorld, condensed, resp, text, verdict
 
 CONDENSE = "submit_condensed_context"
 RETIRED = (
@@ -307,3 +307,46 @@ def test_after_a_condense_over_budget_the_contribution_waits_and_the_next_attemp
     )
     assert w.order[0] == CONDENSE  # a fresh condense on the next attempt
     assert w.rs.get_judgment(err.contribution_id) is not None
+
+
+# -- the target margin (condense_target_ratio) ----------------------------
+
+
+def test_the_condense_is_asked_for_the_target_not_the_budget(w):
+    w.set_context(text(900))
+    w.condense_script = [resp(condensed(300))]
+    w.script = [resp(verdict("accept_as_context", text(310, "v")))]
+    w.contribute()
+    sent = str(w.condense_calls()[0]["messages"][0])
+    assert "WORD BUDGET: 500" in sent and "TARGET: at most 400" in sent
+
+
+def test_a_first_answer_at_520_gets_a_retry_naming_520_and_the_400_target(w):
+    w.set_context(text(900))
+    w.condense_script = [resp(condensed(520)), resp(condensed(380))]
+    w.script = [resp(verdict("accept_as_context", text(390, "v")))]
+    w.contribute()
+    retry = str(w.condense_calls()[1]["messages"][-1])
+    assert "520 words by our count" in retry and "at most 400" in retry
+
+
+def test_the_fits_check_stays_at_the_budget_so_an_answer_between_target_and_budget_is_written(w):
+    w.set_context(text(900))
+    w.condense_script = [resp(condensed(450))]
+    w.script = [resp(verdict("accept_as_context", text(460, "v")))]
+    w.contribute()
+    assert w.order.count(CONDENSE) == 1 and not w.rows("condense_failed")
+
+
+def test_the_target_ratio_setting_default_override_and_bad_values(w, tmp_path):
+    assert ms.read(None, ms.CONDENSE_TARGET_RATIO) == 0.8
+    _config(w, "[memory]\ncondense_target_ratio = 0.5\n")
+    w.set_context(text(900))
+    w.condense_script = [resp(condensed(240))]
+    w.script = [resp(verdict("accept_as_context", text(250, "v")))]
+    w.contribute()
+    assert "TARGET: at most 250" in str(w.condense_calls()[0]["messages"][0])
+    cfg = tmp_path / "c.toml"
+    for bad in ("0.0", "1.5", '"x"'):
+        cfg.write_text(f"[memory]\ncondense_target_ratio = {bad}\n")
+        assert ms.read(cfg, ms.CONDENSE_TARGET_RATIO) == 0.8

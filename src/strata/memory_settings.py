@@ -212,6 +212,12 @@ CONDENSE_LOSS_FLOOR = register(
     SettingSpec("condense_loss_floor", "memory", 0.05, "float", minimum=0.0, maximum=1.0)
 )
 
+#: The condense is asked for at most this fraction of the budget; the engine still checks the budget
+#: itself, so the margin absorbs a model's miscount of its own words.
+CONDENSE_TARGET_RATIO = register(
+    SettingSpec("condense_target_ratio", "memory", 0.8, "float", minimum=0.1, maximum=1.0)
+)
+
 #: A HEURISTIC lexicon: an old context line containing one of these words or phrases must survive a
 #: condense verbatim. An empty list switches the check off. 1.25 replaces it with notice kinds.
 CONDENSE_NOTICE_MARKERS = register(
