@@ -40,6 +40,16 @@ class ContextLossFinding:
     lost_ids: list[str] = field(default_factory=list)
 
 
+def is_drastic(
+    old_words: int, new_words: int, *, budget: int, min_words: int, floor: float
+) -> bool:
+    """Rule A's predicate: the context lost at least *min_words* words and the new context is below
+    *floor* of the smaller of the old context and the budget."""
+    return old_words > 0 and (
+        old_words - new_words >= min_words and new_words < floor * min(old_words, budget)
+    )
+
+
 def evaluate(
     old_context: str | None,
     new_context: str | None,
@@ -57,7 +67,7 @@ def evaluate(
     new_words = len((new_context or "").split())
     if old_words == 0 or (old_context or "").strip() == (new_context or "").strip():
         return None
-    if old_words - new_words >= min_words and new_words < floor * min(old_words, budget):
+    if is_drastic(old_words, new_words, budget=budget, min_words=min_words, floor=floor):
         return ContextLossFinding("A", old_words, new_words)
     # Rule B only for a rewrite that shrank by `min_words`: a small tidy-up that rewords away a
     # note's line is ordinary condensation, and holding it would stop flows that work today.

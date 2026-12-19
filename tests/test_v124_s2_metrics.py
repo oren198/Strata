@@ -157,7 +157,19 @@ def test_a_judgment_with_nothing_to_count_carries_no_events(tmp_path):
         classification="context",
         content="More.",
     )
-    assert _rows(w) == []
+    assert [
+        r
+        for r in _rows(w)
+        if r["kind"]
+        not in {
+            metrics.KIND_JUDGMENT_OUTCOME,
+            metrics.KIND_CONTEXT_SIZE,
+            metrics.KIND_CONTEXT_SHRINK,
+            metrics.KIND_OVER_BUDGET_AFTER_REASK,
+            metrics.KIND_DAILY_CAP,
+            metrics.KIND_MEMORY_HEALTH_DISMISSED,
+        }
+    ] == []
     w.close()
 
 

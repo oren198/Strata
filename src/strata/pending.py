@@ -33,6 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from strata import health as _health
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
 from strata.record_store import PendingNoticeInput
@@ -65,10 +66,22 @@ HOW_TO_HANDLE = {
         "strata_dismiss_pending(item_id, reason)."
     ),
     "held_review": "Waiting for the operator; there is nothing for you to do.",
+    "memory_health": (
+        "Nothing is lost: your contributions are kept and judged again. Tell the operator if it "
+        "continues. It closes by itself at the next verdict; dismiss it with "
+        "strata_dismiss_pending(item_id, reason)."
+    ),
 }
 
 #: Group order in the list: declined and not_stored first (newest first), then the rest.
-_KIND_ORDER = ("declined", "not_stored", "retire_proposal", "suggested_wording", "held_review")
+_KIND_ORDER = (
+    "memory_health",
+    "declined",
+    "not_stored",
+    "retire_proposal",
+    "suggested_wording",
+    "held_review",
+)
 
 HELD_REASON = "waiting for the operator"
 
@@ -119,9 +132,13 @@ def _open_items(
     scope_id: str,
     *,
     directive_content: Mapping[str, str],
+    config_path: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Every open item for *scope_id*, in list order (before the cap)."""
     grouped: dict[str, list[dict[str, Any]]] = {kind: [] for kind in _KIND_ORDER}
+    health = _health.open_item(record_store, scope_id, config_path=config_path)
+    if health is not None:
+        grouped["memory_health"].append({**health, "kind": "memory_health"})
     for notice in record_store.list_pending_notices(scope_id=scope_id):
         grouped[notice.kind].append(
             {
@@ -171,8 +188,8 @@ def _open_items(
     notices = sorted(
         [*grouped["declined"], *grouped["not_stored"]], key=lambda item: item["since"], reverse=True
     )
-    ordered = list(notices)
-    for kind in _KIND_ORDER[2:]:
+    ordered = [*grouped["memory_health"], *notices]
+    for kind in ("retire_proposal", "suggested_wording", "held_review"):
         ordered.extend(grouped[kind])
     for item in ordered:
         item["how_to_handle"] = HOW_TO_HANDLE[item["kind"]]
@@ -250,7 +267,12 @@ def build_pending(
     shown never changes the block."""
     now = now or datetime.now(UTC)
     try:
-        items = _open_items(record_store, scope_id, directive_content=directive_content or {})
+        items = _open_items(
+            record_store,
+            scope_id,
+            directive_content=directive_content or {},
+            config_path=config_path,
+        )
     except Exception as exc:  # noqa: BLE001 — an unreadable pending table never fails a read
         _metrics.log_failure_once("the pending list", exc)
         return None
@@ -386,6 +408,26 @@ def handled_event(
     )
 
 
+def close_memory_health(
+    record_store: Any,  # noqa: ANN401
+    scope_id: str,
+    *,
+    config_path: Path | None = None,
+) -> None:
+    """A success closes the scope's open ``memory_health`` item (state ``acted``): write the D17
+    row. Called BEFORE the success's own outcome row, while the item is still open. Never raises."""
+    try:
+        item = _health.open_item(record_store, scope_id, config_path=config_path)
+        if item is not None:
+            _emit(
+                record_store,
+                [handled_event(scope_id, None, item["id"], "memory_health", "acted")],
+                config_path,
+            )
+    except Exception as exc:  # noqa: BLE001 — closing is bookkeeping, never a judgment's problem
+        _metrics.log_failure_once("closing a memory_health item", exc)
+
+
 def check_answers_pending(record_store: Any, notice_id: str, *, agent_scope: str) -> Any:  # noqa: ANN401
     """Validate ``answers_pending`` BEFORE anything is judged: the notice exists, is open and
     belongs to the calling session's own scope. Returns the notice."""
@@ -444,7 +486,8 @@ def dismiss_pending(
     session_id: str | None,
     config_path: Path | None,
 ) -> dict[str, str]:
-    """Dismiss a ``declined`` / ``not_stored`` notice or a ``suggested_wording`` proposal.
+    """Dismiss a ``declined`` / ``not_stored`` notice, a ``suggested_wording`` proposal or a
+    ``memory_health`` item (the dismissal covers the current episode only).
 
     *reason* is required. Only a session bound to the item's own scope may dismiss it."""
     if not reason or not reason.strip():
@@ -472,6 +515,31 @@ def dismiss_pending(
         if not record_store.set_directive_proposal_state(item_id, state="dismissed"):
             raise PendingRefused(f"{item_id!r} is already {proposal.state}.")
         kind = "suggested_wording"
+    elif item_id.startswith("mh_"):
+        owner = _health.scope_of_item(item_id)
+        if owner != agent_scope:
+            raise PendingRefused(
+                f"{item_id!r} belongs to another scope; only a session bound to it can dismiss it."
+            )
+        open_now = _health.open_item(record_store, owner, config_path=config_path)
+        if open_now is None or open_now["id"] != item_id:
+            raise PendingRefused(f"{item_id!r} is already closed.")
+        if not record_store.record_metric_events(
+            [
+                _metrics.MetricEvent(
+                    kind=_metrics.KIND_MEMORY_HEALTH_DISMISSED,
+                    scope_id=owner,
+                    session_id=session_id,
+                    value=1,
+                    detail={"item_id": item_id, "reason": reason},
+                )
+            ],
+            retention_days=_memory_settings.read(
+                config_path, _memory_settings.METRICS_RETENTION_DAYS
+            ),
+        ):
+            raise PendingRefused(f"{item_id!r} could not be dismissed: the store is not writable.")
+        kind = "memory_health"
     elif item_id.startswith("rc_"):
         raise PendingRefused(
             f"{item_id!r} is a retirement proposal: dismiss it with strata_dismiss_candidate, or "
@@ -514,6 +582,11 @@ def _item_state(record_store: Any, item_id: str) -> dict[str, str] | None:  # no
         proposal = record_store.get_directive_proposal(item_id)
         if proposal is not None and proposal.state == "open":
             return {"since": proposal.created_at, "text": proposal.wording}
+    elif item_id.startswith("mh_"):
+        owner = _health.scope_of_item(item_id)
+        item = _health.open_item(record_store, owner) if owner else None
+        if item is not None and item["id"] == item_id:
+            return {"since": item["since"], "text": item["reason"]}
     elif item_id.startswith("rc_"):
         row = record_store._conn.execute(  # noqa: SLF001
             "SELECT opened_at, note FROM retirement_candidates WHERE id = ? AND state = 'open'",
@@ -566,6 +639,14 @@ def pending_report(
             f"SELECT created_at FROM directive_proposals WHERE state = 'open'{where}", params
         ).fetchall(),
     )
+    health_ages = []
+    for owner in _health.scopes_with_outcomes(record_store, scope_id=scope_id):
+        item = _health.open_item(record_store, owner)
+        if item is not None:
+            health_ages.append((now - _utc(item["since"])).total_seconds() / 86400)
+    if health_ages:
+        open_by_kind["memory_health"] = len(health_ages)
+        ages.extend(health_ages)
     escalated = conn.execute(
         f"SELECT COUNT(*) AS n FROM pending_escalations WHERE 1 = 1{where}", params
     ).fetchone()["n"]

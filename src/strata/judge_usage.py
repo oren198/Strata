@@ -192,6 +192,7 @@ def metered_messages_create(
     retry_max_tokens: int | None = None,
     events: list[Any] | None = None,
     scope_id: str | None = None,
+    call_log: list[dict[str, Any]] | None = None,
 ) -> Any:
     """Pin, enforce the cap, call the model, and record usage.
 
@@ -213,14 +214,25 @@ def metered_messages_create(
 
     def once(request: dict[str, Any]) -> Any:
         if kind_is_gated(kind):
-            _enforce_daily_cap()
+            _enforce_daily_cap(request)
         started = time.perf_counter()
         try:
             response = client.messages.create(**request)
         except Exception:
             _safe_record(request, kind, response=None, latency_ms=_elapsed_ms(started))
+            if call_log is not None:
+                call_log.append({"input_tokens": 0, "output_tokens": 0, "stop_reason": "error"})
             raise
         _safe_record(request, kind, response=response, latency_ms=_elapsed_ms(started))
+        if call_log is not None:
+            stop = getattr(response, "stop_reason", None)
+            call_log.append(
+                {
+                    "input_tokens": _usage_tokens(response, "input_tokens") or 0,
+                    "output_tokens": _usage_tokens(response, "output_tokens") or 0,
+                    "stop_reason": stop if isinstance(stop, str) else None,
+                }
+            )
         return response
 
     response = once(kwargs)
@@ -265,6 +277,7 @@ def create_with_truncation_retry(
     retry_max_tokens: int,
     events: list[Any] | None = None,
     scope_id: str | None = None,
+    call_log: list[dict[str, Any]] | None = None,
 ) -> Any:
     """:func:`metered_messages_create` with the truncation retry on (see there)."""
     return metered_messages_create(
@@ -274,6 +287,7 @@ def create_with_truncation_retry(
         retry_max_tokens=retry_max_tokens,
         events=events,
         scope_id=scope_id,
+        call_log=call_log,
     )
 
 
@@ -515,7 +529,7 @@ def _load_rows(
         return []
 
 
-def _enforce_daily_cap() -> None:
+def _enforce_daily_cap(request: dict[str, Any] | None = None) -> None:
     cap = configured_daily_token_cap()
     if cap is None:
         return
@@ -523,7 +537,31 @@ def _enforce_daily_cap() -> None:
     today = tokens_today(db_path)
     used = today["input_tokens"] + today["output_tokens"]
     if used >= cap:
+        _record_cap_reached(db_path, request, used, cap)
         raise JudgeDailyCapReached(used, cap)
+
+
+def _record_cap_reached(
+    db_path: str | None, request: dict[str, Any] | None, used: int, cap: int
+) -> None:
+    """One ``daily_token_cap_reached`` row (slice 2b). Fleet-wide: it never counts toward a scope's
+    memory_health. Best-effort: recording never changes the refusal."""
+    if not db_path:
+        return
+    try:
+        scope_id = _scope_and_contribution(request)[0] if request else None
+        conn = sqlite3.connect(db_path)
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT INTO metrics_events (kind, scope_id, value, detail) "
+                    "VALUES (?, ?, 1, ?)",
+                    ("daily_token_cap_reached", scope_id, json.dumps({"used": used, "cap": cap})),
+                )
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 — a metric never changes the refusal
+        _logger.warning("daily_token_cap_reached row was not recorded", exc_info=True)
 
 
 def _safe_record(

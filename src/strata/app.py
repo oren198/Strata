@@ -964,6 +964,118 @@ def _file_removal_proposals(
         )
 
 
+def _reset_call_log(scope_manager: object) -> None:
+    """Forget the calls an earlier attempt on this thread left in the manager's log."""
+    drain = getattr(scope_manager, "drain_call_log", None)
+    if drain is not None:
+        drain()
+
+
+def _record_outcomes(
+    scope_manager: object,
+    *,
+    scope_id: str,
+    record_store: RecordStore,
+    results: Sequence[tuple[str, str, str | None]],
+) -> None:
+    """Slice 2b: ONE ``judgment_outcome`` row per attempt: ``results`` is
+    ``(contribution_id, outcome, error_class)`` (outcome: the decision, or ``failed``). Carries the
+    judge calls the attempt used (tokens summed, stop reasons); a batch's members share its totals
+    and say so with ``batch_size``. A verdict first closes the scope's open memory_health item.
+    Best-effort: a metrics failure never changes a judgment."""
+    try:
+        drain = getattr(scope_manager, "drain_call_log", None)
+        calls = drain() if drain is not None else []
+        if any(outcome != "failed" for _c, outcome, _e in results):
+            _pending.close_memory_health(
+                record_store, scope_id, config_path=_memory_settings.project_config_path()
+            )
+        record_store.record_metric_events(
+            [
+                _MetricEvent(
+                    _metrics.KIND_JUDGMENT_OUTCOME,
+                    scope_id=scope_id,
+                    detail={
+                        "contribution_id": contribution_id,
+                        "outcome": outcome,
+                        "error_class": error_class,
+                        "judge_calls": len(calls),
+                        "input_tokens": sum(c["input_tokens"] for c in calls),
+                        "output_tokens": sum(c["output_tokens"] for c in calls),
+                        "stop_reasons": [c["stop_reason"] for c in calls],
+                        "batch_size": len(results),
+                    },
+                )
+                for contribution_id, outcome, error_class in results
+            ],
+            retention_days=_retention_days(),
+        )
+    except Exception:  # noqa: BLE001 — a metric must never change a judgment
+        _logger.warning("judgment outcome rows could not be written", exc_info=True)
+
+
+def _record_context_rows(
+    record_store: RecordStore,
+    scope_id: str,
+    previous_summary: ScopeSummary | None,
+    written: ScopeSummary,
+    summary_max_words: int,
+) -> None:
+    """Slice 2b: after a summary write that changed the context, ``context_size`` always,
+    ``context_shrink`` when it got smaller (``drastic`` is the guard's rule A predicate, evaluated
+    even where nothing held the write), and ``over_budget_after_reask`` when the context written
+    is still over budget (the overflow re-ask is the last step before the write)."""
+    try:
+        old = previous_summary.context if previous_summary is not None else None
+        new = written.context
+        if old is not None and old.strip() == new.strip():
+            return
+        old_words, new_words = len((old or "").split()), len(new.split())
+        over = new_words > summary_max_words
+        events = [
+            _MetricEvent(
+                _metrics.KIND_CONTEXT_SIZE,
+                scope_id=scope_id,
+                detail={"words": new_words, "budget": summary_max_words, "over": over},
+            )
+        ]
+        if old_words and new_words < old_words:
+            config_path = _memory_settings.project_config_path()
+            events.append(
+                _MetricEvent(
+                    _metrics.KIND_CONTEXT_SHRINK,
+                    scope_id=scope_id,
+                    detail={
+                        "old_words": old_words,
+                        "new_words": new_words,
+                        "ratio": round(new_words / old_words, 3),
+                        "drastic": _context_guard.is_drastic(
+                            old_words,
+                            new_words,
+                            budget=summary_max_words,
+                            min_words=_memory_settings.read(
+                                config_path, _memory_settings.CONTEXT_LOSS_MIN_WORDS
+                            ),
+                            floor=_memory_settings.read(
+                                config_path, _memory_settings.CONTEXT_LOSS_FLOOR
+                            ),
+                        ),
+                    },
+                )
+            )
+        if over:
+            events.append(
+                _MetricEvent(
+                    _metrics.KIND_OVER_BUDGET_AFTER_REASK,
+                    scope_id=scope_id,
+                    detail={"words": new_words, "budget": summary_max_words},
+                )
+            )
+        record_store.record_metric_events(events, retention_days=_retention_days())
+    except Exception:  # noqa: BLE001 — a metric must never change a write
+        _logger.warning("context rows could not be written", exc_info=True)
+
+
 def _flush_truncation_events(
     scope_manager: object, *, scope_id: str, record_store: RecordStore
 ) -> None:
@@ -1207,6 +1319,7 @@ def _judge_and_record(
     adopted_proposal = _resolve_adopted_proposal(contribution, record_store=record_store)
     if adopted_proposal is not None:
         judge_kwargs["adopted_proposal"] = adopted_proposal
+    _reset_call_log(scope_manager)
     try:
         judgment: ScopeManagerJudgment = scope_manager.judge(
             scope=scope,
@@ -1258,8 +1371,20 @@ def _judge_and_record(
             message=str(exc),
             outcome=JUDGE_FAILED,
         )
+        _record_outcomes(
+            scope_manager,
+            scope_id=scope.id,
+            record_store=record_store,
+            results=[(contribution.id, "failed", type(exc).__name__)],
+        )
         raise JudgeUnavailable(contribution.id, type(exc).__name__, str(exc)) from exc
     _flush_truncation_events(scope_manager, scope_id=scope.id, record_store=record_store)
+    _record_outcomes(
+        scope_manager,
+        scope_id=scope.id,
+        record_store=record_store,
+        results=[(contribution.id, judgment.decision, None)],
+    )
 
     # The record's decision prefix names the directive an append mints by this
     # contribution's id; a judge that did not set it (a stand-in or out-of-repo
@@ -1658,6 +1783,7 @@ def _write_amendment(
     _metrics.check_directive_size(
         record_store, scope.id, written, config_path=_memory_settings.project_config_path()
     )
+    _record_context_rows(record_store, scope.id, previous_summary, written, summary_max_words)
 
     def _after_stamp() -> None:
         # v1.20 item 7(d): lineage and the order check. Never load-bearing: the summary is written.
@@ -2442,6 +2568,7 @@ def _judge_batch_and_record(
     if adopted_proposals:
         batch_judge_kwargs["adopted_proposals"] = adopted_proposals
 
+    _reset_call_log(scope_manager)
     try:
         batch: ScopeManagerBatchJudgment = scope_manager.judge_batch(
             scope=scope,
@@ -2479,8 +2606,20 @@ def _judge_batch_and_record(
         # judgment-attempt row marked JUDGE_FAILED (issues #57/#118), and its
         # own error carrying its own contribution id, so its caller re-judges
         # its own contribution rather than someone else's.
-        return _fail_batch(contributions, exc, record_store=record_store, outcome=JUDGE_FAILED)
+        return _fail_batch(
+            contributions,
+            exc,
+            record_store=record_store,
+            outcome=JUDGE_FAILED,
+            scope_manager=scope_manager,
+        )
     _flush_truncation_events(scope_manager, scope_id=scope.id, record_store=record_store)
+    _record_outcomes(
+        scope_manager,
+        scope_id=scope.id,
+        record_store=record_store,
+        results=[(v.contribution_id, v.decision, None) for v in batch.verdicts],
+    )
 
     # ADR 0018 (#126): at level 1 a member whose verdict reads as binding, or who owns an op
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim
@@ -2703,6 +2842,7 @@ def _fail_batch(
     *,
     record_store: RecordStore,
     outcome: str | None,
+    scope_manager: object | None = None,
 ) -> list[ContributionOutcome | JudgeUnavailable]:
     """Record an attempt row per member and return each member's own error.
 
@@ -2722,6 +2862,13 @@ def _fail_batch(
             outcome=outcome,
         )
         results.append(JudgeUnavailable(contribution.id, error_class, message))
+    if contributions:
+        _record_outcomes(
+            scope_manager,
+            scope_id=contributions[0].scope_id,
+            record_store=record_store,
+            results=[(c.id, "failed", error_class) for c in contributions],
+        )
     return results
 
 
