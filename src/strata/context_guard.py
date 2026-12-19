@@ -7,7 +7,8 @@ before anything is recorded or written. A hold writes nothing and leaves the con
 
 Rule A: the context shrank by at least ``min_words`` AND the new context is below ``floor`` times
 the smaller of the old context and the word budget.
-Rule B: notes the old context rested on are gone and no drop of them is recorded.
+Rule B: the context shrank by at least ``min_words`` and notes the old context rested on are gone
+with no drop of them recorded.
 """
 
 from __future__ import annotations
@@ -58,6 +59,10 @@ def evaluate(
         return None
     if old_words - new_words >= min_words and new_words < floor * min(old_words, budget):
         return ContextLossFinding("A", old_words, new_words)
+    # Rule B only for a rewrite that shrank by `min_words`: a small tidy-up that rewords away a
+    # note's line is ordinary condensation, and holding it would stop flows that work today.
+    if old_words - new_words < min_words:
+        return None
     lost = [i for i in rested_ids if i not in set(carried_ids) and i not in set(recorded_ids)]
     if lost:
         return ContextLossFinding("B", old_words, new_words, sorted(lost))

@@ -64,10 +64,19 @@ def test_rule_b_holds_when_rested_notes_vanish_with_no_recorded_drop():
     from strata.context_guard import evaluate
 
     hold = evaluate(
-        text(200), text(190, "n"), budget=500, min_words=100, floor=0.5,
+        text(300), text(180, "n"), budget=500, min_words=100, floor=0.5,
         rested_ids=["c_a", "c_b"], carried_ids=["c_a"], recorded_ids=[],
     )  # fmt: skip
     assert hold is not None and hold.rule == "B" and hold.lost_ids == ["c_b"]
+
+
+def test_rule_b_ignores_a_small_tidy_up_that_loses_a_reworded_line():
+    from strata.context_guard import evaluate
+
+    lost = evaluate(
+        text(200), text(190, "n"), budget=500, min_words=100, floor=0.5, rested_ids=["c_a"]
+    )
+    assert lost is None  # 10 words lost: ordinary condensation, not a context loss
 
 
 def test_rule_b_passes_when_the_drop_is_recorded_or_the_lineage_carries_it():
@@ -75,11 +84,11 @@ def test_rule_b_passes_when_the_drop_is_recorded_or_the_lineage_carries_it():
 
     base = dict(budget=500, min_words=100, floor=0.5, rested_ids=["c_a", "c_b"])
     assert (
-        evaluate(text(200), text(190, "n"), carried_ids=["c_a"], recorded_ids=["c_b"], **base)
+        evaluate(text(300), text(180, "n"), carried_ids=["c_a"], recorded_ids=["c_b"], **base)
         is None
     )
     assert (
-        evaluate(text(200), text(190, "n"), carried_ids=["c_a", "c_b"], recorded_ids=[], **base)
+        evaluate(text(300), text(180, "n"), carried_ids=["c_a", "c_b"], recorded_ids=[], **base)
         is None
     )
 
@@ -335,7 +344,7 @@ def test_rule_b_with_stored_lineage_holds_a_reworded_note_that_vanished_unrecord
     from strata.lineage import context_hash
 
     note_a, note_b = _accepted_note(w, "Alpha rule text."), _accepted_note(w, "Beta rule text.")
-    old = "Alpha was reworded earlier.\nBeta was reworded earlier too.\n" + text(150)
+    old = "Alpha was reworded earlier.\nBeta was reworded earlier too.\n" + text(250)
     _set_context(w, old)
     w.rs.store_context_lineage(
         w.scope_id, context_hash(old),

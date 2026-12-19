@@ -184,27 +184,97 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
     return _FIRST_KIND.get(tool, tool)
 
 
-def metered_messages_create(client: Any, kwargs: dict[str, Any], *, provider: str | None) -> Any:
+def metered_messages_create(
+    client: Any,
+    kwargs: dict[str, Any],
+    *,
+    provider: str | None,
+    retry_max_tokens: int | None = None,
+    events: list[Any] | None = None,
+    scope_id: str | None = None,
+) -> Any:
     """Pin, enforce the cap, call the model, and record usage.
 
     *kwargs* is the request the caller already built. This function does not
     add a field to it. The provider pin is the only mutation, and only when
     a pin applies — the same as :func:`strata.settings.apply_provider_pin`.
+
+    With *retry_max_tokens* given (every judge call; ``strata doctor``'s one-token probe omits it
+    and is exempt) a response cut off at the output limit (``stop_reason == "max_tokens"``) is
+    repeated ONCE with that limit, the same request otherwise; a second cut-off, or a request
+    already at the limit (or a limit of 0), raises :class:`JudgeOutputTruncated`. *events*
+    collects the ``judge_output_truncated`` / ``judge_retry_higher_limit`` metric rows.
     """
+    from strata.metrics import MetricEvent  # noqa: PLC0415
     from strata.settings import apply_provider_pin  # noqa: PLC0415
 
     apply_provider_pin(kwargs, provider=provider, client=client)
     kind = call_kind_from_request(kwargs)
-    if kind_is_gated(kind):
-        _enforce_daily_cap()
-    started = time.perf_counter()
-    try:
-        response = client.messages.create(**kwargs)
-    except Exception:
-        _safe_record(kwargs, kind, response=None, latency_ms=_elapsed_ms(started))
-        raise
-    _safe_record(kwargs, kind, response=response, latency_ms=_elapsed_ms(started))
-    return response
+
+    def once(request: dict[str, Any]) -> Any:
+        if kind_is_gated(kind):
+            _enforce_daily_cap()
+        started = time.perf_counter()
+        try:
+            response = client.messages.create(**request)
+        except Exception:
+            _safe_record(request, kind, response=None, latency_ms=_elapsed_ms(started))
+            raise
+        _safe_record(request, kind, response=response, latency_ms=_elapsed_ms(started))
+        return response
+
+    response = once(kwargs)
+    if retry_max_tokens is None or not response_truncated(response):
+        return response
+
+    asked = int(kwargs.get("max_tokens") or 0)
+    retry = retry_max_tokens > 0 and asked < retry_max_tokens
+
+    def note(kind_: str, **detail: Any) -> None:
+        if events is not None:
+            events.append(MetricEvent(kind_, scope_id=scope_id, detail=detail))
+
+    note(
+        "judge_output_truncated",
+        call_kind=kind,
+        max_tokens=asked,
+        output_tokens=_usage_tokens(response, "output_tokens"),
+        input_tokens=_usage_tokens(response, "input_tokens"),
+        retried=retry,
+    )
+    if not retry:
+        raise JudgeOutputTruncated(asked)
+    second = once({**kwargs, "max_tokens": retry_max_tokens})
+    cut_again = response_truncated(second)
+    note(
+        "judge_retry_higher_limit",
+        call_kind=kind,
+        max_tokens=retry_max_tokens,
+        succeeded=not cut_again,
+    )
+    if cut_again:
+        raise JudgeOutputTruncated(retry_max_tokens)
+    return second
+
+
+def create_with_truncation_retry(
+    client: Any,
+    kwargs: dict[str, Any],
+    *,
+    provider: str | None,
+    retry_max_tokens: int,
+    events: list[Any] | None = None,
+    scope_id: str | None = None,
+) -> Any:
+    """:func:`metered_messages_create` with the truncation retry on (see there)."""
+    return metered_messages_create(
+        client,
+        kwargs,
+        provider=provider,
+        retry_max_tokens=retry_max_tokens,
+        events=events,
+        scope_id=scope_id,
+    )
 
 
 class JudgeOutputTruncated(Exception):
@@ -229,58 +299,6 @@ def response_truncated(response: Any) -> bool:
 def _usage_tokens(response: Any, name: str) -> int | None:
     value = getattr(getattr(response, "usage", None), name, None)
     return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
-def create_with_truncation_retry(
-    client: Any,
-    kwargs: dict[str, Any],
-    *,
-    provider: str | None,
-    retry_max_tokens: int,
-    events: list[Any] | None = None,
-    scope_id: str | None = None,
-) -> Any:
-    """:func:`metered_messages_create`, plus: a response cut off at the output limit is repeated
-    ONCE with ``max_tokens = retry_max_tokens`` (the same request otherwise), and a second cut
-    raises :class:`JudgeOutputTruncated`. A request already at or above *retry_max_tokens* (or a
-    ceiling of 0) is not retried and raises at once. *events* collects the metric rows.
-    """
-    from strata.metrics import MetricEvent  # noqa: PLC0415
-
-    response = metered_messages_create(client, kwargs, provider=provider)
-    if not response_truncated(response):
-        return response
-    asked = int(kwargs.get("max_tokens") or 0)
-    retry = retry_max_tokens > 0 and asked < retry_max_tokens
-    kind = call_kind_from_request(kwargs)
-
-    def note(kind_: str, **detail: Any) -> None:
-        if events is not None:
-            events.append(MetricEvent(kind_, scope_id=scope_id, detail=detail))
-
-    note(
-        "judge_output_truncated",
-        call_kind=kind,
-        max_tokens=asked,
-        output_tokens=_usage_tokens(response, "output_tokens"),
-        input_tokens=_usage_tokens(response, "input_tokens"),
-        retried=retry,
-    )
-    if not retry:
-        raise JudgeOutputTruncated(asked)
-    second = metered_messages_create(
-        client, {**kwargs, "max_tokens": retry_max_tokens}, provider=provider
-    )
-    cut_again = response_truncated(second)
-    note(
-        "judge_retry_higher_limit",
-        call_kind=kind,
-        max_tokens=retry_max_tokens,
-        succeeded=not cut_again,
-    )
-    if cut_again:
-        raise JudgeOutputTruncated(retry_max_tokens)
-    return second
 
 
 def judge_usage_report(

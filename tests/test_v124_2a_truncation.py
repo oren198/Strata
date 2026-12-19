@@ -262,7 +262,7 @@ def test_truncation_and_retry_events_are_collected_with_their_fields():
 # -- the freshness drafter shares the helper ---------------------------------------------------
 
 
-def test_the_freshness_drafter_uses_the_shared_helper_and_declines_when_cut_off(monkeypatch):
+def test_the_freshness_drafter_asks_for_the_retry_and_declines_when_cut_off(monkeypatch):
     import strata.freshness as freshness
 
     seen = {}
@@ -273,9 +273,9 @@ def test_the_freshness_drafter_uses_the_shared_helper_and_declines_when_cut_off(
 
         raise JudgeOutputTruncated(kwargs["max_tokens"])
 
-    monkeypatch.setattr("strata.judge_usage.create_with_truncation_retry", fake)
+    monkeypatch.setattr("strata.judge_usage.metered_messages_create", fake)
     monkeypatch.setattr("strata.settings.construct_judge_client", lambda **kw: object())
     draft = freshness._default_draft_fn(  # noqa: SLF001
         "a transcript worth reading", api_key="k", model="m", base_url=None, provider=None
     )
-    assert draft is None and seen["called"][0] == 1024
+    assert draft is None and seen["called"] == (1024, 8192)

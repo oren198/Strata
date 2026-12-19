@@ -1088,11 +1088,11 @@ def _default_draft_fn(
         return None
     try:
         from strata import memory_settings  # noqa: PLC0415
-        from strata.judge_usage import create_with_truncation_retry  # noqa: PLC0415
+        from strata.judge_usage import metered_messages_create  # noqa: PLC0415
         from strata.settings import construct_judge_client  # noqa: PLC0415
 
         client = construct_judge_client(api_key=api_key, base_url=base_url)
-        response = create_with_truncation_retry(
+        response = metered_messages_create(
             client,
             {
                 "model": model,

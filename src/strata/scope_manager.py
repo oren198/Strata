@@ -10631,13 +10631,13 @@ class ScopeManager:
         does not add a field to *kwargs*. The daily token cap, when set,
         is applied there before a first or standalone call.
         """
-        from strata.judge_usage import create_with_truncation_retry  # noqa: PLC0415
+        from strata.judge_usage import metered_messages_create  # noqa: PLC0415
 
         # 1.24 slice 2a: a cut-off answer is retried once at a higher limit (a batch's ceiling is
         # scaled by the same per-extra increment its first limit was), then fails by name.
         ceiling = memory_settings.read(self.config_path, memory_settings.JUDGE_RETRY_MAX_TOKENS)
         extra = max(0, int(kwargs.get("max_tokens") or 0) - JUDGE_MAX_TOKENS)
-        return create_with_truncation_retry(
+        return metered_messages_create(
             self._client,
             kwargs,
             provider=self._judge_provider,
