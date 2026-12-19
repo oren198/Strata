@@ -10701,6 +10701,37 @@ class ScopeManager:
         block = self._extract_tool_use_block(response)
         return dict(block.input) if isinstance(block.input, dict) else {}
 
+    def review(self, *, scope_id: str, user_message: str) -> dict:
+        """1.24 slice 6: the review pass's one call per scope (``submit_review_findings``). The
+        scope id rides in *user_message* (the usage log reads it there). Any error propagates; the
+        pass records it against the scope and goes on."""
+        from strata.review_pass import (  # noqa: PLC0415
+            REVIEW_SYSTEM_PROMPT,
+            REVIEW_TOOL,
+            REVIEW_TOOL_NAME,
+        )
+
+        response = self._messages_create(
+            model=self._model,
+            max_tokens=4096,
+            system=[
+                {
+                    "type": "text",
+                    "text": REVIEW_SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
+            tools=[{**REVIEW_TOOL, "cache_control": {"type": "ephemeral"}}],
+            tool_choice={
+                "type": "tool",
+                "name": REVIEW_TOOL_NAME,
+                "disable_parallel_tool_use": True,
+            },
+            messages=[{"role": "user", "content": user_message}],
+        )
+        block = self._extract_tool_use_block(response)
+        return dict(block.input) if isinstance(block.input, dict) else {}
+
     @property
     def _call_log(self) -> list[dict[str, Any]]:
         """This thread's judge calls since the last drain: a judgment runs on its caller's thread

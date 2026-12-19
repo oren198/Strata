@@ -292,6 +292,7 @@ KIND_CONDENSE_PARTIAL = "condense_partial"
 KIND_NOTICE_RESTORED = "notice_restored"
 KIND_ALERT_COMMAND_FAILED = "alert_command_failed"
 KIND_ALERT_COMMAND_RUN = "alert_command_run"
+KIND_REVIEW_PASS_TRIGGER_SKIPPED = "review_pass_trigger_skipped"
 
 #: Slice 2a: the three counts `strata stats memory` shows for the truncation retry and the
 #: context-loss guard.

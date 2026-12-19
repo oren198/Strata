@@ -65,6 +65,7 @@ def build_digest(
             for h in record_store.list_held_condenses(disposition="held")
             if h.reason.startswith(_notices.HOLD_REASON)
         ],
+        "review_pass": _review_pass_section(conn, lo),
         "metrics": {
             "judge_usage": _judge_usage(conn, lo),
             "daily_cap_hits": len(rows(_metrics.KIND_DAILY_CAP)),
@@ -183,6 +184,41 @@ def _condense_drops(shrinks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _review_pass_section(conn: Any, lo: str) -> dict[str, Any]:  # noqa: ANN401
+    """The review pass in the window (ADR 0020 D3): its cost (judge_usage kind ``review_pass``, no
+    cap) and the findings the operator was given, by kind and by scope."""
+    usage = conn.execute(
+        "SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens), 0) AS i, "
+        "COALESCE(SUM(output_tokens), 0) AS o FROM judge_usage WHERE call_kind = 'review_pass' "
+        "AND SUBSTR(REPLACE(created_at, 'T', ' '), 1, 19) >= ?",
+        (lo,),
+    ).fetchone()
+    passes = conn.execute(
+        "SELECT COUNT(*) AS n FROM review_passes WHERE started_at >= ?", (lo,)
+    ).fetchone()["n"]
+    by_kind: dict[str, int] = {}
+    by_scope: dict[str, int] = {}
+    pairs: dict[tuple[str, str], int] = {}
+    for row in conn.execute(
+        "SELECT kind, finding_scope FROM review_reports WHERE recipient_scope = 'operator' "
+        "AND created_at >= ?",
+        (lo,),
+    ):
+        scope = row["finding_scope"] or "fleet"
+        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + 1
+        by_scope[scope] = by_scope.get(scope, 0) + 1
+        pairs[(row["kind"], scope)] = pairs.get((row["kind"], scope), 0) + 1
+    return {
+        "passes": passes,
+        "cost": {"calls": usage["calls"], "input_tokens": usage["i"], "output_tokens": usage["o"]},
+        "findings_by_kind": dict(sorted(by_kind.items())),
+        "findings_by_scope": dict(sorted(by_scope.items())),
+        "by_kind_scope": [
+            {"kind": k, "scope_id": s, "count": n} for (k, s), n in sorted(pairs.items())
+        ],
+    }
+
+
 def _judge_usage(conn: Any, lo: str) -> dict[str, int]:  # noqa: ANN401
     row = conn.execute(
         "SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens), 0) AS i, "
@@ -250,6 +286,18 @@ def format_digest(report: dict[str, Any]) -> str:
     lines.append(f"  notice lines re-inserted: {report['notice_restored']}")
     for h in report["notice_holds"]:
         lines.append(f"  notice hold {h['id']} ({h['scope_id']}): {h['reason']}")
+    rp = report["review_pass"]
+    lines += ["", "Review pass:"]
+    if not rp["passes"] and not rp["cost"]["calls"]:
+        lines.append("  no pass ran in this window")
+    else:
+        lines.append(
+            f"  {rp['passes']} pass(es); cost: {rp['cost']['calls']} judge calls, tokens in "
+            f"{rp['cost']['input_tokens']}, out {rp['cost']['output_tokens']}"
+        )
+        lines += [
+            f"  {x['kind']} in {x['scope_id']}: {x['count']}" for x in rp["by_kind_scope"]
+        ] or ["  no findings"]
     m = report["metrics"]
     u = m["judge_usage"]
     lines += [

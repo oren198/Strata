@@ -106,6 +106,7 @@ from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
 from strata import notices as _notices
 from strata import pending as _pending
+from strata import review_pass as _review_pass
 from strata.bootstrap import load_fleet_config
 from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
 from strata.change_events import emit as emit_change_event
@@ -3887,7 +3888,7 @@ def run_contribution(
             raise error from exc
 
         if turn == "settled":
-            return _unwrap_ticket(ticket)
+            return _return_settled(ticket, record_store)
 
         # This caller is now the drain worker. It judges whatever is queued —
         # its own contribution among them, unless another drain already took
@@ -3915,7 +3916,7 @@ def run_contribution(
             queue.release_drain()
 
         if ticket.settled:
-            return _unwrap_ticket(ticket)
+            return _return_settled(ticket, record_store)
 
 
 def _drain_batch(
@@ -3976,6 +3977,15 @@ def _drain_batch(
     queue.settle_batch(
         batch, {ticket.key: result for ticket, result in zip(batch, results, strict=True)}
     )
+
+
+def _return_settled(ticket: QueueTicket, record_store: RecordStore) -> ContributionOutcome:
+    """The ticket's outcome, then (never inside the judgment) the review-pass counter: after the
+    Nth completed judgment the pass starts as a detached process (ADR 0020 D3). A failed judgment
+    raises first and counts nothing."""
+    outcome = _unwrap_ticket(ticket)
+    _review_pass.maybe_trigger(record_store)
+    return outcome
 
 
 def _unwrap_ticket(ticket: QueueTicket) -> ContributionOutcome:
