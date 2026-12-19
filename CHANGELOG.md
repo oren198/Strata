@@ -5,7 +5,30 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
-## Unreleased
+## 1.24.0 (2026-12-20)
+
+**Highlights, in order of what the operator sees.**
+- **Alerts and the digest.** Alerts for failures, holds, budgets, the daily cap and the review pass (`strata operator alerts`, an `alerts` banner, an optional `alert_command`); `strata digest` for rule changes, what waits for you, declines, scope health and judge cost.
+- **The automation level.** `fleet.yaml` `automation: auto | supervised | manual`, with a `rule_change` row for every applied change.
+- **Restore and acknowledgements.** Restore a retired rule; a read that delivers a retire, supersede or restore notice is acknowledged.
+- **The review pass.** Audits the store and reports; it never deletes. **OFF by default.**
+- **The pending list, monitoring and condense-first.** One `pending` list in every perspective; a judgment-outcome row for every attempt; **condense-first is OFF by default (opt-in).**
+- **Hermes plugin.** A profile's settings are read only through Hermes's secret scope; the plugin no longer reads the launch environment or warns from it.
+- **`strata-cli`** is an alias of `strata` for when the name clashes with another tool. Closes #259.
+
+**Migrations 0031-0038.** 0031 judge_proposal, 0032 directive_proposals, 0033 metrics_events, 0034 pending_list, 0035 held_condenses, 0036 notice_deliveries, 0037 alerts, 0038 review_pass.
+
+**Upgrading from 1.23.1.** The migrations run automatically on first open and keep every row. New behaviour that is OFF by default: the review pass (`strata review-pass enable`) and condense-first (`condense_enabled`). `alert_command` is empty (no push) until you set it.
+
+### Known limits
+
+- A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
+- A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
+- If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.
+- When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25.
+- A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25.
+- The review pass is OFF by default; turn it on with `strata review-pass enable`.
+- Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
 
 ### Added
 
@@ -23,7 +46,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Changed
 
-- **An over-budget memory is condensed first** (ADR 0020 slice 2c). **Opt-in (`condense_enabled`, off by default in 1.24).** Condensing an over-budget memory before judging is off by default in 1.24. When enabled, it keeps notices and rules, but may paraphrase a source attribution, and it may fail to shrink a large, dense memory enough to fit, leaving the scope's contributions waiting, with a memory-health notice. A fix is planned for 1.25. When enabled, an over-budget memory is condensed in its own step before a contribution is judged; if condensing fails, the contribution waits and the scope is told. New settings `condense_enabled`, `condense_max_tokens` and `condense_loss_floor` (default 0.05 of the budget; a condense may legitimately go far below the budget when superseded status goes). Rewordings that lose fewer than `context_loss_min_words` words are not checked for vanished notes. The condense step never drops a line that records a correction, retirement or withdrawal: the setting `condense_notice_markers` lists the words (a heuristic); a missing notice gets one retry, then the condense is held for review. Ids a condense cites that are not notes are dropped with a recorded warning instead of failing the condense. The condense is asked for `condense_target_ratio` (0.8) of the budget so a miscount still fits. A condense still over budget that passes every check and shrinks the context by `condense_partial_min_shrink` (0.25) is written as progress; a verdict's rewrite that drops a correction, retirement or withdrawal line gets it back verbatim (`notice_restored`, counted in `strata stats memory`); unknown ids in a condense's drop list are ignored with a recorded warning. The memory-health notice and `strata stats memory` tell the operator when a scope is over its budget and that raising `STRATA_SUMMARY_MAX_WORDS` above its size lets contributions be judged again. A malformed condense answer is the named `CondenseUnreadable`.
+- **An over-budget memory is condensed first** (ADR 0020 slice 2c). **Opt-in (`condense_enabled`, off by default in 1.24).** Condensing an over-budget memory before judging is off by default in 1.24. When enabled, it keeps notices and rules; see the known limits for what it can still get wrong. When enabled, an over-budget memory is condensed in its own step before a contribution is judged; if condensing fails, the contribution waits and the scope is told. New settings `condense_enabled`, `condense_max_tokens` and `condense_loss_floor` (default 0.05 of the budget; a condense may legitimately go far below the budget when superseded status goes). Rewordings that lose fewer than `context_loss_min_words` words are not checked for vanished notes. The condense step never drops a line that records a correction, retirement or withdrawal: the setting `condense_notice_markers` lists the words (a heuristic); a missing notice gets one retry, then the condense is held for review. Ids a condense cites that are not notes are dropped with a recorded warning instead of failing the condense. The condense is asked for `condense_target_ratio` (0.8) of the budget so a miscount still fits. A condense still over budget that passes every check and shrinks the context by `condense_partial_min_shrink` (0.25) is written as progress; a verdict's rewrite that drops a correction, retirement or withdrawal line gets it back verbatim (`notice_restored`, counted in `strata stats memory`); unknown ids in a condense's drop list are ignored with a recorded warning. The memory-health notice and `strata stats memory` tell the operator when a scope is over its budget and that raising `STRATA_SUMMARY_MAX_WORDS` above its size lets contributions be judged again. A malformed condense answer is the named `CondenseUnreadable`.
 
 - **Every judgment attempt leaves one outcome row** (ADR 0020 slice 2b). `judgment_outcome` (decision or
   `failed`, error class, calls, tokens, stop reasons) for single, batch, refresh and rejudge attempts, plus
