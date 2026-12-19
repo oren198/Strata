@@ -27,6 +27,7 @@ reference edge, peer reference, fleet.
 
 from __future__ import annotations
 
+import logging
 import os
 import stat
 import tempfile
@@ -470,6 +471,12 @@ class EntitlementView:
     others: list[Scope]
 
 
+_logger = logging.getLogger(__name__)
+
+#: The fleet automation levels, loosest to strictest (ADR 0020 D8).
+AUTOMATION_LEVELS = ("auto", "supervised", "manual")
+
+
 class FleetConfig(BaseModel):
     """The complete fleet definition loaded from a YAML file.
 
@@ -484,6 +491,30 @@ class FleetConfig(BaseModel):
     strata: list[Stratum]
     scopes: list[Scope]
     edges: list[Edge]
+    automation: str = "auto"
+    """The fleet automation level (ADR 0020 D8): ``auto`` (today's behaviour), ``supervised``
+    (a retire or a supersede is held for the operator; additions apply) or ``manual`` (every
+    directive change is held, as ``human_review: 1``). Absent is ``auto``. An unknown value warns
+    and means ``auto``: a fleet file never fails to load over it."""
+
+    @field_validator("automation", mode="before")
+    @classmethod
+    def _lenient_automation(cls, value: object) -> str:
+        if isinstance(value, str) and value in AUTOMATION_LEVELS:
+            return value
+        _logger.warning(
+            "fleet.yaml automation: %r is not one of %s; using 'auto'.",
+            value,
+            ", ".join(AUTOMATION_LEVELS),
+        )
+        return "auto"
+
+    def effective_automation(self, scope_id: str) -> str:
+        """The scope's effective level: the STRICTER of the fleet's ``automation`` and the scope's
+        own ``human_review`` (1 means ``manual``)."""
+        scope = self.get_scope(scope_id)
+        own = "manual" if scope is not None and scope.human_review >= 1 else "auto"
+        return max(self.automation, own, key=AUTOMATION_LEVELS.index)
 
     # File path and lock are set by ``load``; not part of the schema.
     _path: Path | None = None

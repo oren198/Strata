@@ -145,7 +145,7 @@ def retire_directive(
     if kind not in RETIRE_KINDS:
         raise ValueError(f"kind must be one of {RETIRE_KINDS}, got {kind!r}.")
     scope = fleet.get_scope(scope_id)
-    if scope is not None and scope.human_review >= 1:
+    if scope is not None and fleet.effective_automation(scope_id) != "auto":
         # ADR 0018 D5: at level 1 a bound session's own retire is a HELD request. The directive
         # keeps binding for everyone and no notice goes out until the operator enacts it.
         from strata.review import request_retirement  # noqa: PLC0415

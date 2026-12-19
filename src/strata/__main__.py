@@ -967,7 +967,41 @@ def cmd_stats_memory(args: argparse.Namespace) -> int:
             print(f"Scope not found: {args.scope}", file=sys.stderr)
             return 1
         report = memory_report(stores.record_store, since_days=args.since, scope_id=args.scope)
-    print(json.dumps(report, indent=2) if args.json else format_memory_report(report))
+        report["automation"] = stores.fleet_config.automation
+    print(
+        json.dumps(report, indent=2)
+        if args.json
+        else f"{format_memory_report(report)}\n\nFleet automation level: {report['automation']}"
+    )
+    return 0
+
+
+def cmd_digest(args: argparse.Namespace) -> int:
+    """``strata digest [--since DATE] [--json]`` — one read-only report for the operator."""
+    import json
+
+    from strata import memory_settings as _ms  # noqa: PLC0415
+    from strata.digest import build_digest, format_digest  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            report = build_digest(
+                stores.record_store,
+                stores.fleet_config,
+                stores.summary_store,
+                since=args.since,
+                config_path=_ms.project_config_path(),
+            )
+        except ValueError:
+            print(f"--since must be a date, YYYY-MM-DD (got {args.since!r}).", file=sys.stderr)
+            return 1
+    print(json.dumps(report, indent=2) if args.json else format_digest(report))
     return 0
 
 
@@ -6416,6 +6450,16 @@ def _build_parser() -> argparse.ArgumentParser:
     p_stats_memory.add_argument("--json", action="store_true", help="Print the report as JSON.")
     p_stats_memory.set_defaults(func=cmd_stats_memory)
 
+    p_digest = sub.add_parser(
+        "digest",
+        help="One read-only report for the operator: what changed, what waits, scope health.",
+    )
+    p_digest.add_argument(
+        "--since", default=None, help="Start of the window, YYYY-MM-DD (default: digest_days)."
+    )
+    p_digest.add_argument("--json", action="store_true", help="Print the report as JSON.")
+    p_digest.set_defaults(func=cmd_digest)
+
     p_doctor = sub.add_parser(
         "doctor",
         help="Diagnose a project's Strata wiring: config, DB, fleet, install, binding.",
@@ -7070,6 +7114,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fleet_remove_edge.add_argument("edge_to")
     p_fleet_remove_edge.set_defaults(func=cmd_fleet)
 
+    p_fleet_show = fleet_sub.add_parser(
+        "show", help="Show the fleet's automation level and each scope's effective level."
+    )
+    p_fleet_show.set_defaults(func=cmd_fleet)
+    p_fleet_automation = fleet_sub.add_parser(
+        "set-automation", help="Set the fleet automation level (auto, supervised, manual)."
+    )
+    p_fleet_automation.add_argument("level", choices=["auto", "supervised", "manual"])
+    p_fleet_automation.set_defaults(func=cmd_fleet)
     p_fleet_describe = fleet_sub.add_parser("describe", help="Set a scope's description.")
     p_fleet_describe.add_argument("scope_id")
     p_fleet_describe.add_argument("--description", required=True)
