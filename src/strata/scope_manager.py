@@ -68,6 +68,7 @@ import anthropic
 from pydantic import BaseModel, Field
 
 from strata import memory_settings
+from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.lineage import (
     LineageLineView,
@@ -3017,6 +3018,11 @@ class _AmendmentJudgment(BaseModel):
     """Directives the judge named as undercut (ADR 0020 D1), as it parsed them. Never a removal:
     the authority gate turns each into a :class:`RemovalProposal`."""
 
+    metric_events: list[_metrics.MetricEvent] = Field(default_factory=list)
+    """Metrics rows this judgment produced (slice 2): counter rises, rule changes, filed
+    proposals, echo declines. The app persists them in the judgment's transaction; the manager
+    never touches a store."""
+
     removal_proposals: list[RemovalProposal] = Field(default_factory=list)
     """Removals not applied and filed as ``judge_proposal`` candidates (ADR 0020 D1)."""
 
@@ -3476,6 +3482,9 @@ _OPERATOR_ATTRIBUTION_RE = re.compile(
 #: The record-note openers for these two outcomes. Slice 2 counts declines by the first one.
 SOURCE_NOTE_DECLINED = "Engine: source not given, declined: "
 SOURCE_NOTE_KEPT = "Engine: source not given, kept as written: "
+
+
+_D14_ECHO_ID_RE = re.compile(r"This restates operator directive (\S+) without citing it\.")
 
 
 def ungiven_operator_reason(operator_ids: Sequence[str]) -> str:
@@ -10852,6 +10861,7 @@ class ScopeManager:
         }
         _call_kwargs.update(_extra)
         _convo: dict = {}
+        _metrics_before = _metrics.counter_snapshot(self)
         # Fail with an actionable message when no API key is available — the
         # SDK's own error never names the env var the user needs.
         if getattr(self._client, "api_key", None) is None:
@@ -11904,7 +11914,7 @@ class ScopeManager:
         )
         if _admit_reask is not None:
             return final  # the re-ask's own pass: the caller settles it
-        return self._settle_admit_nothing_stored(
+        settled = self._settle_admit_nothing_stored(
             final,
             current_summary=current_summary,
             new_contribution=new_contribution,
@@ -11913,6 +11923,71 @@ class ScopeManager:
             convo=_convo,
             recall=lambda seed: self.judge(**_call_kwargs, _admit_reask=seed),
         )
+        return self._with_metric_events(
+            settled,
+            before=_metrics_before,
+            scope=scope,
+            contributions={new_contribution.id: new_contribution},
+        )
+
+    def _with_metric_events(
+        self,
+        judgment: _JudgmentT,
+        *,
+        before: Mapping[str, int],
+        scope: Scope,
+        contributions: Mapping[str, Contribution],
+    ) -> _JudgmentT:
+        """Attach the metrics rows this judgment produced (slice 2): the rise of every persisted
+        counter since the call began, one ``rule_change`` per applied op, one ``judge_proposal``
+        per removal the authority gate filed, one ``echo_decline`` per D14 decline. A pure
+        function of the final judgment and the counters; it never touches a store."""
+        first = next(iter(contributions.values()))
+        session = first.contributor.session_id
+        # In a batch the members may come from several sessions: no single session owns a row.
+        if len({c.contributor.session_id for c in contributions.values()}) > 1:
+            session = None
+        requester = {cid: c.contributor.scope_id for cid, c in contributions.items()}
+        events = _metrics.counter_events(
+            before, _metrics.counter_snapshot(self), scope_id=scope.id, session_id=session
+        )
+        events += _metrics.rule_change_events(
+            judgment.directive_ops,
+            scope_id=scope.id,
+            requester_scope_of=requester,
+            default_requester=first.contributor.scope_id,
+            session_id=session,
+        )
+        events += [
+            _metrics.MetricEvent(
+                _metrics.JUDGE_PROPOSAL,
+                scope_id=scope.id,
+                session_id=session,
+                detail={"directive_id": p.directive_id, "contribution_id": p.contribution_id},
+            )
+            for p in judgment.removal_proposals
+        ]
+        reasons = (
+            [(cid, judgment.reasoning) for cid in contributions if judgment.decision == "decline"]
+            if isinstance(judgment, ScopeManagerJudgment)
+            else [
+                (v.contribution_id, v.reasoning)
+                for v in judgment.verdicts
+                if v.decision == "decline"
+            ]
+        )
+        for cid, reason in reasons:
+            ids = _D14_ECHO_ID_RE.findall(reason or "")
+            if ids and reason == ungiven_operator_reason(ids):
+                events.append(
+                    _metrics.MetricEvent(
+                        _metrics.ECHO_DECLINE,
+                        scope_id=scope.id,
+                        session_id=session,
+                        detail={"ids": ids, "contribution_id": cid},
+                    )
+                )
+        return judgment.model_copy(update={"metric_events": events}) if events else judgment
 
     @staticmethod
     def _hold_inherited_conflicts(
@@ -14833,6 +14908,7 @@ class ScopeManager:
                 contribution, an amendment on an all-declined batch).
             RuntimeError: No Anthropic API key is configured.
         """
+        _metrics_before = _metrics.counter_snapshot(self)
         self._check_api_key()
         # Two events of one wave collapse to one id: a derived change row is
         # written per (change id, affected scope), so a duplicate here would be
@@ -15456,11 +15532,16 @@ class ScopeManager:
             current_summary,
             summary_max_words,
         )
-        return self._settle_batch_admits_nothing_stored(
-            final,
-            current_summary=current_summary,
+        return self._with_metric_events(
+            self._settle_batch_admits_nothing_stored(
+                final,
+                current_summary=current_summary,
+                contributions=contributions,
+                mode=mode,
+            ),
+            before=_metrics_before,
+            scope=scope,
             contributions=contributions,
-            mode=mode,
         )
 
     @staticmethod

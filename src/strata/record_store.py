@@ -67,6 +67,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from strata.fleet_config import FleetConfig
+from strata.metrics import MetricEvent, log_failure_once
 from strata.single_line import collapse
 from strata.summary_store import SummaryStore
 
@@ -1515,6 +1516,8 @@ class RecordStore:
         relations: Sequence[Mapping[str, Any]] = (),
         held_payload: str | None = None,
         directive_proposals: Sequence[DirectiveProposalInput] = (),
+        metric_events: Sequence[MetricEvent] = (),
+        metrics_retention_days: int = 90,
     ) -> Judgment:
         """Record the scope-manager's verdict on a contribution.
 
@@ -1558,6 +1561,10 @@ class RecordStore:
         *directive_proposals* (migration 0032) are the wording suggestions or ratifications this
         verdict produced; they are written in the same transaction, so a judgment never survives
         without its proposal or the reverse.
+
+        *metric_events* (migration 0033) are the metrics rows the judgment produced; they ride in
+        the same transaction but a failing metrics write is rolled back on its own savepoint and
+        logged once: it never fails the judgment.
         """
         judgment_id = _new_judgment_id()
         with self._conn:  # one transaction: the judgment, and the event if given
@@ -1596,7 +1603,191 @@ class RecordStore:
                     hop=0,
                     processed=True,
                 )
+            if metric_events:
+                self._insert_metric_events(metric_events, retention_days=metrics_retention_days)
         return self._fetch_judgment(judgment_id)
+
+    # ------------------------------------------------------------------
+    # Metrics (migration 0033, ADR 0020 D15/D16) and the own-directive size alerts (D4)
+    # ------------------------------------------------------------------
+
+    def _insert_metric_events(self, events: Sequence[MetricEvent], *, retention_days: int) -> None:
+        """Insert *events* and, at most hourly, purge old rows, inside the caller's transaction.
+        Best-effort: any failure is rolled back to its own savepoint and logged once."""
+        try:
+            self._conn.execute("SAVEPOINT metrics_write")
+            try:
+                self._conn.executemany(
+                    "INSERT INTO metrics_events (kind, scope_id, session_id, value, detail) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    [(e.kind, e.scope_id, e.session_id, e.value, e.detail_json()) for e in events],
+                )
+                self._purge_metrics(retention_days)
+                self._conn.execute("RELEASE metrics_write")
+            except Exception:
+                self._conn.execute("ROLLBACK TO metrics_write")
+                self._conn.execute("RELEASE metrics_write")
+                raise
+        except Exception as exc:  # noqa: BLE001 — metrics never fail the work they ride on
+            log_failure_once("a metrics write", exc)
+
+    def _purge_metrics(self, retention_days: int) -> None:
+        """Delete rows older than *retention_days* (0 keeps everything), at most once an hour."""
+        if retention_days <= 0:
+            return
+        recent = self._conn.execute(
+            "SELECT 1 FROM metrics_purge_state "
+            "WHERE id = 1 AND last_purge_at > datetime('now', '-1 hour')"
+        ).fetchone()
+        if recent is not None:
+            return
+        self._conn.execute(
+            "DELETE FROM metrics_events WHERE at < datetime('now', ?)",
+            (f"-{int(retention_days)} days",),
+        )
+        self._conn.execute(
+            "INSERT INTO metrics_purge_state (id, last_purge_at) VALUES (1, datetime('now')) "
+            "ON CONFLICT(id) DO UPDATE SET last_purge_at = excluded.last_purge_at"
+        )
+
+    def record_metric_events(
+        self,
+        events: Sequence[MetricEvent],
+        *,
+        retention_days: int = 90,
+        busy_timeout_ms: int | None = None,
+    ) -> bool:
+        """Write *events* in a transaction of their own, best-effort. Returns whether they were
+        written. Never raises: a locked or missing metrics table is logged once and the caller
+        carries on. *busy_timeout_ms* shortens the wait for a lock (a read must never be slowed)."""
+        if not events:
+            return True
+        try:
+            if busy_timeout_ms is not None:
+                self._conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)}")
+            try:
+                with self._conn:
+                    self._conn.executemany(
+                        "INSERT INTO metrics_events (kind, scope_id, session_id, value, detail) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        [
+                            (e.kind, e.scope_id, e.session_id, e.value, e.detail_json())
+                            for e in events
+                        ],
+                    )
+                    self._purge_metrics(retention_days)
+                return True
+            finally:
+                if busy_timeout_ms is not None:
+                    self._conn.execute("PRAGMA busy_timeout = 5000")
+        except Exception as exc:  # noqa: BLE001
+            log_failure_once("a metrics write", exc)
+            return False
+
+    def list_metric_totals(
+        self, *, since_days: int | None = None, scope_id: str | None = None
+    ) -> list[tuple[str, int, float]]:
+        """``(kind, rows, summed value)`` per kind, over the last *since_days* (all if None)."""
+        where, params = [], []
+        if since_days is not None:
+            where.append("at >= datetime('now', ?)")
+            params.append(f"-{int(since_days)} days")
+        if scope_id is not None:
+            where.append("scope_id = ?")
+            params.append(scope_id)
+        clause = f"WHERE {' AND '.join(where)}" if where else ""
+        rows = self._conn.execute(
+            f"SELECT kind, COUNT(*), COALESCE(SUM(value), 0) FROM metrics_events {clause} "
+            f"GROUP BY kind ORDER BY kind",
+            params,
+        ).fetchall()
+        return [(r[0], r[1], r[2]) for r in rows]
+
+    def list_metric_events(self, *, kind: str | None = None) -> list[dict[str, Any]]:
+        """The raw rows, oldest first (tests and `strata stats memory --json`)."""
+        rows = self._conn.execute(
+            "SELECT id, kind, scope_id, session_id, value, detail, at FROM metrics_events "
+            + ("WHERE kind = ? " if kind is not None else "")
+            + "ORDER BY id",
+            (kind,) if kind is not None else (),
+        ).fetchall()
+        return [
+            {**dict(r), "detail": json.loads(r["detail"]) if r["detail"] else None} for r in rows
+        ]
+
+    def note_directive_size(
+        self,
+        scope_id: str,
+        *,
+        words: int,
+        oldest_ids: Sequence[str],
+        warn: int,
+        alert: int,
+    ) -> list[str]:
+        """Record the scope's own-directive size and write ONE event per UPWARD crossing of a
+        level (kind ``directive_size_warn`` / ``directive_size_alert``); going back below resets
+        silently. Returns the kinds written. Best-effort and never raises. *oldest_ids* are the
+        ids listed in an alert (the caller picks how many)."""
+        written: list[str] = []
+        try:
+            with self._conn:
+                for level, limit, kind in (
+                    ("warn", warn, "directive_size_warn"),
+                    ("alert", alert, "directive_size_alert"),
+                ):
+                    above = words > limit
+                    row = self._conn.execute(
+                        "SELECT above FROM directive_size_state WHERE scope_id = ? AND level = ?",
+                        (scope_id, level),
+                    ).fetchone()
+                    was = bool(row[0]) if row is not None else False
+                    if above == was and row is not None:
+                        continue
+                    self._conn.execute(
+                        "INSERT INTO directive_size_state (scope_id, level, above) "
+                        "VALUES (?, ?, ?) ON CONFLICT(scope_id, level) DO UPDATE SET "
+                        "above = excluded.above, changed_at = datetime('now')",
+                        (scope_id, level, int(above)),
+                    )
+                    if above and not was:
+                        detail = {"words": words, level: limit}
+                        if level == "alert":
+                            detail["oldest"] = list(oldest_ids)
+                        self._conn.execute(
+                            "INSERT INTO metrics_events (kind, scope_id, value, detail) "
+                            "VALUES (?, ?, ?, ?)",
+                            (kind, scope_id, float(words), json.dumps(detail, sort_keys=True)),
+                        )
+                        written.append(kind)
+        except Exception as exc:  # noqa: BLE001 — an alert never fails the write it follows
+            log_failure_once("a size-alert write", exc)
+        return written
+
+    def list_open_size_alerts(self) -> list[dict[str, Any]]:
+        """Scopes currently above a level: ``scope_id``, ``level``, the latest crossing's words,
+        and for ``alert`` the oldest ids listed. Read by `strata stats memory`."""
+        out = []
+        for r in self._conn.execute(
+            "SELECT scope_id, level, changed_at FROM directive_size_state WHERE above = 1 "
+            "ORDER BY scope_id, level"
+        ).fetchall():
+            kind = "directive_size_alert" if r["level"] == "alert" else "directive_size_warn"
+            ev = self._conn.execute(
+                "SELECT value, detail FROM metrics_events WHERE kind = ? AND scope_id = ? "
+                "ORDER BY id DESC LIMIT 1",
+                (kind, r["scope_id"]),
+            ).fetchone()
+            detail = json.loads(ev["detail"]) if ev is not None and ev["detail"] else {}
+            out.append(
+                {
+                    "scope_id": r["scope_id"],
+                    "level": r["level"],
+                    "since": r["changed_at"],
+                    "words": detail.get("words"),
+                    "oldest": detail.get("oldest", []),
+                }
+            )
+        return out
 
     def _insert_directive_proposals(
         self, proposals: Sequence[DirectiveProposalInput], *, contribution_id: str

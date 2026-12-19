@@ -9,6 +9,28 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Changed
 
+- **The word budget counts the context only** (ADR 0020 D4). A scope's directives are never trimmed to fit
+  `summary_max_words`, so they no longer count against it: the overflow re-ask fires on the context alone, and its
+  text says so. The two budget lines in the judge prompt say "context only". The description suggestion still
+  counts all of a scope's memory.
+- **Own-directive size alerts** (ADR 0020 D4). After a scope's summary is written, the words of its OWN directives
+  (inherited and operator ones excluded) are counted. Crossing `directive_warn_words` (default 300) writes one
+  `directive_size_warn` row, and crossing `directive_alert_words` (default 400) one `directive_size_alert` row that
+  lists the `alert_oldest_listed` (default 5) oldest own directives. One row per upward crossing; going back below
+  resets silently. An alert never trims, refuses or re-asks. **The alerts are visible only in
+  `strata stats memory` until the digest (a later slice): there is no push alert yet.**
+- **Metrics rows and `strata stats memory`** (ADR 0020 D15/D16, migration 0033). New table `metrics_events` (kept
+  `metrics_retention_days`, default 90; 0 keeps everything; purged at a write, at most hourly). Written: the words of
+  ancestor directives each perspective read showed (`inherited_directive_words`), D14 echo declines, judge proposals
+  the authority gate filed, every applied directive change (`rule_change`), and every rise of the engine counters
+  (`attribution_reask_counts.*`, `cited_decline_counts.*`, `invented_attribution_counts.*`, `admit_counts.*`).
+  `strata stats memory [--since DAYS] [--scope ID] [--json]` prints per-kind totals and the open size alerts. A
+  metrics write that fails is logged once and never fails a judgment or a read.
+- **New memory settings** in `.strata/config.toml`, each documented in the README's settings table with its default:
+  `[memory]` `directive_warn_words`, `directive_alert_words`, `alert_oldest_listed`; `[metrics]`
+  `metrics_retention_days`; `[forgetting]` `candidate_age_days`, `candidate_disuse_days`, `date_near_days`;
+  `[judge]` `attribution_reask` (0 skips the re-ask on a judge-invented operator attribution).
+
 - **An admit that stores nothing never drops silently** (ADR 0020 D11). A single contribution the judge admits whose answer stores
   nothing is noted when already held, re-asked once otherwise, and recorded as an engine decline if still empty. Known limit (ADR 0020 D11, slice 1m): in a batch, a member counts as stored if the batch rewrote its context at all; the engine can't tell which member a shared context rewrite stores. A batch member admitted with nothing stored (no directive op of its own, context unchanged) gets an engine note and the counter `batch_member_nothing_stored`; unlike a single contribution, it is not re-asked or declined.
 

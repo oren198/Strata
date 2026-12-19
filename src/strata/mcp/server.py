@@ -76,6 +76,8 @@ from mcp.types import (
 from pydantic import BaseModel, Field
 
 from strata import binding_persist
+from strata import memory_settings as _memory_settings
+from strata import metrics as _metrics
 from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
 from strata.locks import configure_lock_dir
@@ -3655,6 +3657,15 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
         # changed, because composition filters to unprocessed events and the
         # drain has just made these processed.
         just_processed=drained,
+    )
+    # D15 (slice 2): the words of ancestor directives this read showed. Best-effort, outside any
+    # scope lock, capped wait: a locked or missing metrics table never changes the perspective.
+    _metrics.record_read_metrics(
+        _record_store,
+        perspective,
+        scope_id=scope_id,
+        session_id=_AGENT_SESSION_ID,
+        config_path=_memory_settings.project_config_path(),
     )
     # Issue #197: a self-notice — the scope's own retraction — is composed
     # until a read delivers it, and this read just did. Only the notices

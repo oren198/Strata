@@ -233,11 +233,16 @@ def _retire_locked(
         expected_version=summary.version + 1,
         payload_json=json.dumps(plan),
     )
-    summary_store.write(
+    written = summary_store.write(
         scope_id,
         summary.model_copy(
             update={"directives": remaining, "updated_at": datetime.now(tz=UTC).isoformat()}
         ),
+    )
+    from strata import memory_settings, metrics  # noqa: PLC0415
+
+    metrics.check_directive_size(
+        record_store, scope_id, written, config_path=memory_settings.project_config_path()
     )
     retirement = apply_retire_effects(
         plan,

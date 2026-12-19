@@ -947,6 +947,30 @@ def cmd_stats_forgetting(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_stats_memory(args: argparse.Namespace) -> int:
+    """``strata stats memory`` — the memory metrics rows and the open own-directive size alerts.
+
+    Read-only. Per-kind totals over ``--since`` days, plus the scopes whose own directives are
+    above a size level right now (the alerts are visible here only, until the digest, slice 5)."""
+    import json
+
+    from strata.metrics import format_memory_report, memory_report  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if args.scope is not None and stores.fleet_config.get_scope(args.scope) is None:
+            print(f"Scope not found: {args.scope}", file=sys.stderr)
+            return 1
+        report = memory_report(stores.record_store, since_days=args.since, scope_id=args.scope)
+    print(json.dumps(report, indent=2) if args.json else format_memory_report(report))
+    return 0
+
+
 def cmd_stats_root(args: argparse.Namespace) -> int:
     """``strata stats`` with no subcommand — print the group's help."""
     if _stats_parser is not None:
@@ -6216,6 +6240,23 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_stats_forget.add_argument("--json", action="store_true", help="Print the report as JSON.")
     p_stats_forget.set_defaults(func=cmd_stats_forgetting)
+
+    p_stats_memory = stats_sub.add_parser(
+        "memory",
+        help="Memory metrics (counters, rule changes, inherited words) and open size alerts.",
+    )
+    p_stats_memory.add_argument(
+        "--since",
+        type=int,
+        default=30,
+        metavar="DAYS",
+        help="Window in days (default: 30).",
+    )
+    p_stats_memory.add_argument(
+        "--scope", default=None, metavar="SCOPE", help="Only this scope. Omit for every scope."
+    )
+    p_stats_memory.add_argument("--json", action="store_true", help="Print the report as JSON.")
+    p_stats_memory.set_defaults(func=cmd_stats_memory)
 
     p_doctor = sub.add_parser(
         "doctor",
