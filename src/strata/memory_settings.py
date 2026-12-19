@@ -269,6 +269,9 @@ ALERT_CONDENSE_PARTIAL_STREAK = register(
 ALERT_BANNER_SCOPES = register(SettingSpec("alert_banner_scopes", "alerts", [], "strlist"))
 #: The push command, an ARGV LIST run with no shell. Empty means off. A string is refused.
 ALERT_COMMAND = register(SettingSpec("alert_command", "alerts", [], "strlist"))
+#: Names of engine environment variables the push command may see (default none). The command
+#: never inherits the engine's environment, which holds the judge API keys.
+ALERT_COMMAND_ENV_PASS = register(SettingSpec("alert_command_env_pass", "alerts", [], "strlist"))
 ALERT_COMMAND_TIMEOUT_S = register(
     SettingSpec("alert_command_timeout_s", "alerts", 10, "int", minimum=1)
 )

@@ -502,6 +502,20 @@ def with_alerts_first(perspective: dict[str, Any], block: dict[str, Any] | None)
 # -- the push command -----------------------------------------------------------------------------
 
 
+#: What the push command always gets of the engine's environment, when it is set.
+_ENV_ALWAYS = ("PATH", "HOME", "LANG", "LC_ALL", "TZ")
+
+
+def _base_env(passed: list[str]) -> dict[str, str]:
+    """A MINIMAL environment for ``alert_command``: never the engine's own, which holds the judge
+    API keys. The always-list plus the operator's ``alert_command_env_pass`` names."""
+    return {
+        name: os.environ[name]
+        for name in (*_ENV_ALWAYS, *passed)
+        if name in os.environ and not name.startswith("STRATA_ALERT_")
+    }
+
+
 def _push(alert: dict[str, Any], db_path: str | None, cfg: Path | None) -> None:
     """Run ``alert_command`` for a newly OPENED alert: detached, no shell, never raising."""
     try:
@@ -511,7 +525,7 @@ def _push(alert: dict[str, Any], db_path: str | None, cfg: Path | None) -> None:
         timeout = _settings.read(cfg, _settings.ALERT_COMMAND_TIMEOUT_S)
         stdin = json.dumps({k: v for k, v in alert.items() if k != "opened"}, default=str)
         env = {
-            **os.environ,
+            **_base_env(_settings.read(cfg, _settings.ALERT_COMMAND_ENV_PASS)),
             "STRATA_ALERT_ID": str(alert["id"]),
             "STRATA_ALERT_SCOPE": alert["scope_id"] or "",
             "STRATA_ALERT_TRIGGER": alert["trigger"],
