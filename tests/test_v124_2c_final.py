@@ -108,6 +108,13 @@ def test_the_a6_scenario_an_ordinary_correction_line_is_kept_and_the_contributio
     assert w.rs.get_judgment(w.rs.list_contributions(scope_id=w.scope_id)[-1].id) is not None
 
 
+def test_known_gap_a_verdict_that_clears_the_context_outright_is_not_patched(w):
+    w.set_context(_with_notice(60)  # a big wipe is held by rule A; a small one is the gap)
+    w.script = [resp(verdict("accept_as_context", ""))]
+    w.contribute()
+    assert w.context() == "" and not w.rows("notice_restored")  # documented: not a rewrite
+
+
 def test_the_notice_check_follows_the_markers_setting(w):
     cfg = w.root / ".strata"
     cfg.mkdir(exist_ok=True)

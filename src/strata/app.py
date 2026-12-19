@@ -1254,6 +1254,8 @@ def _restore_notices(
         config_path,  # type: ignore[arg-type]
         _memory_settings.CONDENSE_NOTICE_MARKERS,
     )
+    if not new.strip():
+        return  # a verdict that clears the context outright is not a rewrite to patch (known gap)
     lost = _condense_missing_notices(_condense_notice_lines(old, markers), new)
     if not lost:
         return
