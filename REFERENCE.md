@@ -1570,6 +1570,19 @@ When any check fails nothing is written, the verdict is skipped and the contribu
 `memory_health` counts the attempt as a failure. When the condense passes, it is written as its own summary
 write, with a note in the scope's record; if the verdict then fails, the condensed context stays.
 
+A condense the guard HOLDS is kept for the operator (`strata operator review list` shows it as kind `condense`;
+`strata operator review show <id>` prints the proposed text and the notes it dropped). The operator can:
+
+- **approve** it (`review approve <id>`): the proposed context is written as an operator act and the verdict for
+  the waiting contribution runs at once, in the same command. It is refused when the scope's summary has moved on
+  since the proposal (the message says to let it retry). If that verdict fails, the contribution stays pending with
+  the named class and the approved context stays.
+- **reject** it (`review reject <id> --reason ...`), which means retry: the row is marked `retried` and a fresh
+  attempt (condense, then verdict) runs at once. A new hold makes a new row.
+
+A held row lapses when a later condense on the scope succeeds or its contribution gets a verdict. Both commands
+report the verdict outcome. (Migration 0035 adds the `held_condenses` table.)
+
 ## The pending list (1.24.0)
 
 A scope's perspective starts with ONE `pending` list, every session, until each item is handled.

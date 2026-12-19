@@ -13,10 +13,19 @@ from strata.app import JudgeUnavailable
 from .v124_2b_support import OutcomeWorld, answer, resp, text
 
 
+def _no_condense(tmp_path):  # noqa: ANN001, ANN202
+    """The verdict-path guard is what these tests exercise: switch condense-first off."""
+    cfg = tmp_path / "no_condense" / ".strata" / "config.toml"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("[memory]\ncondense_enabled = false\n")
+    return cfg
+
+
 @pytest.fixture
 def w(tmp_path):  # noqa: ANN001, ANN201
     world = OutcomeWorld(tmp_path / "w")
     world.seed()
+    world.manager.config_path = _no_condense(tmp_path)
     yield world
     world.close()
 

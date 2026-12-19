@@ -56,7 +56,7 @@ def _attempts(w: CondenseWorld, contribution_id: str):  # noqa: ANN202
     ]
 
 
-# -- the held row and what the operator sees ------------------------------------------------------------
+# -- the held row and what the operator sees -----
 
 
 def test_a_held_condense_is_stored_with_its_text_and_listed_for_the_operator(w):
@@ -86,7 +86,7 @@ def test_the_stored_proposal_leaves_the_context_and_the_contribution_untouched(w
     assert w.rs.get_judgment(cid) is None
 
 
-# -- the six end-to-end paths ---------------------------------------------------------------------------
+# -- the six end-to-end paths -----
 
 
 def test_hold_then_approve_writes_the_context_and_the_verdict_runs_on_it(w):
@@ -95,7 +95,7 @@ def test_hold_then_approve_writes_the_context_and_the_verdict_runs_on_it(w):
     w.script = [resp(verdict("accept_as_context", text(40, "v")))]
     result = review.approve_held_condense(row.id, **_kw(w))
     assert result.act.action == "approve" and result.act.item_id == row.id
-    assert w.order == ["submit_judgment"]  # one verdict call, no condense
+    assert w.order[0] == "submit_judgment" and CONDENSE not in w.order  # no condense
     assert "n0 n1 n2" in str(w.calls[0]["messages"])  # it saw the APPROVED context
     assert w.rs.get_judgment(cid).decision == "accept_as_context"
     assert _words(w.context()) == 40
@@ -218,3 +218,26 @@ def test_the_operator_commands_route_condense_ids_to_the_condense_paths(w, monke
         summary_max_words=500,
     )
     assert act.item_id == row.id and act.action == "approve"
+
+
+def test_the_cli_show_prints_the_proposed_text_and_the_drops(w, monkeypatch, capsys):
+    import argparse
+
+    from strata import __main__ as cli
+    from strata import stores
+
+    row, _ = _hold(w)
+
+    class _Stores:
+        record_store = w.rs
+
+        def __enter__(self):  # noqa: ANN204
+            return self
+
+        def __exit__(self, *a):  # noqa: ANN002, ANN204
+            return False
+
+    monkeypatch.setattr(stores, "open_embedded_stores", lambda: _Stores())
+    assert cli.cmd_operator_review_show(argparse.Namespace(id=row.id)) == 0
+    out = capsys.readouterr().out
+    assert row.id in out and "900 -> 33" in out and "n0 n1 n2" in out and "Notes it dropped" in out

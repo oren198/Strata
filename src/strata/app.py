@@ -990,6 +990,11 @@ def _record_outcomes(
     try:
         drain = getattr(scope_manager, "drain_call_log", None)
         calls = drain() if drain is not None else []
+        judged_ids = [c for c, outcome, _e in results if outcome != "failed"]
+        if judged_ids:
+            record_store.lapse_held_condenses(
+                scope_id, contribution_ids=judged_ids, note="the contribution got a verdict"
+            )
         if any(outcome != "failed" for _c, outcome, _e in results):
             _pending.close_memory_health(
                 record_store, scope_id, config_path=_memory_settings.project_config_path()
@@ -1293,9 +1298,28 @@ def _condense_first(
                 [_MetricEvent("context_loss_hold", scope_id=scope.id, detail=detail)],
                 retention_days=_retention_days(),
             )
+            reason = f"{finding.old_words} -> {finding.new_words} words (rule {finding.rule})" + (
+                f"; notes lost with no drop recorded: {finding.lost_ids}"
+                if finding.lost_ids
+                else ""
+            )
+            try:
+                record_store.append_held_condense(
+                    scope_id=scope.id,
+                    contribution_ids=ids,
+                    new_context=parsed.new_context,
+                    lineage=parsed.raw_lineage,
+                    dropped_note_ids=parsed.dropped,
+                    old_words=finding.old_words,
+                    new_words=finding.new_words,
+                    summary_version=current.version,
+                    reason=reason,
+                )
+            except Exception:  # noqa: BLE001 — the hold stands; the operator item is best-effort
+                _logger.warning("held condense could not be stored", exc_info=True)
             raise CondenseFailed(
                 "ContextLossHold",
-                f"the condensed context is {finding.new_words} words from {finding.old_words} "
+                f"the condensed context: {finding.old_words} words became {finding.new_words} "
                 f"(rule {finding.rule}); it was not written",
                 extra={"proposed": parsed, "finding": finding},
             )
@@ -1321,11 +1345,46 @@ def _condense_first(
             _logger.warning("condense_failed metric row could not be written", exc_info=True)
         raise
 
+    written = write_condensed_context(
+        scope=scope,
+        current=current,
+        new_context=parsed.new_context,
+        raw_lineage=parsed.raw_lineage,
+        dropped=parsed.dropped,
+        judged=ids,
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+        summary_max_words=summary_max_words,
+    )
+    # a later condense on the scope that succeeds ends any older held proposal
+    record_store.lapse_held_condenses(scope.id, note="a later condense on this scope succeeded")
+    return written
+
+
+def write_condensed_context(
+    *,
+    scope: Scope,
+    current: ScopeSummary,
+    new_context: str,
+    raw_lineage: Sequence[object],
+    dropped: Sequence[str],
+    judged: Sequence[str],
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    summary_max_words: int,
+) -> ScopeSummary:
+    """Write a condensed context as its own summary write (directives untouched), with its
+    lineage, drop rows and a record note. Shared by the engine's condense and the operator's
+    approval of a held one. The caller holds the scope lock."""
+    old = current.context
+    old_words = words_of(old)
+    new_words = words_of(new_context)
+    candidates = record_store.list_accepted_context_contributions(scope_id=scope.id)
+    mechanical = dropped_context_contribution_ids(old, new_context, candidates)
     new_summary = current.model_copy(
-        update={
-            "context": parsed.new_context,
-            "condensed": derive_condensed(old, parsed.new_context),
-        }
+        update={"context": new_context, "condensed": derive_condensed(old, new_context)}
     )
     assert new_summary.directives == current.directives  # noqa: S101 — directives untouched
     written = summary_store.write(scope.id, new_summary)
@@ -1335,22 +1394,21 @@ def _condense_first(
             scope=scope,
             previous_summary=current,
             written=written,
-            judgment=SimpleNamespace(context_lineage=parsed.raw_lineage, lineage_offered=True),  # type: ignore[arg-type]
+            judgment=SimpleNamespace(context_lineage=list(raw_lineage), lineage_offered=True),  # type: ignore[arg-type]
             judged_contribution_ids=[],
             fleet=fleet,
             record_store=record_store,
             summary_store=summary_store,
         )
-        drop_ids = list(dict.fromkeys([*parsed.dropped, *mechanical]))
         record_store.append_condensation_drops(
             scope_id=scope.id,
             summary_version=written.version,
             budget=summary_max_words,
             drops=_condense_drop_rows(
-                drop_ids,
+                list(dict.fromkeys([*dropped, *mechanical])),
                 candidates=candidates,
                 words_before=old_words,
-                words_after=parsed.words,
+                words_after=new_words,
                 fleet=fleet,
                 record_store=record_store,
                 summary_store=summary_store,
@@ -1362,9 +1420,9 @@ def _condense_first(
         record_store,
         scope_id=scope.id,
         old_words=old_words,
-        new_words=parsed.words,
-        dropped=parsed.dropped,
-        judged=ids,
+        new_words=new_words,
+        dropped=dropped,
+        judged=judged,
     )
     return written
 
