@@ -415,6 +415,7 @@ def test_migration_0022_applies_on_a_populated_0021_database(tmp_path: Path) -> 
         "0032_directive_proposals.sql",
         "0033_metrics_events.sql",
         "0034_pending_list.sql",
+        "0035_held_condenses.sql",
     ]
 
     conn = sqlite3.connect(db_path)

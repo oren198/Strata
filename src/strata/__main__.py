@@ -2882,6 +2882,58 @@ def cmd_operator_review_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _review_scope_manager():  # noqa: ANN202
+    """The judge, built only for a held-condense act (resolving one runs the verdict)."""
+    from strata.scope_manager import ScopeManager
+    from strata.settings import get_settings
+
+    settings = get_settings()
+    return ScopeManager(
+        client=settings.build_judge_client(),
+        model=settings.manager_model,
+        judge_provider=settings.judge_provider,
+        config_path=_memory_settings.project_config_path(),
+    )
+
+
+def _print_condense_outcomes(outcomes) -> None:  # noqa: ANN001
+    for outcome in outcomes:
+        if hasattr(outcome, "decision"):
+            print(f"  verdict for {outcome.contribution_id}: {outcome.decision}")
+        else:
+            print(
+                f"  verdict for {outcome.contribution_id}: FAILED ({outcome.error_class}); "
+                "the contribution stays pending."
+            )
+
+
+def cmd_operator_review_show(args: argparse.Namespace) -> int:
+    """``strata operator review show <id>``: a held condense's proposed text and drop list."""
+    from strata.review import show_held
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            shown = show_held(args.id, record_store=stores.record_store)
+        except KeyError as exc:
+            print(f"Refused: {exc.args[0]}", file=sys.stderr)
+            return 1
+    print(
+        f"{shown['id']} (condense, {shown['disposition']}) scope {shown['scope_id']}: "
+        f"{shown['old_words']} -> {shown['new_words']} words. Held because: {shown['reason']}"
+    )
+    print(f"Waiting contributions: {', '.join(shown['contribution_ids'])}")
+    print(f"Notes it dropped: {', '.join(shown['dropped_note_ids']) or 'none listed'}")
+    print("Proposed context:")
+    print(shown["proposed_context"])
+    return 0
+
+
 def cmd_operator_review_approve(args: argparse.Namespace) -> int:
     """``strata operator review approve <id>``: enact a held item, mechanically re-checked."""
     from strata.review import ReviewRefusal, approve
@@ -2894,6 +2946,22 @@ def cmd_operator_review_approve(args: argparse.Namespace) -> int:
         return 1
     with stores:
         try:
+            if args.id.startswith("hc_"):
+                from strata.review import approve_held_condense
+                from strata.settings import get_settings
+
+                resolved = approve_held_condense(
+                    args.id,
+                    operator="operator",
+                    fleet=stores.fleet_config,
+                    record_store=stores.record_store,
+                    summary_store=stores.summary_store,
+                    scope_manager=_review_scope_manager(),
+                    summary_max_words=get_settings().summary_max_words,
+                )
+                print(f"{args.id} approved (review act {resolved.act.id}); the context is written.")
+                _print_condense_outcomes(resolved.outcomes)
+                return 0
             act = approve(
                 args.id,
                 operator="operator",
@@ -2921,6 +2989,23 @@ def cmd_operator_review_reject(args: argparse.Namespace) -> int:
         return 1
     with stores:
         try:
+            if args.id.startswith("hc_"):
+                from strata.review import reject_held_condense
+                from strata.settings import get_settings
+
+                resolved = reject_held_condense(
+                    args.id,
+                    args.reason,
+                    operator="operator",
+                    fleet=stores.fleet_config,
+                    record_store=stores.record_store,
+                    summary_store=stores.summary_store,
+                    scope_manager=_review_scope_manager(),
+                    summary_max_words=get_settings().summary_max_words,
+                )
+                print(f"{args.id} retried (review act {resolved.act.id}); a fresh attempt ran.")
+                _print_condense_outcomes(resolved.outcomes)
+                return 0
             act = reject(
                 args.id,
                 args.reason,
@@ -6496,6 +6581,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_op_review_list.add_argument("--scope", default=None, help="Only this scope's held items.")
     p_op_review_list.set_defaults(func=cmd_operator_review_list)
+    p_op_review_show = review_sub.add_parser(
+        "show", help="Show a held condense: its proposed text and the notes it dropped."
+    )
+    p_op_review_show.add_argument("id")
+    p_op_review_show.set_defaults(func=cmd_operator_review_show)
     p_op_review_approve = review_sub.add_parser(
         "approve",
         help="Enact a held item (the judge's ops unchanged, after a mechanical re-check).",

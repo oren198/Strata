@@ -103,6 +103,10 @@ def _new_retirement_request_id() -> str:
     return f"rr_{secrets.token_hex(8)}"
 
 
+def _new_held_condense_id() -> str:
+    return f"hc_{secrets.token_hex(8)}"
+
+
 def _new_review_act_id() -> str:
     return f"ra_{secrets.token_hex(8)}"
 
@@ -297,6 +301,27 @@ class AmendmentIntent:
     payload_json: str
     created_at: str
     updated_at: str
+
+
+@dataclass(frozen=True)
+class HeldCondense:
+    """A condense the context-loss guard held (1.24 slice 2c): the proposed text, its lineage and
+    drop list, kept for the operator until it is approved, retried or lapses."""
+
+    id: str
+    scope_id: str
+    contribution_ids: list[str]
+    new_context: str
+    lineage: list
+    dropped_note_ids: list[str]
+    old_words: int
+    new_words: int
+    summary_version: int
+    reason: str
+    created_at: str
+    disposition: Literal["held", "approved", "retried", "lapsed"]
+    resolved_at: str | None
+    resolved_note: str | None
 
 
 @dataclass(frozen=True)
@@ -2085,6 +2110,112 @@ class RecordStore:
             params,
         ).fetchall()
         return [HeldJudgment(**dict(row)) for row in rows]
+
+    def append_held_condense(
+        self,
+        *,
+        scope_id: str,
+        contribution_ids: Sequence[str],
+        new_context: str,
+        lineage: Sequence[object],
+        dropped_note_ids: Sequence[str],
+        old_words: int,
+        new_words: int,
+        summary_version: int,
+        reason: str,
+    ) -> HeldCondense:
+        """Keep a held condense for the operator. Changes nothing else."""
+        item_id = _new_held_condense_id()
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO held_condenses
+                    (id, scope_id, contribution_ids, new_context, lineage_json, dropped_json,
+                     old_words, new_words, summary_version, reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item_id,
+                    scope_id,
+                    json.dumps(list(contribution_ids)),
+                    new_context,
+                    json.dumps(list(lineage)),
+                    json.dumps(list(dropped_note_ids)),
+                    old_words,
+                    new_words,
+                    summary_version,
+                    reason,
+                ),
+            )
+        held = self.get_held_condense(item_id)
+        assert held is not None
+        return held
+
+    @staticmethod
+    def _held_condense(row: sqlite3.Row) -> HeldCondense:
+        data = dict(row)
+        return HeldCondense(
+            id=data["id"],
+            scope_id=data["scope_id"],
+            contribution_ids=json.loads(data["contribution_ids"]),
+            new_context=data["new_context"],
+            lineage=json.loads(data["lineage_json"]),
+            dropped_note_ids=json.loads(data["dropped_json"]),
+            old_words=data["old_words"],
+            new_words=data["new_words"],
+            summary_version=data["summary_version"],
+            reason=data["reason"],
+            created_at=data["created_at"],
+            disposition=data["disposition"],
+            resolved_at=data["resolved_at"],
+            resolved_note=data["resolved_note"],
+        )
+
+    def get_held_condense(self, item_id: str) -> HeldCondense | None:
+        row = self._conn.execute("SELECT * FROM held_condenses WHERE id = ?", (item_id,)).fetchone()
+        return None if row is None else self._held_condense(row)
+
+    def list_held_condenses(
+        self, *, scope_id: str | None = None, disposition: str | None = None
+    ) -> list[HeldCondense]:
+        clauses, params = [], []
+        if scope_id is not None:
+            clauses.append("scope_id = ?")
+            params.append(scope_id)
+        if disposition is not None:
+            clauses.append("disposition = ?")
+            params.append(disposition)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"SELECT * FROM held_condenses {where} ORDER BY created_at ASC, rowid ASC", params
+        ).fetchall()
+        return [self._held_condense(r) for r in rows]
+
+    def set_held_condense_disposition(
+        self, item_id: str, disposition: str, *, note: str | None = None
+    ) -> bool:
+        """Move a HELD condense to ``approved`` / ``retried`` / ``lapsed`` (disposed of once).
+        Returns whether a held row changed."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE held_condenses SET disposition = ?, resolved_at = datetime('now'), "
+                "resolved_note = ? WHERE id = ? AND disposition = 'held'",
+                (disposition, note, item_id),
+            )
+        return cursor.rowcount == 1
+
+    def lapse_held_condenses(
+        self, scope_id: str, *, contribution_ids: Sequence[str] | None = None, note: str
+    ) -> int:
+        """Lapse the scope's held condenses: all of them, or those for any of *contribution_ids*."""
+        lapsed = 0
+        for held in self.list_held_condenses(scope_id=scope_id, disposition="held"):
+            if contribution_ids is not None and not set(contribution_ids) & set(
+                held.contribution_ids
+            ):
+                continue
+            lapsed += int(self.set_held_condense_disposition(held.id, "lapsed", note=note))
+        return lapsed
 
     def append_retirement_request(
         self,

@@ -151,10 +151,19 @@ class ArchWorld(World):
         return tool_use(item() if callable(item) else item)
 
 
+def _no_condense(tmp_path):  # noqa: ANN001, ANN202
+    """The verdict-path guard is what these tests exercise: switch condense-first off."""
+    cfg = tmp_path / "no_condense" / ".strata" / "config.toml"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("[memory]\ncondense_enabled = false\n")
+    return cfg
+
+
 @pytest.fixture
 def w(tmp_path):  # noqa: ANN001, ANN201
     world = ArchWorld(tmp_path / "w")
     world.seed()
+    world.manager.config_path = _no_condense(tmp_path)
     yield world
     world.close()
 
@@ -254,6 +263,7 @@ def test_a_decline_or_an_unchanged_context_writes_no_context_and_cannot_hold(w):
 
 def test_the_floor_setting_changes_what_holds(w, tmp_path, monkeypatch):
     _set_context(w, text(400))
+    w.manager.config_path = None
     cfg = tmp_path / ".strata" / "config.toml"
     cfg.parent.mkdir()
     cfg.write_text("[memory]\ncontext_loss_floor = 0.1\n")  # 120 words is now above the floor

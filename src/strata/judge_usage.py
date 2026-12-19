@@ -37,6 +37,7 @@ _GATED_KINDS = frozenset(
         "publication",
         "bootstrap",
         "drafter",
+        "condense",
         "doctor_probe",
     }
 )
@@ -54,6 +55,7 @@ _FIRST_KIND = {
     "submit_publication_judgment": "publication",
     "submit_bootstrap_publication": "bootstrap",
     "record_freshness_verdict": "drafter",
+    "submit_condensed_context": "condense",
 }
 
 _FOLLOW_KIND = {

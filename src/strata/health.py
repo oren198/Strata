@@ -78,7 +78,10 @@ def episode(record_store: Any, scope_id: str) -> dict[str, Any]:  # noqa: ANN401
         if verdict is not None and (row["at"], row["crow"]) <= (verdict["at"], verdict["crow"]):
             continue
         failures.append({"id": row["aid"], "at": row["at"], "error_class": row["error_class"]})
-        if row["error_class"] == "ContextLossHold":
+        if row["error_class"] == "ContextLossHold" or (
+            row["error_class"] == "CondenseFailed"
+            and (row["message"] or "").startswith(("ContextLossHold", "CondenseNoticeHold"))
+        ):  # a condense the guard held is a hold too (slice 2c)
             found = _HOLD_WORDS.search(row["message"] or "")
             holds.append(
                 {
@@ -126,10 +129,23 @@ def open_item(
     ep = episode(record_store, scope_id)
     counted = [f for f in ep["failures"] if f["error_class"] != FLEET_WIDE_CLASS]
     threshold = _memory_settings.read(config_path, _memory_settings.MEMORY_HEALTH_FAILURES)
-    if ep["dismissed"] or not (len(counted) >= threshold or ep["holds"]):
+    stuck, _last = partial_streak(record_store, scope_id)
+    stuck_over = stuck >= threshold
+    if ep["dismissed"] or not (len(counted) >= threshold or ep["holds"] or stuck_over):
         return None
     classes = _classes(ep["failures"], counted_only=True)
-    if ep["holds"]:
+    if stuck_over and not ep["holds"] and len(counted) < threshold:
+        sizes = record_store.list_metric_events(
+            kind=_metrics.KIND_CONTEXT_SIZE, scope_id=scope_id, descending=True, limit=1
+        )
+        now_words = ((sizes[0]["detail"] or {}).get("words") if sizes else None) or "?"
+        reason = (
+            f"Your scope's context is still over its budget ({now_words} words) after {stuck} "
+            "condenses in a row that each made progress. Contributions are being judged; if this "
+            "continues, tell the operator."
+        )
+        since = _last["at"] if _last else ep["last_success_at"]
+    elif ep["holds"]:
         hold = ep["holds"][0]
         lost = (
             f"{hold['old_words']}→{hold['new_words']} words"
@@ -154,6 +170,9 @@ def open_item(
             "judged again; nothing is lost. If this continues, tell the operator."
         )
         since = counted[-1]["at"]
+    hint = over_budget_hint(record_store, scope_id)
+    if hint is not None:
+        reason = f"{reason} {hint['text']}"
     return {
         "id": item_id(scope_id, ep["last_success_id"]),
         "since": since,
@@ -165,6 +184,89 @@ def open_item(
             "last_success_at": ep["last_success_at"],
         },
     }
+
+
+def over_budget_hint(
+    record_store: Any,  # noqa: ANN401
+    scope_id: str,
+) -> dict[str, Any] | None:
+    """When the scope's latest ``context_size`` row is over its budget: ``{words, budget, text}``,
+    where text is what the operator should do about it. ``None`` when within budget (or unknown)."""
+    try:
+        rows = record_store.list_metric_events(
+            kind=_metrics.KIND_CONTEXT_SIZE, scope_id=scope_id, descending=True, limit=1
+        )
+    except Exception:  # noqa: BLE001 — an unreadable metrics table shows no hint
+        return None
+    detail = (rows[0]["detail"] or {}) if rows else {}
+    if not detail.get("over"):
+        return None
+    words, budget = detail.get("words"), detail.get("budget")
+    return {
+        "words": words,
+        "budget": budget,
+        "text": (
+            f"Your scope's memory is over its word budget ({words} of {budget} words). Tell the "
+            f"operator: raising STRATA_SUMMARY_MAX_WORDS above {words} lets contributions be "
+            "judged again."
+        ),
+    }
+
+
+def partial_streak(
+    record_store: Any,  # noqa: ANN401
+    scope_id: str,
+) -> tuple[int, dict[str, Any] | None]:
+    """Consecutive condenses that made progress but left the context over budget (newest first,
+    ended by a condense that fitted or by a context back within budget), and the latest partial's
+    before/after."""
+    try:
+        return _partial_streak(record_store, scope_id)
+    except Exception:  # noqa: BLE001 — an unreadable metrics table means no partials to show
+        return 0, None
+
+
+def _partial_streak(
+    record_store: Any,  # noqa: ANN401
+    scope_id: str,
+) -> tuple[int, dict[str, Any] | None]:
+    try:
+        return _partial_streak(record_store, scope_id)
+    except Exception:  # noqa: BLE001 — an unreadable metrics table means no partials to show
+        return 0, None
+
+
+def _partial_streak(
+    record_store: Any,  # noqa: ANN401
+    scope_id: str,
+) -> tuple[int, dict[str, Any] | None]:
+    sizes = record_store.list_metric_events(
+        kind=_metrics.KIND_CONTEXT_SIZE, scope_id=scope_id, descending=True, limit=1
+    )
+    if sizes and not (sizes[0]["detail"] or {}).get("over"):
+        return 0, None
+    streak = 0
+    for row in record_store.list_metric_events(
+        kind=_metrics.KIND_CONTEXT_SHRINK, scope_id=scope_id, descending=True, limit=50
+    ):
+        detail = row["detail"] or {}
+        if detail.get("source") != "condense":
+            continue
+        if not detail.get("partial"):
+            break
+        streak += 1  # noqa: SIM113
+    last = None
+    for row in record_store.list_metric_events(
+        kind=_metrics.KIND_CONDENSE_PARTIAL, scope_id=scope_id, descending=True, limit=1
+    ):
+        d = row["detail"] or {}
+        last = {
+            "at": row["at"],
+            "old_words": d.get("old_words"),
+            "new_words": d.get("new_words"),
+            "budget": d.get("budget"),
+        }
+    return (streak, last) if streak else (0, last)
 
 
 def scope_stats(
@@ -185,7 +287,28 @@ def scope_stats(
         streak += 1
     latest = (sizes[0]["detail"] or {}) if sizes else {}
     last = ep["last_success_at"]
+    last_condense = None
+    for row in record_store.list_metric_events(
+        kind=_metrics.KIND_CONTEXT_SHRINK, scope_id=scope_id, descending=True, limit=50
+    ):
+        detail = row["detail"] or {}
+        if detail.get("source") == "condense":
+            dropped = list(detail.get("dropped_note_ids") or [])
+            last_condense = {
+                "at": row["at"],
+                "old_words": detail.get("old_words"),
+                "new_words": detail.get("new_words"),
+                "drastic": bool(detail.get("drastic")),
+                "dropped_n": len(dropped),
+                "dropped_note_ids": dropped,
+            }
+            break
+    partials, last_partial = partial_streak(record_store, scope_id)
     return {
+        "over_budget_hint": (over_budget_hint(record_store, scope_id) or {}).get("text"),
+        "last_condense": last_condense,
+        "last_partial": last_partial,
+        "partial_streak": partials,
         "last_success_at": last,
         "last_success_age_seconds": (
             None if last is None else int((now - parse_at(last)).total_seconds())
