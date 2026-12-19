@@ -109,15 +109,26 @@ SCOPE_ENV = "STRATA_AGENT_SCOPE"
 SKILL_ENV = "STRATA_AGENT_SKILL"
 
 
+_SCOPE_UNAVAILABLE_LOGGED = False
+
+
 def _read(name: str, hermes_home: str | None = None) -> str:
     """One profile setting, through Hermes's secret scope (catalog rule 11): ``get_secret`` is the
     profile's ``.env`` for a named profile and ``os.environ`` for the default one. This plugin never
-    reads a ``.env`` file itself. ``os.environ`` is read directly ONLY where Hermes' secret scope is
-    not importable (the provider's own test run). ``hermes_home`` is kept for the signature."""
+    reads a ``.env`` file itself, and never reads the launch process's ``os.environ`` for a profile
+    setting: if Hermes' secret scope cannot be imported the setting is unset (and that is logged
+    once). ``hermes_home`` is kept for the signature."""
+    global _SCOPE_UNAVAILABLE_LOGGED  # noqa: PLW0603 - the once-flag
     try:
         from agent.secret_scope import UnscopedSecretError, get_secret  # noqa: PLC0415
     except ImportError:
-        return os.environ.get(name, "").strip()
+        if not _SCOPE_UNAVAILABLE_LOGGED:
+            _SCOPE_UNAVAILABLE_LOGGED = True
+            logger.warning(
+                "The Hermes secret scope (agent.secret_scope) is unavailable, so the Strata "
+                "profile settings are unset. The launch environment is not read."
+            )
+        return ""
     try:
         value = get_secret(name, "")
     except UnscopedSecretError:
@@ -278,7 +289,6 @@ class StrataMemoryProvider(MemoryProvider):
             key, base_url = shared
             env[ENGINE_JUDGE_ENV] = key
             env["JUDGE_BASE_URL"] = base_url
-        self._warn_old_setup(settings)
         return env
 
     def _hermes_cmd(self) -> str:
@@ -336,19 +346,6 @@ class StrataMemoryProvider(MemoryProvider):
                 )
             return None
         return key, base_url
-
-    def _warn_old_setup(self, settings: dict[str, str]) -> None:
-        """1.23.0 passed ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL on from the launch
-        environment; 1.23.1 does not. Say so once, without a value."""
-        if not (os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_BASE_URL")):
-            return
-        if settings["judge_key"] or settings["key_from"] or settings["JUDGE_BASE_URL"]:
-            return
-        logger.warning(
-            "Strata 1.23.1 no longer passes ANTHROPIC_AUTH_TOKEN/ANTHROPIC_BASE_URL to the judge. "
-            "Run `%s memory setup strata` and choose a judge key.",
-            self._hermes_cmd(),
-        )
 
     def shutdown(self) -> None:
         client, self._client = self._client, None
