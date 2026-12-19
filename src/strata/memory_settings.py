@@ -36,8 +36,9 @@ class SettingSpec:
     name: str
     section: str
     default: Any
-    kind: Literal["int", "bool", "str"]
-    minimum: int | None = None
+    kind: Literal["int", "float", "bool", "str"]
+    minimum: float | None = None
+    maximum: float | None = None
     choices: tuple[str, ...] | None = None
 
 
@@ -107,6 +108,13 @@ def _table(path: Path) -> dict[str, Any]:
 def _valid(spec: SettingSpec, value: Any) -> bool:  # noqa: ANN401
     if spec.kind == "bool":
         return isinstance(value, bool)
+    if spec.kind == "float":
+        return (
+            isinstance(value, int | float)
+            and not isinstance(value, bool)
+            and (spec.minimum is None or value >= spec.minimum)
+            and (spec.maximum is None or value <= spec.maximum)
+        )
     if spec.kind == "int":
         return (
             isinstance(value, int)
@@ -131,6 +139,8 @@ def read(config_path: Path | None, spec: SettingSpec) -> Any:  # noqa: ANN401
         limits += " (one of " + ", ".join(spec.choices) + ")"
     if spec.minimum is not None:
         limits += f" (at least {spec.minimum})"
+    if spec.maximum is not None:
+        limits += f" (at most {spec.maximum})"
     _warn_once(
         str(config_path),
         spec.name,
@@ -177,6 +187,19 @@ PENDING_ESCALATE_SESSIONS = register(
 )
 PENDING_ESCALATE_DAYS = register(
     SettingSpec("pending_escalate_days", "pending", 7, "int", minimum=0)
+)
+
+
+# -- the 1.24.0 settings (slice 2a): judge output truncation and the context-loss guard ----------
+
+JUDGE_RETRY_MAX_TOKENS = register(
+    SettingSpec("judge_retry_max_tokens", "judge", 8192, "int", minimum=0)
+)
+CONTEXT_LOSS_FLOOR = register(
+    SettingSpec("context_loss_floor", "memory", 0.5, "float", minimum=0.0, maximum=1.0)
+)
+CONTEXT_LOSS_MIN_WORDS = register(
+    SettingSpec("context_loss_min_words", "memory", 100, "int", minimum=0)
 )
 
 

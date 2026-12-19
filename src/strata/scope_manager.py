@@ -10575,6 +10575,8 @@ class ScopeManager:
         #: The project's ``.strata/config.toml`` (the memory settings), or ``None``: every
         #: setting is then its default. The entry points pass the project's config path.
         self.config_path = config_path
+        # slice 2a: judge_output_truncated / judge_retry_higher_limit rows, drained by the app
+        self._truncation_events: list[Any] = []
         # What a relation re-ask's answer said beyond the outcome dict (the quoted spans, the
         # marker the engine fired on), keyed (contribution id, call), for the record's
         # `relation_calls`. Kept off the outcome dict, whose shape callers compare exactly.
@@ -10629,9 +10631,24 @@ class ScopeManager:
         does not add a field to *kwargs*. The daily token cap, when set,
         is applied there before a first or standalone call.
         """
-        from strata.judge_usage import metered_messages_create  # noqa: PLC0415
+        from strata.judge_usage import create_with_truncation_retry  # noqa: PLC0415
 
-        return metered_messages_create(self._client, kwargs, provider=self._judge_provider)
+        # 1.24 slice 2a: a cut-off answer is retried once at a higher limit (a batch's ceiling is
+        # scaled by the same per-extra increment its first limit was), then fails by name.
+        ceiling = memory_settings.read(self.config_path, memory_settings.JUDGE_RETRY_MAX_TOKENS)
+        extra = max(0, int(kwargs.get("max_tokens") or 0) - JUDGE_MAX_TOKENS)
+        return create_with_truncation_retry(
+            self._client,
+            kwargs,
+            provider=self._judge_provider,
+            retry_max_tokens=ceiling + extra if ceiling > 0 else 0,
+            events=self._truncation_events,
+        )
+
+    def drain_truncation_events(self) -> list[Any]:
+        """The truncation/retry metric rows collected since the last drain (removed on read)."""
+        events, self._truncation_events = self._truncation_events, []
+        return events
 
     def _reask_create(self, **kwargs: Any) -> Any:
         """:meth:`_messages_create` for a relation re-ask, with bounded backoff on a transport

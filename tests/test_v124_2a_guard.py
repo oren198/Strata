@@ -15,10 +15,9 @@ WORDS = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "
 
 
 def text(n: int, tag: str = "w") -> str:
-    """n distinct words, one per line group of 10 (so lines exist for lineage)."""
-    return "\n".join(
-        " ".join(f"{tag}{i * 10 + j}" for j in range(10)) for i in range((n + 9) // 10)
-    ).replace("\n", "\n")[:None]
+    """Exactly n distinct words, ten to a line."""
+    items = [f"{tag}{i}" for i in range(n)]
+    return "\n".join(" ".join(items[i : i + 10]) for i in range(0, n, 10))
 
 
 def words(s: str) -> int:
@@ -292,28 +291,32 @@ def test_batch_twin_a_batch_that_would_collapse_the_context_holds_every_member(w
 def test_refresh_twin_a_refresh_that_would_collapse_the_context_holds(w):
     old = text(900)
     _set_context(w, old)
-    note = w.rs.append_contribution(
-        scope_id=w.scope_id, content="The parent withdrew an item.",
-        proposed_classification="context", subject=None, supersedes=None,
-        contributor=contributor(w.scope_id),
-    )  # fmt: skip
+    notes = [
+        w.rs.append_contribution(
+            scope_id=w.scope_id, content=f"The parent withdrew item {n}.",
+            proposed_classification="context", subject=None, supersedes=None,
+            contributor=contributor(w.scope_id),
+        )
+        for n in range(2)
+    ]  # fmt: skip
     w.script = [
         lambda: {
             "verdicts": [
-                {"contribution_id": note.id, "decision": "accept_as_context", "reasoning": "r"}
+                {"contribution_id": n.id, "decision": "accept_as_context", "reasoning": "r"}
+                for n in notes
             ],
             "directive_ops": [],
             "new_context": text(30, "n"),
         }
     ]
     with _scope_lock(w.scope_id):
-        (result,) = _judge_batch_and_record(
-            contributions=[note], scope=w.scope, stratum=w.stratum, fleet=w.fleet,
+        results = _judge_batch_and_record(
+            contributions=notes, scope=w.scope, stratum=w.stratum, fleet=w.fleet,
             record_store=w.rs, summary_store=w.summaries, scope_manager=w.manager,
-            summary_max_words=500, mode="input_change_refresh", input_changes=[], change_ids=[],
-            hop=1,
+            summary_max_words=500, mode="input_change_refresh", input_changes=[],
+            change_ids=[], hop=1,
         )  # fmt: skip
-    assert isinstance(result, JudgeUnavailable) and result.error_class == "ContextLossHold"
+    assert {getattr(r, "error_class", None) for r in results} == {"ContextLossHold"}
     assert _context(w) == old
 
 

@@ -56,7 +56,11 @@ class Scripted:
 
     @property
     def judge_calls(self) -> list[dict]:
-        return [c for c in self.calls if "tools" in c]
+        return [
+            c
+            for c in self.calls
+            if str(c.get("tool_choice", {}).get("name", "")).startswith("submit_")
+        ]
 
 
 def _single(client, **kw):  # noqa: ANN001, ANN003, ANN202
@@ -159,14 +163,15 @@ def test_a_cut_off_corrective_reask_gets_its_own_single_retry():
     assert judgment.decision == "accept_as_context"
 
 
-def test_a_retry_that_is_cut_off_again_inside_a_reask_fails_by_name():
-    from strata.judge_usage import JudgeOutputTruncated
-
+def test_a_reask_cut_off_twice_keeps_the_first_judgment_and_stays_bounded():
+    """The overflow re-ask is best-effort by design (#63): when its call fails, the first judgment
+    stands. The re-ask's own retry is single, so the total is three calls, never a loop."""
     over = {**ANSWER, "new_context": "word " * 700}
     client = Scripted(over, cut(), cut())
-    with pytest.raises(JudgeOutputTruncated):
-        _single(client)
+    _, judgment = _single(client)
     assert len(client.judge_calls) == 3
+    assert [c["max_tokens"] for c in client.judge_calls] == [4096, 4096, 8192]
+    assert len(judgment.new_summary.context.split()) == 700  # the first, over-budget judgment
 
 
 # -- detection: both provider shapes -----------------------------------------------------------

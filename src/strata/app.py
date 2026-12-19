@@ -99,6 +99,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
 from strata import __version__
+from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
 from strata import pending as _pending
@@ -145,6 +146,7 @@ from strata.locks import BATCH_CAP, QUEUE_WAIT_TIMEOUT_S, QueueTicket, configure
 from strata.locks import scope_append_lock as _scope_append_lock
 from strata.locks import scope_lock as _scope_lock
 from strata.locks import scope_queue as _scope_queue
+from strata.metrics import MetricEvent as _MetricEvent
 from strata.migrator import run_migrations
 from strata.operator import operator_memory_binding, read_operator_layer
 from strata.perspective import (
@@ -962,6 +964,106 @@ def _file_removal_proposals(
         )
 
 
+def _flush_truncation_events(
+    scope_manager: object, *, scope_id: str, record_store: RecordStore
+) -> None:
+    """Persist the judge_output_truncated / judge_retry_higher_limit rows the manager collected.
+    Best-effort: a metric write never changes a judgment."""
+    drain = getattr(scope_manager, "drain_truncation_events", None)
+    if drain is None:
+        return
+    try:
+        events = [
+            _MetricEvent(e.kind, scope_id=scope_id, value=e.value, detail=e.detail) for e in drain()
+        ]
+        if events:
+            record_store.record_metric_events(events, retention_days=_retention_days())
+    except Exception:  # noqa: BLE001 — a metric must never change a judgment
+        _logger.warning("truncation metric rows could not be written", exc_info=True)
+
+
+def _check_context_write(
+    judgment: ScopeManagerJudgment | ScopeManagerBatchJudgment,
+    *,
+    scope: Scope,
+    contributions: Sequence[Contribution],
+    previous_summary: ScopeSummary | None,
+    record_store: RecordStore,
+    scope_manager: object,
+    summary_max_words: int,
+) -> None:
+    """The context-loss guard (1.24 slice 2a): raise :class:`ContextLossHold` when the context
+    this judgment would write loses the old one (rule A) or notes it rested on with no drop
+    recorded (rule B). Runs on the FINAL context, before anything is recorded or written, so a
+    hold leaves the contribution pending. Never silent: the hold writes a ``context_loss_hold``
+    metric row. Rule B needs stored lineage (or the judgment's own lineage); without it only
+    rule A applies."""
+    new_summary = judgment.new_summary
+    if (
+        previous_summary is None
+        or new_summary is None
+        or getattr(judgment, "decision", "") == "decline"
+    ):
+        return
+    config_path = (
+        getattr(scope_manager, "config_path", None) or _memory_settings.project_config_path()
+    )
+    floor = _memory_settings.read(config_path, _memory_settings.CONTEXT_LOSS_FLOOR)
+    min_words = _memory_settings.read(config_path, _memory_settings.CONTEXT_LOSS_MIN_WORDS)
+    old, new = previous_summary.context, new_summary.context
+    rested: list[str] = []
+    carried: set[str] = set()
+    recorded: set[str] = set()
+    try:
+        candidates = record_store.list_accepted_context_contributions(scope_id=scope.id)
+        recorded.update(dropped_context_contribution_ids(old, new, candidates))
+        carried.update(c.id for c in present_context_contributions(new, candidates))
+        recorded.update(c.supersedes for c in contributions if getattr(c, "supersedes", None))
+        raw = getattr(judgment, "context_lineage", None)
+        stored = record_store.context_lineage_for(scope.id, context_hash(old))
+        if stored and raw is not None:
+            rested = sorted({i for entry in stored for i in entry.sources})
+            for entry in raw:
+                sources = (
+                    entry.get("sources")
+                    if isinstance(entry, dict)
+                    else getattr(entry, "sources", ())
+                )
+                carried.update(i for i in sources or () if isinstance(i, str))
+    except Exception:  # noqa: BLE001 — rule B is best-effort; rule A below still runs
+        _logger.warning("context-loss guard could not read lineage for %r", scope.id, exc_info=True)
+        rested = []
+    finding = _context_guard.evaluate(
+        old,
+        new,
+        budget=summary_max_words,
+        min_words=min_words,
+        floor=floor,
+        rested_ids=rested,
+        carried_ids=carried,
+        recorded_ids=recorded,
+    )
+    if finding is None:
+        return
+    detail: dict = {
+        "rule": finding.rule,
+        "old_words": finding.old_words,
+        "new_words": finding.new_words,
+        "lost_ids": finding.lost_ids,
+        "contribution_ids": [c.id for c in contributions],
+    }
+    if len(contributions) == 1:
+        detail["contribution_id"] = contributions[0].id
+    try:
+        record_store.record_metric_events(
+            [_MetricEvent("context_loss_hold", scope_id=scope.id, detail=detail)],
+            retention_days=_retention_days(),
+        )
+    except Exception:  # noqa: BLE001 — the hold itself stands even if the row cannot be written
+        _logger.warning("context_loss_hold metric row could not be written", exc_info=True)
+    raise _context_guard.ContextLossHold(finding)
+
+
 def _judge_and_record(
     *,
     contribution: Contribution,
@@ -1129,7 +1231,17 @@ def _judge_and_record(
             hop=hop,
             **judge_kwargs,
         )
+        _check_context_write(
+            judgment,
+            scope=scope,
+            contributions=[contribution],
+            previous_summary=inputs.current_summary,
+            record_store=record_store,
+            scope_manager=scope_manager,
+            summary_max_words=summary_max_words,
+        )
     except Exception as exc:
+        _flush_truncation_events(scope_manager, scope_id=scope.id, record_store=record_store)
         # Record the failure as an event against the contribution — never as a
         # fabricated verdict (issue #57) — then surface it with the
         # contribution id so a retry routes to re-judge, not a duplicate.
@@ -1147,6 +1259,7 @@ def _judge_and_record(
             outcome=JUDGE_FAILED,
         )
         raise JudgeUnavailable(contribution.id, type(exc).__name__, str(exc)) from exc
+    _flush_truncation_events(scope_manager, scope_id=scope.id, record_store=record_store)
 
     # The record's decision prefix names the directive an append mints by this
     # contribution's id; a judge that did not set it (a stand-in or out-of-repo
@@ -2350,13 +2463,24 @@ def _judge_batch_and_record(
             hop=hop,
             **batch_judge_kwargs,
         )
+        _check_context_write(
+            batch,
+            scope=scope,
+            contributions=list(contributions),
+            previous_summary=inputs.current_summary,
+            record_store=record_store,
+            scope_manager=scope_manager,
+            summary_max_words=summary_max_words,
+        )
     except Exception as exc:  # noqa: BLE001 — every member needs its own error
+        _flush_truncation_events(scope_manager, scope_id=scope.id, record_store=record_store)
         # One failed call strands the whole batch, so each member gets the
         # same treatment a single failed judgment gets: its own
         # judgment-attempt row marked JUDGE_FAILED (issues #57/#118), and its
         # own error carrying its own contribution id, so its caller re-judges
         # its own contribution rather than someone else's.
         return _fail_batch(contributions, exc, record_store=record_store, outcome=JUDGE_FAILED)
+    _flush_truncation_events(scope_manager, scope_id=scope.id, record_store=record_store)
 
     # ADR 0018 (#126): at level 1 a member whose verdict reads as binding, or who owns an op
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim

@@ -258,7 +258,28 @@ def memory_report(
         ],
         "open_size_alerts": alerts,
         "pending": pending_report(record_store, scope_id=scope_id),
+        "judge_output": _judge_output_counts(
+            record_store, since_days=since_days, scope_id=scope_id
+        ),
     }
+
+
+#: Slice 2a: the three counts `strata stats memory` shows for the truncation retry and the
+#: context-loss guard.
+JUDGE_OUTPUT_KINDS = ("judge_output_truncated", "judge_retry_higher_limit", "context_loss_hold")
+
+
+def _judge_output_counts(
+    record_store: Any,  # noqa: ANN401 — a RecordStore
+    *,
+    since_days: int,
+    scope_id: str | None,
+) -> dict[str, int]:
+    rows = {
+        kind: n
+        for kind, n, _v in record_store.list_metric_totals(since_days=since_days, scope_id=scope_id)
+    }
+    return {kind: int(rows.get(kind, 0)) for kind in JUDGE_OUTPUT_KINDS}
 
 
 def format_memory_report(report: Mapping[str, Any]) -> str:
@@ -292,4 +313,8 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
         else:
             lines.append("  open 0")
         lines.append(f"  escalated {pending['escalated']}")
+    counts = report.get("judge_output")
+    if counts is not None:
+        lines += ["", "Judge output (cut-offs, retries, held context rewrites):"]
+        lines += [f"  {kind} {counts[kind]}" for kind in JUDGE_OUTPUT_KINDS]
     return "\n".join(lines)

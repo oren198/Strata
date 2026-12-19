@@ -207,6 +207,82 @@ def metered_messages_create(client: Any, kwargs: dict[str, Any], *, provider: st
     return response
 
 
+class JudgeOutputTruncated(Exception):
+    """The judge's answer was cut off at the output limit, also after one retry at the higher
+    limit (or no retry applies). Deliberately NOT a ``ValueError``: no parse or protocol re-ask
+    catches it, so a half-written answer is never read as one. The contribution stays pending."""
+
+    def __init__(self, max_tokens: int) -> None:
+        self.max_tokens = max_tokens
+        super().__init__(
+            f"The judge's answer was cut off at the output limit ({max_tokens} tokens) twice; "
+            "nothing was applied."
+        )
+
+
+def response_truncated(response: Any) -> bool:
+    """Whether *response* stopped because it hit the output limit (``stop_reason == "max_tokens"``).
+    Native Anthropic and OpenRouter-served responses both report it through the SDK."""
+    return getattr(response, "stop_reason", None) == "max_tokens"
+
+
+def _usage_tokens(response: Any, name: str) -> int | None:
+    value = getattr(getattr(response, "usage", None), name, None)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def create_with_truncation_retry(
+    client: Any,
+    kwargs: dict[str, Any],
+    *,
+    provider: str | None,
+    retry_max_tokens: int,
+    events: list[Any] | None = None,
+    scope_id: str | None = None,
+) -> Any:
+    """:func:`metered_messages_create`, plus: a response cut off at the output limit is repeated
+    ONCE with ``max_tokens = retry_max_tokens`` (the same request otherwise), and a second cut
+    raises :class:`JudgeOutputTruncated`. A request already at or above *retry_max_tokens* (or a
+    ceiling of 0) is not retried and raises at once. *events* collects the metric rows.
+    """
+    from strata.metrics import MetricEvent  # noqa: PLC0415
+
+    response = metered_messages_create(client, kwargs, provider=provider)
+    if not response_truncated(response):
+        return response
+    asked = int(kwargs.get("max_tokens") or 0)
+    retry = retry_max_tokens > 0 and asked < retry_max_tokens
+    kind = call_kind_from_request(kwargs)
+
+    def note(kind_: str, **detail: Any) -> None:
+        if events is not None:
+            events.append(MetricEvent(kind_, scope_id=scope_id, detail=detail))
+
+    note(
+        "judge_output_truncated",
+        call_kind=kind,
+        max_tokens=asked,
+        output_tokens=_usage_tokens(response, "output_tokens"),
+        input_tokens=_usage_tokens(response, "input_tokens"),
+        retried=retry,
+    )
+    if not retry:
+        raise JudgeOutputTruncated(asked)
+    second = metered_messages_create(
+        client, {**kwargs, "max_tokens": retry_max_tokens}, provider=provider
+    )
+    cut_again = response_truncated(second)
+    note(
+        "judge_retry_higher_limit",
+        call_kind=kind,
+        max_tokens=retry_max_tokens,
+        succeeded=not cut_again,
+    )
+    if cut_again:
+        raise JudgeOutputTruncated(retry_max_tokens)
+    return second
+
+
 def judge_usage_report(
     db_path: str | None,
     *,
