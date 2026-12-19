@@ -42,6 +42,8 @@ Hermes Agent.
 pipx install strata-mem
 ```
 
+If `strata` clashes with another tool on your PATH, the same command is also installed as `strata-cli`.
+
 ## Quick start: two agents, one memory
 
 Two terminals on one machine, a Claude Code session and a Codex session on the same scope. One learns
@@ -129,6 +131,9 @@ Strata governs what agents are told, not what they do. It is not a security boun
 - **A scope without its own description is not checked for relevance.** Most irrelevant notes then get
   in. A description on a scope above it doesn't help, so give each scope one line.
   [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
+- **Declines of rules that follow an operator rule.** A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
+  A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
+- **Defaults.** The review pass is OFF by default; turn it on with `strata review-pass enable`. Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
 - **Your memory goes to the judge's provider.** Each call sends the contribution and what it is judged
   against: the scope's context, directives and recent contributions, and what it receives from other
   scopes and from you.

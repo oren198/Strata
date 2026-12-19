@@ -5,7 +5,28 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
-## Unreleased
+## 1.24.0 (2026-12-20)
+
+**Highlights, in order of what the operator sees.**
+- **Alerts and the digest.** Alerts for failures, holds, budgets, the daily cap and the review pass (`strata operator alerts`, an `alerts` banner, an optional `alert_command`); `strata digest` for rule changes, what waits for you, declines, scope health and judge cost.
+- **The automation level.** `fleet.yaml` `automation: auto | supervised | manual`, with a `rule_change` row for every applied change.
+- **Restore and acknowledgements.** Restore a retired rule; a read that delivers a retire, supersede or restore notice is acknowledged.
+- **The review pass.** Audits the store and reports; it never deletes. **OFF by default.**
+- **The pending list, monitoring and condense-first.** One `pending` list in every perspective; a judgment-outcome row for every attempt; **condense-first is OFF by default (opt-in).**
+- **Hermes plugin.** A profile's settings are read only through Hermes's secret scope; the plugin no longer reads the launch environment or warns from it.
+- **`strata-cli`** is an alias of `strata` for when the name clashes with another tool. Closes #259.
+
+**Migrations 0031-0038.** 0031 judge_proposal, 0032 directive_proposals, 0033 metrics_events, 0034 pending_list, 0035 held_condenses, 0036 notice_deliveries, 0037 alerts, 0038 review_pass.
+
+**Upgrading from 1.23.1.** The migrations run automatically on first open and keep every row. New behaviour that is OFF by default: the review pass (`strata review-pass enable`) and condense-first (`condense_enabled`). `alert_command` is empty (no push) until you set it.
+
+### Known limits
+
+- A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
+- A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
+- A verdict that clears a small context loses an undeclared notice. When condense-first is on, a condense may paraphrase a source attribution, and a condense may not converge on a large, dense memory (the scope's contributions then wait, with a memory-health notice). A fix is planned for 1.25.
+- The review pass is OFF by default; turn it on with `strata review-pass enable`.
+- Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
 
 ### Added
 

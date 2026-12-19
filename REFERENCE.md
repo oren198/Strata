@@ -975,6 +975,8 @@ detect the partial case.
 
 ## More commands
 
+**`strata-cli`** is the same command as `strata`, installed alongside it. Use it when `strata` clashes with another tool on your PATH (the name is shared by other programs).
+
 ### Inspect memory from the terminal
 
 ```bash
@@ -1496,6 +1498,14 @@ strict = true   # `strata register --no-strict` writes false
 strata = "/home/you/.local/pipx/venvs/strata-mem/bin/strata"
 version = "1.12.0"
 ```
+
+### Known limits and defaults (1.24.0)
+
+- A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
+- A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
+- A verdict that clears a small context loses an undeclared notice. When condense-first is on, a condense may paraphrase a source attribution, and a condense may not converge on a large, dense memory (the scope's contributions then wait, with a memory-health notice). A fix is planned for 1.25.
+- The review pass is OFF by default; turn it on with `strata review-pass enable`.
+- Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
 
 <a id="memory-settings"></a>
 #### Memory settings (1.24.0)
