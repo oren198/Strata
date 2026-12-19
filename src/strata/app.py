@@ -89,6 +89,7 @@ from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequen
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Literal
 
 import anthropic
@@ -106,6 +107,9 @@ from strata import pending as _pending
 from strata.bootstrap import load_fleet_config
 from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
 from strata.change_events import emit as emit_change_event
+from strata.condense import CondenseFailed, words_of
+from strata.condense import build_user_message as build_condense_message
+from strata.condense import parse_answer as parse_condense_answer
 from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.fleet_changes import (
     Actor,
@@ -1176,6 +1180,237 @@ def _check_context_write(
     raise _context_guard.ContextLossHold(finding)
 
 
+def _condense_drop_rows(
+    dropped_ids: Sequence[str],
+    *,
+    candidates: Sequence[Contribution],
+    words_before: int,
+    words_after: int,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> list[tuple[str, str, int, int]]:
+    """``condensation_drops`` rows for a condense's dropped notes, in an amendment's states."""
+    by_id = {c.id: c for c in candidates}
+    rows: list[tuple[str, str, int, int]] = []
+    for dropped_id in dropped_ids:
+        evidence = standing_evidence(record_store, fleet, dropped_id, summary_store=summary_store)
+        if any(e.replaced_kind is None and e.correction_pending_kind is None for e in evidence):
+            state = "corroborated"
+        elif record_store.claim_event_for(dropped_id) is not None:
+            state = "correcting"
+        elif dropped_id in by_id and by_id[dropped_id].raised_from is not None:
+            state = "raised"
+        else:
+            state = "unexamined"
+        rows.append((dropped_id, state, words_before, words_after))
+    return rows
+
+
+def _condense_first(
+    *,
+    scope: Scope,
+    contributions: Sequence[Contribution],
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    scope_manager: ScopeManager,
+    summary_max_words: int,
+) -> ScopeSummary | None:
+    """1.24 slice 2c: when the scope's context is over its budget, condense it in a call of its
+    own BEFORE the verdict. Returns the summary it wrote, or ``None`` when nothing ran (within
+    budget, ``condense_enabled`` false, or a judge with no ``condense``). Raises
+    :class:`CondenseFailed` when a check fails: nothing is written then, and the caller skips the
+    verdict, so the contribution stays pending. The caller holds the scope lock."""
+    config_path = (
+        getattr(scope_manager, "config_path", None) or _memory_settings.project_config_path()
+    )
+    if not _memory_settings.read(config_path, _memory_settings.CONDENSE_ENABLED):
+        return None
+    condense = getattr(scope_manager, "condense", None)
+    current = summary_store.read(scope.id)
+    if condense is None or current is None or words_of(current.context) <= summary_max_words:
+        return None
+    old = current.context
+    old_words = words_of(old)
+    ids = [c.id for c in contributions]
+    _reset_call_log(scope_manager)
+    try:
+        candidates = record_store.list_accepted_context_contributions(scope_id=scope.id)
+        by_id = {c.id: c for c in candidates}
+        allowed = set(by_id)
+        stored = record_store.context_lineage_for(scope.id, context_hash(old))
+        if stored:
+            note_ids = list(dict.fromkeys(i for e in stored for i in e.sources if i in by_id))
+        else:
+            note_ids = [c.id for c in present_context_contributions(old, candidates)]
+        message = _condense_input(
+            old,
+            summary_max_words,
+            [(i, by_id[i].content) for i in note_ids],
+            {e.line: e.sources for e in stored or []},
+        )
+
+        def foreign(note_id: str) -> bool:
+            other = record_store.get_contribution(note_id)
+            return other is not None and other.scope_id != scope.id
+
+        try:
+            answer = condense(user_message=message, budget=summary_max_words)
+        except Exception as exc:  # noqa: BLE001 — any slip is a named condense failure
+            name = type(exc).__name__
+            raise CondenseFailed(
+                "CondenseUnreadable" if name == "_NoToolUseBlock" else name, str(exc)
+            ) from exc
+        parsed = parse_condense_answer(
+            answer, budget=summary_max_words, allowed_ids=allowed, foreign=foreign
+        )
+        rested = sorted({i for e in stored or [] for i in e.sources})
+        carried = {i for e in parsed.lineage for i in e.sources}
+        mechanical = dropped_context_contribution_ids(old, parsed.new_context, candidates)
+        recorded = {*parsed.dropped, *mechanical}
+        recorded.update(c.supersedes for c in contributions if getattr(c, "supersedes", None))
+        finding = _context_guard.evaluate(
+            old,
+            parsed.new_context,
+            budget=summary_max_words,
+            min_words=_memory_settings.read(config_path, _memory_settings.CONTEXT_LOSS_MIN_WORDS),
+            floor=_memory_settings.read(config_path, _memory_settings.CONDENSE_LOSS_FLOOR),
+            rested_ids=rested,
+            carried_ids=carried,
+            recorded_ids=recorded,
+        )
+        if finding is not None:
+            detail = {
+                "rule": finding.rule,
+                "old_words": finding.old_words,
+                "new_words": finding.new_words,
+                "lost_ids": finding.lost_ids,
+                "contribution_ids": ids,
+                "source": "condense",
+            }
+            record_store.record_metric_events(
+                [_MetricEvent("context_loss_hold", scope_id=scope.id, detail=detail)],
+                retention_days=_retention_days(),
+            )
+            raise CondenseFailed(
+                "ContextLossHold",
+                f"the condensed context is {finding.new_words} words from {finding.old_words} "
+                f"(rule {finding.rule}); it was not written",
+                extra={"proposed": parsed, "finding": finding},
+            )
+    except CondenseFailed as exc:
+        try:
+            record_store.record_metric_events(
+                [
+                    _MetricEvent(
+                        _metrics.KIND_CONDENSE_FAILED,
+                        scope_id=scope.id,
+                        detail={
+                            "cause": exc.cause,
+                            "message": exc.detail[:300],
+                            "old_words": old_words,
+                            "budget": summary_max_words,
+                            "contribution_ids": ids,
+                        },
+                    )
+                ],
+                retention_days=_retention_days(),
+            )
+        except Exception:  # noqa: BLE001 — a metric must never change a failure
+            _logger.warning("condense_failed metric row could not be written", exc_info=True)
+        raise
+
+    new_summary = current.model_copy(
+        update={
+            "context": parsed.new_context,
+            "condensed": derive_condensed(old, parsed.new_context),
+        }
+    )
+    assert new_summary.directives == current.directives  # noqa: S101 — directives untouched
+    written = summary_store.write(scope.id, new_summary)
+    _record_context_rows(record_store, scope.id, current, written, summary_max_words)
+    try:
+        _record_lineage(
+            scope=scope,
+            previous_summary=current,
+            written=written,
+            judgment=SimpleNamespace(context_lineage=parsed.raw_lineage, lineage_offered=True),  # type: ignore[arg-type]
+            judged_contribution_ids=[],
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+        )
+        drop_ids = list(dict.fromkeys([*parsed.dropped, *mechanical]))
+        record_store.append_condensation_drops(
+            scope_id=scope.id,
+            summary_version=written.version,
+            budget=summary_max_words,
+            drops=_condense_drop_rows(
+                drop_ids,
+                candidates=candidates,
+                words_before=old_words,
+                words_after=parsed.words,
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+            ),
+        )
+    except Exception:
+        _logger.exception("condense lineage or drop rows failed for scope %r", scope.id)
+    _record_condense_note(
+        record_store,
+        scope_id=scope.id,
+        old_words=old_words,
+        new_words=parsed.words,
+        dropped=parsed.dropped,
+        judged=ids,
+    )
+    return written
+
+
+def _condense_input(
+    context: str,
+    budget: int,
+    notes: Sequence[tuple[str, str]],
+    line_sources: Mapping[int, Sequence[str]],
+) -> str:
+    return build_condense_message(
+        context=context, budget=budget, notes=notes, line_sources=line_sources
+    )
+
+
+def _record_condense_note(
+    record_store: RecordStore,
+    *,
+    scope_id: str,
+    old_words: int,
+    new_words: int,
+    dropped: Sequence[str],
+    judged: Sequence[str],
+) -> None:
+    """The record's own line for a condense: an engine note (renders as ``note``, never pending)."""
+    try:
+        record_store.append_contribution(
+            scope_id=scope_id,
+            content=(
+                f"[Condensed the context from {old_words} to {new_words} words before judging "
+                f"{', '.join(judged)}. Notes dropped: {', '.join(dropped) if dropped else 'none'}.]"
+            ),
+            proposed_classification="context",
+            subject=ENGINE_NOTE_SUBJECT,
+            supersedes=None,
+            contributor=ContributorRef(
+                scope_id=scope_id,
+                skill="scope-manager",
+                session_id="condense",
+                ts=datetime.now(tz=UTC).isoformat(),
+            ),
+        )
+    except Exception:  # noqa: BLE001 — the note is a courtesy; the write stands
+        _logger.exception("could not record the condense note for %s", scope_id)
+
+
 def _judge_and_record(
     *,
     contribution: Contribution,
@@ -1205,6 +1440,27 @@ def _judge_and_record(
     sweep_date_lapses_locked(
         scope.id, fleet=fleet, record_store=record_store, summary_store=summary_store
     )
+    # 1.24 slice 2c: an over-budget context is condensed first, in a call of its own, BEFORE the
+    # watermark below is taken (the condense is its own write, not this verdict's). A failure
+    # skips the verdict: it is raised inside the judge try below, so the contribution stays
+    # pending with the named class.
+    condense_failure: CondenseFailed | None = None
+    condense_ran = False
+    try:
+        condense_ran = (
+            _condense_first(
+                scope=scope,
+                contributions=[contribution],
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_manager=scope_manager,
+                summary_max_words=summary_max_words,
+            )
+            is not None
+        )
+    except CondenseFailed as exc:
+        condense_failure = exc
     # #234 §8: the PRE-write watermark, taken before anything below reads or
     # writes — same lock as the write that follows, so this is the exact
     # "nothing else had changed before this write" baseline the self-trigger
@@ -1319,8 +1575,11 @@ def _judge_and_record(
     adopted_proposal = _resolve_adopted_proposal(contribution, record_store=record_store)
     if adopted_proposal is not None:
         judge_kwargs["adopted_proposal"] = adopted_proposal
-    _reset_call_log(scope_manager)
+    if condense_failure is None and not condense_ran:
+        _reset_call_log(scope_manager)
     try:
+        if condense_failure is not None:
+            raise condense_failure
         judgment: ScopeManagerJudgment = scope_manager.judge(
             scope=scope,
             stratum=stratum,
@@ -2520,6 +2779,24 @@ def _judge_batch_and_record(
         _flush_ordinary_group()
         return [results_by_id[c.id] for c in contributions]
 
+    # 1.24 slice 2c: condense first (see _judge_and_record). A failure fails every member below.
+    condense_failure: CondenseFailed | None = None
+    condense_ran = False
+    try:
+        condense_ran = (
+            _condense_first(
+                scope=scope,
+                contributions=list(contributions),
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_manager=scope_manager,
+                summary_max_words=summary_max_words,
+            )
+            is not None
+        )
+    except CondenseFailed as exc:
+        condense_failure = exc
     # #234 §8: the PRE-write watermark, taken before any of this batch's
     # reads or writes — same lock, same scope every member in this real
     # batch shares (the queue batches within one scope only).
@@ -2568,8 +2845,11 @@ def _judge_batch_and_record(
     if adopted_proposals:
         batch_judge_kwargs["adopted_proposals"] = adopted_proposals
 
-    _reset_call_log(scope_manager)
+    if condense_failure is None and not condense_ran:
+        _reset_call_log(scope_manager)
     try:
+        if condense_failure is not None:
+            raise condense_failure
         batch: ScopeManagerBatchJudgment = scope_manager.judge_batch(
             scope=scope,
             stratum=stratum,

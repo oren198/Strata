@@ -258,13 +258,14 @@ def test_g_arch_replay_1741_words_condensed_to_480_then_admitted(w):
     old = text(1741)
     w.set_context(old)
     w.condense_script = [resp(condensed(480))]
-    w.script = [resp(verdict("accept_as_context"))]
+    w.script = [resp(verdict("accept_as_context", text(490, "n")))]
     outcome = w.contribute()
     assert outcome.decision == "accept_as_context"
-    assert _words(w.context()) == 480
+    assert _words(w.context()) == 490  # the verdict wrote on top of the condensed 480
     summary = w.summaries.read(w.scope_id)
-    assert summary.condensed is not None
     assert [d.content for d in summary.directives]  # the directive is untouched
+    # the condense is its own write: its lineage is stored under the condensed text's hash
+    assert w.rs.context_lineage_for(w.scope_id, context_hash(text(480, "n"))) is not None
     # the record carries a note naming the condense
     notes = [
         c.content
@@ -272,8 +273,7 @@ def test_g_arch_replay_1741_words_condensed_to_480_then_admitted(w):
         if "ondensed" in c.content and c.subject == "change-emission-failed"
     ]
     assert notes and "1741" in notes[0] and "480" in notes[0]
-    # the new context's lineage is stored
-    assert w.rs.context_lineage_for(w.scope_id, context_hash(w.context())) is not None
+    assert w.order[:2] == [CONDENSE, VERDICT]
 
 
 def test_a_verdict_that_fails_after_a_good_condense_keeps_the_condensed_context(w):

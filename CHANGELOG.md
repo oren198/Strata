@@ -9,6 +9,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Changed
 
+- **An over-budget memory is condensed first** (ADR 0020 slice 2c). An over-budget memory is now condensed in its own step before a contribution is judged; if condensing fails, the contribution waits and the scope is told. New settings `condense_enabled`, `condense_max_tokens` and `condense_loss_floor` (default 0.15 of the budget; a condense may legitimately go far below the budget when superseded status goes). Rewordings that lose fewer than `context_loss_min_words` words are not checked for vanished notes.
+
 - **Every judgment attempt leaves one outcome row** (ADR 0020 slice 2b). `judgment_outcome` (decision or
   `failed`, error class, calls, tokens, stop reasons) for single, batch, refresh and rejudge attempts, plus
   `context_size`, `context_shrink`, `over_budget_after_reask` and `daily_token_cap_reached`. `strata stats memory`

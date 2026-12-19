@@ -10649,6 +10649,48 @@ class ScopeManager:
             call_log=self._call_log,
         )
 
+    def condense(self, *, user_message: str, budget: int) -> dict:
+        """1.24 slice 2c: the condense call. One request; when the answer is over the budget, ONE
+        retry that names the overage. Returns the tool input of the last answer (the caller checks
+        it). Any error the call raises (a cut-off answer twice, a transport error) propagates."""
+        from strata.condense import (  # noqa: PLC0415
+            CONDENSE_SYSTEM_PROMPT,
+            CONDENSE_TOOL,
+            CONDENSE_TOOL_NAME,
+            overage_message,
+        )
+
+        request = {
+            "model": self._model,
+            "max_tokens": memory_settings.read(
+                self.config_path, memory_settings.CONDENSE_MAX_TOKENS
+            ),
+            "system": [
+                {
+                    "type": "text",
+                    "text": CONDENSE_SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
+            "tools": [{**CONDENSE_TOOL, "cache_control": {"type": "ephemeral"}}],
+            "tool_choice": {
+                "type": "tool",
+                "name": CONDENSE_TOOL_NAME,
+                "disable_parallel_tool_use": True,
+            },
+            "messages": [{"role": "user", "content": user_message}],
+        }
+        response = self._messages_create(**request)
+        block = self._extract_tool_use_block(response)
+        answer = dict(block.input) if isinstance(block.input, dict) else {}
+        note = overage_message(answer, budget)
+        if note is None:
+            return answer
+        request["messages"] = [*request["messages"], *_corrective_turn(response, block, note)]
+        response = self._messages_create(**request)
+        block = self._extract_tool_use_block(response)
+        return dict(block.input) if isinstance(block.input, dict) else {}
+
     @property
     def _call_log(self) -> list[dict[str, Any]]:
         """This thread's judge calls since the last drain: a judgment runs on its caller's thread

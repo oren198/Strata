@@ -1502,6 +1502,9 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `judge_retry_max_tokens` | `[judge]` | 8192 | 0 | A judge answer cut off at its output limit is repeated ONCE with this limit (a batch adds its usual per-extra increment). Cut off again, or already at this limit, the call fails as `JudgeOutputTruncated` and the contribution stays pending. 0 never retries. |
 | `context_loss_floor` | `[memory]` | 0.5 | 0 | A rewrite whose new context is below this fraction of the smaller of the old context and the word budget (and lost at least `context_loss_min_words` words) is held, not applied. Between 0 and 1. |
 | `context_loss_min_words` | `[memory]` | 100 | 0 | A rewrite is only held for shrinking when it lost at least this many words. |
+| `condense_enabled` | `[memory]` | true | | When true, a context over its budget is condensed in its own call before a contribution is judged. false keeps the earlier behaviour (the verdict rewrites; the context-loss guard still applies). |
+| `condense_max_tokens` | `[judge]` | 8192 | 1 | Output limit of the condense call. A cut-off answer is repeated once with the retry limit, then fails as `JudgeOutputTruncated` (call kind `condense`). |
+| `condense_loss_floor` | `[memory]` | 0.15 | 0 | A condensed context below this fraction of the word budget (and lost at least `context_loss_min_words` words) is held, not written. Between 0 and 1. It sits far below `context_loss_floor` because a condense may legitimately go far below the budget when superseded status goes; a verdict rewrite of a within-budget context should not. |
 | `memory_health_failures` | `[pending]` | 3 | 1 | A scope with this many consecutive failed judgment outcomes (since its last verdict) gets a `memory_health` item in its pending list. A context-loss hold opens one at once. Daily-token-cap refusals never count. |
 <!-- settings-table:end -->
 
@@ -1539,9 +1542,33 @@ Every write of a scope's context is checked first (single, batch and refresh jud
 applied and the contribution left pending (`error_class` `ContextLossHold`), when (A) the context lost at
 least `context_loss_min_words` words and the new context is below `context_loss_floor` of the smaller of the
 old context and the budget, or (B) notes the old context rested on (its stored lineage) vanish with no drop
-recorded. Rule B needs stored lineage; without it only rule A applies. Each hold writes a `context_loss_hold`
+recorded. Rule B needs stored lineage; without it only rule A applies. Rewordings that lose fewer than
+`context_loss_min_words` words are not checked for vanished notes. Each hold writes a `context_loss_hold`
 metric row; `judge_output_truncated` and `judge_retry_higher_limit` rows count cut-offs and retries.
 `strata stats memory` shows the three counts.
+
+### Condense first (1.24.0)
+
+When a scope's context is over its word budget (context words only), the engine condenses it in a call of its
+own BEFORE it judges a contribution, on the single, batch and refresh paths. The verdict then sees the condensed
+context. A context within budget never condenses; `condense_enabled = false` keeps the earlier behaviour.
+
+The condense call is given the context lines, the admitted notes they rest on (by id) and the budget. It is given
+no directives and no contribution. It returns the new context, the notes each line rests on and the notes it
+dropped. Its prompt asks it to keep the current state of each topic, let superseded status go, keep corrections
+and retirement or withdrawal notices, keep a kept claim's source ("per X") verbatim, and fit the budget.
+
+Before anything is written the engine checks that the result fits the budget (one retry naming the overage, then
+`CondenseOverBudget`), that it does not collapse (below `condense_loss_floor` of the budget and at least
+`context_loss_min_words` words lost: held as `ContextLossHold`; notes it rested on vanishing with no drop listed:
+rule B), that every lineage and dropped id is an admitted note of this scope (`CondenseBadLineage`), and that the
+directives are untouched. Notes the condense lists as dropped are recorded in `condensation_drops` first, so a
+recorded drop never trips rule B.
+
+When any check fails nothing is written, the verdict is skipped and the contribution stays pending with
+`error_class` `CondenseFailed` (the cause in the message); a `condense_failed` metric row is written and
+`memory_health` counts the attempt as a failure. When the condense passes, it is written as its own summary
+write, with a note in the scope's record; if the verdict then fails, the condensed context stays.
 
 ## The pending list (1.24.0)
 
