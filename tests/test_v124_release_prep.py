@@ -31,6 +31,13 @@ def test_the_installed_entry_points_resolve_both_names_to_one_callable() -> None
         dist = metadata.distribution("strata-mem")
     except metadata.PackageNotFoundError:
         pytest.skip("strata-mem is not installed in this environment")
+    tree_version = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
+    if dist.version != tree_version:
+        pytest.skip(
+            f"installed strata-mem {dist.version} is not this tree ({tree_version}); reinstall"
+        )
     points = {e.name: e for e in dist.entry_points if e.group == "console_scripts"}
     assert {"strata", "strata-cli"} <= set(points), "reinstall to pick up the new entry point"
     assert points["strata"].load() is points["strata-cli"].load()
