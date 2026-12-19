@@ -66,6 +66,8 @@ A periodic pass audits the store and reports. It never retires, deletes or rewri
 
 **Defaults** (the operator, 2026-12-18). The pass is off by default in 1.24.0 (`review_pass.enabled = false`), and runs every 100 judgments when enabled (`review_pass.every = 100`). The release notes say so and give the enable command.
 
+**Shipped 2026-12-19 (slice 6).** Off by default (`[review_pass] enabled = false`), `every = 100`, `max_judge_calls = 0` (no limit); switch with `strata review-pass enable [--every N] | disable | status`, which edits only that section of `.strata/config.toml`.
+
 **Cost.** The pass has no spending cap, by the operator's decision. This is a deliberate exception to the mission directive that every unbounded cost is hard-metered: the pass's cost is measured and shown, not capped. Each pass's cost is measured and shown in the operator's digest, and how often the pass runs is a setting.
 
 **Sources.** Unlike the judge (D14), the pass reads across scopes, so its reports may name where a claim came from in another scope. That is a report to the operator or to a scope entitled to it (above), never a source written into any scope's memory.

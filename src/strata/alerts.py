@@ -42,6 +42,7 @@ CONTEXT_LOSS_HOLD = "context_loss_hold"
 OVER_BUDGET_AFTER_REASK = "over_budget_after_reask"
 DAILY_TOKEN_CAP = "daily_token_cap"
 CONDENSE_PARTIAL_STREAK = "condense_partial_streak"
+REVIEW_FINDINGS = "review_findings"
 
 _COLUMNS = (
     "id, scope_id, trigger, first_seen, last_seen, count, detail_json, state, closed_at, ack_reason"
@@ -81,6 +82,8 @@ def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
         )
     if trigger == DAILY_TOKEN_CAP:
         return f"{who}: the daily token cap was reached ({detail.get('used')}/{detail.get('cap')})."
+    if trigger == REVIEW_FINDINGS:
+        return f"{who}: the last review pass found {detail.get('findings', '?')} problem(s)."
     if trigger == CONDENSE_PARTIAL_STREAK:
         return (
             f"{who}: {detail.get('streak', '?')} condenses in a row made progress but left the "
@@ -346,6 +349,31 @@ def on_daily_cap(
             )
 
     _guarded("the daily-cap trigger", run)
+
+
+def on_review_findings(
+    store: Any,  # noqa: ANN401
+    findings: int,
+    pass_id: str,
+    *,
+    config_path: Path | None = None,
+) -> None:
+    """After a review pass: a finding opens ONE fleet-wide alert; a clean pass closes it."""
+    cfg = _cfg(config_path)
+
+    def run() -> None:
+        if findings and _settings.read(cfg, _settings.ALERT_REVIEW_FINDINGS):
+            raise_alert(
+                store,
+                None,
+                REVIEW_FINDINGS,
+                {"findings": findings, "pass_id": pass_id},
+                config_path=cfg,
+            )
+        elif not findings:
+            close_alert(store, None, REVIEW_FINDINGS)
+
+    _guarded("the review-findings trigger", run)
 
 
 # -- time-based triggers: evaluated at engine events and at operator reads -------------------------

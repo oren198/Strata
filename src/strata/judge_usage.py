@@ -58,6 +58,7 @@ _FIRST_KIND = {
     "submit_bootstrap_publication": "bootstrap",
     "record_freshness_verdict": "drafter",
     "submit_condensed_context": "condense",
+    "submit_review_findings": "review_pass",
 }
 
 _FOLLOW_KIND = {

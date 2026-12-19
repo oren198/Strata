@@ -81,6 +81,7 @@ from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
 from strata import notices as _notices
 from strata import pending as _pending
+from strata import review_pass as _review_pass
 from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
 from strata.locks import configure_lock_dir
@@ -3854,6 +3855,12 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
         result = _alerts.with_alerts_first(
             result, _alerts.banner_block(_record_store, fleet, scope_id)
         )
+    # Slice 6 (ADR 0020 D5): the review pass's open reports for THIS scope, as a block that is
+    # absent when there are none. Only the scope's own session is the audience.
+    if scope_id == _AGENT_SCOPE:
+        reports = _review_pass.reports_block(_record_store, scope_id, deliver=True)
+        if reports is not None:
+            result = {**result, "review_reports": reports}
     return result
 
 

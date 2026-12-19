@@ -279,6 +279,26 @@ ALERT_EVAL_MIN_INTERVAL_S = register(
     SettingSpec("alert_eval_min_interval_s", "alerts", 600, "int", minimum=0)
 )
 
+# -- slice 6: the review pass (ADR 0020 D3) ------------------------------------------------------
+
+#: The counter trigger is OFF by default. ``strata review-pass enable`` turns it on.
+REVIEW_PASS_ENABLED = register(SettingSpec("enabled", "review_pass", False, "bool"))
+#: Run the pass after this many completed judgments (a counter, not a clock).
+REVIEW_PASS_EVERY = register(SettingSpec("every", "review_pass", 100, "int", minimum=1))
+#: A pass stops after this many judge calls and reports the skipped scopes (0 = no limit).
+REVIEW_PASS_MAX_JUDGE_CALLS = register(
+    SettingSpec("max_judge_calls", "review_pass", 0, "int", minimum=0)
+)
+#: A running pass older than this, or whose process is gone, is recovered as a stale lock.
+REVIEW_PASS_LOCK_STALE_MINUTES = register(
+    SettingSpec("lock_stale_minutes", "review_pass", 120, "int", minimum=1)
+)
+#: A contribution that waited this long with no judge attempt at all is a stuck item.
+REVIEW_PASS_STUCK_AFTER_MINUTES = register(
+    SettingSpec("stuck_after_minutes", "review_pass", 10, "int", minimum=1)
+)
+ALERT_REVIEW_FINDINGS = register(SettingSpec("alert_review_findings", "alerts", True, "bool"))
+
 # -- slice 5: the digest ----------------------------------------------------------------------
 
 #: The window ``strata digest`` covers when no ``--since`` is given.

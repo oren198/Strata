@@ -167,6 +167,13 @@ The Console's API, and who may change a scope's directives: [HTTP API](https://g
 Approve directive changes yourself before they bind. It guards against mistakes, not against an agent
 that works around it: [Human review](https://github.com/oren198/Strata/blob/main/REFERENCE.md#human-review).
 
+## Review pass
+
+`strata review-pass` audits the memory (lost rules, stuck items, contradictions, stale attributions and
+rules) and reports; it never deletes anything. It is **off by default**: `strata review-pass enable
+[--every N]` runs it after every N judgments (100 by default), `disable` stops it.
+[Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md).
+
 ## Forgetting
 
 How a directive ends, and who can end it: [Forgetting](https://github.com/oren198/Strata/blob/main/REFERENCE.md#forgetting).

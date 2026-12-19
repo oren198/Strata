@@ -976,6 +976,108 @@ def cmd_stats_memory(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review_pass(args: argparse.Namespace) -> int:
+    """``strata review-pass [--scope S ...] [--no-judge] [--json]`` and the operator switch
+    ``enable [--every N] | disable | status`` (ADR 0020 D3).
+
+    The pass flags and never deletes. It is always runnable, enabled or not: the switch only
+    governs the counter that starts it after every Nth judgment."""
+    import json
+
+    from strata import review_pass as _rp  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    sub_cmd = getattr(args, "review_pass_command", None)
+    with stores:
+        if sub_cmd in ("enable", "disable"):
+            every = getattr(args, "every", None)
+            if every is not None and every < 1:
+                print("--every must be at least 1.", file=sys.stderr)
+                return 1
+            path = _memory_settings.project_config_path()
+            if path is None:
+                print(
+                    "No .strata/config.toml found: the pass settings live there. Run this from "
+                    "your project, or create .strata/config.toml first (strata init writes one "
+                    "with db, fleet_yaml and summaries_dir; a file with only [review_pass] "
+                    "would break the project, so none is created here).",
+                    file=sys.stderr,
+                )
+                return 1
+            _rp.set_switch(path, enabled=sub_cmd == "enable", every=every)
+            _rp.record_act(stores.record_store, sub_cmd, every if sub_cmd == "enable" else None)
+            print(f"Review pass {sub_cmd}d in {path}.")
+            return 0
+        if sub_cmd == "reports":
+            if not _rp.dismiss_report(stores.record_store, args.report_id, reason=args.reason):
+                print(
+                    f"No open report {args.report_id!r} (or the reason was empty).",
+                    file=sys.stderr,
+                )
+                return 1
+            print(f"Report {args.report_id} dismissed.")
+            return 0
+        if sub_cmd == "status":
+            info = _rp.status(
+                stores.record_store, config_path=_memory_settings.project_config_path()
+            )
+            if args.json:
+                print(json.dumps(info, indent=2))
+            else:
+                state = "ON" if info["enabled"] else "OFF"
+                print(
+                    f"Review pass: {state}; every {info['every']} judgments; "
+                    f"{info['judgments']} judged so far; next at judgment "
+                    f"{info['next_trigger_at_judgment']}."
+                )
+                if info["running"]:
+                    print(
+                        f"  running: {info['running']['id']} since {info['running']['started_at']}"
+                    )
+            return 0
+        judge = None if args.no_judge else _review_scope_manager()
+        report = _rp.run(
+            stores.record_store,
+            stores.fleet_config,
+            stores.summary_store,
+            judge=judge,
+            scopes=args.scope or None,
+            trigger=args.trigger,
+            pass_id=args.pass_id,
+            config_path=_memory_settings.project_config_path(),
+        )
+    _alerts_wait()
+    if args.json:
+        print(json.dumps(report, indent=2, default=str))
+        return 0 if report.get("pass_id") else 1
+    if not report.get("pass_id"):
+        print(report["error"], file=sys.stderr)
+        return 1
+    print(
+        f"Review pass {report['pass_id']}: {len(report['findings'])} finding(s), "
+        f"{report['judge_calls']} judge call(s), cost {report['cost']}."
+    )
+    for f in report["findings"]:
+        ids = ", ".join(f["item_ids"])
+        print(f"  [{f['kind']}] {f['scope_id'] or 'fleet'}: {ids} - {f['reason']}")
+    if report["skipped"]:
+        print(f"  skipped (max_judge_calls): {', '.join(report['skipped'])}")
+    if report["error"]:
+        print(f"  error: {report['error']}", file=sys.stderr)
+    return 0
+
+
+def _alerts_wait() -> None:
+    from strata import alerts as _alerts  # noqa: PLC0415
+
+    _alerts.wait_for_commands()
+
+
 def cmd_digest(args: argparse.Namespace) -> int:
     """``strata digest [--since DATE] [--json]`` — one read-only report for the operator."""
     import json
@@ -6495,6 +6597,35 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_stats_memory.add_argument("--json", action="store_true", help="Print the report as JSON.")
     p_stats_memory.set_defaults(func=cmd_stats_memory)
+
+    p_review = sub.add_parser(
+        "review-pass",
+        help="Audit the store and report (never deletes); 'enable', 'disable', 'status' switch it.",
+    )
+    p_review.add_argument("--scope", action="append", help="Only this scope (repeatable).")
+    p_review.add_argument("--no-judge", action="store_true", help="SQL checks only: no model call.")
+    p_review.add_argument("--json", action="store_true", help="Print JSON.")
+    p_review.add_argument("--trigger", choices=["manual", "counter"], default="manual")
+    p_review.add_argument("--pass-id", default=None, help=argparse.SUPPRESS)
+    p_review.set_defaults(func=cmd_review_pass)
+    review_sub = p_review.add_subparsers(dest="review_pass_command", metavar="<switch>")
+    p_rp_enable = review_sub.add_parser("enable", help="Turn the counter trigger on.")
+    p_rp_enable.add_argument("--every", type=int, default=None, help="Judgments between passes.")
+    p_rp_enable.set_defaults(func=cmd_review_pass)
+    review_sub.add_parser("disable", help="Turn the counter trigger off.").set_defaults(
+        func=cmd_review_pass
+    )
+    p_rp_reports = review_sub.add_parser("reports", help="Handle the reports a pass delivered.")
+    reports_sub = p_rp_reports.add_subparsers(dest="reports_command", required=True)
+    p_rp_dismiss = reports_sub.add_parser("dismiss", help="Close an open report, with a reason.")
+    p_rp_dismiss.add_argument("report_id")
+    p_rp_dismiss.add_argument("--reason", required=True, help="Why it is closed.")
+    p_rp_dismiss.set_defaults(func=cmd_review_pass)
+    p_rp_status = review_sub.add_parser(
+        "status", help="Show the switch and the next trigger point."
+    )
+    p_rp_status.add_argument("--json", action="store_true")
+    p_rp_status.set_defaults(func=cmd_review_pass)
 
     p_digest = sub.add_parser(
         "digest",
