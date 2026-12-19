@@ -67,6 +67,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from strata import memory_settings as _memory_settings
+
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
     from strata.record_store import RecordStore
@@ -942,6 +944,30 @@ def cmd_stats_forgetting(args: argparse.Namespace) -> int:
         print(json.dumps(report))
     else:
         print(format_forgetting_metrics(report))
+    return 0
+
+
+def cmd_stats_memory(args: argparse.Namespace) -> int:
+    """``strata stats memory`` — the memory metrics rows and the open own-directive size alerts.
+
+    Read-only. Per-kind totals over ``--since`` days, plus the scopes whose own directives are
+    above a size level right now (the alerts are visible here only, until the digest, slice 5)."""
+    import json
+
+    from strata.metrics import format_memory_report, memory_report  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if args.scope is not None and stores.fleet_config.get_scope(args.scope) is None:
+            print(f"Scope not found: {args.scope}", file=sys.stderr)
+            return 1
+        report = memory_report(stores.record_store, since_days=args.since, scope_id=args.scope)
+    print(json.dumps(report, indent=2) if args.json else format_memory_report(report))
     return 0
 
 
@@ -3098,6 +3124,7 @@ def cmd_publication_bootstrap(args: argparse.Namespace) -> int:
             client=settings.build_judge_client(),
             model=settings.manager_model,
             judge_provider=settings.judge_provider,
+            config_path=_memory_settings.project_config_path(),
         )
 
         try:
@@ -3319,6 +3346,7 @@ def _refresh_stores(settings):  # noqa: ANN001, ANN201
         client=settings.build_judge_client(),
         model=settings.manager_model,
         judge_provider=settings.judge_provider,
+        config_path=_memory_settings.project_config_path(),
     )
     return fleet_config, record_store, summary_store, manager
 
@@ -6212,6 +6240,23 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_stats_forget.add_argument("--json", action="store_true", help="Print the report as JSON.")
     p_stats_forget.set_defaults(func=cmd_stats_forgetting)
+
+    p_stats_memory = stats_sub.add_parser(
+        "memory",
+        help="Memory metrics (counters, rule changes, inherited words) and open size alerts.",
+    )
+    p_stats_memory.add_argument(
+        "--since",
+        type=int,
+        default=30,
+        metavar="DAYS",
+        help="Window in days (default: 30).",
+    )
+    p_stats_memory.add_argument(
+        "--scope", default=None, metavar="SCOPE", help="Only this scope. Omit for every scope."
+    )
+    p_stats_memory.add_argument("--json", action="store_true", help="Print the report as JSON.")
+    p_stats_memory.set_defaults(func=cmd_stats_memory)
 
     p_doctor = sub.add_parser(
         "doctor",

@@ -99,6 +99,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
 from strata import __version__
+from strata import memory_settings as _memory_settings
+from strata import metrics as _metrics
 from strata.bootstrap import load_fleet_config
 from strata.change_events import DIRECTIVE_UNSPLICED, new_change_id
 from strata.change_events import emit as emit_change_event
@@ -321,6 +323,7 @@ def get_scope_manager(
         client=client,
         model=settings.manager_model,
         judge_provider=settings.judge_provider,
+        config_path=_memory_settings.project_config_path(),
     )
 
 
@@ -920,6 +923,13 @@ def _resolve_adopted_proposal(
     return proposal
 
 
+def _retention_days() -> int:
+    """``[metrics] metrics_retention_days`` from the project's config (default 90; 0 keeps all)."""
+    return _memory_settings.read(
+        _memory_settings.project_config_path(), _memory_settings.METRICS_RETENTION_DAYS
+    )
+
+
 def _proposal_inputs(
     judgment: ScopeManagerJudgment | ScopeManagerBatchJudgment, contribution_id: str
 ) -> list[DirectiveProposalInput]:
@@ -1163,6 +1173,10 @@ def _judge_and_record(
                 inputs.current_summary.version if inputs.current_summary is not None else 0,
             ),
             directive_proposals=_proposal_inputs(judgment, contribution.id),
+            metric_events=_metrics.without_unapplied_rule_changes(
+                judgment.metric_events, held_contribution_ids=None
+            ),
+            metrics_retention_days=_retention_days(),
         )
         return ContributionOutcome(
             contribution_id=contribution.id,
@@ -1299,6 +1313,8 @@ def _judge_and_record(
                 scope_manager, judgment.inherited_relation, judgment.directive_relation
             ),
             directive_proposals=_proposal_inputs(judgment, contribution.id),
+            metric_events=judgment.metric_events,
+            metrics_retention_days=_retention_days(),
         )
 
     # ADR 0017 P4: the correction's fan-out, split on who authored it.
@@ -1523,6 +1539,9 @@ def _write_amendment(
     )
     written = summary_store.write(
         scope.id, judgment.new_summary.model_copy(update={"condensed": condensed})
+    )
+    _metrics.check_directive_size(
+        record_store, scope.id, written, config_path=_memory_settings.project_config_path()
     )
 
     def _after_stamp() -> None:
@@ -2380,6 +2399,15 @@ def _judge_batch_and_record(
                 ),
             ),
             directive_proposals=_proposal_inputs(batch, verdict.contribution_id),
+            # the batch's metrics rows ride with its first judgment row, once
+            metric_events=(
+                _metrics.without_unapplied_rule_changes(
+                    batch.metric_events, held_contribution_ids=held_ids
+                )
+                if verdict is batch.verdicts[0]
+                else ()
+            ),
+            metrics_retention_days=_retention_days(),
         )
 
     amend = _batch_without_held(
@@ -3229,7 +3257,12 @@ def _unsplice_legacy_copies(
         return
 
     kept = [d for d in current.directives if d.id not in set(removed)]
-    summary_store.write(scope.id, current.model_copy(update={"directives": kept}))
+    _metrics.check_directive_size(
+        record_store,
+        scope.id,
+        summary_store.write(scope.id, current.model_copy(update={"directives": kept})),
+        config_path=_memory_settings.project_config_path(),
+    )
 
     # The record says what moved and why. Stamped processed at birth (ADR 0014
     # D4's "recorded, never drained" shape): this reports mechanical work

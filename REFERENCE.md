@@ -1477,6 +1477,32 @@ strata = "/home/you/.local/pipx/venvs/strata-mem/bin/strata"
 version = "1.12.0"
 ```
 
+<a id="memory-settings"></a>
+#### Memory settings (1.24.0)
+
+Every tunable memory value is a setting with a documented default, read from the same
+`.strata/config.toml` by every process (the MCP server, the CLI and the Console backend). Environment
+variables never set them. A missing file, section or key is the default; a bad value (wrong type or
+below the minimum) gives ONE warning and the default, so a typo never stops the engine.
+
+<!-- settings-table:start -->
+| Setting | Section | Default | Minimum | What it does |
+|---|---|---|---|---|
+| `directive_warn_words` | `[memory]` | 300 | 1 | A scope's OWN directives crossing this many words write one `directive_size_warn` row. |
+| `directive_alert_words` | `[memory]` | 400 | 1 | Crossing this writes one `directive_size_alert` row listing the oldest own directives. Must be greater than `directive_warn_words`; if it is not, one warning and both fall back to their defaults. |
+| `alert_oldest_listed` | `[memory]` | 5 | 0 | How many of the oldest own directive ids a size alert lists (0 lists none). |
+| `metrics_retention_days` | `[metrics]` | 90 | 0 | Metrics rows older than this are purged at a write, at most once an hour. 0 keeps everything. |
+| `candidate_age_days` | `[forgetting]` | 90 | 1 | A directive older than this opens an `age` retirement candidate. |
+| `candidate_disuse_days` | `[forgetting]` | 60 | 1 | A directive not acted on for this long opens a `disuse` retirement candidate. |
+| `date_near_days` | `[forgetting]` | 7 | 0 | A directive whose end date is within this many days opens a `date_near` candidate. |
+| `attribution_reask` | `[judge]` | 1 | 0 | Re-asks when the judge writes an operator attribution nobody gave, before the engine keeps the contribution verbatim. 0 goes straight to keeping it verbatim. |
+<!-- settings-table:end -->
+
+The summary budget (`summary_max_words`) counts a scope's context only: directives are never trimmed
+to fit it. A scope's own directives are watched by the two size levels above instead. The alerts
+never trim, refuse or re-ask; until the digest ships, they are visible only in `strata stats memory`
+(per-kind metric totals over `--since DAYS`, the open size alerts, `--scope`, `--json`).
+
 <a id="choosing-a-judge"></a>
 ### Judge models
 

@@ -12,7 +12,8 @@ code, and every slice reads its settings through this module. The rules:
   the CLI, the Console backend) behaves the same.
 
 A slice adds a setting by creating a :class:`SettingSpec` and registering it; ``read`` returns
-its value. 1.24.0's first slice adds the loader and no setting of its own.
+its value. The 1.24.0 settings are registered at the bottom of this module; the README's
+settings table lists every one (a test keeps the table and :data:`REGISTRY` in step).
 """
 
 from __future__ import annotations
@@ -137,3 +138,50 @@ def read(config_path: Path | None, spec: SettingSpec) -> Any:  # noqa: ANN401
         f"{limits}; using the default {spec.default!r}.",
     )
     return spec.default
+
+
+def project_config_path(start: Path | None = None) -> Path | None:
+    """The project's ``.strata/config.toml`` as the project config resolves it: the nearest one at
+    or above *start* (default: the working directory), or ``None``. Environment variables never
+    set these values (one file means every process behaves the same)."""
+    return find_config(start)
+
+
+# -- the 1.24.0 settings (slice 2): every default equals the behaviour before the setting ----------
+
+DIRECTIVE_WARN_WORDS = register(
+    SettingSpec("directive_warn_words", "memory", 300, "int", minimum=1)
+)
+DIRECTIVE_ALERT_WORDS = register(
+    SettingSpec("directive_alert_words", "memory", 400, "int", minimum=1)
+)
+ALERT_OLDEST_LISTED = register(SettingSpec("alert_oldest_listed", "memory", 5, "int", minimum=0))
+METRICS_RETENTION_DAYS = register(
+    SettingSpec("metrics_retention_days", "metrics", 90, "int", minimum=0)
+)
+CANDIDATE_AGE_DAYS_SETTING = register(
+    SettingSpec("candidate_age_days", "forgetting", 90, "int", minimum=1)
+)
+CANDIDATE_DISUSE_DAYS_SETTING = register(
+    SettingSpec("candidate_disuse_days", "forgetting", 60, "int", minimum=1)
+)
+DATE_NEAR_DAYS_SETTING = register(SettingSpec("date_near_days", "forgetting", 7, "int", minimum=0))
+ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int", minimum=0))
+
+
+def alert_levels(config_path: Path | None) -> tuple[int, int]:
+    """``(warn, alert)`` words for the own-directive size alerts. ``directive_alert_words`` must
+    be greater than ``directive_warn_words``; if it is not, ONE warning is given and both fall
+    back to their defaults."""
+    warn = read(config_path, DIRECTIVE_WARN_WORDS)
+    alert = read(config_path, DIRECTIVE_ALERT_WORDS)
+    if alert > warn:
+        return warn, alert
+    _warn_once(
+        str(config_path),
+        "alert_levels",
+        f"[memory] directive_alert_words ({alert}) must be greater than directive_warn_words "
+        f"({warn}) in {config_path}; using the defaults "
+        f"({DIRECTIVE_WARN_WORDS.default} and {DIRECTIVE_ALERT_WORDS.default}).",
+    )
+    return DIRECTIVE_WARN_WORDS.default, DIRECTIVE_ALERT_WORDS.default
