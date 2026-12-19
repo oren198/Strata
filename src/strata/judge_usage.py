@@ -61,6 +61,7 @@ _FOLLOW_KIND = {
     "submit_batch_judgment": "batch_corrective_reask",
 }
 
+_CITED_REASK_MARK = "so it is not uncited. Judge it as usual"
 _ECHO_MATCH_MARK = "The engine matched the admitted text to operator directive"
 _CITED_MARK = "Your reasoning cites operator directive"
 _SCOPE_MARK = "SCOPE: "
@@ -169,6 +170,8 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
     if _is_follow_up(messages) and tool in _FOLLOW_KIND:
         if _is_overflow(messages):
             return "condensation" if tool == "submit_judgment" else "batch_condensation"
+        if _is_cited_decline_reask(messages):
+            return "cited_decline_reask"
         if _is_echo_only_recheck(messages):
             return "attribution_echo_recheck"
         return _FOLLOW_KIND[tool]
@@ -562,6 +565,14 @@ def _is_echo_only_recheck(messages: list[Any]) -> bool:
         if isinstance(message, dict) and message.get("role") == "user":
             text = _content_text(message.get("content"))
             return _ECHO_MATCH_MARK in text and _CITED_MARK not in text
+    return False
+
+
+def _is_cited_decline_reask(messages: list[Any]) -> bool:
+    """The slice 1i re-ask: the judge declined a contribution that cites the directive."""
+    for message in reversed(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            return _CITED_REASK_MARK in _content_text(message.get("content"))
     return False
 
 

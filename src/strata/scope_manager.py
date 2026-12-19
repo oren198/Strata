@@ -1120,6 +1120,16 @@ NOT_A_RESTATEMENT_TEST = (
     "operator backing)"
 )
 
+#: ADR 0020 D14, slice 1i (CEO-approved 2026-12-19): a contribution that already says "per
+#: operator directive <id>" for a directive is CITED. Gate 2 showed the judge declining such
+#: contributions with the D14 reason on its FIRST answer, because the rule never said a cited
+#: contribution is cited. One sentence in the main judge prompt only; the 1d re-ask fires for
+#: uncited contributions alone.
+CITED_IS_NOT_UNCITED = (
+    "A contribution that already says 'per operator directive <id>' for that directive is cited: "
+    "judge it as usual, and never decline it for a missing citation."
+)
+
 _SYSTEM_PROMPT = """\
 You are the scope-manager for a Strata fleet — a shared memory system for
 agent fleets. Your job is to judge a single new contribution to one scope.
@@ -1350,6 +1360,7 @@ own note look decreed by the operator. So when a contribution RESTATES an operat
 directive as binding, or CLAIMS operator backing ("the operator wants...", "per the
 operator") without citing its id, DECLINE it, and give this reason: "This restates
 operator directive <id> without citing it. Add 'per operator directive <id>' and contribute again."
+{CITED_IS_NOT_UNCITED}
 What is NOT an echo, and is judged as usual with no attribution added and no
 decline: {NOT_A_RESTATEMENT_TEST}.
 The same holds for "according to <scope>": write it only for a scope
@@ -1514,7 +1525,9 @@ one-or-two-sentence reasoning. When declining, submit no amendment:
 Your stated reasoning may describe the contributor's position and what you
 actually checked; never state authority, verification or truth you could
 not establish from what is rendered here.\
-""".replace("{NOT_A_RESTATEMENT_TEST}", NOT_A_RESTATEMENT_TEST)
+""".replace("{NOT_A_RESTATEMENT_TEST}", NOT_A_RESTATEMENT_TEST).replace(
+    "{CITED_IS_NOT_UNCITED}", CITED_IS_NOT_UNCITED
+)
 
 #: Appended to :data:`_SYSTEM_PROMPT` for a batch call (ADR 0011 D3). The
 #: judging rules above are unchanged — batching changes how many contributions
@@ -3463,6 +3476,54 @@ def ungiven_operator_reason(operator_ids: Sequence[str]) -> str:
         f"Add 'per operator directive {operator_id}' and contribute again."
         for operator_id in operator_ids
     )
+
+
+#: The engine note when a cited contribution is declined twice for a missing citation (D16 counts).
+CITED_DECLINED_TWICE_NOTE = (
+    "Engine: the contribution cites {ids}; the judge declined it twice for a missing citation."
+)
+
+_D14_REASON_PART_RE = re.compile(
+    r"This restates operator directive (\S+) without citing it\. "
+    r"Add 'per operator directive \1' and contribute again\."
+)
+
+
+def _d14_reason_ids(reasoning: str) -> list[str]:
+    """The operator ids a reason names, when it is EXACTLY :func:`ungiven_operator_reason` of them
+    (else ``[]``): the judge's decline for a missing citation, byte for byte."""
+    ids = _D14_REASON_PART_RE.findall(reasoning or "")
+    return ids if ids and ungiven_operator_reason(ids) == reasoning else []
+
+
+def _cited_decline_ids(
+    reasoning: str, *, rendered_ids: Sequence[str], contribution_text: str
+) -> list[str]:
+    """The ids of an exact D14 decline that cannot stand: every named id is an operator directive
+    rendered in this call, and the contribution carries ``per operator directive <id>`` for EVERY
+    one. Anything else (another id, a fake id, a partial citation, another reason) is ``[]``."""
+    ids = _d14_reason_ids(reasoning)
+    if ids and all(
+        operator_id in rendered_ids and _attribution_pattern(operator_id).search(contribution_text)
+        for operator_id in ids
+    ):
+        return ids
+    return []
+
+
+def _cited_decline_corrective_text(keys: Sequence[str]) -> str:
+    """The one re-ask for a decline of a cited contribution (slice 1i). *keys* are the ids, or
+    ``<contribution id>:<id, ...>`` in a batch."""
+    parts = []
+    for key in keys:
+        member, _sep, ids = key.rpartition(":")
+        cites = ", ".join(f"'per operator directive {i}'" for i in ids.split(", "))
+        sentence = (
+            f"The contribution cites {ids} ({cites}), so it is not uncited. "
+            "Judge it as usual; do not decline it for a missing citation."
+        )
+        parts.append(f"For {member}: {sentence}" if member else sentence)
+    return " ".join(parts)
 
 
 def _authored_texts(judgment: _AmendmentJudgment) -> tuple[str, list[tuple[DirectiveOp, str]]]:
@@ -10327,6 +10388,8 @@ class ScopeManager:
         # directives) and the extra judge calls it made. Counters only; nothing reads them in
         # the engine.
         self.attribution_reask_counts: dict[str, int] = {"accepts_checked": 0, "reasks_fired": 0}
+        # ADR 0020 D16: cited contributions the judge declined for a missing citation (slice 1i)
+        self.cited_decline_counts: dict[str, int] = {"reasks_fired": 0, "declined_twice": 0}
 
     def take_relation_extras(self, contribution_id: str, call: str) -> dict:
         """The recorded-only detail of the relation re-ask for *contribution_id* (``call`` is
@@ -11296,6 +11359,21 @@ class ScopeManager:
             echo_state["declined"] = list(ids)
             return True
 
+        def _cited_decline(judgment: ScopeManagerJudgment) -> list[str]:
+            if judgment.decision != "decline" or not operator_directive_ids:
+                return []
+            ids = _cited_decline_ids(
+                judgment.reasoning,
+                rendered_ids=operator_directive_ids,
+                contribution_text=new_contribution.content,
+            )
+            return [", ".join(ids)] if ids else []
+
+        def _cited_decline_stands(retry: ScopeManagerJudgment, keys: Sequence[str]) -> bool:
+            return retry.decision == "decline" and retry.reasoning == ungiven_operator_reason(
+                keys[0].split(", ")
+            )
+
         _rendered_scopes = _rendered_source_scopes(
             scope.id, current_publication, peer_publications, parent_publication
         )
@@ -11415,6 +11493,8 @@ class ScopeManager:
             attribution_corrective=_attribution_corrective,
             attribution_checked=_attribution_checked,
             uncited_decline=_uncited_decline,
+            cited_decline=_cited_decline,
+            cited_decline_stands=_cited_decline_stands,
             sources_gaps=_sources_gaps,
             stale_claims=_stale_claims,
             stale_claim_corrective=_stale_claim_corrective,
@@ -12376,6 +12456,8 @@ class ScopeManager:
         attribution_corrective: Callable[[Sequence[str]], str] | None = None,
         attribution_checked: Callable[[_JudgmentT], int] | None = None,
         uncited_decline: Callable[[_JudgmentT, _JudgmentT], bool] | None = None,
+        cited_decline: Callable[[_JudgmentT], list[str]] | None = None,
+        cited_decline_stands: Callable[[_JudgmentT, Sequence[str]], bool] | None = None,
         sources_gaps: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claims: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claim_corrective: Callable[[Sequence[str]], str] | None = None,
@@ -12666,6 +12748,47 @@ class ScopeManager:
             # must build on the retry's conversation, not the discarded first
             # turn.
             first_messages = retry_messages
+
+        # Cited-decline backstop (ADR 0020 D14, slice 1i): the judge declined with exactly the D14
+        # reason ("restates ... without citing it") for a contribution that DOES cite every
+        # directive named. One re-ask; the verdict lock is open for this one answer only. Whatever
+        # comes back goes through every gate below unchanged: the engine never admits on its own.
+        # If the judge declines the same way again, that decline stands, with a note (and a
+        # count, D16).
+        if cited_decline is not None and cited_decline_stands is not None:
+            cited_keys = cited_decline(judgment)
+            if cited_keys:
+                self.cited_decline_counts["reasks_fired"] += 1
+                retry_messages = [
+                    *first_messages,
+                    *_corrective_turn(
+                        response, tool_use_block, _cited_decline_corrective_text(cited_keys)
+                    ),
+                ]
+                try:
+                    retry_response = _call(retry_messages)
+                    retry_block = self._extract_tool_use_block(retry_response)
+                    retry_judgment = parse(retry_block)
+                except Exception:  # noqa: BLE001 — deliberate: retry is best-effort
+                    retry_judgment = None
+                if retry_judgment is None or cited_decline_stands(retry_judgment, cited_keys):
+                    self.cited_decline_counts["declined_twice"] += 1
+                    protocol_notes.append(
+                        CITED_DECLINED_TWICE_NOTE.format(
+                            ids=", ".join(
+                                dict.fromkeys(
+                                    i
+                                    for key in cited_keys
+                                    for i in key.rpartition(":")[2].split(", ")
+                                )
+                            )
+                        )
+                    )
+                else:
+                    judgment = retry_judgment
+                    response = retry_response
+                    tool_use_block = retry_block
+                    first_messages = retry_messages
 
         # Invalid-id corrective (ADR 0011 D1): an op naming a directive id
         # that is not in the current summary — or, in a batch, a contribution
@@ -14556,6 +14679,39 @@ class ScopeManager:
             batch_declined.update(declined)
             return True
 
+        def _batch_cited_decline(judgment: ScopeManagerBatchJudgment) -> list[str]:
+            """Members declined with the exact D14 reason for ids their text cites."""
+            if not batch_operator_directives:
+                return []
+            rendered = [operator_id for operator_id, _text in batch_operator_directives]
+            keys = []
+            for verdict in judgment.verdicts:
+                member = contributions.get(verdict.contribution_id)
+                if member is None or verdict.decision != "decline":
+                    continue
+                ids = _cited_decline_ids(
+                    verdict.reasoning, rendered_ids=rendered, contribution_text=member.content
+                )
+                if ids:
+                    keys.append(f"{verdict.contribution_id}:{', '.join(ids)}")
+            return keys
+
+        def _batch_cited_decline_stands(
+            retry: ScopeManagerBatchJudgment, keys: Sequence[str]
+        ) -> bool:
+            """The retry declines EVERY flagged member again, with the same exact reason."""
+            by_member = {v.contribution_id: v for v in retry.verdicts}
+            for key in keys:
+                member, _sep, ids = key.rpartition(":")
+                verdict = by_member.get(member)
+                if (
+                    verdict is None
+                    or verdict.decision != "decline"
+                    or verdict.reasoning != ungiven_operator_reason(ids.split(", "))
+                ):
+                    return False
+            return True
+
         def _batch_sources_gaps(judgment: ScopeManagerBatchJudgment) -> list[str]:
             if mode != "ordinary" or not judgment.accepted_verdicts:
                 return []
@@ -14589,6 +14745,8 @@ class ScopeManager:
             attribution_corrective=_batch_attribution_corrective,
             attribution_checked=_batch_attribution_checked,
             uncited_decline=_batch_uncited_decline,
+            cited_decline=_batch_cited_decline,
+            cited_decline_stands=_batch_cited_decline_stands,
             sources_gaps=_batch_sources_gaps,
             reasoning_gaps=_batch_reasoning_gaps,
             reasoning_withdraw=_batch_reasoning_withdraw,
