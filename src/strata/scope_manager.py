@@ -3526,6 +3526,42 @@ def _cited_decline_corrective_text(keys: Sequence[str]) -> str:
     return " ".join(parts)
 
 
+#: ADR 0020 D14, slice 1j (CEO-approved 2026-12-19): the JUDGE wrote "per operator directive <id>"
+#: into its own answer for an id the contribution never gave. The engine re-asks once instead of
+#: blaming the contributor; the judge still decides restatement (decline) vs mention (return it
+#: without the phrase).
+INVENTED_ATTRIBUTION_REASK = (
+    "You attributed this to {ids}, but the contribution doesn't cite {ids}. If it restates {ids} "
+    "as binding or claims operator backing, decline with 'cite the operator directive <id>'. "
+    "Otherwise return it without the attribution."
+)
+#: The note when the re-ask still carries an ungiven operator attribution: kept verbatim.
+INVENTED_ATTRIBUTION_NOTE = (
+    "Engine: the judge attributed this to {ids} twice without a citation in the contribution; "
+    "kept the contribution verbatim."
+)
+_INVENTED_NOTE_PREFIX = "Engine: the judge attributed this to "
+
+
+def _invented_reask_text(ids: Sequence[str]) -> str:
+    return INVENTED_ATTRIBUTION_REASK.replace("{ids}", ", ".join(ids))
+
+
+def _carries_invented_note(notes: Sequence[str]) -> bool:
+    return any(n.startswith(_INVENTED_NOTE_PREFIX) for n in notes)
+
+
+def _normalise_invented_decline(reasoning: str, ids: Sequence[str]) -> str:
+    """The exact D14 reason when a re-ask decline says to "cite the operator directive <id>" for
+    an id in *ids* (or already is that reason); any other reason is kept byte for byte (1b rule)."""
+    flat = " ".join((reasoning or "").split()).casefold()
+    if reasoning == ungiven_operator_reason(ids) or any(
+        f"cite the operator directive {operator_id}".casefold() in flat for operator_id in ids
+    ):
+        return ungiven_operator_reason(ids)
+    return reasoning
+
+
 def _authored_texts(judgment: _AmendmentJudgment) -> tuple[str, list[tuple[DirectiveOp, str]]]:
     """``(new_context, [(op, content)])``: the text the judge wrote, in its two places."""
     publishes = [
@@ -10390,6 +10426,8 @@ class ScopeManager:
         self.attribution_reask_counts: dict[str, int] = {"accepts_checked": 0, "reasks_fired": 0}
         # ADR 0020 D16: cited contributions the judge declined for a missing citation (slice 1i)
         self.cited_decline_counts: dict[str, int] = {"reasks_fired": 0, "declined_twice": 0}
+        # slice 1j: judge-invented operator attributions re-asked / kept verbatim after a second one
+        self.invented_attribution_counts: dict[str, int] = {"reasks_fired": 0, "kept_verbatim": 0}
 
     def take_relation_extras(self, contribution_id: str, call: str) -> dict:
         """The recorded-only detail of the relation re-ask for *contribution_id* (``call`` is
@@ -11374,6 +11412,35 @@ class ScopeManager:
                 keys[0].split(", ")
             )
 
+        def _invented_attribution(judgment: ScopeManagerJudgment) -> list[str]:
+            if mode != "ordinary" or not verdict_admits(judgment.decision):
+                return []
+            context_text, publishes = _authored_texts(judgment)
+            return _ungiven_operator_ids(
+                [context_text, *(content for _op, content in publishes)],
+                contribution_text=new_contribution.content,
+                prior_context=current_summary.context if current_summary is not None else "",
+            )
+
+        def _invented_adopt(
+            judgment: ScopeManagerJudgment, ids: Sequence[str]
+        ) -> ScopeManagerJudgment:
+            if judgment.decision == "decline":
+                return judgment.model_copy(
+                    update={"reasoning": _normalise_invented_decline(judgment.reasoning, ids)}
+                )
+            again = _invented_attribution(judgment)
+            if not again:
+                return judgment
+            return judgment.model_copy(
+                update={
+                    "protocol_notes": [
+                        *judgment.protocol_notes,
+                        INVENTED_ATTRIBUTION_NOTE.format(ids=", ".join(again)),
+                    ]
+                }
+            )
+
         _rendered_scopes = _rendered_source_scopes(
             scope.id, current_publication, peer_publications, parent_publication
         )
@@ -11495,6 +11562,8 @@ class ScopeManager:
             uncited_decline=_uncited_decline,
             cited_decline=_cited_decline,
             cited_decline_stands=_cited_decline_stands,
+            invented_attribution=_invented_attribution,
+            invented_adopt=_invented_adopt,
             sources_gaps=_sources_gaps,
             stale_claims=_stale_claims,
             stale_claim_corrective=_stale_claim_corrective,
@@ -11848,7 +11917,8 @@ class ScopeManager:
         operator_ids = _ungiven_operator_ids(
             texts, contribution_text=new_contribution.content, prior_context=prior
         )
-        if operator_ids:
+        keep_verbatim = bool(operator_ids) and _carries_invented_note(judgment.protocol_notes)
+        if operator_ids and not keep_verbatim:
             return judgment.model_copy(
                 update={
                     "decision": "decline",
@@ -11877,6 +11947,20 @@ class ScopeManager:
                 )
             )
         ]
+        if keep_verbatim:
+            # The judge invented the attribution twice: the invented ids are kept off the record.
+            in_context = [
+                *in_context,
+                *_ungiven_operator_ids(
+                    [context_text], contribution_text=new_contribution.content, prior_context=prior
+                ),
+            ]
+            for op, content in publishes:
+                ids = _ungiven_operator_ids(
+                    [content], contribution_text=new_contribution.content, prior_context=prior
+                )
+                if ids and all(op is not other for other, _p in bad_ops):
+                    bad_ops.append((op, ids))
         if not in_context and not bad_ops:
             return judgment
         ops = list(judgment.directive_ops)
@@ -11982,6 +12066,16 @@ class ScopeManager:
                 )
                 if phrases:
                     bad_ops.append((op, phrases))
+        if reasons and _carries_invented_note(judgment.protocol_notes):
+            # Invented twice: no member is declined for it; the ops that carry an invented id
+            # become the member's own words and the context is rebuilt from verbatim lines.
+            for op in judgment.directive_ops:
+                cid = op.contribution_id
+                if cid in reasons and op.op == "publish" and op.content:
+                    bad_ops.append((op, list(reasons[cid])))
+            kept_ids = [i for ids in reasons.values() for i in ids]
+            context_phrases = [*context_phrases, *kept_ids]
+            reasons = {}
         if not reasons and not context_phrases and not bad_ops:
             return judgment
 
@@ -12458,6 +12552,8 @@ class ScopeManager:
         uncited_decline: Callable[[_JudgmentT, _JudgmentT], bool] | None = None,
         cited_decline: Callable[[_JudgmentT], list[str]] | None = None,
         cited_decline_stands: Callable[[_JudgmentT, Sequence[str]], bool] | None = None,
+        invented_attribution: Callable[[_JudgmentT], list[str]] | None = None,
+        invented_adopt: Callable[[_JudgmentT, Sequence[str]], _JudgmentT] | None = None,
         sources_gaps: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claims: Callable[[_JudgmentT], list[str]] | None = None,
         stale_claim_corrective: Callable[[Sequence[str]], str] | None = None,
@@ -12789,6 +12885,33 @@ class ScopeManager:
                     response = retry_response
                     tool_use_block = retry_block
                     first_messages = retry_messages
+
+        # Invented-attribution re-ask (ADR 0020 D14, slice 1j): the judge ADMITTED but wrote a
+        # "per operator directive <id>" the contribution and the prior context never gave. ONE
+        # re-ask; whatever comes back goes through every gate below (and the sources check again)
+        # unchanged. A second invention is marked so the check keeps the contribution verbatim.
+        if invented_attribution is not None and invented_adopt is not None:
+            invented_ids = invented_attribution(judgment)
+            if invented_ids:
+                self.invented_attribution_counts["reasks_fired"] += 1
+                retry_messages = [
+                    *first_messages,
+                    *_corrective_turn(response, tool_use_block, _invented_reask_text(invented_ids)),
+                ]
+                try:
+                    retry_response = _call(retry_messages)
+                    retry_block = self._extract_tool_use_block(retry_response)
+                    retry_judgment = parse(retry_block)
+                except Exception:  # noqa: BLE001 — deliberate: retry is best-effort
+                    retry_judgment = None
+                if retry_judgment is not None:
+                    # (an unusable re-ask leaves the first answer: the sources check declines it)
+                    judgment = invented_adopt(retry_judgment, invented_ids)
+                    response = retry_response
+                    tool_use_block = retry_block
+                    first_messages = retry_messages
+                if _carries_invented_note(judgment.protocol_notes):
+                    self.invented_attribution_counts["kept_verbatim"] += 1
 
         # Invalid-id corrective (ADR 0011 D1): an op naming a directive id
         # that is not in the current summary — or, in a batch, a contribution
@@ -14712,6 +14835,52 @@ class ScopeManager:
                     return False
             return True
 
+        def _batch_invented_attribution(judgment: ScopeManagerBatchJudgment) -> list[str]:
+            if mode != "ordinary":
+                return []
+            accepted = {v.contribution_id for v in judgment.accepted_verdicts}
+            if not accepted:
+                return []
+            prior = current_summary.context if current_summary is not None else ""
+            member_text = "\n".join(contributions[cid].content for cid in sorted(accepted))
+            ids: list[str] = []
+            for op in judgment.directive_ops:
+                cid = op.contribution_id
+                if op.op == "publish" and op.content and cid in accepted:
+                    found = _ungiven_operator_ids(
+                        [op.content],
+                        contribution_text=contributions[cid].content,
+                        prior_context=prior,
+                    )
+                    ids.extend(i for i in found if i not in ids)
+            found = _ungiven_operator_ids(
+                [judgment.new_context or ""], contribution_text=member_text, prior_context=prior
+            )
+            ids.extend(i for i in found if i not in ids)
+            return ids
+
+        def _batch_invented_adopt(
+            judgment: ScopeManagerBatchJudgment, ids: Sequence[str]
+        ) -> ScopeManagerBatchJudgment:
+            verdicts = [
+                v.model_copy(update={"reasoning": _normalise_invented_decline(v.reasoning, ids)})
+                if v.decision == "decline"
+                else v
+                for v in judgment.verdicts
+            ]
+            judgment = judgment.model_copy(update={"verdicts": verdicts})
+            again = _batch_invented_attribution(judgment)
+            if not again:
+                return judgment
+            return judgment.model_copy(
+                update={
+                    "protocol_notes": [
+                        *judgment.protocol_notes,
+                        INVENTED_ATTRIBUTION_NOTE.format(ids=", ".join(again)),
+                    ]
+                }
+            )
+
         def _batch_sources_gaps(judgment: ScopeManagerBatchJudgment) -> list[str]:
             if mode != "ordinary" or not judgment.accepted_verdicts:
                 return []
@@ -14747,6 +14916,8 @@ class ScopeManager:
             uncited_decline=_batch_uncited_decline,
             cited_decline=_batch_cited_decline,
             cited_decline_stands=_batch_cited_decline_stands,
+            invented_attribution=_batch_invented_attribution,
+            invented_adopt=_batch_invented_adopt,
             sources_gaps=_batch_sources_gaps,
             reasoning_gaps=_batch_reasoning_gaps,
             reasoning_withdraw=_batch_reasoning_withdraw,

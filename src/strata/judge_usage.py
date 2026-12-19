@@ -61,6 +61,7 @@ _FOLLOW_KIND = {
     "submit_batch_judgment": "batch_corrective_reask",
 }
 
+_INVENTED_REASK_MARK = "You attributed this to "
 _CITED_REASK_MARK = "so it is not uncited. Judge it as usual"
 _ECHO_MATCH_MARK = "The engine matched the admitted text to operator directive"
 _CITED_MARK = "Your reasoning cites operator directive"
@@ -170,6 +171,8 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
     if _is_follow_up(messages) and tool in _FOLLOW_KIND:
         if _is_overflow(messages):
             return "condensation" if tool == "submit_judgment" else "batch_condensation"
+        if _last_user_has(messages, _INVENTED_REASK_MARK):
+            return "invented_attribution_reask"
         if _is_cited_decline_reask(messages):
             return "cited_decline_reask"
         if _is_echo_only_recheck(messages):
@@ -565,6 +568,13 @@ def _is_echo_only_recheck(messages: list[Any]) -> bool:
         if isinstance(message, dict) and message.get("role") == "user":
             text = _content_text(message.get("content"))
             return _ECHO_MATCH_MARK in text and _CITED_MARK not in text
+    return False
+
+
+def _last_user_has(messages: list[Any], mark: str) -> bool:
+    for message in reversed(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            return mark in _content_text(message.get("content"))
     return False
 
 

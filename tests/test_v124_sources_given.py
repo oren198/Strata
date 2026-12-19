@@ -11,6 +11,7 @@ from __future__ import annotations
 import dataclasses
 from unittest.mock import MagicMock
 
+from strata.judge_usage import call_kind_from_request
 from strata.record_store import Contribution
 from strata.scope_manager import (
     SOURCE_NOTE_DECLINED,
@@ -99,7 +100,8 @@ def test_an_invented_operator_attribution_declines_with_the_id() -> None:
     assert judgment.new_summary is None and judgment.new_context is None
     assert judgment.directive_ops == []
     assert _mine(judgment) == [SOURCE_NOTE_DECLINED + OP]
-    assert len(_judge_calls(client)) == 1  # no re-ask: the decline is the answer
+    assert len(_judge_calls(client)) == 2  # slice 1j: the judge-invented id is re-asked once
+    assert call_kind_from_request(_judge_calls(client)[1].kwargs) == "invented_attribution_reask"
 
 
 def test_an_invented_operator_attribution_in_a_publish_declines_too() -> None:
