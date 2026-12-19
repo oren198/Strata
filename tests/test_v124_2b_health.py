@@ -203,3 +203,42 @@ def test_g_arch_replay_three_holds_open_memory_health_and_the_stats_show_it(w):
     assert w.scope_id in format_memory_report(report) and "ContextLossHold" in format_memory_report(
         report
     )
+
+
+def test_memory_health_is_read_from_the_record_so_a_missing_metrics_table_still_shows_it(w):
+    w.fail(3)
+    w.rs._conn.execute("DROP TABLE metrics_events")  # noqa: SLF001
+    w.rs._conn.commit()  # noqa: SLF001
+    (item,) = _health(w)
+    assert item["about"]["failures"] == 3
+
+
+def test_memory_health_survives_the_metrics_rows_being_purged(w):
+    w.fail(3)
+    w.rs._conn.execute("DELETE FROM metrics_events")  # noqa: SLF001
+    w.rs._conn.commit()  # noqa: SLF001
+    (item,) = _health(w)
+    assert item["about"]["failures"] == 3 and "RuntimeError" in item["reason"]
+
+
+def test_a_loss_hold_item_is_read_from_the_record_too(w):
+    w.set_context(text(900))
+    w.script = [resp(answer(new_context=text(30, "n")))]
+    with pytest.raises(JudgeUnavailable):
+        w.contribute()
+    w.rs._conn.execute("DELETE FROM metrics_events")  # noqa: SLF001
+    w.rs._conn.commit()  # noqa: SLF001
+    (item,) = _health(w)
+    assert "900→30" in item["reason"]
+
+
+def test_a_lost_dismissal_only_shows_the_item_again(w):
+    w.fail(3)
+    (item,) = _health(w)
+    pending.dismiss_pending(
+        w.rs, item["id"], "known", agent_scope=w.scope_id, session_id="s1", config_path=None
+    )
+    assert _health(w) == []
+    w.rs._conn.execute("DELETE FROM metrics_events")  # noqa: SLF001
+    w.rs._conn.commit()  # noqa: SLF001
+    assert len(_health(w)) == 1

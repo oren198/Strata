@@ -18,8 +18,7 @@ NOW = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
 
 @pytest.fixture
 def w(tmp_path):  # noqa: ANN001, ANN201
-    world = OutcomeWorld(tmp_path / "w")
-    world.seed()
+    world = OutcomeWorld(tmp_path / "w")  # no seed: the record starts empty
     yield world
     world.close()
 
@@ -32,6 +31,35 @@ def _row(w, kind, at, detail, scope=None):  # noqa: ANN001, ANN202
     )
     conn.commit()
     conn.close()
+
+
+def _stamp_of(delta: timedelta) -> str:
+    return (NOW - delta).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _record(w, what, age, scope=None):  # noqa: ANN001, ANN202
+    """One contribution with a verdict (``what`` a decision) or a failed attempt (an error class),
+    its record rows stamped *age* before NOW."""
+    owner = scope or w.scope_id
+    c = w.rs.append_contribution(
+        scope_id=owner, content=f"c {what} {age}", proposed_classification="context",
+        subject=None, supersedes=None, contributor=contributor(owner),
+    )  # fmt: skip
+    at = _stamp_of(age)
+    if what in ("accept_as_context", "decline"):
+        w.rs.record_judgment(contribution_id=c.id, decision=what, judged_by="scope-manager")
+    else:
+        w.rs.record_judgment_attempt(
+            contribution_id=c.id, error_class=what, message="m", outcome="judge_failed"
+        )
+    conn = w.rs._conn  # noqa: SLF001
+    conn.execute("UPDATE contributions SET created_at = ? WHERE id = ?", (at, c.id))
+    conn.execute("UPDATE judgments SET created_at = ? WHERE contribution_id = ?", (at, c.id))
+    conn.execute(
+        "UPDATE judgment_attempts SET attempted_at = ? WHERE contribution_id = ?", (at, c.id)
+    )
+    conn.commit()
+    return c
 
 
 def _clear(w):  # noqa: ANN001, ANN202
@@ -47,12 +75,10 @@ def _stamp(delta: timedelta) -> str:
 
 def test_the_per_scope_section_has_last_success_failures_waiting_and_context(w):
     _clear(w)
-    ok = {"outcome": "accept_as_context", "error_class": None}
-    bad = {"outcome": "failed", "error_class": "JudgeOutputTruncated"}
-    _row(w, "judgment_outcome", _stamp(timedelta(days=3)), ok)
-    _row(w, "judgment_outcome", _stamp(timedelta(days=2)), bad)
-    _row(w, "judgment_outcome", _stamp(timedelta(days=1)), bad)
-    _row(w, "judgment_outcome", _stamp(timedelta(hours=1)), {**bad, "error_class": "RuntimeError"})
+    _record(w, "accept_as_context", timedelta(days=3))
+    _record(w, "JudgeOutputTruncated", timedelta(days=2))
+    _record(w, "JudgeOutputTruncated", timedelta(days=1))
+    _record(w, "RuntimeError", timedelta(hours=1))
     _row(w, "context_size", _stamp(timedelta(days=3)), {"words": 480, "budget": 500, "over": False})
     _row(w, "context_size", _stamp(timedelta(days=2)), {"words": 520, "budget": 500, "over": True})
     _row(w, "context_size", _stamp(timedelta(days=1)), {"words": 530, "budget": 500, "over": True})
@@ -79,10 +105,7 @@ def test_the_streak_resets_on_a_fitting_write(w):
 
 
 def test_json_carries_the_same_fields_and_text_names_the_scope(w):
-    _clear(w)
-    _row(
-        w, "judgment_outcome", _stamp(timedelta(days=1)), {"outcome": "failed", "error_class": "X"}
-    )
+    _record(w, "X", timedelta(days=1))
     report = memory_report(w.rs, since_days=30, now=NOW)
     assert json.loads(json.dumps(report))["scopes"][w.scope_id]["failures_since_success"] == {
         "X": 1
@@ -127,16 +150,7 @@ def test_failed_contributions_are_counted_by_error_class(w):
 
 
 def test_the_scope_filter_limits_the_section(w):
-    _clear(w)
-    _row(
-        w, "judgment_outcome", _stamp(timedelta(days=1)), {"outcome": "failed", "error_class": "X"}
-    )
-    _row(
-        w,
-        "judgment_outcome",
-        _stamp(timedelta(days=1)),
-        {"outcome": "failed", "error_class": "Y"},
-        scope="g_other",
-    )
+    _record(w, "X", timedelta(days=1))
+    _record(w, "Y", timedelta(days=1), scope="g_other")
     only = memory_report(w.rs, since_days=30, scope_id=w.scope_id, now=NOW)["scopes"]
     assert set(only) == {w.scope_id}

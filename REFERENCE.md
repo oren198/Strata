@@ -1521,8 +1521,9 @@ judgment. `condense_failed` and `alert_command_failed` are names reserved for la
 contributions waiting, context words and budget, and the over-budget streak; and the contributions
 without a verdict by age (<1 h, <1 d, <7 d, older) with the failed ones by error class.
 
-The `memory_health` pending item (first in the list) is derived from those rows: it opens when the
-scope's run since its last verdict holds `memory_health_failures` failed outcomes or any context-loss
+The `memory_health` pending item (first in the list) is read off the record itself (judgments and
+judgment attempts), not the metrics rows, so a failed or purged metrics write cannot hide a frozen
+scope: it opens when the scope's run since its last verdict holds `memory_health_failures` failed outcomes or any context-loss
 hold, and says so in the scope's own words ("nothing is lost"; "tell the operator"). One item per
 scope: later failures update it. It closes by itself at the next verdict (a decline counts), and the
 scope can dismiss it with a reason (`strata_dismiss_pending`); a dismissal covers the current run only.

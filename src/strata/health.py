@@ -1,9 +1,10 @@
 """Memory health, derived from the outcome rows (1.24.0 slice 2b).
 
-Every judgment attempt writes one ``judgment_outcome`` row (success or a named failure). Nothing
-here is stored apart from those rows (and a ``memory_health_dismissed`` row when a scope
-dismisses an item): the open ``memory_health`` item, the per-scope stats and the pending ages are
-all read off them, so "no news" can never hide a frozen scope.
+Every judgment attempt writes one ``judgment_outcome`` metrics row (success or a named failure),
+but the scope's health signal does NOT depend on metrics, which are best-effort and purged: the
+open ``memory_health`` item and the per-scope failure counts are read off the RECORD
+(``judgments`` and ``judgment_attempts``). The only metrics row it reads is the dismissal, and
+losing that only shows the item again. So "no news" can never hide a frozen scope.
 
 An EPISODE is the run of attempts after a scope's last success (a verdict, accept or decline). The
 item opens when the episode holds ``memory_health_failures`` failed outcomes or any
@@ -14,6 +15,8 @@ fleet-wide: they are shown in the stats but never count toward an item.
 
 from __future__ import annotations
 
+import contextlib
+import re
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,39 +47,59 @@ def scope_of_item(item: str) -> str | None:
     return item[3:].rsplit("_", 1)[0]
 
 
+_HOLD_WORDS = re.compile(r"(\d+) words became (\d+)")
+
+
 def episode(record_store: Any, scope_id: str) -> dict[str, Any]:  # noqa: ANN401
-    """The scope's rows since its last success: failures, holds, dismissal."""
-    rows = record_store.list_metric_events(
-        kinds=(
-            _metrics.KIND_JUDGMENT_OUTCOME,
-            "context_loss_hold",
-            _metrics.KIND_MEMORY_HEALTH_DISMISSED,
-        ),
-        scope_id=scope_id,
-        descending=True,
-        limit=_EPISODE_ROWS,
-    )
+    """The scope's failed attempts since its last verdict, read from the RECORD (``judgments`` and
+    ``judgment_attempts``), never from the metrics rows: those are best-effort and purged, and a
+    scope's health signal must not depend on either.
+
+    "Since" compares timestamps; within one second the contribution's insertion order decides
+    (a verdict's contribution against the failed attempt's). A dismissal is a metrics row: losing
+    one only shows the item again."""
+    conn = record_store._conn  # noqa: SLF001
+    verdict = conn.execute(
+        "SELECT j.rowid AS jid, j.created_at AS at, c.rowid AS crow FROM judgments j "
+        "JOIN contributions c ON c.id = j.contribution_id WHERE c.scope_id = ? "
+        "ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1",
+        (scope_id,),
+    ).fetchone()
     failures: list[dict[str, Any]] = []
     holds: list[dict[str, Any]] = []
-    dismissed = False
-    success: dict[str, Any] | None = None
+    rows = conn.execute(
+        "SELECT a.rowid AS aid, a.attempted_at AS at, a.error_class AS error_class, "
+        "a.message AS message, c.rowid AS crow FROM judgment_attempts a "
+        "JOIN contributions c ON c.id = a.contribution_id WHERE c.scope_id = ? "
+        "ORDER BY a.attempted_at DESC, a.rowid DESC",
+        (scope_id,),
+    ).fetchall()
     for row in rows:
-        kind = row["kind"]
-        detail = row["detail"] or {}
-        if kind == _metrics.KIND_JUDGMENT_OUTCOME:
-            if detail.get("outcome") != "failed":
-                success = row
-                break
-            failures.append(
-                {"id": row["id"], "at": row["at"], "error_class": detail.get("error_class")}
+        if verdict is not None and (row["at"], row["crow"]) <= (verdict["at"], verdict["crow"]):
+            continue
+        failures.append({"id": row["aid"], "at": row["at"], "error_class": row["error_class"]})
+        if row["error_class"] == "ContextLossHold":
+            found = _HOLD_WORDS.search(row["message"] or "")
+            holds.append(
+                {
+                    "at": row["at"],
+                    "old_words": int(found.group(1)) if found else None,
+                    "new_words": int(found.group(2)) if found else None,
+                }
             )
-        elif kind == "context_loss_hold":
-            holds.append({"id": row["id"], "at": row["at"], **detail})
-        else:
-            dismissed = True
+    last_id = verdict["jid"] if verdict is not None else 0
+    try:
+        dismissed = any(
+            (r["detail"] or {}).get("item_id") == item_id(scope_id, last_id)
+            for r in record_store.list_metric_events(
+                kind=_metrics.KIND_MEMORY_HEALTH_DISMISSED, scope_id=scope_id
+            )
+        )
+    except Exception:  # noqa: BLE001 — an unreadable metrics table only re-shows the item
+        dismissed = False
     return {
-        "last_success_id": success["id"] if success else 0,
-        "last_success_at": success["at"] if success else None,
+        "last_success_id": last_id,
+        "last_success_at": verdict["at"] if verdict is not None else None,
         "failures": failures,  # newest first
         "holds": holds,  # newest first
         "dismissed": dismissed,
@@ -108,9 +131,14 @@ def open_item(
     classes = _classes(ep["failures"], counted_only=True)
     if ep["holds"]:
         hold = ep["holds"][0]
+        lost = (
+            f"{hold['old_words']}→{hold['new_words']} words"
+            if hold["old_words"] is not None
+            else "notes it rests on"
+        )
         reason = (
             "A rewrite of your scope's context was refused because it would have lost "
-            f"{hold.get('old_words')}→{hold.get('new_words')} words; the contribution is pending."
+            f"{lost}; the contribution is pending."
         )
         since = ep["holds"][-1]["at"]
     else:
@@ -219,13 +247,20 @@ def pending_ages(
 
 
 def scopes_with_outcomes(record_store: Any, *, scope_id: str | None = None) -> list[str]:  # noqa: ANN401
-    rows = record_store._conn.execute(  # noqa: SLF001
-        "SELECT DISTINCT scope_id FROM metrics_events WHERE scope_id IS NOT NULL "
-        "AND kind IN (?, ?)" + (" AND scope_id = ?" if scope_id else ""),
-        (
-            _metrics.KIND_JUDGMENT_OUTCOME,
-            _metrics.KIND_CONTEXT_SIZE,
-            *((scope_id,) if scope_id else ()),
-        ),
-    ).fetchall()
-    return sorted(r[0] for r in rows)
+    """Scopes with any contribution or any monitoring row."""
+    extra = " WHERE scope_id = ?" if scope_id else ""
+    params = (scope_id,) if scope_id else ()
+    conn = record_store._conn  # noqa: SLF001
+    found = {
+        r[0] for r in conn.execute(f"SELECT DISTINCT scope_id FROM contributions{extra}", params)
+    }
+    with contextlib.suppress(Exception):  # the contribution list above stands without metrics
+        found |= {
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT scope_id FROM metrics_events WHERE scope_id IS NOT NULL "
+                "AND kind IN (?, ?)" + (" AND scope_id = ?" if scope_id else ""),
+                (_metrics.KIND_JUDGMENT_OUTCOME, _metrics.KIND_CONTEXT_SIZE, *params),
+            )
+        }
+    return sorted(found)

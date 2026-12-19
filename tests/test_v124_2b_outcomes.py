@@ -42,6 +42,14 @@ def test_a_success_writes_exactly_one_outcome_row_with_the_call_facts(w):
     assert detail["judge_calls"] >= 1 and detail["batch_size"] == 1
 
 
+def test_a_scripted_accept_writes_exactly_one_outcome_and_a_context_size_and_nothing_else(w):
+    seen = {r["id"] for r in w.rs.list_metric_events()}
+    w.script = [resp(answer("accept_as_context", text(20)))]
+    w.contribute()
+    new = [r for r in w.rs.list_metric_events() if r["id"] not in seen]
+    assert sorted(r["kind"] for r in new) == ["context_size", "judgment_outcome"]
+
+
 def test_a_decline_is_an_outcome_not_a_failure(w):
     before = len(_outcomes(w))
     w.script = [resp(answer("decline"))]
