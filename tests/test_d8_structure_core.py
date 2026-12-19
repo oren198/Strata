@@ -111,6 +111,7 @@ def test_0025_keeps_rows_and_admits_both_kinds(tmp_path: Path) -> None:
         "0034_pending_list.sql",
         "0035_held_condenses.sql",
         "0036_notice_deliveries.sql",
+        "0037_alerts.sql",
     ]
 
     conn = sqlite3.connect(db)

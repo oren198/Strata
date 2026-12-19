@@ -5,6 +5,7 @@ with no open alert the key is absent and the perspective is unchanged."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -62,8 +63,12 @@ async def test_with_no_open_alert_the_key_is_absent_and_nothing_else_changes(mod
     alerts.ack(mod._record_store, alert["id"], reason="seen")
     after = await _read_as(mod, "g_arch")
     assert "alerts" not in after
-    drop = lambda p: {k: v for k, v in p.items() if k != "nudge"}  # noqa: E731
-    assert json.dumps(drop(after)) == json.dumps(drop(before))  # byte-identical
+
+    def flat(p: dict) -> str:  # (the empty self layer stamps its own read time)
+        text = json.dumps({k: v for k, v in p.items() if k != "nudge"})
+        return re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+\+00:00", "T", text)
+
+    assert flat(after) == flat(before)  # byte-identical
 
 
 async def test_the_banner_scopes_are_a_setting(

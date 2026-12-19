@@ -990,6 +990,10 @@ def cmd_digest(args: argparse.Namespace) -> int:
         print(exc.message, file=sys.stderr)
         return 1
     with stores:
+        from strata import alerts as _alerts  # noqa: PLC0415
+
+        _alerts.evaluate_for_operator(stores.record_store)  # a read: the time triggers, now
+        _alerts.wait_for_commands()
         try:
             report = build_digest(
                 stores.record_store,
@@ -3088,6 +3092,48 @@ def cmd_operator_review_reject(args: argparse.Namespace) -> int:
             print(f"Refused: {exc}", file=sys.stderr)
             return 1
     print(f"{args.id} rejected (review act {act.id}).")
+    return 0
+
+
+def cmd_operator_alerts(args: argparse.Namespace) -> int:
+    """``strata operator alerts [--all] [--json]`` and ``... ack <id> --reason TEXT``.
+
+    The pull side of the alerts (ADR 0020 D10). Reading evaluates the time triggers first, whatever
+    the rate limit. Newest first; ``--all`` adds closed and acknowledged ones."""
+    import json
+
+    from strata import alerts as _alerts  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if getattr(args, "alerts_command", None) == "ack":
+            try:
+                done = _alerts.ack(stores.record_store, args.alert_id, reason=args.reason)
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
+            print(f"Acknowledged {done['id']} ({done['trigger']}): {done['ack_reason']}")
+            return 0
+        _alerts.evaluate_for_operator(stores.record_store)
+        _alerts.wait_for_commands()
+        rows = _alerts.list_alerts(stores.record_store, include_closed=args.all)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("(no open alerts)")
+        return 0
+    for row in rows:
+        print(
+            f"{row['id']}  {row['state']}  {row['trigger']}  {row['scope_id'] or 'fleet'}  "
+            f"x{row['count']}  first {row['first_seen']}  last {row['last_seen']}\n"
+            f"    {row['text']}"
+        )
     return 0
 
 
@@ -6691,6 +6737,19 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_review_reject.set_defaults(func=cmd_operator_review_reject)
 
     global _operator_evidence_parser
+    p_op_alerts = operator_sub.add_parser(
+        "alerts",
+        help="List the open alerts, newest first ('alerts ack <id> --reason TEXT' acknowledges).",
+    )
+    p_op_alerts.add_argument("--all", action="store_true", help="Include closed and acknowledged.")
+    p_op_alerts.add_argument("--json", action="store_true", help="Print JSON.")
+    p_op_alerts.set_defaults(func=cmd_operator_alerts)
+    alerts_sub = p_op_alerts.add_subparsers(dest="alerts_command", metavar="<alerts-command>")
+    p_op_alerts_ack = alerts_sub.add_parser("ack", help="Acknowledge an open alert, with a reason.")
+    p_op_alerts_ack.add_argument("alert_id")
+    p_op_alerts_ack.add_argument("--reason", required=True)
+    p_op_alerts_ack.set_defaults(func=cmd_operator_alerts)
+
     p_op_pending = operator_sub.add_parser(
         "pending",
         help="List the pending items that escalated (a scope left them open too long).",

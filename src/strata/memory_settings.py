@@ -249,6 +249,33 @@ CONDENSE_NOTICE_MARKERS = register(
 #: Off: no rows, and the checks that wait for acknowledgement treat every reader as acked.
 ACKNOWLEDGEMENTS = register(SettingSpec("acknowledgements", "notices", True, "bool"))
 
+# -- slice 5a: alerts (ADR 0020 D10) -----------------------------------------------------------
+
+ALERT_FAILURES_IN_ROW = register(
+    SettingSpec("alert_failures_in_row", "alerts", 3, "int", minimum=1)
+)
+ALERT_NO_SUCCESS_HOURS = register(
+    SettingSpec("alert_no_success_hours", "alerts", 24, "int", minimum=1)
+)
+ALERT_CONTEXT_LOSS_HOLD = register(SettingSpec("alert_context_loss_hold", "alerts", True, "bool"))
+ALERT_OVER_BUDGET_AFTER_REASK = register(
+    SettingSpec("alert_over_budget_after_reask", "alerts", 3, "int", minimum=1)
+)
+ALERT_DAILY_TOKEN_CAP = register(SettingSpec("alert_daily_token_cap", "alerts", True, "bool"))
+ALERT_CONDENSE_PARTIAL_STREAK = register(
+    SettingSpec("alert_condense_partial_streak", "alerts", 3, "int", minimum=1)
+)
+#: Scope ids whose sessions see the alerts banner. Empty means the scopes of the top stratum.
+ALERT_BANNER_SCOPES = register(SettingSpec("alert_banner_scopes", "alerts", [], "strlist"))
+#: The push command, an ARGV LIST run with no shell. Empty means off. A string is refused.
+ALERT_COMMAND = register(SettingSpec("alert_command", "alerts", [], "strlist"))
+ALERT_COMMAND_TIMEOUT_S = register(
+    SettingSpec("alert_command_timeout_s", "alerts", 10, "int", minimum=1)
+)
+ALERT_EVAL_MIN_INTERVAL_S = register(
+    SettingSpec("alert_eval_min_interval_s", "alerts", 600, "int", minimum=0)
+)
+
 # -- slice 5: the digest ----------------------------------------------------------------------
 
 #: The window ``strata digest`` covers when no ``--since`` is given.

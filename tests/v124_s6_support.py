@@ -37,9 +37,15 @@ def fail_once(w: ArchWorld) -> None:
     raise AssertionError("the judge failure did not surface")
 
 
-def open_alerts(w: ArchWorld, trigger: str | None = None) -> list[dict]:
+def open_alerts(w: ArchWorld, trigger: str | None = None, *, own: bool = False) -> list[dict]:
+    """The open alerts, optionally of one trigger and (``own``) only for the world's root scope
+    (its child has a refresh contribution of its own that waits by design)."""
     rows = alerts.list_alerts(w.rs)
-    return [r for r in rows if trigger is None or r["trigger"] == trigger]
+    return [
+        r
+        for r in rows
+        if (trigger is None or r["trigger"] == trigger) and (not own or r["scope_id"] == w.scope_id)
+    ]
 
 
 #: A hook script: appends one JSON line (argv, stdin, STRATA_ALERT_* env) per run.

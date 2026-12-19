@@ -73,7 +73,7 @@ def test_it_runs_once_per_opening_with_json_on_stdin_and_data_in_env(
     assert env["STRATA_ALERT_ID"] == alert["id"] and env["STRATA_ALERT_SCOPE"] == "g_a"
     assert env["STRATA_ALERT_TRIGGER"] == "failures_in_row" and env["STRATA_ALERT_COUNT"] == "1"
     assert env["STRATA_ALERT_TEXT"] == stdin["text"]
-    assert line["argv"] == []  # nothing about the alert is in argv
+    assert line["argv"] == [str(log)]  # only the hook's own argument: nothing of the alert
 
 
 def test_a_repeat_does_not_run_it_again_but_a_new_opening_does(
@@ -194,7 +194,7 @@ def test_a_hostile_scope_id_reaches_the_env_verbatim_and_runs_nothing(
     (line,) = _lines(log)
     assert line["env"]["STRATA_ALERT_SCOPE"] == hostile  # verbatim
     assert line["stdin"]["scope_id"] == hostile
-    assert line["argv"] == []  # nothing from the alert in argv
+    assert line["argv"] == [str(log)]  # nothing from the alert in argv
     assert not pwned.exists() and not list(tmp_path.glob("PWNED*"))
 
 
@@ -220,7 +220,7 @@ def test_a_time_trigger_opened_by_an_event_runs_the_command(
     use_config(monkeypatch, tmp_path / "cfg", f"[alerts]\n{command}")
     fail_once(w)
     alerts.on_engine_event(w.rs, now=datetime.now(UTC) + timedelta(hours=25))
-    assert len(open_alerts(w, "no_success_hours")) == 1
-    (line,) = _lines(log)
+    assert len(open_alerts(w, "no_success_hours", own=True)) == 1
+    (line,) = [x for x in _lines(log) if x["stdin"]["scope_id"] == w.scope_id]
     assert line["stdin"]["trigger"] == "no_success_hours"
     assert sys.executable  # (the hook ran under this interpreter)

@@ -22,6 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from strata import alerts as _alerts
+
 _logger = logging.getLogger(__name__)
 
 _OVERFLOW_MARK = "over the BUDGET"
@@ -560,6 +562,7 @@ def _record_cap_reached(
                     "VALUES (?, ?, 1, ?)",
                     ("daily_token_cap_reached", scope_id, json.dumps({"used": used, "cap": cap})),
                 )
+            _alerts.on_daily_cap(conn, used, cap)  # one fleet-wide operator alert
         finally:
             conn.close()
     except Exception:  # noqa: BLE001 — a metric never changes the refusal

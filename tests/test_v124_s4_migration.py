@@ -107,7 +107,7 @@ def test_0036_keeps_every_change_event_and_retirement_and_adds_null_columns(tmp_
     retirements_before = _snapshot(db, "retirements", ret_cols)
     assert len(events_before) == len(OLD_KINDS) and len(retirements_before) == 3
 
-    assert run_migrations(db) == ["0036_notice_deliveries.sql"]
+    assert run_migrations(db) == ["0036_notice_deliveries.sql", "0037_alerts.sql"]
 
     assert _columns(db, "change_events") == ev_cols  # same columns, same order
     assert _snapshot(db, "change_events", ev_cols) == events_before  # every cell identical

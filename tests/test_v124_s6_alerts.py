@@ -255,12 +255,12 @@ def _later(hours: float) -> datetime:
 
 def test_no_success_fires_at_n_hours_only_while_something_waits(w: ArchWorld) -> None:
     alerts.evaluate_time_triggers(w.rs, now=_later(30))
-    assert open_alerts(w, "no_success_hours") == []  # a success 30h ago, nothing waiting
+    assert open_alerts(w, "no_success_hours", own=True) == []  # a success 30h ago, nothing waiting
     fail_once(w)  # one waiting contribution
     alerts.evaluate_time_triggers(w.rs, now=_later(23))
-    assert open_alerts(w, "no_success_hours") == []  # 23 of 24 hours
+    assert open_alerts(w, "no_success_hours", own=True) == []  # 23 of 24 hours
     alerts.evaluate_time_triggers(w.rs, now=_later(25))
-    (alert,) = open_alerts(w, "no_success_hours")
+    (alert,) = open_alerts(w, "no_success_hours", own=True)
     assert alert["scope_id"] == w.scope_id and alert["detail"]["waiting"] == 1
 
 
@@ -270,15 +270,15 @@ def test_the_hours_are_a_setting(
     use_config(monkeypatch, tmp_path / "cfg", "[alerts]\nalert_no_success_hours = 1\n")
     fail_once(w)
     alerts.evaluate_time_triggers(w.rs, now=_later(2))
-    assert len(open_alerts(w, "no_success_hours")) == 1
+    assert len(open_alerts(w, "no_success_hours", own=True)) == 1
 
 
 def test_it_closes_when_a_verdict_lands(w: ArchWorld) -> None:
     fail_once(w)
     alerts.evaluate_time_triggers(w.rs, now=_later(25))
-    _run(w, [_answer(None)])  # the waiting contribution is judged by this run
-    alerts.evaluate_time_triggers(w.rs, now=_later(26))
-    assert open_alerts(w, "no_success_hours") == []
+    _run(w, [_answer(None)])  # a verdict
+    alerts.evaluate_time_triggers(w.rs, now=_later(1))  # a day's worth of hours is not up
+    assert open_alerts(w, "no_success_hours", own=True) == []
 
 
 # -- engine events evaluate the time triggers, rate-limited --------------------------------------
@@ -288,12 +288,12 @@ def test_an_event_after_the_interval_evaluates_and_one_inside_it_does_not(w: Arc
     fail_once(w)
     t0 = _later(25)
     alerts.on_engine_event(w.rs, now=t0)
-    (alert,) = open_alerts(w, "no_success_hours")
+    (alert,) = open_alerts(w, "no_success_hours", own=True)
     alerts.ack(w.rs, alert["id"], reason="seen")
     alerts.on_engine_event(w.rs, now=t0 + timedelta(seconds=60))  # inside the 600 s interval
-    assert open_alerts(w, "no_success_hours") == []
+    assert open_alerts(w, "no_success_hours", own=True) == []
     alerts.on_engine_event(w.rs, now=t0 + timedelta(seconds=601))  # after it
-    assert len(open_alerts(w, "no_success_hours")) == 1
+    assert len(open_alerts(w, "no_success_hours", own=True)) == 1
 
 
 def test_the_last_evaluation_time_is_stored(w: ArchWorld) -> None:
@@ -310,10 +310,10 @@ def test_the_interval_is_a_setting(
     fail_once(w)
     t0 = _later(25)
     alerts.on_engine_event(w.rs, now=t0)
-    (alert,) = open_alerts(w, "no_success_hours")
+    (alert,) = open_alerts(w, "no_success_hours", own=True)
     alerts.ack(w.rs, alert["id"], reason="seen")
     alerts.on_engine_event(w.rs, now=t0 + timedelta(seconds=1))  # no interval: evaluates
-    assert len(open_alerts(w, "no_success_hours")) == 1
+    assert len(open_alerts(w, "no_success_hours", own=True)) == 1
 
 
 def test_an_evaluation_error_is_swallowed_and_logged(
@@ -347,7 +347,7 @@ def test_an_event_through_the_engine_opens_the_alert(
     fail_once(w)
     monkeypatch.setattr(alerts, "_now", lambda: _later(25))
     fail_once(w)  # an engine event 25 h on
-    assert len(open_alerts(w, "no_success_hours")) == 1
+    assert len(open_alerts(w, "no_success_hours", own=True)) == 1
 
 
 # -- ack ----------------------------------------------------------------------------------------
@@ -460,7 +460,7 @@ def test_operator_reads_evaluate_the_time_triggers(
     _cli_env(w, monkeypatch, tmp_path)
     assert main(command) == 0
     capsys.readouterr()
-    assert len(open_alerts(w, "no_success_hours")) == 1
+    assert len(open_alerts(w, "no_success_hours", own=True)) == 1
 
 
 def test_the_digest_still_lists_a_large_condense_drop(w: ArchWorld) -> None:  # acceptance
