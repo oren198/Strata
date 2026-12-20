@@ -10815,7 +10815,7 @@ class ScopeManager:
 
         response = self._messages_create(
             model=self._model,
-            max_tokens=4096,
+            max_tokens=self._first_try_cap(),
             system=[
                 {
                     "type": "text",
@@ -16761,7 +16761,7 @@ class ScopeManager:
 
         response = self._messages_create(
             model=self._model,
-            max_tokens=4096,
+            max_tokens=self._first_try_cap(),
             system=system,
             tools=tools,
             tool_choice={

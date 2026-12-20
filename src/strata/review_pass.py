@@ -239,9 +239,9 @@ def _enable_milestone(conn: sqlite3.Connection, every: int) -> int:
     if act is None:
         return 0
     return (
-        conn.execute("SELECT COUNT(*) FROM judgments WHERE created_at <= ?", (act[0],)).fetchone()[
-            0
-        ]
+        conn.execute(
+            "SELECT COUNT(*) FROM judgments WHERE datetime(created_at) <= datetime(?)", (act[0],)
+        ).fetchone()[0]
         // every
     )
 
