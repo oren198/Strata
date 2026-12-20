@@ -71,7 +71,7 @@ from strata import memory_settings as _memory_settings
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
-    from strata.record_store import RecordStore
+    from strata.record_store import Contribution, ContributionState, RecordStore
     from strata.scope_manager import ScopeManager
     from strata.summary_store import SummaryStore
 
@@ -730,6 +730,21 @@ def _print_swept(scope_id: str, *, record_store: RecordStore) -> int:
     return 0
 
 
+def _record_verdict(contribution: Contribution, state: ContributionState | None) -> str:
+    """The verdict label ``strata record`` and ``strata contribution`` print for one
+    contribution and its :class:`~strata.record_store.ContributionState` (or ``None``)."""
+    from strata.record_store import is_engine_note
+
+    if is_engine_note(contribution.subject):
+        return "(note)"
+    if state is None or state.state == "pending":
+        n = state.failed_attempts if state is not None else 0
+        return f"(pending — {n} failed attempt{'s' if n != 1 else ''})" if n else "(pending)"
+    if state.state == "judge_failed":
+        return f"(judge errored — {state.error_class})"
+    return str(state.decision)
+
+
 def cmd_record(args: argparse.Namespace) -> int:
     """Print one page of a scope's record (contributions + judgments) — embedded read.
 
@@ -737,7 +752,6 @@ def cmd_record(args: argparse.Namespace) -> int:
     newest page, walked back with ``--before``.  The record only ever grows, so
     printing all of it was unbounded by construction.
     """
-    from strata.record_store import is_engine_note
     from strata.settings import get_settings
     from strata.stores import EmbeddedStoreError, open_embedded_stores
 
@@ -797,17 +811,7 @@ def cmd_record(args: argparse.Namespace) -> int:
             # observed that those runs ended, and the record is not rewritten to
             # pretend otherwise.
             state = states.get(c.id)
-            if is_engine_note(c.subject):
-                verdict = "(note)"
-            elif state is None or state.state == "pending":
-                n = state.failed_attempts if state is not None else 0
-                verdict = (
-                    f"(pending — {n} failed attempt{'s' if n != 1 else ''})" if n else "(pending)"
-                )
-            elif state.state == "judge_failed":
-                verdict = f"(judge errored — {state.error_class})"
-            else:
-                verdict = str(state.decision)
+            verdict = _record_verdict(c, state)
             print(f"  · {c.id}  [{c.proposed_classification:9s} → {verdict}]")
             contributor = c.contributor
             # Skill is optional (issue #121): render the scope alone when the
@@ -883,6 +887,104 @@ def cmd_record(args: argparse.Namespace) -> int:
         if page.next_before_id is not None:
             flag = " --admitted-not-in-summary" if filtered else ""
             print(f"Older: strata record {args.scope_id}{flag} --before {page.next_before_id}")
+    return 0
+
+
+def cmd_contribution(args: argparse.Namespace) -> int:
+    """``strata contribution <id> [--json]`` — one contribution by id, embedded read.
+
+    The CLI door onto the by-id record read (issue #130): the contribution, its derived state,
+    the verdict, the judgment attempts, ``raised_to`` (ADR 0017 P5), and for an ADMITTED note
+    the four 1.25 A1 keys from :func:`strata.note_status.note_status` (``admitted_at``,
+    ``in_summary``, ``dropped_at``, ``dropped_by``). ``--json`` prints the keys
+    ``strata_read_contribution`` returns. Read-only, like ``strata record``.
+    """
+    import json
+    from dataclasses import asdict
+
+    from strata.note_status import note_status
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+
+    with stores:
+        record_store = stores.record_store
+        entry = record_store.get_record_entry(args.contribution_id)
+        if entry is None:
+            print(f"Contribution not found: {args.contribution_id!r}", file=sys.stderr)
+            return 1
+        c = entry.contribution
+        raised_to: dict | None = None
+        raised = record_store.get_raised_contribution(c.id)
+        if raised is not None:
+            raised_to = {"scope_id": raised.scope_id, "contribution_id": raised.id}
+        else:
+            raised_evidence = record_store.get_raised_operator_evidence(c.id)
+            if raised_evidence is not None:
+                raised_to = {"operator": True, "evidence_id": raised_evidence.id}
+        status = note_status(
+            c.id,
+            c.scope_id,
+            entry.state,
+            entry.judgment,
+            record_store=record_store,
+            summary_store=stores.summary_store,
+        )
+
+    if args.json:
+        payload = {
+            "contribution": asdict(c),
+            "state": asdict(entry.state),
+            "judgment": asdict(entry.judgment) if entry.judgment is not None else None,
+            "judgment_attempts": [asdict(a) for a in entry.judgment_attempts],
+            "raised_to": raised_to,
+        }
+        if status is not None:
+            payload.update(status)
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    contributor = c.contributor
+    # Skill is optional (issue #121): the scope alone, never "None@scope".
+    by = (
+        f"{contributor.skill}@{contributor.scope_id}" if contributor.skill else contributor.scope_id
+    )
+    print(f"Contribution: {c.id}")
+    print(f"Scope:        {c.scope_id}")
+    print(f"Proposed:     {c.proposed_classification}")
+    print(f"Verdict:      {_record_verdict(c, entry.state)}")
+    print(f"By:           {by} at {contributor.ts}")
+    if c.subject:
+        print(f"Subject:      {c.subject}")
+    if c.supersedes:
+        print(f"Supersedes:   {c.supersedes}")
+    if entry.judgment is not None and entry.judgment.notes:
+        print(f"Judge notes:  {entry.judgment.notes}")
+    if entry.state.state == "judge_failed":
+        print(f"Judge failed: {entry.state.failed_at}: {entry.state.error_message}")
+    if raised_to is not None:
+        if raised_to.get("operator"):
+            print(f"Raised to:    the operator as {raised_to['evidence_id']}")
+        else:
+            print(f"Raised to:    {raised_to['scope_id']} as {raised_to['contribution_id']}")
+    if status is not None:
+        # 1.25 A1: from the stored lineage and drop/retirement rows, never from the text.
+        in_summary = {
+            True: "yes",
+            False: "no",
+            None: "unknown (no lineage stored for the current context)",
+        }
+        print(f"Admitted at:  {status['admitted_at']}")
+        print(f"In summary:   {in_summary[status['in_summary']]}")
+        print(f"Dropped at:   {status['dropped_at'] or '-'}")
+        print(f"Dropped by:   {status['dropped_by'] or '-'}")
+    print("Content:")
+    for line in c.content.splitlines():
+        print(f"  | {line}")
     return 0
 
 
@@ -6527,6 +6629,18 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     p_record.set_defaults(func=cmd_record)
+
+    p_contribution = sub.add_parser(
+        "contribution",
+        help="Print one contribution by id: its state, verdict and note status.",
+    )
+    p_contribution.add_argument("contribution_id", help="A contribution id (c_...).")
+    p_contribution.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the keys strata_read_contribution returns, as JSON.",
+    )
+    p_contribution.set_defaults(func=cmd_contribution)
 
     p_status = sub.add_parser(
         "status",

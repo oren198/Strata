@@ -159,6 +159,7 @@ from strata.locks import scope_lock as _scope_lock
 from strata.locks import scope_queue as _scope_queue
 from strata.metrics import MetricEvent as _MetricEvent
 from strata.migrator import run_migrations
+from strata.note_status import admitted_not_in_summary_ids, note_status
 from strata.operator import operator_memory_binding, read_operator_layer
 from strata.perspective import (
     ancestor_directives,
@@ -5613,7 +5614,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         request: Request,
         limit: int | None = None,
         before_id: str | None = None,
+        admitted_not_in_summary: bool = False,
         record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
         settings: Settings = Depends(get_settings),
     ) -> dict:
         """Return one page of a scope's contribution record (forensic view).
@@ -5625,6 +5628,11 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         ``settings.record_page_size``. Judgments, attempts, and states are
         restricted to the page's own contributions.
 
+        ``admitted_not_in_summary`` (1.25 A1, the MCP ``strata_read_scope_record``
+        filter): when true, page only the admitted contributions that are no
+        longer in the scope's current summary, with the same keys and cursor;
+        ``page.total`` then counts them. Default false: the whole record.
+
         Returns 404 if the scope is not in the FleetConfig, and 422 if the
         paging arguments are out of range (including a ``before_id`` that is
         not a contribution in this scope).
@@ -5634,11 +5642,19 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         if scope is None:
             raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
 
+        only_ids = (
+            admitted_not_in_summary_ids(
+                scope_id, record_store=record_store, summary_store=summary_store
+            )
+            if admitted_not_in_summary
+            else None
+        )
         try:
             page = record_store.page_record(
                 scope_id=scope_id,
                 limit=limit if limit is not None else settings.record_page_size,
                 before_id=before_id,
+                only_ids=only_ids,
             )
         except ValueError as exc:
             raise HTTPException(
@@ -5780,6 +5796,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         contribution_id: str,
         request: Request,
         record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
     ) -> dict:
         """Return one contribution with its state, verdict, and judgment attempts.
 
@@ -5787,6 +5804,11 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         judged, and what did the scope-manager say?" answered without pulling
         the scope's record. ``judgment`` is null unless the state is
         ``judged``: only a verdict carries the judge's notes.
+
+        For an ADMITTED contribution only (``state.accepted``), the four 1.25 A1
+        keys the MCP ``strata_read_contribution`` adds, from
+        :func:`strata.note_status.note_status`: ``admitted_at``, ``in_summary``,
+        ``dropped_at``, ``dropped_by``. Any other contribution gets none of them.
 
         Returns 404 if the scope is not in the FleetConfig, or if the
         contribution is unknown or belongs to another scope.
@@ -5808,12 +5830,24 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         from dataclasses import asdict
 
-        return {
+        payload = {
             "contribution": asdict(entry.contribution),
             "state": asdict(entry.state),
             "judgment": asdict(entry.judgment) if entry.judgment is not None else None,
             "judgment_attempts": [asdict(a) for a in entry.judgment_attempts],
         }
+        # 1.25 A1: an admitted note says whether the current summary still rests on it.
+        status = note_status(
+            contribution_id,
+            scope_id,
+            entry.state,
+            entry.judgment,
+            record_store=record_store,
+            summary_store=summary_store,
+        )
+        if status is not None:
+            payload.update(status)
+        return payload
 
     # -----------------------------------------------------------------------
     # GET /scopes/{scope_id}/publication

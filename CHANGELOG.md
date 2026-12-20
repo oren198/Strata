@@ -9,6 +9,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Added
 - Note status on read (1.25 A1). `strata_read_contribution` adds `admitted_at`, `in_summary`, `dropped_at` and `dropped_by` for an admitted contribution; `in_summary` comes from the stored context lineage (or a directive's id in the summary), never from the text, and is `null` when no lineage is stored for the current context. `strata_read_scope_record` takes `admitted_not_in_summary` and `strata record` takes `--admitted-not-in-summary`. Existing keys and the default reads are unchanged; no migration.
+- Note status on the CLI and HTTP reads (1.25 A1 follow-up). `strata contribution <id> [--json]` prints one contribution by id with the four note-status keys (its `--json` has the keys `strata_read_contribution` returns); `GET /scopes/{scope_id}/record/{contribution_id}` adds the same keys for an admitted contribution, and `GET /scopes/{scope_id}/record` takes `admitted_not_in_summary`. Existing keys and default responses are unchanged.
 
 ## 1.24.1 (2026-12-20)
 

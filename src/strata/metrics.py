@@ -284,7 +284,7 @@ def memory_report(
     from strata.pending import pending_report  # noqa: PLC0415 — pending imports this module
 
     now = now or datetime.now(UTC)
-    in_fleet = health.fleet_scope_ids()
+    in_fleet = health.fleet_scope_ids(fleet)
 
     alerts = record_store.list_open_size_alerts()
     if scope_id is not None:
