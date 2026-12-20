@@ -1558,7 +1558,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `alert_eval_min_interval_s` | `[alerts]` | 600 | 0 | The least time between two evaluations of the time-based alerts at engine events. `0` evaluates at every event. |
 | `memory_health_failures` | `[pending]` | 3 | 1 | A scope with this many consecutive failed judgment outcomes (since its last verdict) gets a `memory_health` item in its pending list. A context-loss hold opens one at once. Daily-token-cap refusals never count. |
 | `enabled` | `[review_pass]` | false | — | The counter trigger for the review pass. OFF by default. `strata review-pass enable [--every N]` / `disable` edit only this section. The pass itself is always runnable by hand. |
-| `every` | `[review_pass]` | 100 | 1 | The pass starts, detached and after the judgment has completed, when the count of completed judgments reaches the next multiple of this. |
+| `every` | `[review_pass]` | 100 | 1 | The pass starts, detached and after the judgment has completed, when the count of completed judgments reaches the next multiple of this. Enabling starts no catch-up: only a multiple above the one already passed at the latest `strata review-pass enable` counts; for a pass on demand run `strata review-pass`. |
 | `max_judge_calls` | `[review_pass]` | 0 | 0 | The most judge calls one pass makes (one per scope). `0` is no limit. Scopes left over are reported as skipped. |
 | `lock_stale_minutes` | `[review_pass]` | 120 | 1 | A running-pass lock older than this, or whose process is gone, is recovered by the next pass or trigger. |
 | `stuck_after_minutes` | `[review_pass]` | 10 | 1 | A contribution waiting this long with no judgment attempt is reported by the pass as a stuck item. |
