@@ -813,6 +813,7 @@ def _build_scope_manager():
         client=_settings.build_judge_client(),
         model=_settings.manager_model,
         judge_provider=_settings.judge_provider,
+        config_path=_memory_settings.project_config_path(),
     )
 
 
