@@ -22,7 +22,7 @@ def _tables(db: str) -> set[str]:
 
 def test_0038_applies_on_a_fresh_store_and_twice_is_a_no_op(tmp_path: Path) -> None:
     db = str(tmp_path / "fresh.db")
-    assert run_migrations(db)[-1] == "0038_review_pass.sql"
+    assert run_migrations(db)[-1] == "0039_summary_snapshots.sql"
     assert _tables(db) >= TABLES and run_migrations(db) == []
 
 
@@ -38,7 +38,7 @@ def test_0038_adds_the_tables_over_a_0037_store_and_keeps_its_rows(tmp_path: Pat
     with sqlite3.connect(db) as conn:
         conn.execute("INSERT INTO metrics_events (kind) VALUES ('keep_me')")
         conn.execute("INSERT INTO alerts (id, scope_id, trigger) VALUES ('al_1', 'g_a', 't')")
-    assert run_migrations(db) == ["0038_review_pass.sql"]
+    assert run_migrations(db) == ["0038_review_pass.sql", "0039_summary_snapshots.sql"]
     with sqlite3.connect(db) as conn:
         assert conn.execute("SELECT COUNT(*) FROM metrics_events").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
