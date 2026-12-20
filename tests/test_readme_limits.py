@@ -272,3 +272,10 @@ def test_the_review_pass_is_stated_off_by_default_next_to_the_limits() -> None:
 
 def test_condense_first_is_stated_off_by_default_next_to_the_limits() -> None:
     _in_every_place(_OFF_CONDENSE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+
+
+_LIMIT_COPY_DECLINE = "A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25."  # noqa: E501 - verbatim text
+
+
+def test_the_cited_note_copy_decline_limit_is_stated() -> None:
+    _in_every_place(_LIMIT_COPY_DECLINE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
