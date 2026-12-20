@@ -236,6 +236,8 @@ def build_aged_store(root: Path, *, anchor: datetime = PINNED) -> AgedStore:  # 
         )
         b.verdict(cid, b.at(days=20), kind)
         b.outcome("g_live", cid, b.at(days=20), kind, None)
+        if kind == "accept_as_directive":
+            ids["outcome_directive"] = cid  # admitted AND in the summary: not a lost rule
 
     kept = b.contribution("g_live", "Reviews need one approval.", b.at(days=100), kind="directive")
     b.verdict(kept, b.at(days=100), "accept_as_directive")
@@ -274,7 +276,9 @@ def build_aged_store(root: Path, *, anchor: datetime = PINNED) -> AgedStore:  # 
     _write_summary(
         b, "g_live",
         [_directive(kept, "Reviews need one approval.", "g_live", b.at(days=100)),
-         _directive(new_rule, "Deploys run from CI.", "g_live", b.at(days=60))],
+         _directive(new_rule, "Deploys run from CI.", "g_live", b.at(days=60)),
+         _directive(ids["outcome_directive"], "A accept_as_directive outcome.", "g_live",
+                    b.at(days=20))],
         "The build is stable and releases are weekly.",
     )  # fmt: skip
 

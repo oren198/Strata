@@ -13,6 +13,13 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   contribution; it was a constant. A batch still adds 512 for each contribution beyond the first. When
   `judge_retry_max_tokens` is not above it, the retry of a cut-off answer is skipped, with a one-time warning.
 
+### Fixed
+
+- **Review pass.** Enabling the counter no longer starts a catch-up pass for the multiples of `every` that
+  passed before the enable (only a multiple above the one at the latest enable counts; `strata review-pass`
+  is the pass on demand). Review reports in a scope's perspective now carry `item_ids`, and a `lost_rule`
+  finding for identical admitted rows (same scope, subject and text) is ONE finding with all the ids and a `count`.
+
 ## 1.24.0 (2026-12-20)
 
 **Highlights, in order of what the operator sees.**

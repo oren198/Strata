@@ -228,6 +228,24 @@ def spawn_detached(pass_id: str, **_kwargs: Any) -> None:  # noqa: ANN401
     )
 
 
+def _enable_milestone(conn: sqlite3.Connection, every: int) -> int:
+    """The milestone already passed when the operator last ENABLED the pass: judgments recorded at
+    or before that act, divided by *every*. Enabling starts no catch-up: only a milestone above
+    this one (and above the last pass's) triggers. 0 when the pass was never enabled by an act."""
+    act = conn.execute(
+        "SELECT created_at FROM review_pass_acts WHERE action = 'enable' "
+        "ORDER BY created_at DESC, rowid DESC LIMIT 1"
+    ).fetchone()
+    if act is None:
+        return 0
+    return (
+        conn.execute("SELECT COUNT(*) FROM judgments WHERE created_at <= ?", (act[0],)).fetchone()[
+            0
+        ]
+        // every
+    )
+
+
 def maybe_trigger(
     store: Any,  # noqa: ANN401
     *,
@@ -246,6 +264,7 @@ def maybe_trigger(
         conn = store._conn  # noqa: SLF001
         milestone = conn.execute("SELECT COUNT(*) FROM judgments").fetchone()[0] // every
         done = conn.execute("SELECT COALESCE(MAX(milestone), 0) FROM review_passes").fetchone()[0]
+        done = max(done, _enable_milestone(conn, every))
         if milestone < 1 or milestone <= done:
             return
         pass_id = claim_pass(
@@ -331,6 +350,7 @@ def status(store: Any, *, config_path: Path | None = None) -> dict[str, Any]:  #
     every = _settings.read(cfg, _settings.REVIEW_PASS_EVERY)
     judgments = conn.execute("SELECT COUNT(*) FROM judgments").fetchone()[0]
     done = conn.execute("SELECT COALESCE(MAX(milestone), 0) FROM review_passes").fetchone()[0]
+    done = max(done, _enable_milestone(conn, every))
     running = conn.execute(
         "SELECT id, started_at, pid FROM review_passes WHERE finished_at IS NULL"
     ).fetchone()
@@ -403,7 +423,8 @@ def lost_rules(store: Any, fleet: Any, summary_store: Any) -> list[dict[str, Any
     conn = store._conn  # noqa: SLF001
     out = []
     rows = conn.execute(
-        "SELECT c.id, c.scope_id FROM contributions c JOIN judgments j ON j.contribution_id = c.id "
+        "SELECT c.id, c.scope_id, c.subject, c.content FROM contributions c "
+        "JOIN judgments j ON j.contribution_id = c.id "
         "WHERE j.decision = 'accept_as_directive' "
         "AND (j.disposition IS NULL OR j.disposition = 'approved') "
         "AND NOT EXISTS (SELECT 1 FROM retirements r WHERE r.directive_id = c.id) "
@@ -413,21 +434,25 @@ def lost_rules(store: Any, fleet: Any, summary_store: Any) -> list[dict[str, Any
         "ORDER BY c.rowid"
     ).fetchall()
     present: dict[str, set[str]] = {}
-    for contribution_id, scope_id in rows:
+    groups: dict[tuple[str, str | None, str], list[str]] = {}
+    for contribution_id, scope_id, subject, content in rows:
         if fleet.get_scope(scope_id) is None:
             continue
         if scope_id not in present:
             present[scope_id] = {d.id for d in _directives(summary_store, scope_id)}
         if contribution_id not in present[scope_id]:
-            out.append(
-                _finding(
-                    "lost_rule",
-                    scope_id,
-                    [contribution_id],
-                    "admitted by the record, but in no summary and with no retirement, "
-                    "supersede, lapse or restore row",
-                )
-            )
+            key = (scope_id, subject, " ".join(content.lower().split()))
+            groups.setdefault(key, []).append(contribution_id)
+    for (scope_id, _subject, _text), ids in groups.items():
+        reason = (
+            "admitted by the record, but in no summary and with no retirement, "
+            "supersede, lapse or restore row"
+        )
+        finding = _finding("lost_rule", scope_id, ids, reason)
+        finding["count"] = len(ids)
+        if len(ids) > 1:
+            finding["reason"] = f"{reason} ({len(ids)} identical rows)"
+        out.append(finding)
     return out
 
 
@@ -918,14 +943,14 @@ def reports_block(
     byte what it was. ``deliver`` records the first delivery (the scope's own session reading)."""
     conn = store._conn  # noqa: SLF001
     rows = conn.execute(
-        "SELECT id, kind, created_at, reason, payload_json FROM review_reports "
+        "SELECT id, kind, created_at, reason, payload_json, item_ids_json FROM review_reports "
         "WHERE recipient_scope = ? AND state = 'open' ORDER BY rowid",
         (scope_id,),
     ).fetchall()
     if not rows:
         return None
     items = []
-    for rid, kind, created, reason, payload_json in rows:
+    for rid, kind, created, reason, payload_json, item_ids_json in rows:
         payload = json.loads(payload_json) if payload_json else None
         if payload is not None:
             item = {
@@ -937,7 +962,13 @@ def reports_block(
                 "publications": payload.get("publications", []),
             }
         else:  # a finding about the scope's own memory: ids and the one-line reason
-            item = {"id": rid, "kind": kind, "created_at": created, "reason": reason}
+            item = {
+                "id": rid,
+                "kind": kind,
+                "created_at": created,
+                "reason": reason,
+                "item_ids": json.loads(item_ids_json) if item_ids_json else [],
+            }
         items.append(item)
     if deliver:
         with conn:
