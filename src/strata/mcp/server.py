@@ -2992,6 +2992,7 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
     actor = _bound_actor()
     fleet = _load_fleet()
     from strata.forgetting import (  # noqa: PLC0415
+        RestoreNeedsOperator,
         RestoreNotAuthority,
         RestoreRefused,
         restore_directive,
@@ -3006,7 +3007,7 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
             record_store=_record_store,
             summary_store=_summary_store,
         )
-    except (RestoreNotAuthority, RestoreRefused, ValueError) as exc:
+    except (RestoreNotAuthority, RestoreNeedsOperator, RestoreRefused, ValueError) as exc:
         raise RuntimeError(str(exc)) from exc
     return {
         "directive_id": done.directive_id,
