@@ -16,9 +16,16 @@ import pytest
 
 from strata import memory_settings as ms
 from strata.summary_store import Directive, ScopeSummary
-from tests.test_v124_s3_pending_handling import mod as mod  # noqa: F401, PLC0414 — MCP fixture
+from tests.test_v124_s3_pending_handling import mod as _base_mod  # noqa: F401 — MCP fixture
 
 SCOPE = "g_backend"
+
+
+@pytest.fixture
+def mod(_base_mod):  # noqa: ANN001, ANN201, F811, PT004
+    """The MCP module with its stores initialised the way production does (snapshots attached)."""
+    _base_mod._init_stores()  # noqa: SLF001
+    return _base_mod
 
 
 def _directive(i: str, text: str, at: str = "2026-12-01T00:00:00Z") -> Directive:
@@ -193,3 +200,30 @@ def test_delta_history_versions_default_and_invalid_falls_back(tmp_path: Path) -
     good: Any = tmp_path / "ok.toml"
     good.write_text("[memory]\ndelta_history_versions = 3\n", encoding="utf-8")
     assert ms.read(good, spec) == 3
+
+
+def test_memory_report_loads_the_fleet_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The caller's loaded fleet is forwarded; fleet.yaml is not read a second time."""
+    from strata import health  # noqa: PLC0415
+    from strata.fleet_config import FleetConfig  # noqa: PLC0415
+    from strata.metrics import memory_report  # noqa: PLC0415
+    from strata.migrator import run_migrations  # noqa: PLC0415
+    from strata.record_store import RecordStore  # noqa: PLC0415
+    from tests.test_mcp_server import _make_fleet_yaml  # noqa: PLC0415
+
+    db = str(tmp_path / "r.db")
+    run_migrations(db)
+    fleet_yaml = _make_fleet_yaml(tmp_path)
+    loads: list[str] = []
+    real = FleetConfig.load
+    monkeypatch.setattr(
+        FleetConfig, "load", classmethod(lambda cls, p: (loads.append(str(p)), real(p))[1])
+    )
+    monkeypatch.setenv("STRATA_FLEET_CONFIG", str(fleet_yaml))
+    health_fleet = real(fleet_yaml)
+    with RecordStore(db) as store:
+        memory_report(store, since_days=7, fleet=health_fleet)
+    assert loads == []
+    assert health.fleet_scope_ids(health_fleet)
