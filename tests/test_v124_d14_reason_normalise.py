@@ -104,7 +104,7 @@ def test_a_multi_part_reason_is_rewritten_part_by_part_and_deduplicated() -> Non
     judgment, _client = _judge(_decline(reason), content=UNCITED)
     assert judgment.reasoning == EXACT  # both parts name TAG: one id
     (row,) = _rows(judgment, "d14_reason_normalised")
-    assert row["chosen_ids"] == [TAG.id] and row["rules"] == ["c", "a"]
+    assert row["chosen_ids"] == [TAG.id] and row["rules"] == ["b", "a"]
 
 
 def test_one_unresolvable_part_leaves_the_whole_reason_unchanged() -> None:

@@ -23,6 +23,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ### Fixed
 
 - A cited note is no longer left declined when the judge mistypes the operator id in its missing-citation reason; the engine checks the note's own citation and asks the judge once more.
+- When the judge mistypes an operator id in a missing-citation decline, the engine now writes the decline reason itself with the correct id, so the contributor is told exactly what to cite.
 - Hermes plugin 0.3.0: requires strata-mem 1.24.0.
 
 ### Known limits
