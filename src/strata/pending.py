@@ -600,7 +600,13 @@ def _item_state(record_store: Any, item_id: str) -> dict[str, str] | None:  # no
             return {"since": proposal.created_at, "text": proposal.wording}
     elif item_id.startswith("mh_"):
         owner = _health.scope_of_item(item_id)
-        item = _health.open_item(record_store, owner) if owner else None
+        item = (
+            _health.open_item(
+                record_store, owner, config_path=_memory_settings.project_config_path()
+            )
+            if owner
+            else None
+        )
         if item is not None and item["id"] == item_id:
             return {"since": item["since"], "text": item["reason"]}
     elif item_id.startswith("hc_"):
@@ -661,7 +667,9 @@ def pending_report(
     )
     health_ages = []
     for owner in _health.scopes_with_outcomes(record_store, scope_id=scope_id):
-        item = _health.open_item(record_store, owner)
+        item = _health.open_item(
+            record_store, owner, config_path=_memory_settings.project_config_path()
+        )
         if item is not None:
             health_ages.append((now - _utc(item["since"])).total_seconds() / 86400)
     if health_ages:
