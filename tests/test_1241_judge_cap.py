@@ -63,7 +63,7 @@ def test_an_invalid_judge_max_tokens_falls_back_to_the_default(tmp_path: Path) -
 
 @pytest.mark.xfail(
     strict=True,
-    reason=".work/v125/plan-1250.md item: false decline vs operator directives",
+    reason="#262: false decline of a note reporting a followed rule",
 )
 def test_t10_a_note_reporting_that_the_rule_was_followed_is_not_declined_as_contrary_to_it() -> (
     None

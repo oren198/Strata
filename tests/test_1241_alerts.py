@@ -12,6 +12,7 @@ import pytest
 from strata import alerts, health, memory_settings
 from strata.app import JudgeUnavailable
 from strata.metrics import format_memory_report, memory_report
+from strata.record_store import judge_queue
 from tests.fixtures.aged_store import PINNED, AgedStore, build_aged_store
 from tests.test_v124_2a_truncation import cut
 from tests.v124_s6_support import ArchWorld, _no_condense, open_alerts
@@ -119,6 +120,9 @@ def w(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     world.manager.config_path = _no_condense(tmp_path)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("STRATA_FLEET_CONFIG", str(world.root / "fleet.yaml"))
+    from strata.settings import get_settings  # noqa: PLC0415
+
+    get_settings.cache_clear()
     yield world
     alerts.wait_for_commands()
     world.close()
@@ -153,6 +157,7 @@ def test_t8_guard_truncated_twice_is_recorded_and_the_row_keeps_waiting(w: ArchW
     ]  # fmt: skip
     assert [o["error_class"] for o in outcomes] == ["JudgeOutputTruncated"] * 3
     assert {r["id"] for r in health.waiting_contributions(w.rs, scope_id=w.scope_id)} >= set(ids)
+    assert set(ids) <= {r["id"] for r in judge_queue(w.rs._conn, w.scope_id)}  # noqa: SLF001
     (alert,) = open_alerts(w, "failures_in_row", own=True)  # the threshold is 3
     assert alert["detail"]["failures"] == 3
     alerts.evaluate_time_triggers(w.rs, now=datetime.now(UTC) + timedelta(hours=25))
