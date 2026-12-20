@@ -11,7 +11,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 - **`[judge] judge_max_tokens`** (default 4096, minimum 256) is the output limit of a judge call for one
   contribution; it was a constant. A batch still adds 512 for each contribution beyond the first. When
-  `judge_retry_max_tokens` is not above it, the retry of a cut-off answer is skipped, with a one-time warning.
+  `judge_retry_max_tokens` is not above it, the retry of a cut-off answer is skipped, with a one-time warning. It is also the limit of the review-pass and publication-bootstrap calls.
 
 ### Fixed
 
