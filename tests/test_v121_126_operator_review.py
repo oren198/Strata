@@ -99,7 +99,8 @@ def test_approving_a_judged_retire_applies_it_and_notifies_readers(world: World)
     outcome = world.propose(
         directive_answer(
             [{"op": "retire", "id": "c_tokens", "changed_circumstance": "No longer so."}]
-        )
+        ),
+        supersedes="c_tokens",
     )
     assert world.store.list_retirements(scope_id="g_org") == []
     with _judge_must_not_run():
@@ -183,7 +184,9 @@ def test_a_held_retire_request_lapses_when_its_directive_was_retired_meanwhile(
 def test_a_held_retire_lapses_when_its_directive_was_superseded_meanwhile(world: World) -> None:
     """The test world seeds directives straight into the summary, so a supersession is
     simulated by what it leaves behind: the old row gone, the replacement in its place."""
-    outcome = world.propose(directive_answer([{"op": "retire", "id": "c_tokens"}]))
+    outcome = world.propose(
+        directive_answer([{"op": "retire", "id": "c_tokens"}]), supersedes="c_tokens"
+    )
     world.replace_directive("c_tokens", "c_tokens_v2", "Tokens expire after 10 minutes.")
     with _judge_must_not_run():
         _review().approve(outcome.contribution_id, operator="oren", **world.kw())
@@ -195,7 +198,8 @@ def test_a_held_retire_lapses_when_its_directive_was_superseded_meanwhile(world:
 
 def test_a_held_supersede_whose_target_is_gone_is_refused_with_the_reason(world: World) -> None:
     outcome = world.propose(
-        directive_answer([{"op": "supersede", "id": "c_tokens"}, {"op": "append"}])
+        directive_answer([{"op": "supersede", "id": "c_tokens"}, {"op": "append"}]),
+        supersedes="c_tokens",
     )
     from strata.operator import operator_retire  # noqa: PLC0415
 

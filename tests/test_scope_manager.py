@@ -745,20 +745,22 @@ def test_decline_with_directive_ops_raises() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_accept_with_empty_amendment_still_produces_a_summary() -> None:
-    """An accept never comes back without a summary to write.
+def test_accept_with_empty_amendment_is_reasked_then_not_recorded() -> None:
+    """An admit that stores nothing is never recorded as accepted (ADR 0020 D11, slice 1m).
 
-    Under ADR 0011 D1 the judge can accept while amending nothing; the engine
-    still produces the amended summary (here: the current one, unchanged), so
-    the caller always has something to write and a version to bump.
+    The judge accepts while amending nothing (the same answer comes back on the one re-ask): the
+    engine records the decline it wrote, with nothing stored, instead of an accept that holds
+    nothing. Its twin, an empty admit the re-ask fixes, is in test_v124_admit_nothing_stored.py.
     """
+    from strata.scope_manager import ADMIT_NOTHING_STORED_REASON  # noqa: PLC0415
+
     empty_amendment = {
         "decision": "accept_as_context",
         "reasoning": "Accepting; nothing to change.",
         "directive_ops": None,
         "new_context": None,
     }
-    manager, _ = _make_manager(empty_amendment)
+    manager, client = _make_manager(empty_amendment)
 
     judgment = manager.judge(
         scope=SCOPE,
@@ -768,9 +770,15 @@ def test_accept_with_empty_amendment_still_produces_a_summary() -> None:
         new_contribution=NEW_CONTRIBUTION,
     )
 
-    assert judgment.new_summary is not None
-    assert judgment.new_summary.directives == CURRENT_SUMMARY.directives
-    assert judgment.new_summary.context == CURRENT_SUMMARY.context
+    asked = [
+        c
+        for c in client.messages.create.call_args_list
+        if c.kwargs["tool_choice"]["name"] == "submit_judgment"
+    ]
+    assert len(asked) == 2  # the judgment, and the one nothing-stored re-ask
+    assert judgment.decision == "decline"
+    assert judgment.reasoning == ADMIT_NOTHING_STORED_REASON
+    assert judgment.new_summary is None and judgment.new_context is None
 
 
 # ---------------------------------------------------------------------------
@@ -1103,9 +1111,9 @@ def test_over_budget_triggers_one_corrective_retry() -> None:
     assert len(text_blocks) == 1
     assert "BUDGET" in text_blocks[0]["text"]
     assert str(small_budget) in text_blocks[0]["text"]
-    # ADR 0011 D1: the corrective asks for the two levers that now exist —
-    # retire ops and a shorter context — not for a rewritten summary.
-    assert "`retire`" in text_blocks[0]["text"]
+    # ADR 0011 D1: the corrective asks for a shorter context, not a rewritten summary.
+    # ADR 0020 D1: and never for a retirement (the judge is not the authority over directives).
+    assert "do not retire directives" in text_blocks[0]["text"]
     assert "`new_context`" in text_blocks[0]["text"]
     assert "do not restate them" in text_blocks[0]["text"]
 
@@ -1119,7 +1127,7 @@ def test_over_budget_triggers_one_corrective_retry() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_summary_word_count_counts_context_and_directives() -> None:
+def test_summary_word_count_counts_context_only() -> None:
     summary = ScopeSummary(
         scope_id=SCOPE.id,
         directives=[
@@ -1142,8 +1150,8 @@ def test_summary_word_count_counts_context_and_directives() -> None:
         updated_at="2026-01-01T00:00:00+00:00",
     )
 
-    # 3 (d1) + 2 (d2) + 4 (context) = 9
-    assert _summary_word_count(summary) == 9
+    # ADR 0020 D4 (slice 2): the budget counts the context only (4); directives are not counted.
+    assert _summary_word_count(summary) == 4
 
 
 # ---------------------------------------------------------------------------
@@ -3065,7 +3073,7 @@ def test_invalid_id_triggers_one_corrective_listing_the_valid_ids() -> None:
         stratum=STRATUM,
         current_summary=CURRENT_SUMMARY,
         recent_contributions=[],
-        new_contribution=NEW_CONTRIBUTION,
+        new_contribution=dataclasses.replace(NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id),
     )
 
     assert mock_client.messages.create.call_count == 3  # +1: the own-directive re-ask
@@ -3219,7 +3227,7 @@ def test_already_retired_id_named_twice_is_invalid() -> None:
         stratum=STRATUM,
         current_summary=CURRENT_SUMMARY,
         recent_contributions=[],
-        new_contribution=NEW_CONTRIBUTION,
+        new_contribution=dataclasses.replace(NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id),
     )
 
     assert judgment.retired_directive_ids == [EXISTING_DIRECTIVE.id]
@@ -3256,7 +3264,43 @@ def test_overflow_retry_may_retire_to_fit() -> None:
 
     assert mock_client.messages.create.call_count == 3  # +1: the own-directive re-ask
     assert judgment.new_summary is not None
-    assert judgment.new_summary.directives == []
+    # ADR 0020 D1: the overflow re-ask cannot retire a directive. It stays (over budget is
+    # strictly better than a rule the judge removed unasked) and the retire is a proposal.
+    assert [d.id for d in judgment.new_summary.directives] == [EXISTING_DIRECTIVE.id]
+    assert judgment.retired_directive_ids == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [EXISTING_DIRECTIVE.id]
+
+
+def test_overflow_retry_retire_that_is_named_by_the_contribution_still_stands() -> None:
+    """Twin of test_overflow_retry_may_retire_to_fit: named by the contribution, it retires."""
+    long_context = " ".join(f"word{i}" for i in range(40))
+    first = {
+        "decision": "accept_as_context",
+        "reasoning": "recording the observation",
+        "directive_ops": [],
+        "new_context": long_context,
+    }
+    second = {
+        "decision": "accept_as_context",
+        "reasoning": "recording the observation",
+        "directive_ops": [{"op": "retire", "id": EXISTING_DIRECTIVE.id}],
+        "new_context": "Short.",
+    }
+    mock_client = MagicMock()
+    mock_client.messages.create.side_effect = [_fake_response(first), _fake_response(second)]
+
+    judgment = ScopeManager(client=mock_client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=CURRENT_SUMMARY,
+        recent_contributions=[],
+        new_contribution=dataclasses.replace(
+            NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id, proposed_classification="directive"
+        ),
+        summary_max_words=5,
+    )
+
+    assert judgment.new_summary is not None
     assert judgment.retired_directive_ids == [EXISTING_DIRECTIVE.id]
     assert _summary_word_count(judgment.new_summary) <= 5
 
@@ -3312,6 +3356,13 @@ def _judge_calls(mock_client: MagicMock) -> list:
     ]
 
 
+#: ADR 0020 D14: a judge may write "per operator directive <id>" only when the contribution gives
+#: it, so the echo tests below script a contribution that cites the id.
+CITED_CONTRIBUTION = dataclasses.replace(
+    NEW_CONTRIBUTION,
+    content=f"{NEW_CONTRIBUTION.content} (per operator directive {OPERATOR_DIRECTIVE.id})",
+)
+
 _CITING_REASONING = f"Consistent with operator directive {OPERATOR_DIRECTIVE.id}; recording it."
 
 ATTRIBUTED_CONTEXT = (
@@ -3361,7 +3412,14 @@ def test_unattributed_echo_triggers_one_corrective_naming_the_operator_directive
         _fake_response(_echo_input(context=ATTRIBUTED_CONTEXT)),
     ]
 
-    judgment = _judge_with_operator_memory(mock_client)
+    judgment = ScopeManager(client=mock_client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=CURRENT_SUMMARY,
+        recent_contributions=[],
+        new_contribution=CITED_CONTRIBUTION,
+        operator_memory=OPERATOR_MEMORY,
+    )
 
     assert len(_judge_calls(mock_client)) == 2
     followup = mock_client.messages.create.call_args_list[1].kwargs["messages"][-1]
@@ -3419,7 +3477,7 @@ def test_attributed_echo_makes_exactly_one_call() -> None:
         stratum=STRATUM,
         current_summary=CURRENT_SUMMARY,
         recent_contributions=[],
-        new_contribution=NEW_CONTRIBUTION,
+        new_contribution=CITED_CONTRIBUTION,
         operator_memory=OPERATOR_MEMORY,
     )
 
@@ -3517,7 +3575,15 @@ def test_attribution_corrective_rewrite_is_still_budget_checked() -> None:
 
     # EXISTING_DIRECTIVE is 5 words: the first and third contexts fit, the
     # attribution rewrite does not.
-    judgment = _judge_with_operator_memory(mock_client, summary_max_words=20)
+    judgment = ScopeManager(client=mock_client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=CURRENT_SUMMARY,
+        recent_contributions=[],
+        new_contribution=CITED_CONTRIBUTION,
+        operator_memory=OPERATOR_MEMORY,
+        summary_max_words=20,
+    )
 
     assert len(_judge_calls(mock_client)) == 3
     attribution_followup = mock_client.messages.create.call_args_list[1].kwargs["messages"][-1]
@@ -3596,7 +3662,9 @@ def test_input_change_refresh_amendment_drops_admitting_ops_keeps_lifecycle() ->
 
     assert judgment.new_summary is not None
     assert judgment.new_summary.context == "Reconciled context."
-    assert [op.op for op in judgment.directive_ops] == ["retire"]
+    # ADR 0020 D1: a refresh never removes a directive; the retire is dropped and proposed.
+    assert [op.op for op in judgment.directive_ops] == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [EXISTING_DIRECTIVE.id]
     assert len(judgment.dropped_ops) == 2
     assert "publish" in judgment.record_notes and "append" in judgment.record_notes
 
@@ -4093,9 +4161,51 @@ def test_publish_op_admits_the_contribution_its_contribution_id_names() -> None:
 
     admitted = judgment.new_summary.directives[-1]
     assert admitted.id == SECOND_CONTRIBUTION.id
-    assert admitted.content == "CI runs the integration suite on every pull request."
-    assert admitted.subject == "ci-policy"
+    # ADR 0020 D10/D13: the directive is the named contribution's own words and subject.
+    assert admitted.content == SECOND_CONTRIBUTION.content
+    assert admitted.subject == SECOND_CONTRIBUTION.subject
     assert admitted.created_at == SECOND_CONTRIBUTION.created_at
+
+
+def test_publish_op_wording_is_filed_as_a_suggestion_for_the_contribution_its_id_names() -> None:
+    """The twin: the judge's wording of the same batch publish is not lost, it is a proposal."""
+    mock_client = MagicMock()
+    mock_client.messages.create.return_value = _fake_response(
+        _batch_input(
+            verdicts=[
+                {
+                    "contribution_id": NEW_CONTRIBUTION.id,
+                    "decision": "accept_as_context",
+                    "reasoning": "informative only",
+                },
+                {
+                    "contribution_id": SECOND_CONTRIBUTION.id,
+                    "decision": "accept_as_directive",
+                    "reasoning": "ratified in this scope's words",
+                },
+                {
+                    "contribution_id": THIRD_CONTRIBUTION.id,
+                    "decision": "decline",
+                    "reasoning": "not entitled",
+                },
+            ],
+            directive_ops=[
+                {
+                    "op": "publish",
+                    "contribution_id": SECOND_CONTRIBUTION.id,
+                    "content": "CI runs the integration suite on every pull request.",
+                    "subject": "ci-policy",
+                }
+            ],
+        )
+    )
+
+    judgment = _judge_batch(mock_client)
+
+    [proposal] = judgment.directive_proposals
+    assert proposal.kind == "wording"
+    assert proposal.contribution_id == SECOND_CONTRIBUTION.id
+    assert proposal.wording == "CI runs the integration suite on every pull request."
 
 
 # -- correctives ------------------------------------------------------------
@@ -5247,7 +5357,7 @@ def test_dropping_the_context_keeps_the_supersede_and_append_ops() -> None:
         stratum=STRATUM,
         current_summary=CURRENT_SUMMARY,
         recent_contributions=[],
-        new_contribution=NEW_CONTRIBUTION,
+        new_contribution=dataclasses.replace(NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id),
     )
 
     assert judgment.dropped_superseded_context is True

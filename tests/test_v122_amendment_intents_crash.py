@@ -108,7 +108,7 @@ def test_level_zero_a_death_after_the_step_is_finished_by_recovery(
 ) -> None:
     _once(target, name, monkeypatch)
     with pytest.raises(Crash):
-        world0.propose(RETIRE)
+        world0.propose(RETIRE, supersedes="c_tokens")
     contribution = next(
         c for c in world0.store.list_contributions(scope_id="g_org") if c.subject is None
     )
@@ -128,7 +128,7 @@ def test_level_one_a_death_after_the_step_is_finished_and_the_next_approve_is_re
     name: str,
     monkeypatch: pytest.MonkeyPatch,  # noqa: ANN001
 ) -> None:
-    held = world1.propose(RETIRE)
+    held = world1.propose(RETIRE, supersedes="c_tokens")
     assert "c_tokens" in world1.org_ids()  # held, nothing applied
     _once(target, name, monkeypatch)
     with pytest.raises(Crash):
@@ -150,7 +150,7 @@ def test_a_death_before_the_file_write_abandons_the_intent_and_owes_nothing(
 
     _once(SummaryStore, "write", monkeypatch)
     with pytest.raises(Crash):
-        world0.propose(RETIRE)
+        world0.propose(RETIRE, supersedes="c_tokens")
     before = world0.summaries.read("g_org")
     (intent,) = world0.store.list_amendment_intents(scope_id="g_org")
     assert intent.state == "pending" and "c_tokens" in world0.org_ids()
@@ -175,7 +175,7 @@ def test_an_intent_from_the_future_is_not_replayed_and_is_marked_suspect(world0:
 def _crash_a_retire(w: World, monkeypatch: pytest.MonkeyPatch) -> str:
     _once(RecordStore, "stamp_summary_version", monkeypatch)
     with pytest.raises(Crash):
-        w.propose(RETIRE)
+        w.propose(RETIRE, supersedes="c_tokens")
     (intent,) = w.store.list_amendment_intents(scope_id="g_org")
     assert intent.state == "pending"
     return intent.id

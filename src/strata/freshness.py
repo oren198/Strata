@@ -59,6 +59,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TextIO
 
+from strata import memory_settings as _memory_settings
 from strata.record_store import verdict_admits
 from strata.session_state import (
     NUDGE_MIN_READS,
@@ -989,6 +990,7 @@ def _submit_judged_contribution(
         client=settings.build_judge_client(),
         model=settings.manager_model,
         judge_provider=settings.judge_provider,
+        config_path=_memory_settings.project_config_path(),
     )
     with RecordStore(paths.db_path) as record_store:
         summary_store = SummaryStore(paths.summaries_dir)
@@ -1085,6 +1087,7 @@ def _default_draft_fn(
     if not api_key or not transcript_tail.strip():
         return None
     try:
+        from strata import memory_settings  # noqa: PLC0415
         from strata.judge_usage import metered_messages_create  # noqa: PLC0415
         from strata.settings import construct_judge_client  # noqa: PLC0415
 
@@ -1105,6 +1108,9 @@ def _default_draft_fn(
                 ],
             },
             provider=provider,
+            retry_max_tokens=memory_settings.read(
+                memory_settings.project_config_path(), memory_settings.JUDGE_RETRY_MAX_TOKENS
+            ),
         )
     except Exception as exc:  # noqa: BLE001 — drafting is best-effort
         _logger.debug("freshness evaluator draft call failed: %s", exc)

@@ -15,7 +15,7 @@ judge is down.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -37,14 +37,24 @@ class ReviewRefusal(Exception):  # noqa: N818 — a refusal of an act, named lik
     """An approval the re-check refused. Nothing changed; the item is still held."""
 
 
-def review_holds(judgment: Any) -> bool:
-    """Would this judgment change the scope's directives?
+#: What the ``supervised`` fleet level holds (ADR 0020 D8): the removals. Additions apply.
+_SUPERVISED_HELD_OPS = ("supersede", "retire")
 
-    A judgment the judge reads as binding (``accept_as_directive``) is held whatever the
-    contribution was proposed as, and so is any judgment that carries an append, publish,
-    supersede or retire op (ADR 0018 D5, D7). Context and decline are not."""
+
+def review_holds(judgment: Any, level: str = "manual") -> bool:  # noqa: ANN401
+    """Would this judgment be held at *level* (``supervised`` or ``manual``)?
+
+    ``manual`` (``human_review: 1``): a judgment the judge reads as binding
+    (``accept_as_directive``) is held whatever the contribution was proposed as, and so is any
+    judgment that carries an append, publish, supersede or retire op (ADR 0018 D5, D7). Context
+    and decline are not. ``supervised`` holds only a judgment that carries a supersede or retire
+    op: an addition still applies (ADR 0020 D8)."""
     if judgment.decision == "decline":
         return False
+    if level == "supervised":
+        return any(
+            op.op in _SUPERVISED_HELD_OPS for op in getattr(judgment, "directive_ops", None) or []
+        )
     return judgment.decision == "accept_as_directive" or any(
         op.op in _HELD_OPS for op in getattr(judgment, "directive_ops", None) or []
     )
@@ -108,6 +118,28 @@ def list_held(
                 request.requested_at,
                 f"retire {request.directive_id} ({request.kind}): {request.notice}",
                 requester=request.actor_session_id,
+            )
+        )
+    from strata import memory_settings as _ms  # noqa: PLC0415
+    from strata import notices as _notices  # noqa: PLC0415
+
+    overdue = {
+        row["item_id"]
+        for row in _notices.overdue_holds(
+            record_store, scope_id=scope_id, config_path=_ms.project_config_path(), now=now
+        )
+    }
+    for condense in record_store.list_held_condenses(scope_id=scope_id, disposition=HELD):
+        items.append(
+            HeldItem(
+                condense.id,
+                "condense",
+                condense.scope_id,
+                condense.created_at,
+                f"a condensed context of {condense.new_words} words (from {condense.old_words}) "
+                f"for the pending contribution(s) {', '.join(condense.contribution_ids)}: "
+                f"{condense.reason}"
+                + (" [ESCALATED: unacknowledged past the limit]" if condense.id in overdue else ""),
             )
         )
     items.sort(key=lambda item: _parse(item.held_at))
@@ -197,6 +229,7 @@ def approve(
     record_store: RecordStore,
     summary_store: SummaryStore,
     summary_max_words: int = 500,
+    scope_manager: Any = None,
 ) -> ReviewAct:
     """The operator approves a held item: an act, recorded as one (ADR 0018 D4).
 
@@ -204,6 +237,16 @@ def approve(
     after the mechanical re-check; the resulting directive is the scope's own. A failed check
     raises :class:`ReviewRefusal` and nothing changes. A directive that was superseded or
     retired while the item was held makes it lapse instead."""
+    if item_id.startswith("hc_"):
+        return approve_held_condense(
+            item_id,
+            operator=operator,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            scope_manager=scope_manager,
+            summary_max_words=summary_max_words,
+        ).act
     if item_id.startswith("rr_"):
         return _approve_request(
             item_id,
@@ -230,12 +273,25 @@ def reject(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    scope_manager: Any = None,
+    summary_max_words: int = 500,
 ) -> ReviewAct:
     """The operator rejects a held item. The reason is recorded and reaches the scope as
     evidence; nothing enters. A rejected item stays in the record."""
     if not (reason and reason.strip()):
         raise ValueError("A reject needs a reason.")
     reason = reason.strip()
+    if item_id.startswith("hc_"):
+        return reject_held_condense(
+            item_id,
+            reason,
+            operator=operator,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            scope_manager=scope_manager,
+            summary_max_words=summary_max_words,
+        ).act
     if item_id.startswith("rr_"):
         request = _held_request(item_id, record_store)
         with scope_lock(request.scope_id):
@@ -273,6 +329,14 @@ def _held_judgment(item_id: str, record_store: RecordStore):  # noqa: ANN202
     if judgment is None or contribution is None or judgment.disposition != HELD:
         raise ReviewRefusal(f"{item_id} is not a held item.")
     return judgment, contribution
+
+
+@dataclass(frozen=True)
+class _RequestOp:
+    """The one op a held session retirement request stands for, shaped like a judge op."""
+
+    op: str
+    contribution_id: str | None = None
 
 
 def _approve_request(
@@ -336,6 +400,14 @@ def _approve_request(
             summary_store=summary_store,
         )
         record_store.set_request_disposition(item_id, APPROVED)
+        _record_rule_changes(
+            record_store,
+            [_RequestOp("retire")],
+            scope_id=request.scope_id,
+            requester=request.scope_id,
+            contribution_id=None,
+            operator=operator,
+        )
         return record_store.append_review_act(  # the enactor
             item_id=item_id,
             scope_id=request.scope_id,
@@ -478,6 +550,14 @@ def _approve_judgment(
                 judged_contribution_ids=[contribution.id],
             )
         record_store.set_judgment_disposition(item_id, APPROVED)
+        _record_rule_changes(
+            record_store,
+            payload.directive_ops,
+            scope_id=scope.id,
+            requester=contribution.contributor.scope_id,
+            contribution_id=contribution.id,
+            operator=operator,
+        )
         return record_store.append_review_act(
             item_id=item_id,
             scope_id=scope.id,
@@ -486,6 +566,48 @@ def _approve_judgment(
             reason=how,
             directive_id=directive_id,
         )
+
+
+def _record_rule_changes(
+    record_store: RecordStore,
+    ops: Any,  # noqa: ANN401 — the held judgment's directive ops
+    *,
+    scope_id: str,
+    requester: str,
+    contribution_id: str | None,
+    operator: str,
+) -> None:
+    """Slice 5 (plan-1240 acceptance): an approval writes one ``rule_change`` row per op it
+    APPLIED, naming the scope that asked and the operator who approved. A lapse, a refusal and a
+    reject never reach this. Best effort: a metrics write never changes an approval."""
+    from strata import memory_settings, metrics  # noqa: PLC0415
+
+    try:
+        events = metrics.rule_change_events(
+            ops,
+            scope_id=scope_id,
+            requester_scope_of={},
+            default_requester=requester,
+            session_id=None,
+        )
+        events = [
+            replace(
+                event,
+                detail={
+                    **(event.detail or {}),
+                    "contribution_id": contribution_id,
+                    "approved_by": operator,
+                },
+            )
+            for event in events
+        ]
+        config = memory_settings.project_config_path()
+        record_store.record_metric_events(
+            events,
+            retention_days=memory_settings.read(config, memory_settings.METRICS_RETENTION_DAYS),
+        )
+    except Exception:  # noqa: BLE001
+        metrics.log_failure_once("rule_change rows of an approval", RuntimeError("write failed"))
 
 
 def _minted_id(payload: Any, contribution_id: str) -> str | None:
@@ -502,3 +624,170 @@ def _already_applied(contribution_id: str, record_store: RecordStore) -> bool:
     written, so "done" means exactly "this item's amendment was applied", whatever its ops were."""
     intent = record_store.intent_for_contribution(contribution_id)
     return intent is not None and intent.state == "done"
+
+
+# -- a held condense (1.24 slice 2c) -------------------------------------------------------------
+
+
+@dataclass
+class CondenseResolution:
+    """What resolving a held condense did: the review act, and one result per waiting contribution
+    (a ``ContributionOutcome``, or the ``JudgeUnavailable`` when its verdict attempt failed)."""
+
+    act: ReviewAct
+    outcomes: list[Any]
+
+
+def _held_condense(item_id: str, record_store: RecordStore):  # noqa: ANN202
+    held = record_store.get_held_condense(item_id)
+    if held is None or held.disposition != HELD:
+        raise ReviewRefusal(f"{item_id} is not a held condense.")
+    return held
+
+
+def show_held(item_id: str, *, record_store: RecordStore) -> dict[str, Any]:
+    """What the operator reads before acting on a held condense: the proposed text, its drop list
+    and why it was held."""
+    held = record_store.get_held_condense(item_id)
+    if held is None:
+        raise KeyError(f"{item_id} is not a held condense.")
+    return {
+        "id": held.id,
+        "kind": "condense",
+        "scope_id": held.scope_id,
+        "disposition": held.disposition,
+        "contribution_ids": held.contribution_ids,
+        "old_words": held.old_words,
+        "new_words": held.new_words,
+        "reason": held.reason,
+        "proposed_context": held.new_context,
+        "dropped_note_ids": held.dropped_note_ids,
+        "summary_version": held.summary_version,
+    }
+
+
+def _rejudge_waiting(
+    contribution_ids: list[str],
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    scope_manager: Any,
+    summary_max_words: int,
+) -> list[Any]:
+    from strata.app import JudgeUnavailable, rejudge_contribution  # noqa: PLC0415
+
+    results: list[Any] = []
+    for contribution_id in contribution_ids:
+        try:
+            results.append(
+                rejudge_contribution(
+                    contribution_id,
+                    fleet=fleet,
+                    record_store=record_store,
+                    summary_store=summary_store,
+                    scope_manager=scope_manager,
+                    summary_max_words=summary_max_words,
+                )
+            )
+        except JudgeUnavailable as exc:
+            results.append(exc)
+    return results
+
+
+def approve_held_condense(
+    item_id: str,
+    *,
+    operator: str,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    scope_manager: Any,
+    summary_max_words: int = 500,
+) -> CondenseResolution:
+    """Write the proposed context as an operator act, then IMMEDIATELY run the verdict for each
+    contribution it was for (the rejudge path: one verdict call, no condense, since the context
+    is now within budget). A refused approval changes nothing. A failed verdict leaves the
+    contribution pending with its named class; the approved context stays."""
+    if scope_manager is None:
+        raise ReviewRefusal("approving a held condense runs the verdict, which needs the judge.")
+    from strata.app import write_condensed_context  # noqa: PLC0415
+
+    held = _held_condense(item_id, record_store)
+    scope = fleet.get_scope(held.scope_id)
+    if scope is None:
+        raise ReviewRefusal(f"scope {held.scope_id} no longer exists.")
+    with scope_lock(held.scope_id):
+        current = summary_store.read(held.scope_id)
+        version = current.version if current is not None else 0
+        if current is None or version != held.summary_version:
+            raise ReviewRefusal(
+                f"{item_id} was proposed against summary version {held.summary_version}, but "
+                f"{held.scope_id} is now at version {version}. Do not approve it: reject it, and "
+                "the engine will retry with a fresh condense."
+            )
+        write_condensed_context(
+            scope=scope,
+            current=current,
+            new_context=held.new_context,
+            raw_lineage=held.lineage,
+            dropped=held.dropped_note_ids,
+            judged=held.contribution_ids,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            summary_max_words=summary_max_words,
+        )
+        record_store.set_held_condense_disposition(
+            item_id, APPROVED, note=f"approved by {operator}"
+        )
+        act = record_store.append_review_act(
+            item_id=item_id, scope_id=held.scope_id, action="approve", actor=operator
+        )
+    outcomes = _rejudge_waiting(
+        held.contribution_ids,
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+        scope_manager=scope_manager,
+        summary_max_words=summary_max_words,
+    )
+    return CondenseResolution(act, outcomes)
+
+
+def reject_held_condense(
+    item_id: str,
+    reason: str,
+    *,
+    operator: str,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    scope_manager: Any,
+    summary_max_words: int = 500,
+) -> CondenseResolution:
+    """Reject = retry: mark the row ``retried``, then IMMEDIATELY run a fresh attempt for each
+    waiting contribution (condense again, then the verdict). A new hold makes a new row."""
+    if not (reason and reason.strip()):
+        raise ValueError("A reject needs a reason.")
+    if scope_manager is None:
+        raise ReviewRefusal("retrying a held condense runs the judge, which is not available.")
+    held = _held_condense(item_id, record_store)
+    with scope_lock(held.scope_id):
+        record_store.set_held_condense_disposition(item_id, "retried", note=reason.strip())
+        act = record_store.append_review_act(
+            item_id=item_id,
+            scope_id=held.scope_id,
+            action="reject",
+            actor=operator,
+            reason=reason.strip(),
+        )
+    outcomes = _rejudge_waiting(
+        held.contribution_ids,
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+        scope_manager=scope_manager,
+        summary_max_words=summary_max_words,
+    )
+    return CondenseResolution(act, outcomes)

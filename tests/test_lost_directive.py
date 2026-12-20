@@ -70,22 +70,47 @@ UNCHANGED_ROWS = [
     ("pub(old)+sup", D, ["NEW"], 2, 3),
     ("sup+append", D, ["NEW"], 1, 2),
     ("pub(old)", D, ["NEW"], 1, 2),
-    ("none", D, ["OLD"], 1, 2),  # out of scope: pinned as it is today
+    ("none", D, ["OLD"], 2, 2),  # 1m (D11): single path re-asks the empty admit, then declines
     ("retire only", D, [], 1, 2),  # out of scope: pinned as it is today
 ]
 REMOVALS = {"NEW": 1, "OLD": 0, "OLD,NEW": 0, "": 1}
 
 
-def _run(tmp_path: Path, path: str, kind: str, verdict: str) -> tuple[World, dict]:
+def _run(
+    tmp_path: Path, path: str, kind: str, verdict: str, name_removal: bool = False
+) -> tuple[World, dict]:
     w = World(tmp_path)
     w.seed()
     ops = _ops(kind, w)
     if path == "single":
-        return w, w.single(ops, verdict)
+        return w, w.single(ops, verdict, name_removal=name_removal)
     return w, w.batch(
         [(NEW_TEXT, verdict), (OTHER_TEXT, C)],
         lambda ids: [dict(op, contribution_id=ids[0]) for op in ops],
+        name_removal=name_removal,
     )
+
+
+# ADR 0020 D1: a removal stands only when the contribution names the directive. The rows below
+# ask for a removal and expect it to be applied, so their contribution names the old directive
+# (name_removal=True). Every other row is unchanged: it names nothing, as before.
+NAMED_LOST_ROWS = {("sup+pub(old)", D), ("ret+pub(old)", D), ("sup+pub(unknown)", D)}
+NAMED_UNCHANGED_ROWS = {
+    ("pub(old)", C),
+    ("sup+append", C),
+    ("pub(old)+sup", D),
+    ("sup+append", D),
+    ("pub(old)", D),
+    ("retire only", D),
+}
+NAMED_TWO_OPS_ROWS = {
+    ("pub(old)+pub2(old)", D),
+    ("sup+append+pub2(old)", D),
+    ("sup+pub(old)+append", D),
+    ("pub(old)+pub2(old)", C),
+    ("sup+append+pub2(old)", C),
+    ("sup+pub(old)+append", C),
+}
 
 
 @pytest.mark.parametrize("path", ["single", "batch"])
@@ -93,7 +118,7 @@ def _run(tmp_path: Path, path: str, kind: str, verdict: str) -> tuple[World, dic
 def test_a_replacement_is_never_lost(
     tmp_path, path, kind, verdict, left, single_calls, batch_calls
 ):
-    w, seen = _run(tmp_path, path, kind, verdict)
+    w, seen = _run(tmp_path, path, kind, verdict, (kind, verdict) in NAMED_LOST_ROWS)
     assert seen["directives"] == left
     assert seen["decisions"][0] == verdict
     assert seen["judge_calls"] == (single_calls if path == "single" else batch_calls)
@@ -119,7 +144,7 @@ def test_a_replacement_is_never_lost(
 def test_what_worked_or_was_refused_before_is_unchanged(
     tmp_path, path, kind, verdict, left, single_calls, batch_calls
 ):
-    w, seen = _run(tmp_path, path, kind, verdict)
+    w, seen = _run(tmp_path, path, kind, verdict, (kind, verdict) in NAMED_UNCHANGED_ROWS)
     assert seen["directives"] == left
     assert seen["judge_calls"] == (single_calls if path == "single" else batch_calls)
     assert STORED.format(x=UNKNOWN) not in seen["notes"][0]
@@ -153,7 +178,7 @@ def test_the_re_ask_that_returns_a_correct_answer_is_still_used(tmp_path):
     w.seed()
     wrong = single_reply(D, [w.publish(UNKNOWN)])
     right = single_reply(D, [w.publish(w.old)])
-    seen = w.single([], replies=[wrong, right])
+    seen = w.single([], replies=[wrong, right], name_removal=True)
     assert seen["judge_calls"] == 2
     assert seen["directives"] == ["NEW"] and seen["journal_removals"] == 1
     assert STORED.format(x=UNKNOWN) not in seen["notes"][0] and DROPPED not in seen["notes"][0]
@@ -186,6 +211,7 @@ def test_two_members_one_supersedes_x_and_the_other_publishes_over_x(tmp_path):
                 "contribution_id": ids[1],
             },
         ],
+        name_removal=True,
     )
     # two members, one removal: the second member's directive is stored, nothing is lost
     assert sorted(seen["directives"]) == sorted(["NEW", "OTHER"]) or "OTHER" in seen["directives"]
@@ -246,7 +272,7 @@ TWO_OPS_UNCHANGED = [
 @pytest.mark.parametrize("path", ["single", "batch"])
 @pytest.mark.parametrize(("kind", "verdict", "left"), TWO_OPS_UNCHANGED)
 def test_two_operations_of_one_kind_are_treated_as_before(tmp_path, path, kind, verdict, left):
-    w, seen = _run(tmp_path, path, kind, verdict)
+    w, seen = _run(tmp_path, path, kind, verdict, (kind, verdict) in NAMED_TWO_OPS_ROWS)
     assert seen["directives"] == left
     note = seen["notes"][0]
     assert STORED.format(x=UNKNOWN) not in note
@@ -258,7 +284,9 @@ def test_two_operations_of_one_kind_are_treated_as_before(tmp_path, path, kind, 
 
 @pytest.mark.parametrize("path", ["single", "batch"])
 def test_a_directive_verdict_with_every_removal_named_three_times_loses_nothing(tmp_path, path):
-    w, seen = _run(tmp_path, path, "ret+sup+pub(old)", D)  # was LOST on the old build
+    w, seen = _run(
+        tmp_path, path, "ret+sup+pub(old)", D, name_removal=True
+    )  # LOST on the old build
     assert seen["directives"] == ["NEW"]
     assert seen["journal_removals"] == 1 and seen["change_event_removals"] == 1
     w.close()

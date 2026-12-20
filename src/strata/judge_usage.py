@@ -22,6 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from strata import alerts as _alerts
+
 _logger = logging.getLogger(__name__)
 
 _OVERFLOW_MARK = "over the BUDGET"
@@ -37,6 +39,7 @@ _GATED_KINDS = frozenset(
         "publication",
         "bootstrap",
         "drafter",
+        "condense",
         "doctor_probe",
     }
 )
@@ -54,6 +57,8 @@ _FIRST_KIND = {
     "submit_publication_judgment": "publication",
     "submit_bootstrap_publication": "bootstrap",
     "record_freshness_verdict": "drafter",
+    "submit_condensed_context": "condense",
+    "submit_review_findings": "review_pass",
 }
 
 _FOLLOW_KIND = {
@@ -61,6 +66,9 @@ _FOLLOW_KIND = {
     "submit_batch_judgment": "batch_corrective_reask",
 }
 
+_NOTHING_STORED_MARK = "You admitted this contribution but your answer stores nothing"
+_INVENTED_REASK_MARK = "You attributed this to "
+_CITED_REASK_MARK = "so it is not uncited. Judge it as usual"
 _ECHO_MATCH_MARK = "The engine matched the admitted text to operator directive"
 _CITED_MARK = "Your reasoning cites operator directive"
 _SCOPE_MARK = "SCOPE: "
@@ -169,33 +177,147 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
     if _is_follow_up(messages) and tool in _FOLLOW_KIND:
         if _is_overflow(messages):
             return "condensation" if tool == "submit_judgment" else "batch_condensation"
+        if _last_user_has(messages, _NOTHING_STORED_MARK):
+            return "admit_nothing_stored_reask"
+        if _last_user_has(messages, _INVENTED_REASK_MARK):
+            return "invented_attribution_reask"
+        if _is_cited_decline_reask(messages):
+            return "cited_decline_reask"
         if _is_echo_only_recheck(messages):
             return "attribution_echo_recheck"
         return _FOLLOW_KIND[tool]
     return _FIRST_KIND.get(tool, tool)
 
 
-def metered_messages_create(client: Any, kwargs: dict[str, Any], *, provider: str | None) -> Any:
+def metered_messages_create(
+    client: Any,
+    kwargs: dict[str, Any],
+    *,
+    provider: str | None,
+    retry_max_tokens: int | None = None,
+    events: list[Any] | None = None,
+    scope_id: str | None = None,
+    call_log: list[dict[str, Any]] | None = None,
+) -> Any:
     """Pin, enforce the cap, call the model, and record usage.
 
     *kwargs* is the request the caller already built. This function does not
     add a field to it. The provider pin is the only mutation, and only when
     a pin applies — the same as :func:`strata.settings.apply_provider_pin`.
+
+    With *retry_max_tokens* given (every judge call; ``strata doctor``'s one-token probe omits it
+    and is exempt) a response cut off at the output limit (``stop_reason == "max_tokens"``) is
+    repeated ONCE with that limit, the same request otherwise; a second cut-off, or a request
+    already at the limit (or a limit of 0), raises :class:`JudgeOutputTruncated`. *events*
+    collects the ``judge_output_truncated`` / ``judge_retry_higher_limit`` metric rows.
     """
+    from strata.metrics import MetricEvent  # noqa: PLC0415
     from strata.settings import apply_provider_pin  # noqa: PLC0415
 
     apply_provider_pin(kwargs, provider=provider, client=client)
     kind = call_kind_from_request(kwargs)
-    if kind_is_gated(kind):
-        _enforce_daily_cap()
-    started = time.perf_counter()
-    try:
-        response = client.messages.create(**kwargs)
-    except Exception:
-        _safe_record(kwargs, kind, response=None, latency_ms=_elapsed_ms(started))
-        raise
-    _safe_record(kwargs, kind, response=response, latency_ms=_elapsed_ms(started))
-    return response
+
+    def once(request: dict[str, Any]) -> Any:
+        if kind_is_gated(kind):
+            _enforce_daily_cap(request)
+        started = time.perf_counter()
+        try:
+            response = client.messages.create(**request)
+        except Exception:
+            _safe_record(request, kind, response=None, latency_ms=_elapsed_ms(started))
+            if call_log is not None:
+                call_log.append({"input_tokens": 0, "output_tokens": 0, "stop_reason": "error"})
+            raise
+        _safe_record(request, kind, response=response, latency_ms=_elapsed_ms(started))
+        if call_log is not None:
+            stop = getattr(response, "stop_reason", None)
+            call_log.append(
+                {
+                    "input_tokens": _usage_tokens(response, "input_tokens") or 0,
+                    "output_tokens": _usage_tokens(response, "output_tokens") or 0,
+                    "stop_reason": stop if isinstance(stop, str) else None,
+                }
+            )
+        return response
+
+    response = once(kwargs)
+    if retry_max_tokens is None or not response_truncated(response):
+        return response
+
+    asked = int(kwargs.get("max_tokens") or 0)
+    retry = retry_max_tokens > 0 and asked < retry_max_tokens
+
+    def note(kind_: str, **detail: Any) -> None:
+        if events is not None:
+            events.append(MetricEvent(kind_, scope_id=scope_id, detail=detail))
+
+    note(
+        "judge_output_truncated",
+        call_kind=kind,
+        max_tokens=asked,
+        output_tokens=_usage_tokens(response, "output_tokens"),
+        input_tokens=_usage_tokens(response, "input_tokens"),
+        retried=retry,
+    )
+    if not retry:
+        raise JudgeOutputTruncated(asked)
+    second = once({**kwargs, "max_tokens": retry_max_tokens})
+    cut_again = response_truncated(second)
+    note(
+        "judge_retry_higher_limit",
+        call_kind=kind,
+        max_tokens=retry_max_tokens,
+        succeeded=not cut_again,
+    )
+    if cut_again:
+        raise JudgeOutputTruncated(retry_max_tokens)
+    return second
+
+
+def create_with_truncation_retry(
+    client: Any,
+    kwargs: dict[str, Any],
+    *,
+    provider: str | None,
+    retry_max_tokens: int,
+    events: list[Any] | None = None,
+    scope_id: str | None = None,
+    call_log: list[dict[str, Any]] | None = None,
+) -> Any:
+    """:func:`metered_messages_create` with the truncation retry on (see there)."""
+    return metered_messages_create(
+        client,
+        kwargs,
+        provider=provider,
+        retry_max_tokens=retry_max_tokens,
+        events=events,
+        scope_id=scope_id,
+        call_log=call_log,
+    )
+
+
+class JudgeOutputTruncated(Exception):
+    """The judge's answer was cut off at the output limit, also after one retry at the higher
+    limit (or no retry applies). Deliberately NOT a ``ValueError``: no parse or protocol re-ask
+    catches it, so a half-written answer is never read as one. The contribution stays pending."""
+
+    def __init__(self, max_tokens: int) -> None:
+        self.max_tokens = max_tokens
+        super().__init__(
+            f"The judge's answer was cut off at the output limit ({max_tokens} tokens) twice; "
+            "nothing was applied."
+        )
+
+
+def response_truncated(response: Any) -> bool:
+    """Whether *response* stopped because it hit the output limit (``stop_reason == "max_tokens"``).
+    Native Anthropic and OpenRouter-served responses both report it through the SDK."""
+    return getattr(response, "stop_reason", None) == "max_tokens"
+
+
+def _usage_tokens(response: Any, name: str) -> int | None:
+    value = getattr(getattr(response, "usage", None), name, None)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def judge_usage_report(
@@ -412,7 +534,7 @@ def _load_rows(
         return []
 
 
-def _enforce_daily_cap() -> None:
+def _enforce_daily_cap(request: dict[str, Any] | None = None) -> None:
     cap = configured_daily_token_cap()
     if cap is None:
         return
@@ -420,7 +542,32 @@ def _enforce_daily_cap() -> None:
     today = tokens_today(db_path)
     used = today["input_tokens"] + today["output_tokens"]
     if used >= cap:
+        _record_cap_reached(db_path, request, used, cap)
         raise JudgeDailyCapReached(used, cap)
+
+
+def _record_cap_reached(
+    db_path: str | None, request: dict[str, Any] | None, used: int, cap: int
+) -> None:
+    """One ``daily_token_cap_reached`` row (slice 2b). Fleet-wide: it never counts toward a scope's
+    memory_health. Best-effort: recording never changes the refusal."""
+    if not db_path:
+        return
+    try:
+        scope_id = _scope_and_contribution(request)[0] if request else None
+        conn = sqlite3.connect(db_path)
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT INTO metrics_events (kind, scope_id, value, detail) "
+                    "VALUES (?, ?, 1, ?)",
+                    ("daily_token_cap_reached", scope_id, json.dumps({"used": used, "cap": cap})),
+                )
+            _alerts.on_daily_cap(conn, used, cap)  # one fleet-wide operator alert
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 — a metric never changes the refusal
+        _logger.warning("daily_token_cap_reached row was not recorded", exc_info=True)
 
 
 def _safe_record(
@@ -562,6 +709,21 @@ def _is_echo_only_recheck(messages: list[Any]) -> bool:
         if isinstance(message, dict) and message.get("role") == "user":
             text = _content_text(message.get("content"))
             return _ECHO_MATCH_MARK in text and _CITED_MARK not in text
+    return False
+
+
+def _last_user_has(messages: list[Any], mark: str) -> bool:
+    for message in reversed(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            return mark in _content_text(message.get("content"))
+    return False
+
+
+def _is_cited_decline_reask(messages: list[Any]) -> bool:
+    """The slice 1i re-ask: the judge declined a contribution that cites the directive."""
+    for message in reversed(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            return _CITED_REASK_MARK in _content_text(message.get("content"))
     return False
 
 

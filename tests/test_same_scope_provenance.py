@@ -197,6 +197,7 @@ def test_bound_append_supersede_and_retire_each_carry_the_exact_line(client: Tes
             "new_context": "Retries are no longer capped here.",
         },
         content="Retire the retry cap; the retry layer was removed.",
+        supersedes=second,
         then=({"kind": "unrelated", "inherited_id": second, "reasoning": "r"},),
     )
     assert notes == (
@@ -303,7 +304,9 @@ def test_a_refresh_is_not_given_the_line() -> None:
         new_contribution=NEW_CONTRIBUTION,
         mode="input_change_refresh",
     )
-    assert judgment.retired_directive_ids == [EXISTING_DIRECTIVE.id]
+    # ADR 0020 D1: a refresh never removes a directive; the removal is filed as a proposal.
+    assert judgment.retired_directive_ids == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [EXISTING_DIRECTIVE.id]
     assert judgment.position_provenance is None
     assert "[Engine:" not in judgment.record_notes
 
@@ -381,9 +384,15 @@ def test_batch_member_accepted_without_own_ops_gets_no_line() -> None:
 
     judgment = _judge_batch(mock_client)
 
+    # 1m / ADR 0020 D11: the engine now notes a batch member admitted with nothing stored; the
+    # member still gets no same-scope provenance line (asserted on the engine's own format below).
     assert judgment.record_notes_for(SECOND_CONTRIBUTION.id) == (
-        "[accept_as_directive; no ops] also enforceable"
+        "[accept_as_directive; no ops] also enforceable "
+        f"[Engine: admitted with nothing stored: {SECOND_CONTRIBUTION.id}.]"
     )
+    marker = _provenance_line(NEW_CONTRIBUTION.contributor, "x").partition(" by ")[0]
+    assert marker not in judgment.record_notes_for(SECOND_CONTRIBUTION.id)
+    assert marker in judgment.record_notes_for(NEW_CONTRIBUTION.id)  # the check bites
 
 
 # ---------------------------------------------------------------------------
@@ -398,12 +407,12 @@ _PROMPT_LINE = (
 
 # sha256 of the judge inputs captured at 3180f1f, before this change, for the
 # same fixed scenarios built below.
-_OLD_SYSTEM_PROMPT_SHA = "d3fe4f63e224c647ec14668271a3ad32cc8e3f9b611938652c9875256da445a4"
-_OLD_BATCH_SYSTEM_PROMPT_SHA = "13cc43564015d1278423a326b9db71294dbc1387203a53117285755dc583abeb"
-_SINGLE_MESSAGES_SHA = "e9bb0459c9cd61259246ce0cf80feb32ac473b62d8da455b809b8f1f9914f315"
-_SINGLE_TOOLS_SHA = "55d1986cbfc6b79e209324d0758465f82a9cae4b63a4f20b9eaaa16f96ba7eef"
-_BATCH_MESSAGES_SHA = "bbf322a8733cefbe98a9d1edf43eba8e0ee1953071fffd6cca8be10a07049688"
-_BATCH_TOOLS_SHA = "68254dcb666c6bafb457d954b94a1e1b18e909874f460207b354374a7da92922"
+_OLD_SYSTEM_PROMPT_SHA = "065766e3a5cb98e8c0b1d4687aca7c591d5df882e346840fcadb0beb05e0077e"
+_OLD_BATCH_SYSTEM_PROMPT_SHA = "7f0967825010f914b7345477b263ffa8ff9cf950e98fa2078611b5a972ee3876"
+_SINGLE_MESSAGES_SHA = "2811dd115bc6cb84b1a41509bd12bf42377033bc3c82885fc933023f0a0969f6"
+_SINGLE_TOOLS_SHA = "d5b9fce3efbf6ebfd72ecde18af80e1e722f93751582306b191cb0a3e2baa0ff"
+_BATCH_MESSAGES_SHA = "010a0864a8aa95f9f7f07c7d93e66b903b96c58c83a6314524d56702b7a6bd54"
+_BATCH_TOOLS_SHA = "11e58d86f1c7fa2a43d64728cd1cddb228656a81dd541485698391bc57cb15d0"
 
 
 def _sha(text: str) -> str:
@@ -474,8 +483,8 @@ def test_batch_judge_call_inputs_are_unchanged_except_the_system_prompt() -> Non
 # ---------------------------------------------------------------------------
 
 # sha256 of the `messages` sent for the window scenario below, captured at 3180f1f.
-_WINDOW_SINGLE_MESSAGES_SHA = "02de059d0240dd0a03b2933a5e87a399d7264a37fd79691cf0cbd45fd19d566c"
-_WINDOW_BATCH_MESSAGES_SHA = "7a68852d21313a113a31b389a238ee6fb67811e7810112c0448a1c7ecf402e42"
+_WINDOW_SINGLE_MESSAGES_SHA = "aa110566f961220bee2390f17b896246d1aade2a87a0ccc7e44d58ad0095543e"
+_WINDOW_BATCH_MESSAGES_SHA = "2c3b05c0624f8843430bc7943a371e235b6f6bfd7bd8df5b0e162941accda194"
 
 
 def _window_after_a_bound_change() -> tuple[list[RecentContribution], object, str]:

@@ -69,7 +69,14 @@ def _retire_answer(target: str, evidence: str | None) -> dict:
     }
 
 
-def _run(world, answer: dict, *, fulfils: str | None, scope_id: str = "g_org"):  # noqa: ANN001, ANN202
+def _run(  # noqa: ANN202
+    world,  # noqa: ANN001
+    answer: dict,
+    *,
+    fulfils: str | None,
+    scope_id: str = "g_org",
+    supersedes: str | None = None,
+):
     fleet, store, summaries = world
     scope = fleet.get_scope(scope_id)
     return run_contribution(
@@ -78,7 +85,7 @@ def _run(world, answer: dict, *, fulfils: str | None, scope_id: str = "g_org"): 
         content="The audit closed on 9 November.",
         proposed_classification="directive",
         subject=None,
-        supersedes=None,
+        supersedes=supersedes,
         contributor=ContributorRef(
             scope_id=scope_id, skill=None, session_id=f"s_{scope_id}", ts="2026-11-10T12:00:00Z"
         ),
@@ -143,7 +150,15 @@ def test_the_op_is_dropped_and_the_directive_stands(world, case, fulfils, eviden
 
 def test_a_judged_retire_of_a_directive_without_a_condition_retires_as_before(world) -> None:  # noqa: ANN001
     _set_judged(world, "c_tokens")  # c_suite has no end condition
-    _run(world, _retire_answer("c_suite", "no longer true"), fulfils=None)
+    # ADR 0020 D1: the contribution names c_suite. A name is a foreign key to a contribution, and
+    # this world seeds its directives straight into the summary, so give c_suite its row.
+    world[1]._conn.execute(
+        "INSERT OR IGNORE INTO contributions (id, scope_id, content, proposed_classification, "
+        "subject, contributor_scope_id, contributor_session_id, contributor_ts) "
+        "VALUES ('c_suite', 'g_org', 'seeded', 'directive', 'seed', 'g_org', 's_seed', 't')"
+    )
+    world[1]._conn.commit()
+    _run(world, _retire_answer("c_suite", "no longer true"), fulfils=None, supersedes="c_suite")
 
     assert "c_suite" not in _org_ids(world)
     (retirement,) = world[1].list_retirements(scope_id="g_org")

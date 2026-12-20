@@ -75,7 +75,13 @@ from mcp.types import (
 )
 from pydantic import BaseModel, Field
 
+from strata import alerts as _alerts
 from strata import binding_persist
+from strata import memory_settings as _memory_settings
+from strata import metrics as _metrics
+from strata import notices as _notices
+from strata import pending as _pending
+from strata import review_pass as _review_pass
 from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
 from strata.locks import configure_lock_dir
@@ -2548,6 +2554,7 @@ async def strata_contribute(
     adopted_from: str | None = None,
     ends: dict[str, object] | None = None,
     fulfils: str | None = None,
+    answers_pending: str | None = None,
 ) -> dict:
     """Submit a contribution to a scope's scope-manager for judgment.
 
@@ -2618,6 +2625,13 @@ async def strata_contribute(
             Meaningful only when ``proposed_classification`` is ``directive``.
         fulfils: Optional id of a directive with a judged end condition that
             this contribution is evidence for.
+        answers_pending: Optional id of an item in the ``pending`` list at the
+            top of your perspective (a declined contribution, or an admit that
+            stored nothing): this contribution answers it. The item is marked
+            ``resubmitted`` when this contribution is recorded, judged or not;
+            the new contribution has its own lifecycle. Only a session bound to
+            the scope the item concerns can answer it. Old callers omit it and
+            nothing changes.
 
     a release-only contribution with supersedes is answered `retire`.
     use `strata_retire` to retire your own directive.
@@ -2658,6 +2672,11 @@ async def strata_contribute(
     # surfaces (this tool and POST /contribute) call — never a second copy to drift.
     from strata.app import validate_acted_on, validate_adopted_from  # noqa: PLC0415
 
+    if answers_pending is not None:
+        try:
+            _pending.check_answers_pending(_record_store, answers_pending, agent_scope=agent_scope)
+        except _pending.PendingRefused as exc:
+            raise RuntimeError(str(exc)) from exc
     validate_adopted_from(
         _record_store,
         adopted_from=adopted_from,
@@ -2728,6 +2747,15 @@ async def strata_contribute(
         # contribution id and route the retry to strata_rejudge — calling
         # strata_contribute again would duplicate the contribution. It was still
         # submitted: the session did write back.
+        if answers_pending is not None:
+            _pending.resolve_resubmitted(
+                _record_store,
+                answers_pending,
+                new_contribution_id=exc.contribution_id,
+                agent_scope=agent_scope,
+                session_id=agent_session_id,
+                config_path=_memory_settings.project_config_path(),
+            )
         _record_submitted_contribution()
         raise RuntimeError(
             f"Scope-manager judgment failed ({exc.error_class}): {exc}. "
@@ -2737,6 +2765,16 @@ async def strata_contribute(
             "call strata_contribute again, which would duplicate it."
         ) from exc
 
+    if answers_pending is not None:
+        _pending.resolve_resubmitted(
+            _record_store,
+            answers_pending,
+            new_contribution_id=outcome.contribution_id,
+            decision=outcome.decision,
+            agent_scope=agent_scope,
+            session_id=agent_session_id,
+            config_path=_memory_settings.project_config_path(),
+        )
     # Write-back (M2): any verdict is a submission. Asymmetry release valve
     # (#110): only an accepted contribution resets the read/contribute gap.
     _record_submitted_contribution()
@@ -2775,6 +2813,49 @@ async def strata_contribute(
     if label_notes:
         result["label_note"] = " ".join(label_notes)
     return _attach_fleet_notice(result)
+
+
+# ---------------------------------------------------------------------------
+# Tool: strata_dismiss_pending (slice 3, ADR 0020 D2)
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+@_with_read_signal
+async def strata_dismiss_pending(item_id: str, reason: str) -> dict:
+    """Dismiss an item in the ``pending`` list at the top of your perspective.
+
+    Works on a ``declined`` or ``not_stored`` item (``pn_...``) and on a
+    ``suggested_wording`` item (``dp_...``). A ``retire_proposal`` is handled
+    with ``strata_dismiss_candidate`` or ``strata_retire``; a ``held_review``
+    waits for the operator and is not yours to dismiss.
+
+    Args:
+        item_id: The item's ``id`` from the ``pending`` list.
+        reason: REQUIRED. Why you are dismissing it; kept with the item.
+
+    Only a session bound to the scope the item concerns can dismiss it.
+
+    Returns:
+        ``{item_id, state: "dismissed", kind}``.
+
+    Raises:
+        RuntimeError: no reason, an unknown item, an item of another scope, an item
+            that is already handled, or a kind this tool does not handle.
+    """
+    await _require_bound_or_elicit()
+    agent_scope, agent_session_id = _AGENT_SCOPE, _AGENT_SESSION_ID
+    try:
+        return _pending.dismiss_pending(
+            _record_store,
+            item_id,
+            reason,
+            agent_scope=agent_scope,
+            session_id=agent_session_id,
+            config_path=_memory_settings.project_config_path(),
+        )
+    except _pending.PendingRefused as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 _RE_ASK_FAILED = "re-ask failed ("
@@ -2879,6 +2960,61 @@ async def strata_retire(
             ),
         }
     return {**retirement_notice(retirement), "directive_id": directive_id}
+
+
+# ---------------------------------------------------------------------------
+# Tool: strata_restore_directive
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+@_with_read_signal
+async def strata_restore_directive(directive_id: str, reason: str) -> dict:
+    """Restore a directive of this session's own scope that was retired, under its ORIGINAL id
+    and bytes.
+
+    Only the scope that issued the directive may restore it (a session bound to it, or the
+    operator through the CLI). The same mechanical checks an addition meets apply, the
+    inherited-conflict check included: a conflict refuses, with the reason, and nothing is
+    written. A directive that was superseded is not restored (act on its superseder). The
+    readers the retirement told get a ``directive_restored`` notice. This tool takes no scope
+    and no actor: both come from the session binding.
+
+    Args:
+        directive_id: The id of the retired directive.
+        reason: Why it is restored.
+
+    Raises:
+        RuntimeError: ``RestoreNotAuthority`` for a session of any other scope; a refusal
+            (unknown, not retired, superseded, conflict) with its reason. Nothing is written.
+    """
+    await _require_bound_or_elicit()
+    actor = _bound_actor()
+    fleet = _load_fleet()
+    from strata.forgetting import (  # noqa: PLC0415
+        RestoreNeedsOperator,
+        RestoreNotAuthority,
+        RestoreRefused,
+        restore_directive,
+    )
+
+    try:
+        done = restore_directive(
+            directive_id,
+            reason,
+            actor,
+            fleet=fleet,
+            record_store=_record_store,
+            summary_store=_summary_store,
+        )
+    except (RestoreNotAuthority, RestoreNeedsOperator, RestoreRefused, ValueError) as exc:
+        raise RuntimeError(str(exc)) from exc
+    return {
+        "directive_id": done.directive_id,
+        "scope_id": done.scope_id,
+        "restored": True,
+        "message": f"{done.directive_id} is restored; the readers its retirement told are told.",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -3656,6 +3792,15 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
         # drain has just made these processed.
         just_processed=drained,
     )
+    # D15 (slice 2): the words of ancestor directives this read showed. Best-effort, outside any
+    # scope lock, capped wait: a locked or missing metrics table never changes the perspective.
+    _metrics.record_read_metrics(
+        _record_store,
+        perspective,
+        scope_id=scope_id,
+        session_id=_AGENT_SESSION_ID,
+        config_path=_memory_settings.project_config_path(),
+    )
     # Issue #197: a self-notice — the scope's own retraction — is composed
     # until a read delivers it, and this read just did. Only the notices
     # actually composed are stamped, and only when the READER is the scope
@@ -3665,6 +3810,16 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
         _record_store.mark_self_notices_shown(
             scope_id=scope_id,
             contribution_ids=[e["contribution_id"] for e in perspective["input_changes"]],
+        )
+    # Slice 4 (ADR 0020 D9): the read that DELIVERS a retire / supersede / restore notice is its
+    # acknowledgement, written for the server-derived session id. Best effort, blocks nothing.
+    if scope_id == _AGENT_SCOPE:
+        _notices.record_deliveries(
+            _record_store,
+            perspective,
+            scope_id=scope_id,
+            session_id=_AGENT_SESSION_ID,
+            config_path=_memory_settings.project_config_path(),
         )
     # What the drain could NOT bring up to date (ADR 0014 D6). Present only
     # when non-zero — the same discipline `fleet_notice` and `unbound_notice`
@@ -3679,7 +3834,35 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
         (layer for layer in perspective["layers"] if layer["relation"] == "self"), None
     )
     context_items = None if self_layer is None else self_layer.get("context_items")
-    return _attach_nudge(_take_restored_notice(perspective), context_items=context_items)
+    # Slice 3 (ADR 0020 D2): ONE pending list, FIRST in the perspective, every session, until each
+    # item is handled. Absent when nothing is pending, so a quiet scope's perspective is byte for
+    # byte what it always was. Only the scope's own session is the audience: an entitled ancestor
+    # looking in neither sees the list nor counts as having been shown it.
+    result = _attach_nudge(_take_restored_notice(perspective), context_items=context_items)
+    if scope_id == _AGENT_SCOPE:
+        _pending.apply_flagged(result, _pending.flagged_marks(_record_store, scope_id))
+        block = _pending.build_pending(
+            _record_store,
+            scope_id,
+            session_id=_AGENT_SESSION_ID,
+            config_path=_memory_settings.project_config_path(),
+            directive_content=_pending.self_directive_content(result),
+        )
+        result = _pending.with_pending_first(result, block)
+    # Slice 5a (ADR 0020 D10): the alerts banner, FIRST (before `pending`), for the scopes that
+    # carry it. A read is an engine event: the time triggers are evaluated here, rate limited.
+    _alerts.on_engine_event(_record_store)
+    if scope_id == _AGENT_SCOPE:
+        result = _alerts.with_alerts_first(
+            result, _alerts.banner_block(_record_store, fleet, scope_id)
+        )
+    # Slice 6 (ADR 0020 D5): the review pass's open reports for THIS scope, as a block that is
+    # absent when there are none. Only the scope's own session is the audience.
+    if scope_id == _AGENT_SCOPE:
+        reports = _review_pass.reports_block(_record_store, scope_id, deliver=True)
+        if reports is not None:
+            result = {**result, "review_reports": reports}
+    return result
 
 
 # ---------------------------------------------------------------------------

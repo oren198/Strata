@@ -67,6 +67,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from strata import memory_settings as _memory_settings
+
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
     from strata.record_store import RecordStore
@@ -942,6 +944,170 @@ def cmd_stats_forgetting(args: argparse.Namespace) -> int:
         print(json.dumps(report))
     else:
         print(format_forgetting_metrics(report))
+    return 0
+
+
+def cmd_stats_memory(args: argparse.Namespace) -> int:
+    """``strata stats memory`` — the memory metrics rows and the open own-directive size alerts.
+
+    Read-only. Per-kind totals over ``--since`` days, plus the scopes whose own directives are
+    above a size level right now (the alerts are visible here only, until the digest, slice 5)."""
+    import json
+
+    from strata.metrics import format_memory_report, memory_report  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if args.scope is not None and stores.fleet_config.get_scope(args.scope) is None:
+            print(f"Scope not found: {args.scope}", file=sys.stderr)
+            return 1
+        report = memory_report(stores.record_store, since_days=args.since, scope_id=args.scope)
+        report["automation"] = stores.fleet_config.automation
+    print(
+        json.dumps(report, indent=2)
+        if args.json
+        else f"{format_memory_report(report)}\n\nFleet automation level: {report['automation']}"
+    )
+    return 0
+
+
+def cmd_review_pass(args: argparse.Namespace) -> int:
+    """``strata review-pass [--scope S ...] [--no-judge] [--json]`` and the operator switch
+    ``enable [--every N] | disable | status`` (ADR 0020 D3).
+
+    The pass flags and never deletes. It is always runnable, enabled or not: the switch only
+    governs the counter that starts it after every Nth judgment."""
+    import json
+
+    from strata import review_pass as _rp  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    sub_cmd = getattr(args, "review_pass_command", None)
+    with stores:
+        if sub_cmd in ("enable", "disable"):
+            every = getattr(args, "every", None)
+            if every is not None and every < 1:
+                print("--every must be at least 1.", file=sys.stderr)
+                return 1
+            path = _memory_settings.project_config_path()
+            if path is None:
+                print(
+                    "No .strata/config.toml found: the pass settings live there. Run this from "
+                    "your project, or create .strata/config.toml first (strata init writes one "
+                    "with db, fleet_yaml and summaries_dir; a file with only [review_pass] "
+                    "would break the project, so none is created here).",
+                    file=sys.stderr,
+                )
+                return 1
+            _rp.set_switch(path, enabled=sub_cmd == "enable", every=every)
+            _rp.record_act(stores.record_store, sub_cmd, every if sub_cmd == "enable" else None)
+            print(f"Review pass {sub_cmd}d in {path}.")
+            return 0
+        if sub_cmd == "reports":
+            if not _rp.dismiss_report(stores.record_store, args.report_id, reason=args.reason):
+                print(
+                    f"No open report {args.report_id!r} (or the reason was empty).",
+                    file=sys.stderr,
+                )
+                return 1
+            print(f"Report {args.report_id} dismissed.")
+            return 0
+        if sub_cmd == "status":
+            info = _rp.status(
+                stores.record_store, config_path=_memory_settings.project_config_path()
+            )
+            if args.json:
+                print(json.dumps(info, indent=2))
+            else:
+                state = "ON" if info["enabled"] else "OFF"
+                print(
+                    f"Review pass: {state}; every {info['every']} judgments; "
+                    f"{info['judgments']} judged so far; next at judgment "
+                    f"{info['next_trigger_at_judgment']}."
+                )
+                if info["running"]:
+                    print(
+                        f"  running: {info['running']['id']} since {info['running']['started_at']}"
+                    )
+            return 0
+        judge = None if args.no_judge else _review_scope_manager()
+        report = _rp.run(
+            stores.record_store,
+            stores.fleet_config,
+            stores.summary_store,
+            judge=judge,
+            scopes=args.scope or None,
+            trigger=args.trigger,
+            pass_id=args.pass_id,
+            config_path=_memory_settings.project_config_path(),
+        )
+    _alerts_wait()
+    if args.json:
+        print(json.dumps(report, indent=2, default=str))
+        return 0 if report.get("pass_id") else 1
+    if not report.get("pass_id"):
+        print(report["error"], file=sys.stderr)
+        return 1
+    print(
+        f"Review pass {report['pass_id']}: {len(report['findings'])} finding(s), "
+        f"{report['judge_calls']} judge call(s), cost {report['cost']}."
+    )
+    for f in report["findings"]:
+        ids = ", ".join(f["item_ids"])
+        print(f"  [{f['kind']}] {f['scope_id'] or 'fleet'}: {ids} - {f['reason']}")
+    if report["skipped"]:
+        print(f"  skipped (max_judge_calls): {', '.join(report['skipped'])}")
+    if report["error"]:
+        print(f"  error: {report['error']}", file=sys.stderr)
+    return 0
+
+
+def _alerts_wait() -> None:
+    from strata import alerts as _alerts  # noqa: PLC0415
+
+    _alerts.wait_for_commands()
+
+
+def cmd_digest(args: argparse.Namespace) -> int:
+    """``strata digest [--since DATE] [--json]`` — one read-only report for the operator."""
+    import json
+
+    from strata import memory_settings as _ms  # noqa: PLC0415
+    from strata.digest import build_digest, format_digest  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        from strata import alerts as _alerts  # noqa: PLC0415
+
+        _alerts.evaluate_for_operator(stores.record_store)  # a read: the time triggers, now
+        _alerts.wait_for_commands()
+        try:
+            report = build_digest(
+                stores.record_store,
+                stores.fleet_config,
+                stores.summary_store,
+                since=args.since,
+                config_path=_ms.project_config_path(),
+            )
+        except ValueError:
+            print(f"--since must be a date, YYYY-MM-DD (got {args.since!r}).", file=sys.stderr)
+            return 1
+    print(json.dumps(report, indent=2) if args.json else format_digest(report))
     return 0
 
 
@@ -2611,6 +2777,42 @@ def cmd_operator_retire(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_operator_restore_directive(args: argparse.Namespace) -> int:
+    """``strata operator restore-directive <scope> <directive_id> --reason`` — bring a retired
+    directive back under its original id and bytes. The retirement's readers are told. Not
+    ``strata operator restore`` (that restores a publication)."""
+    from strata.forgetting import RestoreRefused
+    from strata.operator import operator_restore_directive
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if stores.fleet_config.get_scope(args.scope_id) is None:
+            print(f"Scope not found: {args.scope_id}", file=sys.stderr)
+            return 1
+        try:
+            done = operator_restore_directive(
+                args.scope_id,
+                args.directive_id,
+                args.reason,
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+            )
+        except (RestoreRefused, ValueError, KeyError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(
+            f"Restored directive {done.directive_id} to scope {args.scope_id!r} "
+            f"(retirement {done.retirement_id}); its readers were told."
+        )
+    return 0
+
+
 def cmd_operator_retire_item(args: argparse.Namespace) -> int:
     """``strata operator retire-item`` — retire an operator item, with an optional notice.
 
@@ -2856,6 +3058,58 @@ def cmd_operator_review_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _review_scope_manager():  # noqa: ANN202
+    """The judge, built only for a held-condense act (resolving one runs the verdict)."""
+    from strata.scope_manager import ScopeManager
+    from strata.settings import get_settings
+
+    settings = get_settings()
+    return ScopeManager(
+        client=settings.build_judge_client(),
+        model=settings.manager_model,
+        judge_provider=settings.judge_provider,
+        config_path=_memory_settings.project_config_path(),
+    )
+
+
+def _print_condense_outcomes(outcomes) -> None:  # noqa: ANN001
+    for outcome in outcomes:
+        if hasattr(outcome, "decision"):
+            print(f"  verdict for {outcome.contribution_id}: {outcome.decision}")
+        else:
+            print(
+                f"  verdict for {outcome.contribution_id}: FAILED ({outcome.error_class}); "
+                "the contribution stays pending."
+            )
+
+
+def cmd_operator_review_show(args: argparse.Namespace) -> int:
+    """``strata operator review show <id>``: a held condense's proposed text and drop list."""
+    from strata.review import show_held
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            shown = show_held(args.id, record_store=stores.record_store)
+        except KeyError as exc:
+            print(f"Refused: {exc.args[0]}", file=sys.stderr)
+            return 1
+    print(
+        f"{shown['id']} (condense, {shown['disposition']}) scope {shown['scope_id']}: "
+        f"{shown['old_words']} -> {shown['new_words']} words. Held because: {shown['reason']}"
+    )
+    print(f"Waiting contributions: {', '.join(shown['contribution_ids'])}")
+    print(f"Notes it dropped: {', '.join(shown['dropped_note_ids']) or 'none listed'}")
+    print("Proposed context:")
+    print(shown["proposed_context"])
+    return 0
+
+
 def cmd_operator_review_approve(args: argparse.Namespace) -> int:
     """``strata operator review approve <id>``: enact a held item, mechanically re-checked."""
     from strata.review import ReviewRefusal, approve
@@ -2868,6 +3122,22 @@ def cmd_operator_review_approve(args: argparse.Namespace) -> int:
         return 1
     with stores:
         try:
+            if args.id.startswith("hc_"):
+                from strata.review import approve_held_condense
+                from strata.settings import get_settings
+
+                resolved = approve_held_condense(
+                    args.id,
+                    operator="operator",
+                    fleet=stores.fleet_config,
+                    record_store=stores.record_store,
+                    summary_store=stores.summary_store,
+                    scope_manager=_review_scope_manager(),
+                    summary_max_words=get_settings().summary_max_words,
+                )
+                print(f"{args.id} approved (review act {resolved.act.id}); the context is written.")
+                _print_condense_outcomes(resolved.outcomes)
+                return 0
             act = approve(
                 args.id,
                 operator="operator",
@@ -2895,6 +3165,23 @@ def cmd_operator_review_reject(args: argparse.Namespace) -> int:
         return 1
     with stores:
         try:
+            if args.id.startswith("hc_"):
+                from strata.review import reject_held_condense
+                from strata.settings import get_settings
+
+                resolved = reject_held_condense(
+                    args.id,
+                    args.reason,
+                    operator="operator",
+                    fleet=stores.fleet_config,
+                    record_store=stores.record_store,
+                    summary_store=stores.summary_store,
+                    scope_manager=_review_scope_manager(),
+                    summary_max_words=get_settings().summary_max_words,
+                )
+                print(f"{args.id} retried (review act {resolved.act.id}); a fresh attempt ran.")
+                _print_condense_outcomes(resolved.outcomes)
+                return 0
             act = reject(
                 args.id,
                 args.reason,
@@ -2907,6 +3194,85 @@ def cmd_operator_review_reject(args: argparse.Namespace) -> int:
             print(f"Refused: {exc}", file=sys.stderr)
             return 1
     print(f"{args.id} rejected (review act {act.id}).")
+    return 0
+
+
+def cmd_operator_alerts(args: argparse.Namespace) -> int:
+    """``strata operator alerts [--all] [--json]`` and ``... ack <id> --reason TEXT``.
+
+    The pull side of the alerts (ADR 0020 D10). Reading evaluates the time triggers first, whatever
+    the rate limit. Newest first; ``--all`` adds closed and acknowledged ones."""
+    import json
+
+    from strata import alerts as _alerts  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if getattr(args, "alerts_command", None) == "ack":
+            try:
+                done = _alerts.ack(stores.record_store, args.alert_id, reason=args.reason)
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
+            print(f"Acknowledged {done['id']} ({done['trigger']}): {done['ack_reason']}")
+            return 0
+        _alerts.evaluate_for_operator(stores.record_store)
+        _alerts.wait_for_commands()
+        rows = _alerts.list_alerts(stores.record_store, include_closed=args.all)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("(no open alerts)")
+        return 0
+    for row in rows:
+        print(
+            f"{row['id']}  {row['state']}  {row['trigger']}  {row['scope_id'] or 'fleet'}  "
+            f"x{row['count']}  first {row['first_seen']}  last {row['last_seen']}\n"
+            f"    {row['text']}"
+        )
+    return 0
+
+
+def cmd_operator_pending(args: argparse.Namespace) -> int:
+    """``strata operator pending [--scope ID] [--json]`` — the pending items that escalated.
+
+    Read-only. An item escalates when it stays open past ``pending_escalate_sessions`` distinct
+    sessions shown it or ``pending_escalate_days`` days, whichever comes first (slice 3). The
+    operator digest that will carry these arrives in slice 5; until then this is the surface."""
+    import json
+
+    from strata.pending import operator_pending  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if args.scope is not None and stores.fleet_config.get_scope(args.scope) is None:
+            print(f"Scope not found: {args.scope}", file=sys.stderr)
+            return 1
+        rows = operator_pending(stores.record_store, scope_id=args.scope)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("(no escalated pending items)")
+        return 0
+    for row in rows:
+        print(
+            f"{row['scope_id']}  {row['item_id']}  {row['kind']}  escalated {row['escalated_at']} "
+            f"(by {row['reason']})  since {row['since']}"
+        )
+        if row.get("text"):
+            print(f"    {row['text']}")
     return 0
 
 
@@ -3098,6 +3464,7 @@ def cmd_publication_bootstrap(args: argparse.Namespace) -> int:
             client=settings.build_judge_client(),
             model=settings.manager_model,
             judge_provider=settings.judge_provider,
+            config_path=_memory_settings.project_config_path(),
         )
 
         try:
@@ -3319,6 +3686,7 @@ def _refresh_stores(settings):  # noqa: ANN001, ANN201
         client=settings.build_judge_client(),
         model=settings.manager_model,
         judge_provider=settings.judge_provider,
+        config_path=_memory_settings.project_config_path(),
     )
     return fleet_config, record_store, summary_store, manager
 
@@ -6213,6 +6581,62 @@ def _build_parser() -> argparse.ArgumentParser:
     p_stats_forget.add_argument("--json", action="store_true", help="Print the report as JSON.")
     p_stats_forget.set_defaults(func=cmd_stats_forgetting)
 
+    p_stats_memory = stats_sub.add_parser(
+        "memory",
+        help="Memory metrics (counters, rule changes, inherited words) and open size alerts.",
+    )
+    p_stats_memory.add_argument(
+        "--since",
+        type=int,
+        default=30,
+        metavar="DAYS",
+        help="Window in days (default: 30).",
+    )
+    p_stats_memory.add_argument(
+        "--scope", default=None, metavar="SCOPE", help="Only this scope. Omit for every scope."
+    )
+    p_stats_memory.add_argument("--json", action="store_true", help="Print the report as JSON.")
+    p_stats_memory.set_defaults(func=cmd_stats_memory)
+
+    p_review = sub.add_parser(
+        "review-pass",
+        help="Audit the store and report (never deletes); 'enable', 'disable', 'status' switch it.",
+    )
+    p_review.add_argument("--scope", action="append", help="Only this scope (repeatable).")
+    p_review.add_argument("--no-judge", action="store_true", help="SQL checks only: no model call.")
+    p_review.add_argument("--json", action="store_true", help="Print JSON.")
+    p_review.add_argument("--trigger", choices=["manual", "counter"], default="manual")
+    p_review.add_argument("--pass-id", default=None, help=argparse.SUPPRESS)
+    p_review.set_defaults(func=cmd_review_pass)
+    review_sub = p_review.add_subparsers(dest="review_pass_command", metavar="<switch>")
+    p_rp_enable = review_sub.add_parser("enable", help="Turn the counter trigger on.")
+    p_rp_enable.add_argument("--every", type=int, default=None, help="Judgments between passes.")
+    p_rp_enable.set_defaults(func=cmd_review_pass)
+    review_sub.add_parser("disable", help="Turn the counter trigger off.").set_defaults(
+        func=cmd_review_pass
+    )
+    p_rp_reports = review_sub.add_parser("reports", help="Handle the reports a pass delivered.")
+    reports_sub = p_rp_reports.add_subparsers(dest="reports_command", required=True)
+    p_rp_dismiss = reports_sub.add_parser("dismiss", help="Close an open report, with a reason.")
+    p_rp_dismiss.add_argument("report_id")
+    p_rp_dismiss.add_argument("--reason", required=True, help="Why it is closed.")
+    p_rp_dismiss.set_defaults(func=cmd_review_pass)
+    p_rp_status = review_sub.add_parser(
+        "status", help="Show the switch and the next trigger point."
+    )
+    p_rp_status.add_argument("--json", action="store_true")
+    p_rp_status.set_defaults(func=cmd_review_pass)
+
+    p_digest = sub.add_parser(
+        "digest",
+        help="One read-only report for the operator: what changed, what waits, scope health.",
+    )
+    p_digest.add_argument(
+        "--since", default=None, help="Start of the window, YYYY-MM-DD (default: digest_days)."
+    )
+    p_digest.add_argument("--json", action="store_true", help="Print the report as JSON.")
+    p_digest.set_defaults(func=cmd_digest)
+
     p_doctor = sub.add_parser(
         "doctor",
         help="Diagnose a project's Strata wiring: config, DB, fleet, install, binding.",
@@ -6332,6 +6756,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_retire.add_argument("--reason", default=None, help="Optional free-text rationale.")
     p_op_retire.set_defaults(func=cmd_operator_retire)
 
+    p_op_restore_directive = operator_sub.add_parser(
+        "restore-directive",
+        help="Restore a retired directive under its original id and bytes (operator).",
+    )
+    p_op_restore_directive.add_argument("scope_id")
+    p_op_restore_directive.add_argument("directive_id")
+    p_op_restore_directive.add_argument("--reason", required=True, help="Why it is restored.")
+    p_op_restore_directive.set_defaults(func=cmd_operator_restore_directive)
+
     p_op_retire_item = operator_sub.add_parser(
         "retire-item",
         help="Retire an operator item, optionally as a release or a retraction.",
@@ -6414,6 +6847,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_op_review_list.add_argument("--scope", default=None, help="Only this scope's held items.")
     p_op_review_list.set_defaults(func=cmd_operator_review_list)
+    p_op_review_show = review_sub.add_parser(
+        "show", help="Show a held condense: its proposed text and the notes it dropped."
+    )
+    p_op_review_show.add_argument("id")
+    p_op_review_show.set_defaults(func=cmd_operator_review_show)
     p_op_review_approve = review_sub.add_parser(
         "approve",
         help="Enact a held item (the judge's ops unchanged, after a mechanical re-check).",
@@ -6430,6 +6868,27 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_review_reject.set_defaults(func=cmd_operator_review_reject)
 
     global _operator_evidence_parser
+    p_op_alerts = operator_sub.add_parser(
+        "alerts",
+        help="List the open alerts, newest first ('alerts ack <id> --reason TEXT' acknowledges).",
+    )
+    p_op_alerts.add_argument("--all", action="store_true", help="Include closed and acknowledged.")
+    p_op_alerts.add_argument("--json", action="store_true", help="Print JSON.")
+    p_op_alerts.set_defaults(func=cmd_operator_alerts)
+    alerts_sub = p_op_alerts.add_subparsers(dest="alerts_command", metavar="<alerts-command>")
+    p_op_alerts_ack = alerts_sub.add_parser("ack", help="Acknowledge an open alert, with a reason.")
+    p_op_alerts_ack.add_argument("alert_id")
+    p_op_alerts_ack.add_argument("--reason", required=True)
+    p_op_alerts_ack.set_defaults(func=cmd_operator_alerts)
+
+    p_op_pending = operator_sub.add_parser(
+        "pending",
+        help="List the pending items that escalated (a scope left them open too long).",
+    )
+    p_op_pending.add_argument("--scope", default=None, help="Only this scope's items.")
+    p_op_pending.add_argument("--json", action="store_true", help="Print JSON.")
+    p_op_pending.set_defaults(func=cmd_operator_pending)
+
     p_op_evidence = operator_sub.add_parser(
         "evidence",
         help="List operator_evidence rows, shown with the directive each concerns.",
@@ -6845,6 +7304,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fleet_remove_edge.add_argument("edge_to")
     p_fleet_remove_edge.set_defaults(func=cmd_fleet)
 
+    p_fleet_show = fleet_sub.add_parser(
+        "show", help="Show the fleet's automation level and each scope's effective level."
+    )
+    p_fleet_show.set_defaults(func=cmd_fleet)
+    p_fleet_automation = fleet_sub.add_parser(
+        "set-automation", help="Set the fleet automation level (auto, supervised, manual)."
+    )
+    p_fleet_automation.add_argument("level", choices=["auto", "supervised", "manual"])
+    p_fleet_automation.set_defaults(func=cmd_fleet)
     p_fleet_describe = fleet_sub.add_parser("describe", help="Set a scope's description.")
     p_fleet_describe.add_argument("scope_id")
     p_fleet_describe.add_argument("--description", required=True)

@@ -166,7 +166,27 @@ def test_a_refresh_is_not_gated() -> None:
         mode="input_change_refresh",
     )
 
+    # ADR 0020 D1: a refresh never removes a directive; the removal is filed as a proposal.
+    assert judgment.retired_directive_ids == []
+    assert [p.directive_id for p in judgment.removal_proposals] == [EXISTING_DIRECTIVE.id]
+
+
+def test_an_ordinary_judgment_that_names_the_directive_retires_it() -> None:
+    """Twin of test_a_refresh_is_not_gated: the same retire stands when the directive is named."""
+    judgment = _judge(
+        {
+            "decision": "accept_as_directive",
+            "reasoning": "retiring",
+            "directive_ops": [
+                {"op": "retire", "id": EXISTING_DIRECTIVE.id, "changed_circumstance": _CIRCUMSTANCE}
+            ],
+            "new_context": None,
+        },
+        replace(NEW_CONTRIBUTION, supersedes=EXISTING_DIRECTIVE.id),
+    )
+
     assert judgment.retired_directive_ids == [EXISTING_DIRECTIVE.id]
+    assert judgment.removal_proposals == []
 
 
 def test_batch_holds_only_the_upward_member() -> None:

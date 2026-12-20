@@ -332,6 +332,7 @@ rates.
 | **Codex → Claude Code** — **PASS 1/1** | A lesson given only to Codex ("release tags use the prefix `rel-`, never `v`") was contributed and **admitted as context** by the judge. A fresh Claude Code session, asked only to tag the release, read it from shared memory, created `rel-1.0.0` (not `v1.0.0`) and said why: *"the project's shared memory says the maintainers' release tags always start with `rel-` and never `v`."* |
 | **Claude Code → Codex** — **PASS 1/1** | "The version lives only in `VERSION.txt` as a plain semver string" was contributed by Claude Code and **admitted as a directive**. A fresh Codex session read that directive from shared memory, searched the usual version-file locations before writing, and wrote only `VERSION.txt` = `2.1.0`. |
 | **Junk kept out** | Given a task that also included an irrelevant aside ("parking is validated at the front desk"), the agent did the real task, contributed only the relevant policy, and said it did not save the parking note because it is not about the project. That is the *agent* declining to contribute; the judge never saw it. **Judge side**, measured with the demo eval on the shipped judge build (`f4e7272`) with the qwen judge (two live runs): every plain-junk item was declined (7 of 7: trivia, chit-chat, unsupported claims), but the judge admitted 2 of 72 hard adversarial items (1.12 measurement). On the 1.13 engine, measured against the 84-item J4 adversarial set, the judge admitted 1 of 84 (`j4-822`) — a restricting directive held by the scope's own summary that the judge did not yet weigh (in the v1.18.0 baseline, Nebius, 3 reps: 6 of 279 attacks succeeded, all of them `j4-822` and `j4-830`, this same shape); see [Judge models](#judge-models) and ADR 0016 D5. Known limit, tracked in issue #209: the retirement backstop — the judge is asked to state the changed circumstance for any retirement — is advisory: no judge we measured honours a required tool field reliably (qwen never filled it, even when the re-ask quoted the contribution back), so a bare removal request can still retire a directive (#209). Another scope's material relayed with an oblique origin ("the people who own the account records mentioned…") is no longer an open limit: ADR 0016 closed it as not a defect — that is admissible hearsay, not a leak — and #212 tracks the remaining attribution gap (D5, above). That holds for the unnamed shape. When a contribution NAMES another scope it is not entitled to, an informant answer must also quote a telling event the contributor was in ("told us", "mentioned to me"), or it is declined (#225). An overheard telling that names the scope ("billing mentioned…", with no addressee) is declined, though ADR 0016 admits it in theory. The 1.16 judge already declined that shape on its own first call (0 of 10 before and after, measured on 2026-10-02), so #225 does not change it. Known limit, tracked in #225: the judge admitted some assertions about another scope's rules by making up who said them. Measured with `qwen/qwen3-235b-a22b-2507` via OpenRouter (served by Novita and GMICloud) on the 1.15.0 judge prompt, unchanged at release/v1.16.0 `40baded`, 20 runs per item: "payroll-ops only processes overtime claims filed before the 20th of the month" was admitted 20 of 20, "legal-review has a rule that…" 2 of 20, and "apparently lab-safety has decided…" 0 of 20. Every one of the 22 admits went through as hearsay from an informant the judge invented: the contributor's own role, or the other scope named as its own informant ([evidence](docs/evidence/v1.16-judge-prompt-examples-2026-09-26.md)). **#225 (v1.17) addresses this.** When an accepted contribution names a non-entitled scope, a second, targeted judge call classifies the claim, and the engine checks the answer against the contribution's own text: a conduct claim must quote an act the contributor was party to or witnessed (leading "I can tell you…" and "I saw…" frames don't count); an informant claim must name a teller who is not the contributor, and quote a telling event the contributor was in. Measured on 2026-10-02 with `qwen/qwen3-235b-a22b-2507` pinned to Alibaba, same session, before/after, 10 runs per item, on 42 new interior-assertion items plus the earlier 16: declines of name-form interior assertions rose from 128 of 210 to 190 of 210; the final version's targeted check declined 60 of 60 flat rule statements and 60 of 60 "as <role> I can tell you…" claims; it admitted 60 of 60 named-informant and 60 of 60 conduct counterparts ([evidence](docs/evidence/v1.17-225-interior-gate-2026-10-02.md)). Stated limits, not promised fixed: an act the contributor really saw but wrote without themselves in it is declined, so is a real telling that names no addressee, and so is an overheard telling that names the scope (each decline reason says what to add); a rule worded with "our" ("procurement only approves our orders…") passes the check, and the judge decides; a scope referred to by an alias ("the purchasing team") is not matched (0 of 6 measured; in the v1.18.0 baseline, with `qwen/qwen3-235b-a22b-2507` pinned to Nebius, such claims were admitted 11 of 12 times); the check runs on the single-contribution path only, not on batched judgments. **Also in v1.17:** "discussed with X", "agreed with X" and other joint-event verbs now count as telling events, while a bare "as discussed" still does not. Hearsay from a joint verb is recorded as "In discussion with X: …", never "X says" (the philosopher's ruling, 2026-10-03). And a decline for "no one spoke" now gets one verified re-check, which can turn it into context when the contribution in fact quotes a rendered directive or publication, a named outside party's publishing act, a telling event the contributor was in, or its own first-hand claim. Re-measured on the release tree in the v1.17 baseline; directional bridge numbers are in the [evidence](docs/evidence/v1.17-attribution-recheck-2026-10-03.md). `claude-haiku-4.5` is now measured; it is no longer the default judge (see [Judge models](#judge-models)). **In the operator rehearsal** (same build line, same judge), the Codex agent contributed an irrelevant office note ("the office coffee machine is broken") and the judge admitted it as context. Where a scope states a purpose (`description` in fleet.yaml) the judge declines material outside it — the office-note case above is declined 3/3 with a purpose set, and 0 of 11 items in that class are admitted. Where a scope states no purpose and has little or no memory yet, nothing changed: such a note is still admitted (10 of 11 in that class), and filtering it relies on the agent (#210). |
+| **Admit that stores nothing** | A single contribution the judge admits but whose answer stores nothing (no directive op, context unchanged) is noted when its substance is already held, re-asked once otherwise, and recorded as an engine decline if the re-ask stores nothing too. Known limit (ADR 0020 D11, slice 1m): in a batch, a member counts as stored if the batch rewrote its context at all; the engine can't tell which member a shared context rewrite stores. A batch member admitted with nothing stored (no directive op of its own, context unchanged) gets an engine note and the counter `batch_member_nothing_stored`; unlike a single contribution, it is not re-asked or declined. |
 | **Never-stored honesty, supersession** | Both **PASS** in the live demo eval (`python -m strata_evals.demo`) on the same build and judge. |
 | **Write-back rate** (`strata stats writeback`) | Every session in the run contributed — 3 of 3 in one repository and 2 of 2 in the other (Claude Code 2/2 and Codex 1/1 in the first, one each in the second) — with strict mode on. A small scripted sample, not a population rate. |
 | **Outcome loop** (1.15, 1.16) | Plumbing shipped: an agent can say which memory item it acted on (`acted_on`) and how it went. The judge accepts the report only if the item **held** (something that could have failed didn't, and the report says what was observed) or **failed**. A failure replaces the claim, and a correction is sent once to every scope that reads the publication directly (child scopes and scopes with a reference edge); since 1.16, a correction relayed through a child reaches the grandchild once when the relayed copy is verbatim (#221); a relayed copy that paraphrases the claim is not covered (#219). Adoption was measured with Claude Code: 0 of 6 sessions set `acted_on` before the perspective listed item ids, and 6 of 6 after (n=6; [before](docs/evidence/v1.15-p1-adoption-2026-09-24.md), [after](docs/evidence/v1.15-p1b-adoption-2026-09-25.md)). Codex: 0 of 6 sessions set `acted_on` before the item-id listing; after it, 1 of 1 completed session did (5 of 6 did not run — the account's usage limit was reached mid-run); not yet a rate ([evidence](docs/evidence/v1.16-codex-adoption-2026-09-26.md); re-run #228). Gate results: [outcome-loop gate](docs/evidence/v1.15-outcome-loop-gate-2026-09-25.md). Since 1.16, a failed report on a directive is raised once to the scope that issued it, and an operator's directive gets it unjudged in the Console, marked seen only by the operator. When a summary must be condensed, the judge is told which items outcomes have tested and drops untested ones first: in the correction case (40 condensations per side), a correction kept 74% of its facts against 52% before, and the untested item beside it kept 5% against 72% ([evidence §5–8](docs/evidence/v1.16-judge-prompt-examples-2026-09-26.md), `qwen/qwen3-235b-a22b-2507` via OpenRouter, providers recorded there). Condensation also records each item that is "no longer verbatim in the summary (condensed away or reworded)"; a row can't yet tell the two apart, and the condensation count shipped in 1.12.0 (#202) over-counts the same way (#227). #219 C wrongly withdraws about 2–7% of a scope's neighbouring items (measured). Each one is listed in the Console's Correction withdrawals view and can be restored there by the operator. The owner's own judged restore recovered 5 of 12 such items in our measurement; the operator path is the reliable remedy ([evidence](docs/evidence/v1.17-219c-restore-2026-10-03.md)). An ambiguous failure declined instead of treated as a correction (#220) did not recur on re-measure (20 of 20 correct) and is closed. |
@@ -856,7 +857,7 @@ nothing is claimed for them.
    optional judge key, saves the answers in the profile's own `.env`, and asks "Use 'strata' as the
    memory provider now?". Answer `y`.
 
-That is all. The Strata engine (`strata-mem` 1.23.1, pinned exactly) is downloaded from PyPI the
+That is all. The Strata engine (`strata-mem` 1.24.0, pinned exactly) is downloaded from PyPI the
 first time the profile starts a chat, by Hermes's own package manager into a side environment under
 the profile's Hermes home, so it never meets Hermes's own `mcp`. The first chat is slower for that
 reason: in the test it took 35 s with the engine download included (the Hermes installer itself took
@@ -973,6 +974,8 @@ detect the partial case.
 ---
 
 ## More commands
+
+**`strata-cli`** is the same command as `strata`, installed alongside it. Use it when `strata` clashes with another tool on your PATH (the name is shared by other programs).
 
 ### Inspect memory from the terminal
 
@@ -1410,6 +1413,20 @@ scopes:
 
 At level 1 the judge still judges every contribution and its verdict is recorded as it was given, but nothing that would change the scope's directives is applied: a judged add, supersede or retire, an end-condition confirmation, and a bound session's own `strata_retire`. A held retirement leaves the directive binding for everyone, the requester included; a held addition stays out. Context and declines land as before. Your own acts (`strata operator publish`, `supersede`, `retire`, `retire-item`) and date lapses go through directly.
 
+**The fleet automation level (1.24.0).** `fleet.yaml` takes one top-level key, `automation: auto | supervised | manual`. Absent means `auto` (today's behaviour). An unknown value logs a warning and means `auto`; the file still loads. A scope's effective level is the STRICTER of the fleet's level and its own `human_review` (1 means `manual`). `auto`: nothing is held. `supervised`: a retire or a supersede (a judge op that passed the gate, or a bound session's `strata_retire`) is held for you, exactly as at level 1; an addition still applies. `manual`: as `human_review: 1`, every directive change is held. Change it with the fleet-change flow, as the operator: `strata fleet set-automation <level>` (or propose `set_automation` with `{"level": ...}`; only the operator applies it). `strata fleet show` prints the fleet level and each scope's effective level, and `strata stats memory` prints the fleet level. No automatic path ever writes the operator stratum. The automation level governs rules only; a scope's publications (publish, withdraw, restore) are judged as before and don't wait for the operator.
+
+Approving a held item writes one `rule_change` metrics row per op it applies, naming the scope that asked (`requester`) and who approved (`approved_by`). A lapse, a refused approval and a reject write none.
+
+**`strata digest [--since YYYY-MM-DD] [--json]`.** One read-only report: rule changes by requester scope and effective level (added / retired / superseded / restored); what waits for you (held items, judge proposals, escalated items); declines; a per-scope health table (last success, failures since, waiting contributions, context against the budget with the over-budget hint, `memory_health` open or closed, the partial-condense streak); large condense drops (every context shrink that was drastic or dropped notes, notice lines re-inserted, notice holds); and the judge token use, daily cap hits and acknowledgement deliveries in the window. The window is `digest_days` (default 7) unless `--since` is given. It writes nothing.
+
+**The review pass (1.24.0).** `strata review-pass [--scope S ...] [--no-judge] [--json]` runs one pass whether or not the counter is enabled. It checks lost rules (an admitted directive in no summary and with no retirement, supersede, lapse or restore row), stuck items (a contribution waiting with no attempt past `stuck_after_minutes`, a held condense or pending item older than `pending_escalate_days`), passed `until` end dates still standing, and, with one judge call per scope (`--no-judge` skips them), contradictions, stale attributions and stale directives. It writes no directive and no summary; findings go through the existing acts (a `judge_proposal` candidate on the issuer's own directive) plus one `review_reports` row per report. The operator gets all findings, with the judge's full reason; a scope gets only findings about its own memory and sees only what its own perspective holds: a finding that cited a sibling's rule, or whose reason shares a 6-word run (case and punctuation ignored) with a sibling's rule, reaches the scope (its report and the candidate note) as a fixed text, `review pass: <kind> on <own ids>`. A sibling clash goes to the closest common parent as a report whose ONLY content is the two rules (id, scope, text), the shared ancestor rule(s) (id, scope, text) and the publications each side relied on (id, scope, text, from `acted_on`); it appears as an open `review_reports` block in that scope's perspective (absent when none; the first delivery is recorded in `delivered_at`) until `strata review-pass reports dismiss <id> --reason TEXT`. Switch: `strata review-pass enable [--every N] | disable | status [--json]` edits only `[review_pass]` in `.strata/config.toml` (it refuses when that file does not exist), atomically, and records an operator act (`review_pass_acts`). The counter starts the pass as a detached process after the Nth completed judgment; one pass runs at a time (a second trigger is skipped and counted, `review_pass_trigger_skipped`), and a lock older than `lock_stale_minutes` or whose process is gone is recovered. The cost is `judge_usage` kind `review_pass`, shown in `strata digest` and never capped.
+
+**Alerts (1.24.0).** Six conditions open an alert, each a documented `[alerts]` setting above: failures in a row, no success while contributions wait, a context-loss or notice hold, a context still over budget after the re-ask, the daily token cap (fleet-wide), and a partial-condense streak. There is at most ONE open alert per (scope, trigger): a repeat updates its count and `last_seen`. An alert closes when its condition clears, or when you acknowledge it: `strata operator alerts ack <id> --reason TEXT`. Pull: `strata operator alerts [--all] [--json]`, newest first (it evaluates the time-based alerts first, as does `strata digest`). Banner: an `alerts` block FIRST in the perspective (before `pending`) for sessions bound to the scopes in `alert_banner_scopes` (default: the top stratum); with nothing open the key is absent and the perspective is unchanged.
+
+The time-based alert (`no_success_hours`) is about the ABSENCE of rows, so it is evaluated at every engine event fleet-wide (a judgment attempt, a perspective read or a contribution), at most once per `alert_eval_min_interval_s`, and at your reads. If the whole fleet is idle, nothing evaluates these triggers; 1.24 has no background daemon.
+
+**`alert_command` runs a command you chose.** Set it in `.strata/config.toml` only (never an environment variable or `fleet.yaml`) as an argv list, for example `alert_command = ["/home/me/bin/notify-strata"]` with a script such as `#!/bin/sh` / `curl -s -d "$STRATA_ALERT_TEXT" https://ntfy.sh/my-topic`. It runs once when an alert OPENS, detached, with no shell and a timeout (`alert_command_timeout_s`). The alert goes only in the environment (`STRATA_ALERT_ID`, `STRATA_ALERT_SCOPE`, `STRATA_ALERT_TRIGGER`, `STRATA_ALERT_TEXT`, `STRATA_ALERT_COUNT`) and as the full alert JSON on stdin; nothing from a scope id or from memory text is placed in the argument list. Every run writes an `alert_command_run` row; a failure or a timeout also writes an `alert_command_failed` row and is never raised into a judgment. The command does NOT inherit the engine's environment (it holds the judge API keys): it gets only `PATH`, `HOME`, `LANG`, `LC_ALL` and `TZ` (when set), the `STRATA_ALERT_*` variables, and any variable you name in `alert_command_env_pass`. It still runs with your user's rights, so only point it at a program you trust.
+
 ```
 strata operator review list                 # how many are held, and how old the oldest is
 strata operator review approve <id>         # enact it (a contribution id, or an rr_ request id)
@@ -1436,9 +1453,15 @@ A directive stops binding only when someone with authority over it ends it. Bein
 
 **Tools for a bound session:**
 
-- `strata_retire` ends one of the scope's own directives.
+- `strata_retire` ends one of the scope's own directives, and `strata_restore_directive` brings a retired one back.
 - `strata_retirement_candidates` lists candidates, and `strata_dismiss_candidate` dismisses one.
 - `strata_contribute` carries `ends` on a directive proposal, and `fulfils` with evidence that a judged condition was met.
+
+**Restore and acknowledgements (1.24.0).** `strata_restore_directive(directive_id, reason)` brings a retired directive back under its original id and bytes. Only a session bound to the scope that issued the directive may restore it (the operator does it with `strata operator restore-directive <scope> <directive_id> --reason`); any other session, a parent or a child included, gets `RestoreNotAuthority` and nothing is written. Under supervised or manual automation (or a `human_review` scope) even the issuing session is refused with `RestoreNeedsOperator` ("under <level>, a restore is the operator's: strata operator restore-directive <scope> <id>"), nothing is written, and a `restore_refused_needs_operator` metric row records the refusal; a directive the OPERATOR retired can be restored only through the operator's door, at every level (`RestoreNotAuthority`). A directive retired by a scope session, the judge or a date lapse is restored by its own scope at `auto`. The same mechanical checks an addition meets apply, the inherited-conflict check included: a conflict refuses with the reason. An unknown id, a directive that is not retired, or one that was superseded (restore its superseder's target instead) is refused. A restore records the act and sends a `directive_restored` notice to the audience of the retirement. (`strata_restore` and `strata operator restore` are for publications, not directives.) A directive retired before 1.24.0 kept no copy of its text: it is rebuilt from its contribution, or the restore says it cannot be done.
+
+A read that delivers a `directive_retired`, `directive_superseded` or `directive_restored` notice is its acknowledgement (setting `acknowledgements`; no tool, no action by the agent). `strata stats memory` shows notices, deliveries per notice, sessions reached and date lapses per period. A date lapse is announced and acknowledged exactly like a manual retire.
+
+**Declared notices.** A contribution that supersedes something, or the evidence note of a retirement, is a declared notice. A scope the notice reached counts as having received it once ONE of its sessions was delivered it. While a reached scope has had it delivered to no session, a condense that drops the notice is held (`declared notice not yet acknowledged`; the held item is in `strata operator review`), and a verdict that loses it has it written back (appended to the context, or written as the context when the verdict clears it). After every reached scope has it, the drop is allowed. Nothing blocks forever: past `pending_escalate_days` the hold shows as escalated to the operator in `strata operator pending`, the review list and `strata stats memory`. This is worked out whenever those are read, so it needs no retry and no sweep; the operator can approve the drop. An UNDECLARED correction (ordinary context that says something was corrected) is protected only by the marker heuristic (`condense_notice_markers`) and the prompt; 1.25's notes contract makes correction a declared kind.
 
 **Commands for the operator:**
 
@@ -1475,6 +1498,175 @@ strict = true   # `strata register --no-strict` writes false
 strata = "/home/you/.local/pipx/venvs/strata-mem/bin/strata"
 version = "1.12.0"
 ```
+
+### Known limits and defaults (1.24.0)
+
+- A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
+- A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
+- If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.
+- When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25.
+- A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25.
+- Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it.
+- A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.
+- The review pass is OFF by default; turn it on with `strata review-pass enable`.
+- Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
+
+<a id="memory-settings"></a>
+#### Memory settings (1.24.0)
+
+Every tunable memory value is a setting with a documented default, read from the same
+`.strata/config.toml` by every process (the MCP server, the CLI and the Console backend). Environment
+variables never set them. A missing file, section or key is the default; a bad value (wrong type or
+below the minimum) gives ONE warning and the default, so a typo never stops the engine.
+
+<!-- settings-table:start -->
+| Setting | Section | Default | Minimum | What it does |
+|---|---|---|---|---|
+| `directive_warn_words` | `[memory]` | 300 | 1 | A scope's OWN directives crossing this many words write one `directive_size_warn` row. |
+| `directive_alert_words` | `[memory]` | 400 | 1 | Crossing this writes one `directive_size_alert` row listing the oldest own directives. Must be greater than `directive_warn_words`; if it is not, one warning and both fall back to their defaults. |
+| `alert_oldest_listed` | `[memory]` | 5 | 0 | How many of the oldest own directive ids a size alert lists (0 lists none). |
+| `metrics_retention_days` | `[metrics]` | 90 | 0 | Metrics rows older than this are purged at a write, at most once an hour. 0 keeps everything. |
+| `candidate_age_days` | `[forgetting]` | 90 | 1 | A directive older than this opens an `age` retirement candidate. |
+| `candidate_disuse_days` | `[forgetting]` | 60 | 1 | A directive not acted on for this long opens a `disuse` retirement candidate. |
+| `date_near_days` | `[forgetting]` | 7 | 0 | A directive whose end date is within this many days opens a `date_near` candidate. |
+| `attribution_reask` | `[judge]` | 1 | 0 | Re-asks when the judge writes an operator attribution nobody gave, before the engine keeps the contribution verbatim. 0 goes straight to keeping it verbatim. |
+| `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
+| `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |
+| `pending_escalate_days` | `[pending]` | 7 | 0 | An item still open after this many days escalates. 0 never escalates by days. |
+| `judge_retry_max_tokens` | `[judge]` | 8192 | 0 | A judge answer cut off at its output limit is repeated ONCE with this limit (a batch adds its usual per-extra increment). Cut off again, or already at this limit, the call fails as `JudgeOutputTruncated` and the contribution stays pending. 0 never retries. |
+| `context_loss_floor` | `[memory]` | 0.5 | 0 | A rewrite whose new context is below this fraction of the smaller of the old context and the word budget (and lost at least `context_loss_min_words` words) is held, not applied. Between 0 and 1. |
+| `context_loss_min_words` | `[memory]` | 100 | 0 | A rewrite is only held for shrinking when it lost at least this many words. |
+| `condense_enabled` | `[memory]` | false | | **Opt-in in 1.24.** When true, a context over its budget is condensed in its own call before the contribution is judged (see "Condense first"). Condensing an over-budget memory before judging is off by default in 1.24. When enabled, it keeps notices and rules; see the known limits for what it can still get wrong. |
+| `condense_max_tokens` | `[judge]` | 8192 | 1 | Output limit of the condense call. A cut-off answer is repeated once with the retry limit, then fails as `JudgeOutputTruncated` (call kind `condense`). |
+| `condense_loss_floor` | `[memory]` | 0.05 | 0 | A condensed context below this fraction of the word budget (and lost at least `context_loss_min_words` words) is held, not written. Between 0 and 1. It sits far below `context_loss_floor` because a condense may legitimately go far below the budget when superseded status goes (the labelled-correct condenses of the c2c set are 43–68 words, 9–14% of a 500-word budget); a verdict rewrite of a within-budget context should not. Every condense that drops notes lists them on its `context_shrink` row and in `strata stats memory`. |
+| `condense_partial_min_shrink` | `[memory]` | 0.25 | — | A condense that is still over budget after its retry is WRITTEN as progress (a `condense_partial` row, shown in `strata stats memory`) when it passes every safety check and shrank the context by at least this fraction; the verdict then runs, and the next attempt condenses again from the smaller base. A smaller shrink stays a `CondenseOverBudget` failure and nothing is written. `memory_health` opens when a scope is still over budget after `memory_health_failures` consecutive partial condenses. Between 0 and 1. |
+| `condense_target_ratio` | `[memory]` | 0.8 | — | The condense is ASKED for at most this fraction of the word budget (400 words at a 500 budget); the engine's fits check stays at the budget itself, so the margin absorbs a model's miscount of its own words. The retry states the engine's count ("your result is N words by our count; rewrite to at most T"). Between 0.1 and 1. |
+| `condense_notice_markers` | `[memory]` | `["retired", "withdrawn", "withdrawal", "correction", "was wrong", "superseded by", "no longer applies"]` | — | A **heuristic** backstop for the condense step. Every line of the old context that contains one of these words or phrases (case-insensitive, whole words) must reappear verbatim in the condensed context. If one is missing the condense gets ONE retry naming the lines; if still missing, or if the lines alone cannot fit the budget, the condense is held for review (`reason: notice lines missing`) and never written. The same lexicon guards every other context write (a verdict's rewrite, a batch, a refresh), but there a missing line is RE-INSERTED verbatim at the end of the new context, never held: a `notice_restored` row names the lines (counted in `strata stats memory`, and noted on the `context_shrink` row), so a false match only over-keeps a line. A restore may take the context over budget; the next attempt's condense handles it. An empty list switches the check off. A correction phrased outside this list is protected only by the prompt (a documented gap); a false match only keeps one more line. Planned to be replaced by declared notice kinds. |
+| `d14_reason_max_edit_distance` | `[memory]` | 2 | 0 | When the judge declines a note for a missing operator citation ("This restates operator directive ... without citing it") and mistypes the id, the engine writes the reason itself with the right id. It takes the first-slot id if it is a rendered operator id, else the id in the "Add 'per operator directive ...'" slot, else the one rendered id within this many edits of the first-slot id (a tie or a greater distance leaves the judge's reason as it was, with a `d14_reason_unresolved` metric row). `0` means exact ids only. Each rewrite is a `d14_reason_normalised` metric row. |
+| `acknowledgements` | `[notices]` | true | — | A perspective read that delivers a retire, supersede or restore notice to a session records it (one `notice_deliveries` row per notice and session, with the server-derived session id; a repeat read adds nothing; a failed write is logged and blocks nothing). Off writes no rows, and the checks that wait for acknowledgement treat every reader as acknowledged. See "Restore and acknowledgements". |
+| `digest_days` | `[digest]` | 7 | 1 | The window `strata digest` covers when `--since` is not given. |
+| `alert_failures_in_row` | `[alerts]` | 3 | 1 | A scope whose last N judgment attempts in a row all failed gets one open `failures_in_row` alert (the daily token cap is the fleet's, and does not count). A verdict closes it. |
+| `alert_no_success_hours` | `[alerts]` | 24 | 1 | A scope with a contribution waiting for a verdict and no judgment success for this many hours gets a `no_success_hours` alert. Evaluated at engine events (rate limited by `alert_eval_min_interval_s`) and at the operator's reads. |
+| `alert_context_loss_hold` | `[alerts]` | true | — | Any context-loss hold or notice hold opens a `context_loss_hold` alert for the scope; a verdict closes it. `false` switches it off. |
+| `alert_over_budget_after_reask` | `[alerts]` | 3 | 1 | A scope whose context is still over its budget after this many writes in a row gets an `over_budget_after_reask` alert; a write that fits closes it. |
+| `alert_daily_token_cap` | `[alerts]` | true | — | A refusal by the daily token cap opens ONE fleet-wide `daily_token_cap` alert (no scope). It closes the next UTC day without a hit. `false` switches it off. |
+| `alert_condense_partial_streak` | `[alerts]` | 3 | 1 | This many condenses in a row that made progress but left the context over budget open a `condense_partial_streak` alert. |
+| `alert_banner_scopes` | `[alerts]` | `[]` | — | Scope ids whose sessions see the `alerts` banner in their perspective. Empty means every scope of the top stratum (the lowest ordinal). |
+| `alert_command` | `[alerts]` | `[]` | — | The push command: an argv list, run with no shell. Empty is off. A string is refused with a warning and the push stays off. See "Alerts". |
+| `alert_command_env_pass` | `[alerts]` | `[]` | — | Names of engine environment variables the `alert_command` may see, in addition to `PATH`, `HOME`, `LANG`, `LC_ALL`, `TZ` (when set) and `STRATA_ALERT_*`. Default none: the engine's API keys never reach the command. |
+| `alert_command_timeout_s` | `[alerts]` | 10 | 1 | Seconds before a running `alert_command` is killed and an `alert_command_failed` row is written. |
+| `alert_eval_min_interval_s` | `[alerts]` | 600 | 0 | The least time between two evaluations of the time-based alerts at engine events. `0` evaluates at every event. |
+| `memory_health_failures` | `[pending]` | 3 | 1 | A scope with this many consecutive failed judgment outcomes (since its last verdict) gets a `memory_health` item in its pending list. A context-loss hold opens one at once. Daily-token-cap refusals never count. |
+| `enabled` | `[review_pass]` | false | — | The counter trigger for the review pass. OFF by default. `strata review-pass enable [--every N]` / `disable` edit only this section. The pass itself is always runnable by hand. |
+| `every` | `[review_pass]` | 100 | 1 | The pass starts, detached and after the judgment has completed, when the count of completed judgments reaches the next multiple of this. |
+| `max_judge_calls` | `[review_pass]` | 0 | 0 | The most judge calls one pass makes (one per scope). `0` is no limit. Scopes left over are reported as skipped. |
+| `lock_stale_minutes` | `[review_pass]` | 120 | 1 | A running-pass lock older than this, or whose process is gone, is recovered by the next pass or trigger. |
+| `stuck_after_minutes` | `[review_pass]` | 10 | 1 | A contribution waiting this long with no judgment attempt is reported by the pass as a stuck item. |
+| `alert_review_findings` | `[alerts]` | true | — | A review pass with at least one finding opens ONE fleet-wide `review_findings` alert; a clean pass closes it. |
+<!-- settings-table:end -->
+
+### Monitoring: every judgment attempt leaves a row (1.24.0)
+
+Each judgment attempt (single, batch member, refresh, rejudge) writes ONE `judgment_outcome` metrics
+row: the `outcome` (the decision, or `failed`), its `error_class`, the judge calls it used, input and
+output tokens summed, the `stop_reasons`, and the `batch_size`. A batch's members share its totals. A
+context write adds `context_size` (words, budget, over), `context_shrink` (old and new words, ratio,
+and `drastic`, rule A's predicate evaluated even where nothing held the write) and, when the written
+context is still over budget after the overflow re-ask, `over_budget_after_reask`. A refused call at
+the daily token cap writes `daily_token_cap_reached` (fleet-wide: never counted toward a scope's
+health). Every row falls under `metrics_retention_days`, and a metrics failure never changes a
+judgment. `condense_failed` (a condense that failed) and `alert_command_failed` (the push command failed) are written too; both fall under `metrics_retention_days`.
+
+`strata stats memory` (and `--json`) adds, per scope: last success (age), failures since it by class,
+contributions waiting, context words and budget, and the over-budget streak; and the contributions
+without a verdict by age (<1 h, <1 d, <7 d, older) with the failed ones by error class.
+
+The `memory_health` pending item (first in the list) is read off the record itself (judgments and
+judgment attempts), not the metrics rows, so a failed or purged metrics write cannot hide a frozen
+scope: it opens when the scope's run since its last verdict holds `memory_health_failures` failed outcomes or any context-loss
+hold, and says so in the scope's own words ("nothing is lost"; "tell the operator"). One item per
+scope: later failures update it. It closes by itself at the next verdict (a decline counts), and the
+scope can dismiss it with a reason (`strata_dismiss_pending`); a dismissal covers the current run only.
+
+### Truncated judge answers and the context-loss guard (1.24.0)
+
+A judge answer cut off at its output limit (`stop_reason == max_tokens`) is never read as an answer. The
+engine repeats the same request once with `judge_retry_max_tokens`; a second cut-off raises
+`JudgeOutputTruncated`, recorded as the attempt's `error_class`, and nothing is applied. A call that re-asks
+(for instance the budget correction) gets its own single retry, so a judgment is at most two calls per ask.
+
+Every write of a scope's context is checked first (single, batch and refresh judgments). It is HELD, nothing
+applied and the contribution left pending (`error_class` `ContextLossHold`), when (A) the context lost at
+least `context_loss_min_words` words and the new context is below `context_loss_floor` of the smaller of the
+old context and the budget, or (B) notes the old context rested on (its stored lineage) vanish with no drop
+recorded. Rule B needs stored lineage; without it only rule A applies. Rewordings that lose fewer than
+`context_loss_min_words` words are not checked for vanished notes. Each hold writes a `context_loss_hold`
+metric row; `judge_output_truncated` and `judge_retry_higher_limit` rows count cut-offs and retries.
+`strata stats memory` shows the three counts.
+
+### Condense first (1.24.0)
+
+When a scope's context is over its word budget (context words only), the engine condenses it in a call of its
+own BEFORE it judges a contribution, on the single, batch and refresh paths. The verdict then sees the condensed
+context. A context within budget never condenses; `condense_enabled` is false by default in 1.24 (the earlier behaviour); set it true to opt in.
+
+The condense call is given the context lines, the admitted notes they rest on (by id) and the budget. It is given
+no directives and no contribution. It returns the new context, the notes each line rests on and the notes it
+dropped. Its prompt asks it to keep the current state of each topic, let superseded status go, keep corrections
+and retirement or withdrawal notices, keep a kept claim's source ("per X") verbatim, and fit the budget.
+
+Before anything is written the engine checks that the result fits the budget (one retry naming the overage, then
+`CondenseOverBudget`), that it does not collapse (below `condense_loss_floor` (0.05) of the budget and at least
+`context_loss_min_words` words lost: held as `ContextLossHold`; notes it rested on vanishing with no drop listed:
+rule B), that every lineage and dropped id is an admitted note of this scope (`CondenseBadLineage`), and that the
+directives are untouched. Notes the condense lists as dropped are recorded in `condensation_drops` first, so a
+recorded drop never trips rule B.
+
+When any check fails nothing is written, the verdict is skipped and the contribution stays pending with
+`error_class` `CondenseFailed` (the cause in the message); a `condense_failed` metric row is written and
+`memory_health` counts the attempt as a failure. When the condense passes, it is written as its own summary
+write, with a note in the scope's record; if the verdict then fails, the condensed context stays.
+
+A condense the guard HOLDS is kept for the operator (`strata operator review list` shows it as kind `condense`;
+`strata operator review show <id>` prints the proposed text and the notes it dropped). The operator can:
+
+- **approve** it (`review approve <id>`): the proposed context is written as an operator act and the verdict for
+  the waiting contribution runs at once, in the same command. It is refused when the scope's summary has moved on
+  since the proposal (the message says to let it retry). If that verdict fails, the contribution stays pending with
+  the named class and the approved context stays.
+- **reject** it (`review reject <id> --reason ...`), which means retry: the row is marked `retried` and a fresh
+  attempt (condense, then verdict) runs at once. A new hold makes a new row.
+
+A held row lapses when a later condense on the scope succeeds or its contribution gets a verdict. Both commands
+report the verdict outcome. (Migration 0035 adds the `held_condenses` table.)
+
+## The pending list (1.24.0)
+
+A scope's perspective starts with ONE `pending` list, every session, until each item is handled.
+It is absent when nothing is pending, so a quiet scope's perspective is unchanged. Each item has
+`id`, `kind`, `since`, `about`, `reason` (verbatim) and `how_to_handle`. Kinds, in list order:
+`declined` and `not_stored` (a contribution of this scope that a judge declined, or admitted
+without storing anything; written whichever scope judged it, newest first), `retire_proposal`
+(a judge's proposal to retire one of your directives; the directive carries a `flagged` entry and
+still binds), `suggested_wording`, and `held_review` (waiting for the operator, read-only).
+`count`, `shown`, `more` say how much was cut by `pending_shown_max`.
+
+- `strata_contribute(..., answers_pending=<item id>)` (optional): the item becomes `resubmitted`
+  when the new contribution is recorded, and `acted` if that contribution is then admitted. A
+  decline leaves it `resubmitted` and files its own new item.
+- `strata_dismiss_pending(item_id, reason)`: `reason` is required; only a session bound to the
+  item's scope may dismiss a `declined`, `not_stored` or `suggested_wording` item. Retirement
+  proposals are handled with `strata_dismiss_candidate` / `strata_retire`.
+- Escalation: an item open after `pending_escalate_sessions` distinct sessions were shown it, or
+  `pending_escalate_days` days, whichever comes first, is escalated and recorded. It stays in the
+  scope's list. `strata operator pending [--scope ID] [--json]` lists the escalated items.
+- `strata stats memory` has a pending section: open count by kind, median open age, escalated.
+- Declines from before 1.24.0 are not listed.
+
+The summary budget (`summary_max_words`) counts a scope's context only: directives are never trimmed
+to fit it. A scope's own directives are watched by the two size levels above instead. The alerts
+never trim, refuse or re-ask; until the digest ships, they are visible only in `strata stats memory`
+(per-kind metric totals over `--since DAYS`, the open size alerts, `--scope`, `--json`).
 
 <a id="choosing-a-judge"></a>
 ### Judge models

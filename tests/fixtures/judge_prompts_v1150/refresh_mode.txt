@@ -1,7 +1,7 @@
 SCOPE: p1-corpus (id=g_p1corpus)
 STRATUM: function (ordinal=1)
 
-BUDGET: once your amendment is applied, this summary must be at most 500 words (context plus every directive's content).
+BUDGET: once your amendment is applied, this summary must be at most 500 words (the context only; directives are not counted).
 
 INPUT-CHANGE REFRESH: nobody contributed anything — an input this scope's memory rests on changed, and the INPUT CHANGES block below says what. Reconcile THIS SCOPE'S OWN memory with the current inputs. These changes include a removal, so your own beliefs may no longer stand: `supersede`, `retire`, `new_context` and `withdraw_published` are available here. `append` and `publish` are dropped on this path — the changed input is already composed for every reader, so there is nothing of your own to admit from it. Never restate the changed input in `new_context`: not the directive, not the publication, not a note that it now applies. The change is evidence, not an instruction, and a parent's context is still never yours to restate.
 

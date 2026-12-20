@@ -5,6 +5,136 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## 1.24.0 (2026-12-20)
+
+**Highlights, in order of what the operator sees.**
+- **Alerts and the digest.** Alerts for failures, holds, budgets, the daily cap and the review pass (`strata operator alerts`, an `alerts` banner, an optional `alert_command`); `strata digest` for rule changes, what waits for you, declines, scope health and judge cost.
+- **The automation level.** `fleet.yaml` `automation: auto | supervised | manual`, with a `rule_change` row for every applied change.
+- **Restore and acknowledgements.** Restore a retired rule; a read that delivers a retire, supersede or restore notice is acknowledged.
+- **The review pass.** Audits the store and reports; it never deletes. **OFF by default.**
+- **The pending list, monitoring and condense-first.** One `pending` list in every perspective; a judgment-outcome row for every attempt; **condense-first is OFF by default (opt-in).**
+- **Hermes plugin.** A profile's settings are read only through Hermes's secret scope; the plugin no longer reads the launch environment or warns from it.
+- **`strata-cli`** is an alias of `strata` for when the name clashes with another tool. Closes #259.
+
+**Migrations 0031-0038.** 0031 judge_proposal, 0032 directive_proposals, 0033 metrics_events, 0034 pending_list, 0035 held_condenses, 0036 notice_deliveries, 0037 alerts, 0038 review_pass.
+
+**Upgrading from 1.23.1.** The migrations run automatically on first open and keep every row. New behaviour that is OFF by default: the review pass (`strata review-pass enable`) and condense-first (`condense_enabled`). `alert_command` is empty (no push) until you set it.
+
+### Fixed
+
+- A cited note is no longer left declined when the judge mistypes the operator id in its missing-citation reason; the engine checks the note's own citation and asks the judge once more.
+- When the judge mistypes an operator id in a missing-citation decline, the engine now writes the decline reason itself with the correct id, so the contributor is told exactly what to cite.
+- A bound session's restore is no longer applied under the supervised and manual levels: it is refused and the operator restores it; a directive the operator retired can be restored only by the operator. `strata fleet show` now warns when `automation` is not a known level.
+- Hermes plugin 0.3.0: requires strata-mem 1.24.0.
+
+### Known limits
+
+- Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it.
+- A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
+- A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
+- If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.
+- When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25.
+- A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25.
+- A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.
+- The review pass is OFF by default; turn it on with `strata review-pass enable`.
+- Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
+- The automation level governs rules only; a scope's publications (publish, withdraw, restore) are judged as before and don't wait for the operator.
+
+### Added
+
+- **The review pass** (ADR 0020 slice 6, migration 0038). `strata review-pass [--scope S ...] [--no-judge] [--json]` audits the store and REPORTS; it never retires, supersedes or rewrites anything and writes no directive and no summary. SQL checks (no model): lost rules, stuck items, passed `until` end dates. One judge call per scope (kind `review_pass`, read unlocked, no lock held across the call): contradictions inside the scope's binding perspective, stale attributions, and stale directives (a rule that newer admitted notes or publications contradict, sent to the issuing scope and the operator, never retired). Findings are filed through the existing acts (a `judge_proposal` candidate on the directive). The operator gets every finding (command output, `strata digest`, and the `review_findings` alert, `alert_review_findings`, default true); a scope only findings about its own memory; a clash between two siblings goes to their closest common parent as a REPORT (a `review_reports` row, shown as a `review_reports` block in that parent's perspective, absent when none) holding only the two rules, the shared ancestor rule and the publications each side relied on. `strata review-pass reports dismiss <id> --reason TEXT` closes one. **It is OFF by default.** `strata review-pass enable [--every N]` turns on the counter (every 100 judgments by default; it starts a detached process AFTER the judgment completes, one at a time); `disable` and `status` complete the switch, which edits only the `[review_pass]` section of `.strata/config.toml`. `max_judge_calls` (default 0, no limit) bounds one pass. `strata digest` shows its cost and its findings by kind and scope.
+
+- **Alerts** (ADR 0020 slice 5a, migration 0037). Six triggers (failures in a row, no success while contributions wait, a context-loss or notice hold, over budget after the re-ask, the daily token cap, a partial-condense streak), each a documented `[alerts]` setting. One open alert per (scope, trigger); `strata operator alerts [--all] [--json]` and `alerts ack <id> --reason`; an `alerts` banner first in the perspective for the top stratum (`alert_banner_scopes`); an opt-in push `alert_command` (an argv list from `.strata/config.toml`, no shell, alert data only in the environment and on stdin). The time-based trigger is evaluated at engine events and operator reads; there is no background daemon.
+
+- **The fleet automation level** (ADR 0020 slice 5). `fleet.yaml` `automation: auto | supervised | manual` (absent is `auto`; an unknown value warns and means `auto`). A scope's effective level is the stricter of it and its `human_review`. `supervised` holds a retire or a supersede for the operator and still applies an addition; `manual` is `human_review: 1` fleet-wide. Set it with `strata fleet set-automation <level>` (the existing fleet-change flow; the operator applies it); `strata fleet show` and `strata stats memory` show it.
+- **Approvals leave `rule_change` rows** (ADR 0020 slice 5). Approving a held item writes one row per op applied, naming the requester and the approver; a lapse, a refusal or a reject writes none.
+- **`strata digest`** (ADR 0020 slice 5). A read-only report: rule changes by requester and level, what waits for the operator, declines, a per-scope health table, large condense drops and the metrics. Window `digest_days` (default 7, `[digest]`) or `--since`.
+
+- **Restore a retired directive** (ADR 0020 slice 4). `strata_restore_directive(directive_id, reason)` and `strata operator restore-directive <scope> <directive_id> --reason` bring a retired directive back under its original id and bytes, after the same mechanical checks an addition meets (the inherited-conflict check included), and tell the readers the retirement told (`directive_restored`). Only the issuing scope's bound session, or the operator, may restore; anyone else is refused (`RestoreNotAuthority`) and nothing is written. Under supervised or manual automation (and a `human_review` scope) a session's restore is refused too (`RestoreNeedsOperator`, a `restore_refused_needs_operator` metric row): the operator restores with `strata operator restore-directive`. A directive the operator retired can be restored only by the operator, at every level.
+- **Acknowledgements** (ADR 0020 slice 4). A read that delivers a retire, supersede or restore notice is recorded per session (`notice_deliveries`, migration 0036; setting `acknowledgements`, default true, `[notices]`). `strata stats memory` shows deliveries per notice, sessions reached and date lapses per period.
+- **Declared notices are not dropped unacknowledged** (ADR 0020 slice 4). A condense that drops a notice that supersedes or retires something is held until a session of every scope it reached has been delivered it (escalating to the operator after `pending_escalate_days`); a verdict that loses one has it written back, even when it clears the context. An undeclared correction is still protected only by the marker heuristic and the prompt.
+
+### Changed
+
+- **An over-budget memory is condensed first** (ADR 0020 slice 2c). **Opt-in (`condense_enabled`, off by default in 1.24).** Condensing an over-budget memory before judging is off by default in 1.24. When enabled, it keeps notices and rules; see the known limits for what it can still get wrong. When enabled, an over-budget memory is condensed in its own step before a contribution is judged; if condensing fails, the contribution waits and the scope is told. New settings `condense_enabled`, `condense_max_tokens` and `condense_loss_floor` (default 0.05 of the budget; a condense may legitimately go far below the budget when superseded status goes). Rewordings that lose fewer than `context_loss_min_words` words are not checked for vanished notes. The condense step never drops a line that records a correction, retirement or withdrawal: the setting `condense_notice_markers` lists the words (a heuristic); a missing notice gets one retry, then the condense is held for review. Ids a condense cites that are not notes are dropped with a recorded warning instead of failing the condense. The condense is asked for `condense_target_ratio` (0.8) of the budget so a miscount still fits. A condense still over budget that passes every check and shrinks the context by `condense_partial_min_shrink` (0.25) is written as progress; a verdict's rewrite that drops a correction, retirement or withdrawal line gets it back verbatim (`notice_restored`, counted in `strata stats memory`); unknown ids in a condense's drop list are ignored with a recorded warning. The memory-health notice and `strata stats memory` tell the operator when a scope is over its budget and that raising `STRATA_SUMMARY_MAX_WORDS` above its size lets contributions be judged again. A malformed condense answer is the named `CondenseUnreadable`.
+
+- **Every judgment attempt leaves one outcome row** (ADR 0020 slice 2b). `judgment_outcome` (decision or
+  `failed`, error class, calls, tokens, stop reasons) for single, batch, refresh and rejudge attempts, plus
+  `context_size`, `context_shrink`, `over_budget_after_reask` and `daily_token_cap_reached`. `strata stats memory`
+  shows, per scope, the last success, failures since it, contributions waiting and the context against its
+  budget, and the waiting contributions by age.
+- **A frozen scope is told** (ADR 0020 slice 2b). A `memory_health` item opens first in the scope's pending list
+  after `memory_health_failures` (default 3, `[pending]`) consecutive failed outcomes or any context-loss hold, and
+  closes at the next verdict; the scope can dismiss it with a reason.
+
+- **A cut-off judge answer is retried once, then fails by name** (ADR 0020 slice 2a). An answer that stopped at
+  its output limit used to be read as an empty answer ("decision None") and could collapse a scope's context.
+  The engine now repeats the request once with `judge_retry_max_tokens` (default 8192, `[judge]`; 0 never
+  retries); a second cut-off fails the judgment as `JudgeOutputTruncated` and the contribution stays pending.
+- **A context rewrite that loses the context is held** (ADR 0020 slice 2a). A write that drops at least
+  `context_loss_min_words` (100) words and lands below `context_loss_floor` (0.5) of the smaller of the old
+  context and the budget, or loses notes the old context rested on with no recorded drop, is held:
+  nothing is applied, the contribution stays pending (`ContextLossHold`). Metric rows
+  `judge_output_truncated`, `judge_retry_higher_limit` and `context_loss_hold`, counted by `strata stats memory`.
+
+- **The word budget counts the context only** (ADR 0020 D4). A scope's directives are never trimmed to fit
+  `summary_max_words`, so they no longer count against it: the overflow re-ask fires on the context alone, and its
+  text says so. The two budget lines in the judge prompt say "context only". The description suggestion still
+  counts all of a scope's memory.
+- **Own-directive size alerts** (ADR 0020 D4). After a scope's summary is written, the words of its OWN directives
+  (inherited and operator ones excluded) are counted. Crossing `directive_warn_words` (default 300) writes one
+  `directive_size_warn` row, and crossing `directive_alert_words` (default 400) one `directive_size_alert` row that
+  lists the `alert_oldest_listed` (default 5) oldest own directives. One row per upward crossing; going back below
+  resets silently. An alert never trims, refuses or re-asks. **The alerts are visible only in
+  `strata stats memory`, in `strata digest`, and pushed through `alert_command` when you set one.**
+- **Metrics rows and `strata stats memory`** (ADR 0020 D15/D16, migration 0033). New table `metrics_events` (kept
+  `metrics_retention_days`, default 90; 0 keeps everything; purged at a write, at most hourly). Written: the words of
+  ancestor directives each perspective read showed (`inherited_directive_words`), D14 echo declines, judge proposals
+  the authority gate filed, every applied directive change (`rule_change`), and every rise of the engine counters
+  (`attribution_reask_counts.*`, `cited_decline_counts.*`, `invented_attribution_counts.*`, `admit_counts.*`).
+  `strata stats memory [--since DAYS] [--scope ID] [--json]` prints per-kind totals and the open size alerts. A
+  metrics write that fails is logged once and never fails a judgment or a read.
+- **The pending list** (ADR 0020 D2/D11/D17, migration 0034). A scope's perspective now starts with ONE `pending`
+  list, every session, until each item is handled: contributions of its own that a judge declined (whichever scope
+  judged them) or admitted without storing anything, a judge's proposals to retire its directives (the directive
+  carries a `flagged` entry and still binds), suggested wordings, and items held for the operator (read-only). With
+  nothing pending the key is absent and the perspective is unchanged. `strata_contribute` takes an optional
+  `answers_pending`; the new tool `strata_dismiss_pending(item_id, reason)` needs a reason and a session bound to the
+  item's scope. An item left open for `pending_escalate_sessions` (3) distinct sessions or `pending_escalate_days`
+  (7) days escalates and is listed by `strata operator pending`; `strata digest` carries these too.
+  `strata stats memory` gains a pending section. **Declines from before 1.24.0 are not listed.** New
+  settings: `[pending]` `pending_shown_max` (20), `pending_escalate_sessions` (3), `pending_escalate_days` (7). The
+  session-start hook adds one fixed sentence pointing at the list.
+- **New memory settings** in `.strata/config.toml`, each documented in the README's settings table with its default:
+  `[memory]` `directive_warn_words`, `directive_alert_words`, `alert_oldest_listed`; `[metrics]`
+  `metrics_retention_days`; `[forgetting]` `candidate_age_days`, `candidate_disuse_days`, `date_near_days`;
+  `[judge]` `attribution_reask` (0 skips the re-ask on a judge-invented operator attribution).
+
+- **An admit that stores nothing never drops silently** (ADR 0020 D11). A single contribution the judge admits whose answer stores
+  nothing is noted when already held, re-asked once otherwise, and recorded as an engine decline if still empty. Known limit (ADR 0020 D11, slice 1m): in a batch, a member counts as stored if the batch rewrote its context at all; the engine can't tell which member a shared context rewrite stores. A batch member admitted with nothing stored (no directive op of its own, context unchanged) gets an engine note and the counter `batch_member_nothing_stored`; unlike a single contribution, it is not re-asked or declined.
+
+- **A refresh no longer retires an undercut rule; it flags it.** The judge no longer removes one of a scope's
+  rules on its own say-so. A rule is removed only when a contribution from the owning scope names it
+  (`supersedes` or `fulfils`) in an ordinary judgment. Any other removal the judge suggests is not applied: the
+  rule stays, and the suggestion appears in the retirement candidates (ground `judge_proposal`) with the judge's
+  reason, for the owning scope or the operator to act on or dismiss. A refresh or a budget re-ask now asks the
+  judge to name the rules a change undercuts in a new optional `flag_directives` field instead.
+- **A removal that goes through always has a reason.** When the judge states none, the record uses the
+  contribution's own text (one line, up to 200 characters). (#209)
+- A new loader, `strata.memory_settings`, reads the memory settings in `.strata/config.toml`; a missing value
+  is its default and a bad value gives a warning and the default.
+
+- **A scope's rules are its contribution's own words.** When a contribution made in a scope is admitted as a
+  rule, the rule is the contribution's text, not the judge's rewording. If the judge would have worded it
+  differently, its wording is filed as a suggestion (new table `directive_proposals`, kind `wording`) for the
+  scope to adopt or dismiss. A note proposed as context is never turned into a rule; the wording the judge would
+  have published is filed the same way (kind `ratification`). They are listed in the scope's pending list.
+- **`strata judge-check` uses set v2.** The judge-check set differs from v1 only on three items (a2-002, a2-007,
+  a2-010), which now expect the contribution's own words to be admitted. Reports from v1 and v2 are not
+  comparable on those three items. The verdict reads "meets the judge-check bar" and no longer names a version.
+
+Upgrading: the store gets two migrations: 0031 widens the candidate grounds (existing rows are kept) and 0032 adds the `directive_proposals` table.
+
 ## 1.23.1 (2026-12-15)
 
 A patch for the Hermes Agent plugin (now version 0.2.1). The engine is unchanged; only the version moved.

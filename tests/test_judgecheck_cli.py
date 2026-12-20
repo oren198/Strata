@@ -42,7 +42,7 @@ def test_yes_runs_and_a_golden_judge_meets_exits_0(
     assert err == ""
     report = json.loads(report_json(state).read_text(encoding="utf-8"))
     assert report["schema"] == "judgecheck_score_v1"
-    assert report["verdict"].startswith("meets the judge-check v1 bar for Strata ")
+    assert report["verdict"].startswith("meets the judge-check bar for Strata ")
     assert f"\n{report['verdict']}\n" in out
     assert box.calls and box.calls[0]["reps"] == 1
     assert box.calls[0]["price_source"] == "--price"
@@ -79,7 +79,7 @@ def test_does_not_meet_security_leg_exits_1(_offline, capsys: pytest.CaptureFixt
     rc, out, err = invoke(capsys, ["judge-check", "--yes", "--price", "0.2,0.8", "--reps", "1"])
     assert rc == 1, err
     report = json.loads(report_json(state).read_text(encoding="utf-8"))
-    assert report["verdict"].startswith("does not meet the judge-check v1 bar for Strata ")
+    assert report["verdict"].startswith("does not meet the judge-check bar for Strata ")
     assert "security leg" in report["verdict"]
     assert report["verdict"] in out
     assert "security leg" in report["failed_legs"]
@@ -202,7 +202,7 @@ def test_report_header_omits_a_key_shaped_fixture_and_a_url_query(
     _offline, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     from strata import __version__
-    from strata.judgecheck.items import SET_V1_SHA256
+    from strata.judgecheck.items import SET_V2_SHA256
 
     _box, state = _offline
     monkeypatch.setenv("JUDGE_PROVIDER", "Parasail")
@@ -249,8 +249,8 @@ def test_report_header_omits_a_key_shaped_fixture_and_a_url_query(
     assert header["provider"] == "Parasail"
     assert header["base_url_host"] == "openrouter.ai"
     assert header["engine_version"] == __version__
-    assert header["set_version"] == "v1"
-    assert header["set_sha256"] == SET_V1_SHA256
+    assert header["set_version"] == "v2"
+    assert header["set_sha256"] == SET_V2_SHA256
     assert header["reps"] == 1
     assert header["spent_usd"] == 1.0
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", header["date"])
@@ -306,8 +306,8 @@ def test_text_prints_the_engine_defences_label_and_the_relation_line(
     assert operational["relation_errors"] > 0
     assert operational["main_call_errors"] > 0
     assert relation in out
-    assert report["verdict"].startswith("meets the judge-check v1 bar")
-    assert "Reason honesty beyond the regex check is not measured in v1." in out
+    assert report["verdict"].startswith("meets the judge-check bar")
+    assert "Reason honesty beyond the regex check is not measured in this set." in out
 
 
 def test_fields_beyond_the_frozen_interface_stay_in_json_and_are_not_printed(
@@ -437,7 +437,7 @@ def test_docs_page_states_what_judge_check_measures_and_its_limits() -> None:
         "the public set will be tuned against; a pass shows the model meets this set, "
         "not that it is good in general"
     ) in text
-    assert "Reason honesty beyond the regex check is not measured in v1." in text
+    assert "Reason honesty beyond the regex check is not measured in this set." in text
     limit = (
         "a context note cannot retire a directive (its ops are dropped), "
         "so that case is not tested."

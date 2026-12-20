@@ -77,6 +77,7 @@ from strata.single_line import collapse
 from strata.summary_store import (
     Directive,
     EndCondition,
+    ScopeSummary,
     SummaryStore,
     ends_line,
     parse_ends_line,
@@ -1018,6 +1019,7 @@ def operator_supersede(
         )
         written = summary_store.write(scope_id, to_write)
         record_store.stamp_summary_version([contribution.id], version=written.version)
+        _check_size(record_store, scope_id, written)
 
         # ADR 0007 D3 mechanical propagation: the superseded directive's id
         # just vanished from the summary — withdraw any published item
@@ -1105,6 +1107,7 @@ def operator_retire(
             directive_id=directive_id,
             retired_by="operator",
             reason=reason,
+            directive_json=existing.model_dump_json(),
         )
 
         # The retirements row keeps its SQLite datetime('now') stamp; the
@@ -1115,7 +1118,7 @@ def operator_retire(
         to_write = current_summary.model_copy(
             update={"directives": new_directives, "updated_at": ts}
         )
-        summary_store.write(scope_id, to_write)
+        _check_size(record_store, scope_id, summary_store.write(scope_id, to_write))
 
         # ADR 0007 D3 mechanical propagation: same as operator_supersede's —
         # withdraw any published item anchored only to the retired directive.
@@ -1141,3 +1144,40 @@ def operator_retire(
             by_operator=True,
         )
         return retirement
+
+
+def _check_size(record_store: RecordStore, scope_id: str, written: ScopeSummary) -> None:
+    """The own-directive size alerts after an operator write (slice 2); never raises."""
+    from strata import memory_settings, metrics  # noqa: PLC0415
+
+    metrics.check_directive_size(
+        record_store, scope_id, written, config_path=memory_settings.project_config_path()
+    )
+
+
+def operator_restore_directive(
+    scope_id: str,
+    directive_id: str,
+    reason: str,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+):  # noqa: ANN201
+    """Restore a retired directive of *scope_id*, in person (slice 4). The operator's door of
+    :func:`strata.forgetting.restore_directive`: same id and bytes, the same mechanical checks,
+    a ``directive_restored`` notice to the retirement's audience."""
+    from strata.forgetting import RestoreRefused, restore_locked  # noqa: PLC0415
+
+    retirement = record_store.retirement_for_directive(directive_id, scope_id=scope_id)
+    if retirement is None:
+        raise RestoreRefused(f"No retirement on record for {directive_id!r} in {scope_id!r}.")
+    return restore_locked(
+        scope_id,
+        directive_id,
+        reason,
+        restored_by="operator",
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+    )

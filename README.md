@@ -42,6 +42,8 @@ Hermes Agent.
 pipx install strata-mem
 ```
 
+If `strata` clashes with another tool on your PATH, the same command is also installed as `strata-cli`.
+
 ## Quick start: two agents, one memory
 
 Two terminals on one machine, a Claude Code session and a Codex session on the same scope. One learns
@@ -129,6 +131,14 @@ Strata governs what agents are told, not what they do. It is not a security boun
 - **A scope without its own description is not checked for relevance.** Most irrelevant notes then get
   in. A description on a scope above it doesn't help, so give each scope one line.
   [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
+- **Declines of rules that follow an operator rule.** A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
+  A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
+- **Small memories and notices.** If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.
+- **Condense-first.** When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25.
+- **A memory past its budget.** A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25.
+- **A cited note declined as a copy.** A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.
+- **Restore under supervised or manual automation.** Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it.
+- **Defaults.** The review pass is OFF by default; turn it on with `strata review-pass enable`. Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
 - **Your memory goes to the judge's provider.** Each call sends the contribution and what it is judged
   against: the scope's context, directives and recent contributions, and what it receives from other
   scopes and from you.
@@ -166,6 +176,13 @@ The Console's API, and who may change a scope's directives: [HTTP API](https://g
 
 Approve directive changes yourself before they bind. It guards against mistakes, not against an agent
 that works around it: [Human review](https://github.com/oren198/Strata/blob/main/REFERENCE.md#human-review).
+
+## Review pass
+
+`strata review-pass` audits the memory (lost rules, stuck items, contradictions, stale attributions and
+rules) and reports; it never deletes anything. It is **off by default**: `strata review-pass enable
+[--every N]` runs it after every N judgments (100 by default), `disable` stops it.
+[Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md).
 
 ## Forgetting
 

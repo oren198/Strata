@@ -133,6 +133,13 @@ SUMMARY block. The system prompt gains the matching rule:
   and never masquerade as native scope memory. Echoes are harmless to
   authority either way (the authoritative copy composes verbatim
   regardless); attribution is what keeps them *visible*.
+
+  **Note (2026-12-18, the operator; see ADR 0020 D14).** The judge no
+  longer writes this attribution on its own judgment. It keeps one only if
+  the contribution or the prior context gave it. A contribution that echoes
+  an operator directive without citing it is declined with "cite the operator
+  directive", and the writer resubmits with the citation. O3 stands
+  unchanged: no echo is stored unattributed.
 - Claims of operator backing are already covered by the #79 admission rule
   ("the operator mandated this" is verified against the rendered operator
   layer; unverifiable claims are unestablished) — this ADR activates that

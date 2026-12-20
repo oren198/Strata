@@ -58,7 +58,8 @@ def _accept_no_reasoning(**extra) -> dict:
     return {
         "decision": "accept_as_directive",
         "directive_ops": [],
-        "new_context": None,
+        # 1m (ADR 0020 D11): one real stored change, so the admit is not an empty one
+        "new_context": "The Strata MVP was ratified by the CEO.",
         **extra,
     }
 
@@ -137,6 +138,26 @@ def test_a_blank_or_whitespace_reasoning_counts_as_missing_too() -> None:
 def test_a_non_string_reasoning_counts_as_missing_too() -> None:
     j, client = _judge(_accept_no_reasoning(reasoning=123), _accept_no_reasoning())
     assert client.messages.create.call_count == 2
+
+
+# --- 1m: missing reasoning AND an empty admit, together ------------------------------------
+
+
+def test_missing_reasoning_and_an_empty_admit_together_go_through_1m_cleanly() -> None:
+    from strata.scope_manager import ADMIT_NOTHING_STORED_REASON  # noqa: PLC0415
+
+    empty = {"decision": "accept_as_context", "directive_ops": [], "new_context": None}
+    # no reasoning + empty -> reasoning re-ask (empty again) -> 1m re-ask (empty) -> engine decline
+    j, client = _judge(empty, {**empty, "reasoning": "Fine."}, {**empty, "reasoning": "Still."})
+    assert client.messages.create.call_count == 3
+    assert j.decision == "decline"
+    assert j.reasoning == ADMIT_NOTHING_STORED_REASON
+    assert j.new_summary is None
+    # the same, but the 1m re-ask stores a change: the admit stands
+    stored = {**empty, "reasoning": "Recorded.", "new_context": "A real change."}
+    j, client = _judge(empty, {**empty, "reasoning": "Fine."}, stored)
+    assert client.messages.create.call_count == 3
+    assert j.decision == "accept_as_context" and j.new_context == "A real change."
 
 
 # --- a decline that omits reasoning is fixed the same way, no amendment either way --------

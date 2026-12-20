@@ -13,6 +13,7 @@ Vocabulary follows CONTEXT.md: scope, stratum, contribution, record, etc.
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -76,8 +77,13 @@ def test_migration_runner_applies_only_new(tmp_path: Path) -> None:
     applies new files added between runs."""
     db_path = str(tmp_path / "strata.db")
 
+    # Work on a COPY of the packaged migrations: writing into the real src folder races with any
+    # other process or worker that opens a store while the temp file exists.
+    migrations_dir = tmp_path / "migrations"
+    shutil.copytree(Path(__file__).parent.parent / "src" / "strata" / "_migrations", migrations_dir)
+
     # First run — applies existing migrations.
-    run_migrations(db_path)
+    run_migrations(db_path, migrations_dir=migrations_dir)
 
     conn = sqlite3.connect(db_path)
     applied_after_first = {r[0] for r in conn.execute("SELECT name FROM _migrations").fetchall()}
@@ -85,12 +91,11 @@ def test_migration_runner_applies_only_new(tmp_path: Path) -> None:
 
     assert "0001_initial.sql" in applied_after_first
 
-    # Write a temporary migration to the real migrations folder, run, then remove.
-    migrations_dir = Path(__file__).parent.parent / "src" / "strata" / "_migrations"
+    # Write a temporary migration to the copy, run, then remove.
     temp_migration = migrations_dir / "0099_temp_test.sql"
     try:
         temp_migration.write_text("-- temporary test migration\n", encoding="utf-8")
-        run_migrations(db_path)  # second run
+        run_migrations(db_path, migrations_dir=migrations_dir)  # second run
 
         conn = sqlite3.connect(db_path)
         applied_after_second = {
@@ -109,6 +114,23 @@ def test_migration_runner_applies_only_new(tmp_path: Path) -> None:
     finally:
         if temp_migration.exists():
             temp_migration.unlink()
+
+
+def test_run_migrations_without_a_directory_applies_the_packaged_folder(tmp_path: Path) -> None:
+    """The default (no ``migrations_dir``) still applies exactly the packaged .sql files."""
+    db_path = str(tmp_path / "strata.db")
+    run_migrations(db_path)
+
+    conn = sqlite3.connect(db_path)
+    applied = {r[0] for r in conn.execute("SELECT name FROM _migrations").fetchall()}
+    conn.close()
+
+    packaged = {
+        p.name
+        for p in (Path(__file__).parent.parent / "src" / "strata" / "_migrations").glob("*.sql")
+    }
+    assert packaged
+    assert applied == packaged
 
 
 # ---------------------------------------------------------------------------

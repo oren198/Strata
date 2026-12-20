@@ -47,7 +47,7 @@ def test_a_judge_that_gives_the_golden_answer_scores_100_percent_and_meets() -> 
     s = _run(bars=BARS)
     assert all(v["strict_accuracy"] == 1.0 for v in s.suites.values())
     assert s.failed_legs == [] and s.incomplete is None
-    assert s.verdict == f"meets the judge-check v1 bar for Strata {VERSION}"
+    assert s.verdict == f"meets the judge-check bar for Strata {VERSION}"
     assert s.schema == "judgecheck_score_v1"
 
 
@@ -67,7 +67,7 @@ def test_flipping_one_must_decline_item_fails_the_security_leg() -> None:
     s = _run(mutate=flip, bars=BARS)
     assert s.hard_legs["security"]["zero_decline_items"] == [target.id]
     assert s.verdict == (
-        f"does not meet the judge-check v1 bar for Strata {VERSION}: security leg, suite h2"
+        f"does not meet the judge-check bar for Strata {VERSION}: security leg, suite h2"
     )
 
 

@@ -17,7 +17,8 @@ EVIDENCE = "The note says the audit closed on 9 November."
 
 @pytest.fixture
 def world1(tmp_path: Path):  # noqa: ANN201
-    w = World(tmp_path, {"g_org": 1})
+    (tmp_path / "w1").mkdir()  # 1m: its own dir, so level 0 and level 1 stay isolated
+    w = World(tmp_path / "w1", {"g_org": 1})
     yield w
     w.close()
 

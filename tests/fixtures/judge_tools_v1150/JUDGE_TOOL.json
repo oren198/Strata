@@ -93,6 +93,28 @@
         },
         "description": "ADR 0007 D3/D5: published item ids (from THIS SCOPE'S PUBLICATION, when rendered) to withdraw because this amendment drops or contradicts the belief behind them. Omit or null when nothing needs withdrawing."
       },
+      "flag_directives": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "reason"
+          ]
+        },
+        "description": "ADR 0020 D1: ids of this scope's directives that the change you are judging undercuts, each with the reason. Flagging removes nothing: the owner of the directive decides. Omit or null when none."
+      },
       "context_sources": {
         "type": [
           "array",
