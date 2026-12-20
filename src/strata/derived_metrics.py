@@ -363,7 +363,7 @@ def format_lines(report: dict[str, Any]) -> list[str]:  # noqa: PLR0912
         ],
     )
     block(
-        "M3 waiting (judge queue / refresh queue / never-judged notices / engine notes):",
+        "M3 waiting (judge / change-notice backlog / never-judged notices / engine notes):",
         [
             f"{s}: {v['judge_queue']} / {v['refresh_queue']} / {v['never_judged_notices']} / "
             f"{v['engine_notes']}"

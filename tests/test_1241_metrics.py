@@ -188,7 +188,9 @@ def test_m8_review_findings_per_pass_open_versus_dismissed(aged: AgedStore) -> N
 
 def test_the_window_and_scope_filters(aged: AgedStore) -> None:
     short = dm.build(aged.store, since_days=3, now=PINNED, scopes=SCOPES)
-    assert short["m1_output_tokens"]["g_live"]["truncated"]["n"] == 2  # the cut-offs are 70-71 hours old
+    assert (
+        short["m1_output_tokens"]["g_live"]["truncated"]["n"] == 2
+    )  # the cut-offs are 70-71 hours old
     assert "verdict" not in short["m1_output_tokens"]["g_live"]
     assert "m4_rules" not in short  # no fleet / summaries given
     only = dm.build(aged.store, since_days=365, now=PINNED, scope_id="g_idle", scopes=SCOPES)
@@ -224,6 +226,8 @@ def test_stats_memory_and_the_digest_show_them(
     assert main(["stats", "memory", "--since", "365"]) == 0
     text = capsys.readouterr().out
     assert "Judge metrics" in text and all(f"M{n} " in text for n in range(1, 9))
+    # one line says "refresh queue" (the S2 stats line); the M3 block must not add a second
+    assert sum("refresh queue" in ln.lower() for ln in text.splitlines()) == 1
     assert main(["digest", "--json", "--since", "2020-01-01"]) == 0
     digest = json.loads(capsys.readouterr().out)
     assert "m5_declines" in digest["judge_metrics"] and "g_gone" not in json.dumps(
