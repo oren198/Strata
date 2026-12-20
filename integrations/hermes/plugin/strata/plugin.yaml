@@ -1,5 +1,5 @@
 name: strata
-version: 0.2.1
+version: 0.3.0
 description: "Strata shared, judged memory for a Hermes profile: reads the scope's perspective and writes only through the judged strata_contribute tool."
 author: Strata
 kind: memory
