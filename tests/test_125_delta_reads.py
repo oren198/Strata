@@ -266,3 +266,39 @@ async def test_a_console_path_write_keeps_a_snapshot_so_a_delta_is_right_or_fall
     else:
         assert served["delta_reason"]
     assert served["delta"] is True  # the Console write snapshots, so this is served, not a fallback
+
+
+def test_a_read_time_conflict_annotation_does_not_make_an_unchanged_directive_changed(
+    tmp_path: Path,
+) -> None:
+    """ADR 0014 D8 puts ``annotation`` on an own directive with an open conflict, at read time.
+    The stored directive is the same at N and M, so ``directives_changed`` stays empty, and the
+    LIVE annotation text rides in ``annotations`` (an agent always gets the current conflict)."""
+    from strata.perspective import delta_view  # noqa: PLC0415
+    from strata.summary_store import _render_summary  # noqa: PLC0415
+    from tests.test_d8_structure_core import _LINE, _compose  # noqa: PLC0415
+
+    full = _compose(tmp_path)
+    own = next(layer for layer in full["layers"] if layer["relation"] == "self")
+    assert own["summary"]["directives"][0].get("annotation") == _LINE  # the premise
+    stored = ScopeSummary.model_validate(
+        {
+            **own["summary"],
+            "version": 4,
+            "directives": [
+                {k: v for k, v in d.items() if k != "annotation"}
+                for d in own["summary"]["directives"]
+            ],
+        }
+    )
+    own["summary"]["version"] = 5
+    view = delta_view(
+        full,
+        scope_id="g_child",
+        since_version=4,
+        snapshot=lambda _scope, _version: _render_summary(stored),
+    )
+    assert view["delta"] is True
+    change = next(layer for layer in view["layers"] if layer["relation"] == "self")["summary_delta"]
+    assert change["directives_changed"] == []
+    assert change["annotations"] == {"c_own": _LINE}
