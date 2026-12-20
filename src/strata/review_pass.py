@@ -441,23 +441,19 @@ def stuck_items(
     days = _settings.read(cfg, _settings.REGISTRY["pending_escalate_days"])
     minutes = _settings.read(cfg, _settings.REVIEW_PASS_STUCK_AFTER_MINUTES)
     out = []
-    from strata.record_store import is_engine_note  # noqa: PLC0415
+    from strata.health import fleet_scope_ids  # noqa: PLC0415
+    from strata.record_store import judge_queue  # noqa: PLC0415
 
-    for cid, scope_id, created, subject in conn.execute(
-        "SELECT c.id, c.scope_id, c.created_at, c.subject FROM contributions c "
-        "WHERE NOT EXISTS (SELECT 1 FROM judgments j WHERE j.contribution_id = c.id) "
-        "AND NOT EXISTS (SELECT 1 FROM judgment_attempts a WHERE a.contribution_id = c.id) "
-        "AND c.created_at <= ? ORDER BY c.rowid",
-        (_stamp(now - timedelta(minutes=minutes)),),
-    ).fetchall():
-        if is_engine_note(subject):
-            continue
+    stuck_before = _stamp(now - timedelta(minutes=minutes))
+    for row in judge_queue(conn, scope_ids=fleet_scope_ids()):
+        if row["error_class"] is not None or row["created_at"] > stuck_before:
+            continue  # it has an attempt (a failure, not a stuck row), or it is not old enough
         out.append(
             _finding(
                 "stuck_item",
-                scope_id,
-                [cid],
-                f"contribution waiting with no attempt since {created}",
+                row["scope_id"],
+                [row["id"]],
+                f"contribution waiting with no attempt since {row['created_at']}",
             )
         )
     cutoff = _stamp(now - timedelta(days=days))

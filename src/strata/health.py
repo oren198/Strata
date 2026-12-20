@@ -24,7 +24,7 @@ from typing import Any
 
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
-from strata.record_store import is_engine_note
+from strata.record_store import judge_queue as _judge_queue_rows
 
 #: A failure of this class is the operator's fleet-wide cap, not the scope's own memory.
 FLEET_WIDE_CLASS = "JudgeDailyCapReached"
@@ -322,28 +322,50 @@ def scope_stats(
     }
 
 
+def fleet_scope_ids(fleet: Any = None) -> set[str] | None:  # noqa: ANN401
+    """The ids of the scopes in fleet.yaml: from *fleet* when the caller holds one, else loaded
+    the way the CLI and the MCP server resolve it. ``None`` when it cannot be loaded: a caller
+    then filters nothing (fail-safe: behaviour as it was before the fleet was consulted)."""
+    try:
+        if fleet is None:
+            from strata.fleet_config import FleetConfig  # noqa: PLC0415
+            from strata.project_config import resolve_storage_paths  # noqa: PLC0415
+
+            path = Path(resolve_storage_paths().fleet_yaml_path)
+            if not path.exists():
+                return None
+            fleet = FleetConfig.load(path)
+        return {s.id for s in fleet.scopes}
+    except Exception:  # noqa: BLE001 — a fleet that cannot be read never breaks a report
+        return None
+
+
 def waiting_contributions(
     record_store: Any,  # noqa: ANN401
     *,
     scope_id: str | None = None,
+    fleet: Any = None,  # noqa: ANN401
 ) -> list[dict[str, Any]]:
-    """Contributions with no verdict: ``{id, created_at, error_class}`` (the last attempt's class,
-    or ``None`` when none was recorded)."""
-    where = "AND c.scope_id = ?" if scope_id else ""
-    rows = record_store._conn.execute(  # noqa: SLF001
-        "SELECT c.id, c.created_at, c.subject, "
-        "(SELECT a.error_class FROM judgment_attempts a WHERE a.contribution_id = c.id "
-        " ORDER BY a.attempted_at DESC, a.rowid DESC LIMIT 1) AS error_class "
-        "FROM contributions c WHERE NOT EXISTS "
-        f"(SELECT 1 FROM judgments j WHERE j.contribution_id = c.id) {where}",
-        (scope_id,) if scope_id else (),
-    ).fetchall()
-    # engine notes are never judged: they are not waiting for a verdict
+    """Contributions waiting for a judge (``record_store.judge_queue``): ``{id, created_at,
+    error_class}`` (the last attempt's class, or ``None`` when none was recorded)."""
+    rows = _judge_queue(record_store, scope_id=scope_id, fleet=fleet)
     return [
         {"id": r["id"], "created_at": r["created_at"], "error_class": r["error_class"]}
         for r in rows
-        if not is_engine_note(r["subject"])
     ]
+
+
+def _judge_queue(
+    record_store: Any,  # noqa: ANN401
+    *,
+    scope_id: str | None = None,
+    fleet: Any = None,  # noqa: ANN401
+) -> list[Any]:
+    return _judge_queue_rows(
+        record_store._conn,  # noqa: SLF001
+        scope_id,
+        scope_ids=fleet_scope_ids(fleet),
+    )
 
 
 BUCKETS = (("<1h", 3600), ("<1d", 86400), ("<7d", 7 * 86400), ("older", None))
