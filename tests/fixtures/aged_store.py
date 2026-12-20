@@ -67,6 +67,9 @@ class AgedStore:
         get_settings.cache_clear()
 
     def close(self) -> None:
+        from strata.settings import get_settings  # noqa: PLC0415
+
+        get_settings.cache_clear()  # nothing of this store's env leaks into the next test
         self.store.close()
 
 

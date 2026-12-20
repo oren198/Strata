@@ -126,6 +126,7 @@ def w(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     yield world
     alerts.wait_for_commands()
     world.close()
+    get_settings.cache_clear()
 
 
 def _truncated_twice(w: ArchWorld) -> str:

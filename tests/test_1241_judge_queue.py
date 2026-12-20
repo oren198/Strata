@@ -73,3 +73,33 @@ def test_the_oldest_row_sets_the_hours_not_the_newest(aged: AgedStore) -> None:
             "SELECT created_at FROM contributions WHERE id = ?", (aged.ids["never"],)
         ).fetchone()[0]
     )
+
+
+def test_a_stale_cached_settings_fleet_does_not_hide_a_scope_that_is_in_the_current_fleet(
+    aged: AgedStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A long-lived process cached get_settings() when fleet.yaml named other scopes. The fleet is
+    resolved fresh, so g_live (in the CURRENT fleet) still fires and nothing is closed as 'not in
+    fleet'."""
+    import yaml  # noqa: PLC0415
+
+    from strata.settings import get_settings  # noqa: PLC0415
+
+    other = tmp_path / "other.yaml"
+    other.write_text(
+        yaml.dump(
+            {
+                "strata": [{"id": "L0", "name": "x", "ordinal": 0}],
+                "scopes": [{"id": "g_elsewhere", "name": "E", "stratum_id": "L0"}],
+                "edges": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("STRATA_FLEET_CONFIG", str(other))
+    get_settings.cache_clear()
+    get_settings()  # cached, naming the other fleet
+    monkeypatch.setenv("STRATA_FLEET_CONFIG", str(aged.fleet_path))  # the cache is NOT cleared
+    assert health.fleet_scope_ids() == {"g_live", "g_quiet", "g_idle", "g_full"}
+    alerts.evaluate_time_triggers(aged.store, now=PINNED)
+    assert [r["scope_id"] for r in alerts.list_alerts(aged.store)] == ["g_live"]
