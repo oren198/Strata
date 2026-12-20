@@ -86,6 +86,7 @@ from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
 from strata.locks import configure_lock_dir
 from strata.migrator import run_migrations
+from strata.note_status import admitted_not_in_summary_ids, note_status
 from strata.operator import read_operator_layer
 from strata.perspective import (
     change_event_dict,
@@ -3930,6 +3931,7 @@ async def strata_read_scope_record(
     scope_id: str | None = None,
     limit: int | None = None,
     before_id: str | None = None,
+    admitted_not_in_summary: bool = False,
 ) -> dict:
     """Return one page of a scope's immutable contribution record (forensic view).
 
@@ -3980,6 +3982,13 @@ async def strata_read_scope_record(
             stable under concurrent contributions: the cursor anchors on a
             contribution, so a contribution appended mid-walk lands above the
             walk and can neither shift nor repeat a row already returned.
+        admitted_not_in_summary: When true, page only the admitted
+            contributions that are no longer in the scope's current summary
+            (their ``in_summary`` is false in strata_read_contribution), with
+            the same keys and cursor; ``page.total`` then counts them. A
+            context note whose membership the engine cannot say (no lineage
+            stored for the current context text) is not listed. Default false:
+            the whole record, as before.
 
     Returns:
         ``contributions``, ``judgments``, ``judgment_attempts``, and
@@ -4012,11 +4021,19 @@ async def strata_read_scope_record(
         scope_id = _AGENT_SCOPE
     _check_entitled(fleet, _AGENT_SCOPE, scope_id)
 
+    only_ids = (
+        admitted_not_in_summary_ids(
+            scope_id, record_store=_record_store, summary_store=_summary_store
+        )
+        if admitted_not_in_summary
+        else None
+    )
     try:
         page = _record_store.page_record(
             scope_id=scope_id,
             limit=limit if limit is not None else _settings.record_page_size,
             before_id=before_id,
+            only_ids=only_ids,
         )
     except ValueError as exc:
         raise RuntimeError(f"Invalid record page: {exc}") from exc
@@ -4100,6 +4117,18 @@ async def strata_read_contribution(contribution_id: str) -> dict:
         (the overwhelming majority) — derived at read time from ``raised_from``,
         never a stored field on this contribution itself.
 
+        For an ADMITTED contribution only (``state.accepted``), four more keys
+        (1.25): ``admitted_at`` (the judgment's ``created_at``); ``in_summary``
+        (does the CURRENT summary rest on it: a context note from the lineage
+        the engine stored for exactly the current context text, a directive
+        from its id among the summary's directives; ``null`` when no lineage
+        is stored for that text, never guessed from the words); and
+        ``dropped_at`` / ``dropped_by`` (when it left and the id of the row
+        that records it: a ``condensation_drops`` row for a context note, a
+        retirement row for a directive; ``null`` while it is in the summary,
+        while ``in_summary`` is ``null``, and when no row records it). A
+        declined, pending, held or rejected contribution gets none of them.
+
     Raises:
         RuntimeError: If the contribution is unknown, or its scope is outside
             this agent's entitled (chain-only) surface.
@@ -4141,6 +4170,17 @@ async def strata_read_contribution(contribution_id: str) -> dict:
     )
     if relation:
         payload["relation"] = relation
+    # 1.25 A1: an admitted note says whether the current summary still rests on it.
+    status = note_status(
+        contribution_id,
+        entry.contribution.scope_id,
+        entry.state,
+        entry.judgment,
+        record_store=_record_store,
+        summary_store=_summary_store,
+    )
+    if status is not None:
+        payload.update(status)
     return _attach_nudge(payload)
 
 

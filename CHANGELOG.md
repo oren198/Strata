@@ -5,6 +5,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## Unreleased
+
+### Added
+- Note status on read (1.25 A1). `strata_read_contribution` adds `admitted_at`, `in_summary`, `dropped_at` and `dropped_by` for an admitted contribution; `in_summary` comes from the stored context lineage (or a directive's id in the summary), never from the text, and is `null` when no lineage is stored for the current context. `strata_read_scope_record` takes `admitted_not_in_summary` and `strata record` takes `--admitted-not-in-summary`. Existing keys and the default reads are unchanged; no migration.
+
 ## 1.24.1 (2026-12-20)
 
 A stabilization release. 1.24.0 had these defects, all found on a live fleet the day it shipped:

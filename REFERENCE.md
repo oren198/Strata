@@ -983,6 +983,7 @@ detect the partial case.
 strata scopes              # list the fleet's strata, scopes, edges
 strata summary <scope_id>  # curated summary (directives + context)
 strata record  <scope_id>  # every contribution + judgment in the scope's record
+strata record  <scope_id> --admitted-not-in-summary  # only admitted notes no longer in the summary
 strata stats writeback     # write-back rate by harness (sessions that contributed, closed out, or stayed silent)
 strata stats judge         # judge calls, tokens, and cost by scope, call kind, and day
 ```
@@ -1396,6 +1397,18 @@ network.
 ### Was this admitted? (`ContributionState.accepted`, v1.21)
 
 To ask whether a contribution was admitted, read `ContributionState.accepted`. It carries the answer on every record read (`strata_read_contribution`, `strata_read_scope_record` and the HTTP record routes), and it is False while a review scope holds the item and after it is rejected or lapses (see Human review). This is the supported way; do not restate the pair of verdicts in host code. `strata.verdict_admits(decision)` is the lower-level check: it answers whether a *verdict* admits (True only for `accept_as_directive` and `accept_as_context`; False for `decline`, for no verdict and for any other string). `ACCEPTED_DECISIONS` stays, so nothing that imports it breaks.
+
+### What happened to my note? (note status, 1.25)
+
+`strata_read_contribution` adds four keys for an admitted contribution (`state.accepted` is true). A declined, pending, held or rejected contribution gets none of them, and every other key is unchanged.
+
+- `admitted_at`: the judgment's `created_at`.
+- `in_summary`: whether the scope's current summary rests on the note. For a context note it comes from the lineage the engine stored for exactly the current context text (the `context_lineage` rows). For a directive it comes from the directive's own id in the summary. It is `null` when no lineage is stored for the current context text: the engine cannot say, and the read does not guess from the words. The engine stores lineage on every condense, when a write appends one line to a context that already has lineage, and when the judge reports it on a write near the word budget (from half the budget up); a rewrite well under the budget stores none.
+- `dropped_at` and `dropped_by`: when the note left the summary and the id of the row that records it. For a context note that row is a `condensation_drops` row; for a directive it is the retirement row (a retirement that was later restored does not count). Both are `null` while the note is in the summary, while `in_summary` is `null`, and when no row records the leaving. A drop row written before a later stored lineage named the note again does not count either.
+
+`strata_read_scope_record` takes `admitted_not_in_summary` (default false), and `strata record` takes `--admitted-not-in-summary`. With it, the read pages only the admitted contributions whose `in_summary` is false, with the same keys and cursor, and `page.total` counts them. A context note whose `in_summary` is `null` is not listed. Without it, both reads are unchanged.
+
+There is no separate record of a judge dropping a note outside a condensation: `condensation_drops` and the retirement rows are the records the engine keeps. A directive replaced by a supersede has no row of its own, so it shows `in_summary: false` with `dropped_by: null`.
 
 ## Human review
 
