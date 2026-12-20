@@ -28,6 +28,10 @@ _logger = logging.getLogger(__name__)
 
 _OVERFLOW_MARK = "over the BUDGET"
 
+#: How a judge_usage row's ``created_at`` is written (UTC, ISO form, whole seconds). The record
+#: store's own rows use SQLite's ``YYYY-MM-DD HH:MM:SS`` instead.
+_STAMP = "%Y-%m-%dT%H:%M:%S+00:00"
+
 # The cap applies only to these. Every other kind is ungated, including a
 # tool name this module does not know: a judgment that has started always
 # finishes, and a new re-ask cannot be stranded on the cap by being unmapped.
@@ -505,6 +509,24 @@ def _group_rows(
     return result
 
 
+def _since_stamp(since: str) -> str:
+    """*since* written the way ``created_at`` is (:data:`_STAMP`), so the two compare as times.
+
+    ``--since`` and ``?since=`` take any ISO 8601 date or time: the record store's own
+    ``2026-12-20 12:00:00``, a ``Z``, an offset. As strings these misorder against
+    ``2026-12-20T12:00:00+00:00`` (``' '`` sorts before ``'T'``, ``'+'`` before ``'Z'``, and an
+    offset is not converted). A value with no offset is UTC, like every Strata stamp. A value
+    that does not parse is compared as given, as before.
+    """
+    try:
+        parsed = datetime.fromisoformat(since.strip())
+    except ValueError:
+        return since
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).strftime(_STAMP)
+
+
 def _load_rows(
     db_path: str | None, *, since: str | None, scope_id: str | None
 ) -> list[sqlite3.Row]:
@@ -514,7 +536,7 @@ def _load_rows(
     params: list[str] = []
     if since:
         clauses.append("created_at >= ?")
-        params.append(since)
+        params.append(_since_stamp(since))
     if scope_id:
         clauses.append("scope_id = ?")
         params.append(scope_id)
@@ -610,7 +632,7 @@ def _insert(
             """,
             (
                 f"jus_{secrets.token_hex(8)}",
-                datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+                datetime.now(UTC).strftime(_STAMP),
                 scope_id,
                 kind,
                 contribution_id,
