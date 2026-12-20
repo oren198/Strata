@@ -1018,8 +1018,28 @@ def _cli_dispatch(args: object, fleet: FleetConfig, store: RecordStore) -> int:
     return 0
 
 
+def _raw_automation(fleet: FleetConfig) -> object | None:
+    """The ``automation`` value as written in fleet.yaml, or None when absent or unreadable (the
+    loader fails open to auto on an unknown value, so the model no longer holds the typo)."""
+    path = fleet._path  # noqa: SLF001
+    if path is None:
+        return None
+    try:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return None
+    return data.get("automation") if isinstance(data, dict) else None
+
+
 def _show(fleet: FleetConfig) -> int:
     """``strata fleet show``: the fleet's automation level and each scope's effective level."""
+    raw = _raw_automation(fleet)
+    if raw is not None and raw not in AUTOMATION_LEVELS:
+        print(
+            f"WARNING: fleet.yaml automation {raw!r} is not one of "
+            f"{', '.join(AUTOMATION_LEVELS)}; the fleet runs as 'auto' (nothing is held). "
+            "Fix the value."
+        )
     print(f"automation: {fleet.automation}")
     for scope in fleet.scopes:
         print(f"  {scope.id}: {fleet.effective_automation(scope.id)}")
