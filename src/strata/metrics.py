@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from strata import derived_metrics as _derived
+
 _logger = logging.getLogger(__name__)
 
 #: The kinds written by name. A persisted engine counter is ``<dict>.<key>`` (see
@@ -272,6 +274,8 @@ def memory_report(
     since_days: int,
     scope_id: str | None = None,
     now: datetime | None = None,
+    fleet: Any = None,  # noqa: ANN401 — a FleetConfig (M4 needs it)
+    summaries: Any = None,  # noqa: ANN401 — a SummaryStore (M4 needs it)
 ) -> dict[str, Any]:
     """What ``strata stats memory`` prints: per-kind totals over the window, plus the open
     own-directive size alerts (scopes currently above a level). Read-only."""
@@ -310,6 +314,15 @@ def memory_report(
         "refresh_queue": _refresh_queue(record_store, scope_id=scope_id, in_fleet=in_fleet),
         "pending_ages": health.pending_ages(record_store, scope_id=scope_id, now=now),
         "notices": _notices.delivery_stats(record_store, since_days=since_days, scope_id=scope_id),
+        "derived": _derived.build(
+            record_store,
+            since_days=since_days,
+            now=now,
+            scope_id=scope_id,
+            scopes=in_fleet,
+            fleet=fleet,
+            summaries=summaries,
+        ),
     }
 
 
@@ -417,6 +430,9 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
             "",
             f"Notice lines re-inserted into a verdict's rewrite (notice_restored): {restored}",
         ]
+    derived = report.get("derived")
+    if derived:
+        lines += ["", *_derived.format_lines(derived)]
     queue = report.get("refresh_queue")
     if queue:
         lines += [
