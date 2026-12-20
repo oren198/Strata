@@ -1533,6 +1533,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
 | `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |
 | `pending_escalate_days` | `[pending]` | 7 | 0 | An item still open after this many days escalates. 0 never escalates by days. |
+| `judge_max_tokens` | `[judge]` | 4096 | 256 | The output limit of a judge call for ONE contribution. A batch adds 512 (a constant, not a setting) for each contribution beyond the first. A cut-off answer is repeated once with `judge_retry_max_tokens`; when that value is not above this one the retry is skipped, with a one-time warning. |
 | `judge_retry_max_tokens` | `[judge]` | 8192 | 0 | A judge answer cut off at its output limit is repeated ONCE with this limit (a batch adds its usual per-extra increment). Cut off again, or already at this limit, the call fails as `JudgeOutputTruncated` and the contribution stays pending. 0 never retries. |
 | `context_loss_floor` | `[memory]` | 0.5 | 0 | A rewrite whose new context is below this fraction of the smaller of the old context and the word budget (and lost at least `context_loss_min_words` words) is held, not applied. Between 0 and 1. |
 | `context_loss_min_words` | `[memory]` | 100 | 0 | A rewrite is only held for shrinking when it lost at least this many words. |
@@ -1591,7 +1592,7 @@ scope can dismiss it with a reason (`strata_dismiss_pending`); a dismissal cover
 ### Truncated judge answers and the context-loss guard (1.24.0)
 
 A judge answer cut off at its output limit (`stop_reason == max_tokens`) is never read as an answer. The
-engine repeats the same request once with `judge_retry_max_tokens`; a second cut-off raises
+engine repeats the same request once with `judge_retry_max_tokens` (the first try uses `judge_max_tokens`, default 4096); a second cut-off raises
 `JudgeOutputTruncated`, recorded as the attempt's `error_class`, and nothing is applied. A call that re-asks
 (for instance the budget correction) gets its own single retry, so a judgment is at most two calls per ask.
 
