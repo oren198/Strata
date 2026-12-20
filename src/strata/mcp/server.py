@@ -3748,7 +3748,9 @@ async def strata_read_perspective(
         since_version: Optional (1.25). The scope's summary version you already hold. When
             given, the answer carries ``delta: true``, ``delta_layers: ["self"]``,
             ``base_version`` and ``version``, and the SELF layer holds a ``summary_delta``
-            (directives added / changed / retired by id, a stored change only; context lines added / removed; `annotations`: the current conflict text of own directives, always in full) in
+            (directives added / changed / retired by id, a stored change only; context lines
+            added / removed; ``annotations``: the current conflict text of own directives, always
+            in full) in
             place of ``summary``. The ancestor and publication layers, ``input_changes`` and
             the other blocks come back in full, as today. When no delta can be answered (an
             unknown, future or too-old version, or this session has not yet read a full view)
