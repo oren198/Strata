@@ -5,7 +5,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
-## 1.24.1 (2026-12-21)
+## 1.24.1 (2026-12-20)
 
 A stabilization release. 1.24.0 had these defects, all found on a live fleet the day it shipped:
 
