@@ -5,6 +5,14 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## Unreleased
+
+### Added
+
+- **`[judge] judge_max_tokens`** (default 4096, minimum 256) is the output limit of a judge call for one
+  contribution; it was a constant. A batch still adds 512 for each contribution beyond the first. When
+  `judge_retry_max_tokens` is not above it, the retry of a cut-off answer is skipped, with a one-time warning.
+
 ## 1.24.0 (2026-12-20)
 
 **Highlights, in order of what the operator sees.**
