@@ -194,3 +194,10 @@ def test_zero_means_exact_only_so_rule_c_is_off(tmp_path: Path, body: str, rewri
         operator_memory=MEMORY,
     )
     assert (judgment.reasoning == EXACT) is rewritten
+
+
+def test_a_reason_with_other_words_around_the_d14_part_is_left_as_written() -> None:
+    reason = "Sorry. " + _reason("op_tag01", "op_tag09")
+    judgment, _client = _judge(_decline(reason), content=UNCITED)
+    assert judgment.reasoning == reason
+    assert _rows(judgment, "d14_reason_normalised") == []

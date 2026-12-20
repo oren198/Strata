@@ -3548,7 +3548,9 @@ def normalise_d14_reason(
     Returns ``(reason, rewritten, unresolved)``: the (possibly new) reason, the detail of a rewrite
     (original ids, chosen ids, the rule per part) or of an unresolved case, else ``None``."""
     parts = list(_D14_PART_RE.finditer(reason or ""))
-    if not parts:
+    # D14-SHAPED means the whole reason is made of such parts and nothing else: a reason with other
+    # words around one ("Sorry. This restates ...") is the judge's own and stays as written.
+    if not parts or " ".join(m.group(0) for m in parts) != reason:
         return reason, None, None
     originals = [m.group(1) for m in parts]
     chosen: list[str] = []
