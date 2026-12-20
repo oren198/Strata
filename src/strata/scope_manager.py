@@ -3520,6 +3520,70 @@ _D14_REASON_PART_RE = re.compile(
 _D14_SHAPE_RE = re.compile(r"This restates operator directive (\S+) without citing it\.")
 
 
+_D14_PART_RE = re.compile(
+    r"This restates operator directive (\S+) without citing it\."
+    r" Add 'per operator directive ([^']*)' and contribute again\."
+)
+
+
+def _edit_distance(a: str, b: str) -> int:
+    """Levenshtein distance (insert, delete, substitute)."""
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def normalise_d14_reason(
+    reason: str, rendered_ids: Sequence[str], max_distance: int
+) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None]:
+    """The engine writes a D14-SHAPED decline reason itself (release gates R1, R4): the judge may
+    mistype the operator id. Per part, the id is (a) the first-slot id if rendered, else (b) the
+    Add-slot id if rendered, else (c) the unique rendered id within *max_distance* edits of the
+    first-slot id. Anything else leaves the WHOLE reason unchanged (never invent).
+
+    Returns ``(reason, rewritten, unresolved)``: the (possibly new) reason, the detail of a rewrite
+    (original ids, chosen ids, the rule per part) or of an unresolved case, else ``None``."""
+    parts = list(_D14_PART_RE.finditer(reason or ""))
+    # D14-SHAPED means the whole reason is made of such parts and nothing else: a reason with other
+    # words around one ("Sorry. This restates ...") is the judge's own and stays as written.
+    if not parts or " ".join(m.group(0) for m in parts) != reason:
+        return reason, None, None
+    originals = [m.group(1) for m in parts]
+    chosen: list[str] = []
+    rules: list[str] = []
+    for match in parts:
+        first, add = match.group(1), match.group(2)
+        if first in rendered_ids:
+            chosen.append(first)
+            rules.append("a")
+        elif add and add in rendered_ids:
+            chosen.append(add)
+            rules.append("b")
+        else:
+            near = sorted((_edit_distance(first, rid), rid) for rid in rendered_ids)
+            if near and near[0][0] <= max_distance and (len(near) == 1 or near[1][0] > near[0][0]):
+                chosen.append(near[0][1])
+                rules.append("c")
+            else:
+                why = (
+                    "none_rendered"
+                    if not near
+                    else "ambiguous"
+                    if (near[0][0] <= max_distance)
+                    else "too_far"
+                )
+                return reason, None, {"original_ids": originals, "why": why}
+    ids = list(dict.fromkeys(chosen))
+    new = ungiven_operator_reason(ids)
+    if new == reason:
+        return reason, None, None
+    return new, {"original_ids": originals, "chosen_ids": ids, "rules": rules}, None
+
+
 def _d14_reason_ids(reasoning: str) -> list[str]:
     """The operator ids a reason names, when it is EXACTLY :func:`ungiven_operator_reason` of them
     (else ``[]``): the judge's decline for a missing citation, byte for byte."""
@@ -10609,6 +10673,8 @@ class ScopeManager:
         self.attribution_reask_counts: dict[str, int] = {"accepts_checked": 0, "reasks_fired": 0}
         # ADR 0020 D16: cited contributions the judge declined for a missing citation (slice 1i)
         self.cited_decline_counts: dict[str, int] = {"reasks_fired": 0, "declined_twice": 0}
+        self._d14_rows: list[tuple[str, str, dict[str, Any]]] = []
+        self._d14_attempts: dict[str, int] = {}
         # slice 1j: judge-invented operator attributions re-asked / kept verbatim after a second one
         self.invented_attribution_counts: dict[str, int] = {"reasks_fired": 0, "kept_verbatim": 0}
         # slice 1m (ADR 0020 D11): admits that stored nothing; persisted in slice 2
@@ -11710,6 +11776,18 @@ class ScopeManager:
             echo_state["declined"] = list(ids)
             return True
 
+        def _normalise_reasons(judgment: ScopeManagerJudgment) -> ScopeManagerJudgment:
+            if judgment.decision != "decline":
+                return judgment
+            new = self._d14_normalise(
+                judgment.reasoning, operator_directive_ids, new_contribution.id
+            )
+            return (
+                judgment
+                if new == judgment.reasoning
+                else judgment.model_copy(update={"reasoning": new})
+            )
+
         def _cited_decline(judgment: ScopeManagerJudgment) -> list[str]:
             if judgment.decision != "decline" or not operator_directive_ids:
                 return []
@@ -11881,6 +11959,7 @@ class ScopeManager:
             uncited_decline=_uncited_decline,
             cited_decline=_cited_decline,
             cited_decline_stands=_cited_decline_stands,
+            normalise_reasons=_normalise_reasons,
             invented_attribution=_invented_attribution,
             invented_adopt=_invented_adopt,
             seed_messages=_admit_reask["messages"] if _admit_reask else None,
@@ -12070,6 +12149,34 @@ class ScopeManager:
             contributions={new_contribution.id: new_contribution},
         )
 
+    def _d14_normalise(self, reason: str, rendered_ids: Sequence[str], contribution_id: str) -> str:
+        """:func:`normalise_d14_reason` with this manager's distance setting; the rows it owes are
+        parked per contribution until :meth:`_with_metric_events` attaches them."""
+        distance = memory_settings.read(
+            self.config_path, memory_settings.D14_REASON_MAX_EDIT_DISTANCE
+        )
+        new, rewritten, unresolved = normalise_d14_reason(reason, rendered_ids, distance)
+        # A retried answer is normalised too: label each row with its attempt (1 = the first
+        # answer), so a recorded judgment's rows are never double-counted.
+        attempt = self._d14_attempts.get(contribution_id, 0) + 1
+        self._d14_attempts[contribution_id] = attempt
+        if rewritten is not None:
+            rewritten["attempt"] = attempt
+        if unresolved is not None:
+            unresolved["attempt"] = attempt
+        if rewritten is not None:
+            self._d14_rows.append((_metrics.D14_REASON_NORMALISED, contribution_id, rewritten))
+        elif unresolved is not None:
+            _logger.warning(
+                "D14 reason for %s names %s, which is not a rendered operator directive (%s); "
+                "left as the judge wrote it.",
+                contribution_id,
+                unresolved["original_ids"],
+                unresolved["why"],
+            )
+            self._d14_rows.append((_metrics.D14_REASON_UNRESOLVED, contribution_id, unresolved))
+        return new
+
     def _with_metric_events(
         self,
         judgment: _JudgmentT,
@@ -12106,6 +12213,18 @@ class ScopeManager:
                 detail={"directive_id": p.directive_id, "contribution_id": p.contribution_id},
             )
             for p in judgment.removal_proposals
+        ]
+        parked, self._d14_rows = self._d14_rows, []
+        self._d14_attempts = {}
+        events += [
+            _metrics.MetricEvent(
+                kind,
+                scope_id=scope.id,
+                session_id=session,
+                detail={"contribution_id": cid, **detail},
+            )
+            for kind, cid, detail in parked
+            if cid in contributions
         ]
         reasons = (
             [(cid, judgment.reasoning) for cid in contributions if judgment.decision == "decline"]
@@ -12966,6 +13085,7 @@ class ScopeManager:
         is_outcome_report: bool = False,
         acted_on_is_directive: bool = False,
         post_judgment: Callable[[_JudgmentT, list[dict], object, object], _JudgmentT] | None = None,
+        normalise_reasons: Callable[[_JudgmentT], _JudgmentT] | None = None,
     ) -> _JudgmentT:
         """Run one judgment call and its correctives, one retry each.
 
@@ -13113,6 +13233,14 @@ class ScopeManager:
         # as we go: the invalid-id, attribution and overflow retries each
         # replace `judgment` with a freshly parsed one, which would drop it.
         protocol_notes: list[str] = []
+
+        if normalise_reasons is not None:
+            # D14 reason normalisation: every answer (the first and each retry) is rewritten here,
+            # BEFORE any check reads its reason, so a mistyped id takes the strict path.
+            _parse_raw = parse
+
+            def parse(block: object) -> _JudgmentT:  # noqa: F811, ANN202
+                return normalise_reasons(_parse_raw(block))
 
         # Slice 1m: the nothing-stored re-ask replays the conversation plus one corrective turn.
         first_messages = (
@@ -15435,6 +15563,19 @@ class ScopeManager:
             batch_declined.update(declined)
             return True
 
+        def _batch_normalise_reasons(
+            judgment: ScopeManagerBatchJudgment,
+        ) -> ScopeManagerBatchJudgment:
+            rendered = [operator_id for operator_id, _text in batch_operator_directives]
+            verdicts = []
+            for verdict in judgment.verdicts:
+                if verdict.decision == "decline":
+                    new = self._d14_normalise(verdict.reasoning, rendered, verdict.contribution_id)
+                    if new != verdict.reasoning:
+                        verdict = verdict.model_copy(update={"reasoning": new})
+                verdicts.append(verdict)
+            return judgment.model_copy(update={"verdicts": verdicts})
+
         def _batch_cited_decline(judgment: ScopeManagerBatchJudgment) -> list[str]:
             """Members declined with the exact D14 reason for ids their text cites."""
             if not batch_operator_directives:
@@ -15549,6 +15690,7 @@ class ScopeManager:
             uncited_decline=_batch_uncited_decline,
             cited_decline=_batch_cited_decline,
             cited_decline_stands=_batch_cited_decline_stands,
+            normalise_reasons=_batch_normalise_reasons,
             invented_attribution=_batch_invented_attribution,
             invented_adopt=_batch_invented_adopt,
             sources_gaps=_batch_sources_gaps,

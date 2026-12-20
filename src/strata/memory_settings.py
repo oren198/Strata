@@ -208,6 +208,9 @@ CONTEXT_LOSS_MIN_WORDS = register(
 
 CONDENSE_ENABLED = register(SettingSpec("condense_enabled", "memory", False, "bool"))
 CONDENSE_MAX_TOKENS = register(SettingSpec("condense_max_tokens", "judge", 8192, "int", minimum=1))
+D14_REASON_MAX_EDIT_DISTANCE = register(
+    SettingSpec("d14_reason_max_edit_distance", "memory", 2, "int", minimum=0)
+)
 CONDENSE_LOSS_FLOOR = register(
     SettingSpec("condense_loss_floor", "memory", 0.05, "float", minimum=0.0, maximum=1.0)
 )
