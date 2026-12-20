@@ -3516,6 +3516,10 @@ _D14_REASON_PART_RE = re.compile(
 )
 
 
+#: The D14 SHAPE with any id (the judge may mistype it): the ids a reason says it restates.
+_D14_SHAPE_RE = re.compile(r"This restates operator directive (\S+) without citing it\.")
+
+
 def _d14_reason_ids(reasoning: str) -> list[str]:
     """The operator ids a reason names, when it is EXACTLY :func:`ungiven_operator_reason` of them
     (else ``[]``): the judge's decline for a missing citation, byte for byte."""
@@ -3535,6 +3539,19 @@ def _cited_decline_ids(
         for operator_id in ids
     ):
         return ids
+    # Release gate R1: the judge mistyped the id in its (D14-shaped) reason, so the strict parse
+    # found nothing to check. When EVERY id the reason names is not a rendered operator directive,
+    # key the re-ask on the ids the CONTRIBUTION itself cites, provided it cites at least as many
+    # as the reason names. A reason naming a rendered id, or more ids than the note cites, stands.
+    named = _D14_SHAPE_RE.findall(reasoning or "")
+    if named and not any(operator_id in rendered_ids for operator_id in named):
+        cited = [
+            operator_id
+            for operator_id in rendered_ids
+            if _attribution_pattern(operator_id).search(contribution_text)
+        ]
+        if len(cited) >= len(named):
+            return cited
     return []
 
 
