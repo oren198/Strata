@@ -960,8 +960,17 @@ def compose_perspective(
 # ---------------------------------------------------------------------------
 
 
+#: keys the read adds to a directive (ADR 0014 D8's ``annotation``); never part of what is stored
+_READ_TIME_KEYS = frozenset({"annotation"})
+
+
 def _directive_key(directive: Mapping[str, Any]) -> tuple:
-    return tuple(sorted((k, repr(v)) for k, v in directive.items()))
+    """A directive's stored fields only: read-time annotations are not a change to it."""
+    return tuple(sorted((k, repr(v)) for k, v in directive.items() if k not in _READ_TIME_KEYS))
+
+
+def _stored(directive: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in directive.items() if k not in _READ_TIME_KEYS}
 
 
 def _line_diff(old: str, new: str) -> tuple[list[str], list[str]]:
@@ -985,12 +994,15 @@ def summary_delta(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, A
     new_by_id = {d["id"]: d for d in new.get("directives", [])}
     added, removed = _line_diff(old.get("context", ""), new.get("context", ""))
     return {
-        "directives_added": [d for i, d in new_by_id.items() if i not in old_by_id],
+        "directives_added": [_stored(d) for i, d in new_by_id.items() if i not in old_by_id],
         "directives_changed": [
-            d
+            _stored(d)
             for i, d in new_by_id.items()
             if i in old_by_id and _directive_key(d) != _directive_key(old_by_id[i])
         ],
+        # the CURRENT read-time conflict text of every own directive that has one (ADR 0014 D8),
+        # always given in full: "changed" above means a stored change only
+        "annotations": {i: d["annotation"] for i, d in new_by_id.items() if d.get("annotation")},
         "directives_retired": [i for i in old_by_id if i not in new_by_id],
         "context_added": added,
         "context_removed": removed,
