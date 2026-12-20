@@ -61,7 +61,7 @@ import json
 import re
 import secrets
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -5112,6 +5112,47 @@ def is_engine_note(subject: str | None) -> bool:
     reports the row as ``pending``.
     """
     return collapse(subject) == ENGINE_NOTE_SUBJECT  # both sides on one line (spec 03a)
+
+
+MANAGER_REFRESH_SUBJECT = "manager-refresh"
+
+
+def is_refresh_notice(subject: str | None) -> bool:
+    """True for a ``manager-refresh`` row: never judged on its own (ADR 0014)."""
+    return collapse(subject) == MANAGER_REFRESH_SUBJECT
+
+
+def judge_queue(
+    conn: sqlite3.Connection,
+    scope_id: str | None = None,
+    *,
+    scope_ids: Collection[str] | None = None,
+) -> list[sqlite3.Row]:
+    """THE answer to "is this contribution waiting for a judge?" (1.24.1): contributions with no
+    judgment whose subject is neither an engine note nor ``manager-refresh``, oldest first.
+
+    A refresh row waits in the refresh queue (ADR 0014 pin 4: not a judge outage) or, once
+    processed, never gets a verdict by design. *scope_ids*, when given, keeps only the scopes
+    that are in fleet.yaml (a caller that could not load the fleet passes ``None``: no filter).
+    Each row has ``id``, ``scope_id``, ``created_at``, ``subject`` and ``error_class`` (the last
+    attempt's class, or ``None``)."""
+    where = "AND c.scope_id = ?" if scope_id else ""
+    rows = conn.execute(
+        "SELECT c.id, c.scope_id, c.created_at, c.subject, "
+        "(SELECT a.error_class FROM judgment_attempts a WHERE a.contribution_id = c.id "
+        " ORDER BY a.attempted_at DESC, a.rowid DESC LIMIT 1) AS error_class "
+        "FROM contributions c WHERE NOT EXISTS "
+        f"(SELECT 1 FROM judgments j WHERE j.contribution_id = c.id) {where} "
+        "ORDER BY c.created_at, c.rowid",
+        (scope_id,) if scope_id else (),
+    ).fetchall()
+    return [
+        r
+        for r in rows
+        if not is_engine_note(r["subject"])
+        and not is_refresh_notice(r["subject"])
+        and (scope_ids is None or r["scope_id"] in scope_ids)
+    ]
 
 
 def engine_note_rejudge_message(contribution_id: str) -> str:

@@ -238,6 +238,34 @@ def record_read_metrics(
         log_failure_once("a read metrics write", exc)
 
 
+def _refresh_queue(
+    record_store: Any,  # noqa: ANN401
+    *,
+    scope_id: str | None,
+    in_fleet: set[str] | None,
+) -> dict[str, int]:
+    """Per scope, the unprocessed change events: the refresh queue, which is NOT waiting for a
+    judge (ADR 0014 pin 4). Scopes with a queue only."""
+    from strata import session_state  # noqa: PLC0415
+
+    owners = {
+        r[0]
+        for r in record_store._conn.execute(  # noqa: SLF001
+            "SELECT DISTINCT scope_id FROM change_events WHERE processed_at IS NULL"
+        )
+    }
+    out: dict[str, int] = {}
+    for owner in sorted(owners):
+        if (scope_id is not None and owner != scope_id) or (
+            in_fleet is not None and owner not in in_fleet
+        ):
+            continue
+        depth = session_state.compute_refresh_pending(owner, record_store=record_store).depth
+        if depth:
+            out[owner] = depth
+    return out
+
+
 def memory_report(
     record_store: Any,  # noqa: ANN401 — a RecordStore
     *,
@@ -252,6 +280,7 @@ def memory_report(
     from strata.pending import pending_report  # noqa: PLC0415 — pending imports this module
 
     now = now or datetime.now(UTC)
+    in_fleet = health.fleet_scope_ids()
 
     alerts = record_store.list_open_size_alerts()
     if scope_id is not None:
@@ -276,7 +305,9 @@ def memory_report(
         "scopes": {
             owner: health.scope_stats(record_store, owner, now=now)
             for owner in health.scopes_with_outcomes(record_store, scope_id=scope_id)
+            if in_fleet is None or owner in in_fleet
         },
+        "refresh_queue": _refresh_queue(record_store, scope_id=scope_id, in_fleet=in_fleet),
         "pending_ages": health.pending_ages(record_store, scope_id=scope_id, now=now),
         "notices": _notices.delivery_stats(record_store, since_days=since_days, scope_id=scope_id),
     }
@@ -385,6 +416,13 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
         lines += [
             "",
             f"Notice lines re-inserted into a verdict's rewrite (notice_restored): {restored}",
+        ]
+    queue = report.get("refresh_queue")
+    if queue:
+        lines += [
+            "",
+            "Refresh queue (change notices not yet read, not waiting for a judge): "
+            + ", ".join(f"{owner} {depth}" for owner, depth in queue.items()),
         ]
     scopes = report.get("scopes")
     if scopes:
