@@ -230,34 +230,39 @@ def test_memory_report_loads_the_fleet_once(
 
 
 async def test_a_console_path_write_keeps_a_snapshot_so_a_delta_is_right_or_falls_back(mod) -> None:  # noqa: ANN001
-    """The Console's per-request SummaryStore (no record store at hand) also snapshots. After a
-    write through it, a delta from the previous version is served correctly; never a wrong one."""
+    """The Console's per-request SummaryStore (no record store at hand) also snapshots: a version
+    it wrote can be the base of a delta. Served correctly or a fallback with a reason."""
     from types import SimpleNamespace  # noqa: PLC0415
 
     from strata.app import get_summary_store  # noqa: PLC0415
 
     r1 = _directive("c_1", "Use tabs.")
-    v1 = _write(mod, [r1], "Line A")
-    full_n = await _full(mod)
+    _write(mod, [r1], "Line A")
     paths = SimpleNamespace(
-        summaries_dir=str(mod._summary_store.summaries_dir), db_path=mod._db_path
-    )  # noqa: SLF001
-    console = get_summary_store(paths)
-    v2 = console.write(
-        SCOPE,
-        ScopeSummary(
-            scope_id=SCOPE,
-            directives=[r1],
-            context="Line A\nLine B",
-            updated_at="2026-12-21T00:00:00Z",
-        ),
-    ).version
-    assert v2 == v1 + 1
-    served = await _full(mod, since_version=v1)
+        summaries_dir=str(mod._summary_store.summaries_dir),  # noqa: SLF001
+        db_path=mod._db_path,  # noqa: SLF001
+    )
+    v2 = (
+        get_summary_store(paths)
+        .write(
+            SCOPE,
+            ScopeSummary(
+                scope_id=SCOPE,
+                directives=[r1],
+                context="Line A\nLine B",
+                updated_at="2026-12-21T00:00:00Z",
+            ),
+        )
+        .version
+    )
+    full_n = await _full(mod)  # version v2, written by the Console path
+    assert _self(full_n)["summary"]["version"] == v2
+    _write(mod, [r1, _directive("c_2", "Deploy on Fridays.")], "Line A\nLine B\nLine C")
+    served = await _full(mod, since_version=v2)
     if served["delta"]:
         assert _comparable(_apply(full_n, served)) == _comparable(
             _self(await _full(mod))["summary"]
         )
     else:
         assert served["delta_reason"]
-    assert served["delta"] is True  # this path now snapshots, so it is served, not fallen back
+    assert served["delta"] is True  # the Console write snapshots, so this is served, not a fallback
