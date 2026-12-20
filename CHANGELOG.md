@@ -38,6 +38,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.
 - The review pass is OFF by default; turn it on with `strata review-pass enable`.
 - Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
+- The automation level governs rules only; a scope's publications (publish, withdraw, restore) are judged as before and don't wait for the operator.
 
 ### Added
 
