@@ -109,6 +109,7 @@ def test_m5_declines_by_the_engines_own_tag_only(aged: AgedStore) -> None:
     base = _build(aged)["m5_declines"]["g_live"]
     assert base == {
         "contrary_to_rule": 0,
+        "followed_rule_report": 0,
         "duplicate": 0,
         "attribution": 0,
         "relevance": 0,
@@ -127,8 +128,15 @@ def test_m5_declines_by_the_engines_own_tag_only(aged: AgedStore) -> None:
         _decline(aged, notes)
     got = _build(aged)["m5_declines"]["g_live"]
     assert got == {
-        "contrary_to_rule": 3, "duplicate": 1, "attribution": 2, "relevance": 0, "other": 3,
+        "contrary_to_rule": 2, "followed_rule_report": 1, "duplicate": 1, "attribution": 2,
+        "relevance": 0, "other": 3,
     }  # fmt: skip
+
+
+def test_a_followed_rule_report_is_its_own_class_not_contrary_to_rule(aged: AgedStore) -> None:
+    _decline(aged, "[Declined: a report of following or departing from c_1 (g_arch) must name x]")
+    got = _build(aged)["m5_declines"]["g_live"]
+    assert (got["followed_rule_report"], got["contrary_to_rule"]) == (1, 0)
 
 
 def test_m5_classifies_every_tag_form_the_engine_appends() -> None:
@@ -141,7 +149,7 @@ def test_m5_classifies_every_tag_form_the_engine_appends() -> None:
             "contrary_to_rule"
         ),
         "[Declined: a report of following or departing from c_1 (g_arch) must name ...]": (
-            "contrary_to_rule"
+            "followed_rule_report"
         ),
         "[declined (names fleet authority, not the contributor's own)]": "attribution",
         "[declined (span not verbatim)]": "attribution",

@@ -1580,7 +1580,9 @@ judgment. `condense_failed` (a condense that failed) and `alert_command_failed` 
 
 `strata stats memory` (and `--json`) adds, per scope: last success (age), failures since it by class,
 contributions waiting, context words and budget, and the over-budget streak; and the contributions
-without a verdict by age (<1 h, <1 d, <7 d, older) with the failed ones by error class.
+without a verdict by age (<1 h, <1 d, <7 d, older) with the failed ones by error class. It also prints
+eight judge metrics (also in `strata digest`), all from recorded rows; the decline classes come only from the
+engine's own bracket tags: a judge's prose-only duplicate decline lands in `other`, and `relevance` has no tag yet.
 
 The `memory_health` pending item (first in the list) is read off the record itself (judgments and
 judgment attempts), not the metrics rows, so a failed or purged metrics write cannot hide a frozen

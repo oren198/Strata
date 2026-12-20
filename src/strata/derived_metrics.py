@@ -5,6 +5,9 @@ digest`` show them.
 M5 classes come ONLY from the fixed bracket tags the engine itself appends to a judgment's
 notes (:data:`DECLINE_TAGS`); an untagged decline counts as ``other``. Nothing reads the model's
 own prose.
+The judge's prose-only duplicate declines (e.g. "duplicates the content of contribution c_...")
+carry no engine tag and land in ``other``; ``relevance`` has no engine tag yet and stays 0.
+``followed_rule_report`` is the #262 shape (a note reporting a followed rule) sized apart.
 """
 
 from __future__ import annotations
@@ -27,13 +30,20 @@ _STAMP = "%Y-%m-%d %H:%M:%S"
 DECLINE_TAGS: tuple[tuple[str, str], ...] = (
     ("[Declined: contrary to inherited directive", "contrary_to_rule"),
     ("[Refused: contrary to inherited directive", "contrary_to_rule"),
-    ("[Declined: a report of following or departing from", "contrary_to_rule"),
+    ("[Declined: a report of following or departing from", "followed_rule_report"),
     ("[Declined: ", "contrary_to_rule"),  # the other [Declined: {id} ...] forms name a rule's id
     ("[declined (", "attribution"),  # manufactured attribution, names fleet authority, spans, ...
 )
 #: the D14 decline reason is fixed engine text, not a bracket tag
 DUPLICATE_MARKER = "restates operator directive"
-CLASSES = ("contrary_to_rule", "duplicate", "attribution", "relevance", "other")
+CLASSES = (
+    "contrary_to_rule",
+    "followed_rule_report",
+    "duplicate",
+    "attribution",
+    "relevance",
+    "other",
+)
 
 
 def _lo(now: datetime, since_days: int) -> str:
