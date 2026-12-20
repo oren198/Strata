@@ -2247,6 +2247,17 @@ class RecordStore:
         ).fetchone()
         return None if row is None else row[0]
 
+    @staticmethod
+    def db_snapshot_sink(db_path: str, config_path: Path | None = None):  # noqa: ANN205
+        """A sink that opens its own short-lived connection to *db_path* (for a SummaryStore built
+        where no record store is at hand, like a per-request Console dependency)."""
+
+        def sink(scope_id: str, version: int, rendered: str) -> None:
+            with RecordStore(db_path) as store:
+                store.snapshot_sink(config_path)(scope_id, version, rendered)
+
+        return sink
+
     def snapshot_sink(self, config_path: Path | None):  # noqa: ANN201
         """The callable a :class:`SummaryStore` hands each write to (see ``attach_snapshots``)."""
         from strata import memory_settings  # noqa: PLC0415

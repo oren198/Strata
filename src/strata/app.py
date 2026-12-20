@@ -282,8 +282,11 @@ def _scope_with_description_fields(scope: Scope, summary_store: SummaryStore) ->
 def get_summary_store(
     paths: StoragePaths = Depends(get_storage_paths),
 ) -> SummaryStore:
-    """Return a :class:`SummaryStore` for the configured summaries directory."""
-    return SummaryStore(paths.summaries_dir)
+    """Return a :class:`SummaryStore` for the configured summaries directory. Its writes keep a
+    snapshot in the record DB too (1.25 A2: delta reads)."""
+    store = SummaryStore(paths.summaries_dir)
+    store.attach_snapshots(RecordStore.db_snapshot_sink(paths.db_path))
+    return store
 
 
 def get_session_store(
