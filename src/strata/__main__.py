@@ -966,7 +966,13 @@ def cmd_stats_memory(args: argparse.Namespace) -> int:
         if args.scope is not None and stores.fleet_config.get_scope(args.scope) is None:
             print(f"Scope not found: {args.scope}", file=sys.stderr)
             return 1
-        report = memory_report(stores.record_store, since_days=args.since, scope_id=args.scope)
+        report = memory_report(
+            stores.record_store,
+            since_days=args.since,
+            scope_id=args.scope,
+            fleet=stores.fleet_config,
+            summaries=stores.summary_store,
+        )
         report["automation"] = stores.fleet_config.automation
     print(
         json.dumps(report, indent=2)
