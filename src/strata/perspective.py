@@ -75,7 +75,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Protocol, TypeVar
+from typing import Any, Protocol, TypeVar
 
 from strata.change_events import structure_conflicts
 from strata.fleet_config import FleetConfig
@@ -952,4 +952,102 @@ def compose_perspective(
         "layers": layers,
         "_layers_count": len(layers),
         "input_changes": input_changes,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 1.25 A2: delta reads
+# ---------------------------------------------------------------------------
+
+
+def _directive_key(directive: Mapping[str, Any]) -> tuple:
+    return tuple(sorted((k, repr(v)) for k, v in directive.items()))
+
+
+def _line_diff(old: str, new: str) -> tuple[list[str], list[str]]:
+    """Context lines added and removed (a multiset difference, so a repeated line counts).
+
+    ADR 0021 D2 gives context lines ids; this rendered-line diff is what that replaces."""
+    remaining = list(old.splitlines())
+    added: list[str] = []
+    for line in new.splitlines():
+        if line in remaining:
+            remaining.remove(line)
+        else:
+            added.append(line)
+    return added, remaining
+
+
+def summary_delta(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
+    """What changed in a scope's summary between two versions: directives by id (added, changed,
+    retired) and context by rendered line (added, removed)."""
+    old_by_id = {d["id"]: d for d in old.get("directives", [])}
+    new_by_id = {d["id"]: d for d in new.get("directives", [])}
+    added, removed = _line_diff(old.get("context", ""), new.get("context", ""))
+    return {
+        "directives_added": [d for i, d in new_by_id.items() if i not in old_by_id],
+        "directives_changed": [
+            d
+            for i, d in new_by_id.items()
+            if i in old_by_id and _directive_key(d) != _directive_key(old_by_id[i])
+        ],
+        "directives_retired": [i for i in old_by_id if i not in new_by_id],
+        "context_added": added,
+        "context_removed": removed,
+    }
+
+
+def delta_view(
+    full: dict,
+    *,
+    scope_id: str,
+    since_version: int,
+    snapshot: Callable[[str, int], str | None],
+) -> dict:
+    """The perspective *full* as a delta since the scope's summary version *since_version*.
+
+    Only the requested scope's own (self) layer is reduced to what changed; ancestor and publication
+    layers, ``input_changes`` (the pending notices) and every other key stay in full. Anything that
+    cannot be answered as a delta (a future or unknown version, a snapshot already pruned) returns
+    *full* untouched with ``delta: false`` and the reason."""
+    from strata.summary_store import parse_rendered  # noqa: PLC0415
+
+    self_layer = next((lyr for lyr in full["layers"] if lyr["relation"] == "self"), None)
+    current = None if self_layer is None else self_layer.get("summary")
+
+    def fallback(reason: str) -> dict:
+        return {**full, "delta": False, "delta_reason": reason}
+
+    if current is None or not current.get("exists", True):
+        return fallback("this scope has no summary yet")
+    version = current["version"]
+    if since_version > version:
+        return fallback(f"since_version {since_version} is ahead of the current version {version}")
+    if since_version < 1:
+        return fallback(f"since_version {since_version} is not a summary version")
+    if since_version == version:
+        base = current
+    else:
+        rendered = snapshot(scope_id, since_version)
+        if rendered is None:
+            return fallback(
+                f"version {since_version} is unknown or too old: its snapshot is no longer kept"
+            )
+        base = parse_rendered(rendered).model_dump()
+    layers = []
+    for layer in full["layers"]:
+        if layer is self_layer:
+            reduced = {k: v for k, v in layer.items() if k != "summary"}
+            reduced["summary_version"] = version
+            reduced["summary_delta"] = summary_delta(base, current)
+            layers.append(reduced)
+        else:
+            layers.append(layer)
+    return {
+        **full,
+        "layers": layers,
+        "delta": True,
+        "delta_layers": ["self"],
+        "base_version": since_version,
+        "version": version,
     }
