@@ -20,6 +20,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 **Upgrading from 1.23.1.** The migrations run automatically on first open and keep every row. New behaviour that is OFF by default: the review pass (`strata review-pass enable`) and condense-first (`condense_enabled`). `alert_command` is empty (no push) until you set it.
 
+### Fixed
+
+- A cited note is no longer left declined when the judge mistypes the operator id in its missing-citation reason; the engine checks the note's own citation and asks the judge once more.
+- Hermes plugin 0.3.0: requires strata-mem 1.24.0.
+
 ### Known limits
 
 - A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
