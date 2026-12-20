@@ -1094,7 +1094,9 @@ def cmd_digest(args: argparse.Namespace) -> int:
     with stores:
         from strata import alerts as _alerts  # noqa: PLC0415
 
-        _alerts.evaluate_for_operator(stores.record_store)  # a read: the time triggers, now
+        _alerts.evaluate_for_operator(
+            stores.record_store, fleet=stores.fleet_config
+        )  # a read: the time triggers, now
         _alerts.wait_for_commands()
         try:
             report = build_digest(
@@ -3221,7 +3223,7 @@ def cmd_operator_alerts(args: argparse.Namespace) -> int:
                 return 1
             print(f"Acknowledged {done['id']} ({done['trigger']}): {done['ack_reason']}")
             return 0
-        _alerts.evaluate_for_operator(stores.record_store)
+        _alerts.evaluate_for_operator(stores.record_store, fleet=stores.fleet_config)
         _alerts.wait_for_commands()
         rows = _alerts.list_alerts(stores.record_store, include_closed=args.all)
     if args.json:

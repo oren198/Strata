@@ -417,11 +417,12 @@ def evaluate_for_operator(
     store: Any,  # noqa: ANN401
     *,
     now: datetime | None = None,
+    fleet: Any = None,  # noqa: ANN401
 ) -> None:
     """The operator's read (``operator alerts``, ``digest``): evaluate now, whatever the rate
     limit. Never raises."""
     try:
-        evaluate_time_triggers(store, now=now or _now())
+        evaluate_time_triggers(store, now=now or _now(), fleet=fleet)
     except Exception:  # noqa: BLE001
         _logger.warning("alerts: the time triggers could not be evaluated", exc_info=True)
 

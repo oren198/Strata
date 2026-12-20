@@ -330,8 +330,11 @@ def fleet_scope_ids(fleet: Any = None) -> set[str] | None:  # noqa: ANN401
         if fleet is None:
             from strata.fleet_config import FleetConfig  # noqa: PLC0415
             from strata.project_config import resolve_storage_paths  # noqa: PLC0415
+            from strata.settings import Settings  # noqa: PLC0415
 
-            path = Path(resolve_storage_paths().fleet_yaml_path)
+            # a FRESH Settings, never the cached get_settings(): a long-lived process must see the
+            # fleet.yaml the environment and the project config name now, not the one it first saw
+            path = Path(resolve_storage_paths(Settings()).fleet_yaml_path)
             if not path.exists():
                 return None
             fleet = FleetConfig.load(path)
