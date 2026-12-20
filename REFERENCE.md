@@ -857,7 +857,7 @@ nothing is claimed for them.
    optional judge key, saves the answers in the profile's own `.env`, and asks "Use 'strata' as the
    memory provider now?". Answer `y`.
 
-That is all. The Strata engine (`strata-mem` 1.24.0, pinned exactly) is downloaded from PyPI the
+That is all. The Strata engine (`strata-mem` 1.24.1, pinned exactly) is downloaded from PyPI the
 first time the profile starts a chat, by Hermes's own package manager into a side environment under
 the profile's Hermes home, so it never meets Hermes's own `mcp`. The first chat is slower for that
 reason: in the test it took 35 s with the engine download included (the Hermes installer itself took
@@ -1533,6 +1533,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
 | `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |
 | `pending_escalate_days` | `[pending]` | 7 | 0 | An item still open after this many days escalates. 0 never escalates by days. |
+| `judge_max_tokens` | `[judge]` | 4096 | 256 | The output limit of a judge call for ONE contribution. A batch adds 512 (a constant, not a setting) for each contribution beyond the first. A cut-off answer is repeated once with `judge_retry_max_tokens`; when that value is not above this one the retry is skipped, with a one-time warning. |
 | `judge_retry_max_tokens` | `[judge]` | 8192 | 0 | A judge answer cut off at its output limit is repeated ONCE with this limit (a batch adds its usual per-extra increment). Cut off again, or already at this limit, the call fails as `JudgeOutputTruncated` and the contribution stays pending. 0 never retries. |
 | `context_loss_floor` | `[memory]` | 0.5 | 0 | A rewrite whose new context is below this fraction of the smaller of the old context and the word budget (and lost at least `context_loss_min_words` words) is held, not applied. Between 0 and 1. |
 | `context_loss_min_words` | `[memory]` | 100 | 0 | A rewrite is only held for shrinking when it lost at least this many words. |
@@ -1558,7 +1559,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `alert_eval_min_interval_s` | `[alerts]` | 600 | 0 | The least time between two evaluations of the time-based alerts at engine events. `0` evaluates at every event. |
 | `memory_health_failures` | `[pending]` | 3 | 1 | A scope with this many consecutive failed judgment outcomes (since its last verdict) gets a `memory_health` item in its pending list. A context-loss hold opens one at once. Daily-token-cap refusals never count. |
 | `enabled` | `[review_pass]` | false | — | The counter trigger for the review pass. OFF by default. `strata review-pass enable [--every N]` / `disable` edit only this section. The pass itself is always runnable by hand. |
-| `every` | `[review_pass]` | 100 | 1 | The pass starts, detached and after the judgment has completed, when the count of completed judgments reaches the next multiple of this. |
+| `every` | `[review_pass]` | 100 | 1 | The pass starts, detached and after the judgment has completed, when the count of completed judgments reaches the next multiple of this. Enabling starts no catch-up: only a multiple above the one already passed at the latest `strata review-pass enable` counts; for a pass on demand run `strata review-pass`. |
 | `max_judge_calls` | `[review_pass]` | 0 | 0 | The most judge calls one pass makes (one per scope). `0` is no limit. Scopes left over are reported as skipped. |
 | `lock_stale_minutes` | `[review_pass]` | 120 | 1 | A running-pass lock older than this, or whose process is gone, is recovered by the next pass or trigger. |
 | `stuck_after_minutes` | `[review_pass]` | 10 | 1 | A contribution waiting this long with no judgment attempt is reported by the pass as a stuck item. |
@@ -1579,7 +1580,9 @@ judgment. `condense_failed` (a condense that failed) and `alert_command_failed` 
 
 `strata stats memory` (and `--json`) adds, per scope: last success (age), failures since it by class,
 contributions waiting, context words and budget, and the over-budget streak; and the contributions
-without a verdict by age (<1 h, <1 d, <7 d, older) with the failed ones by error class.
+without a verdict by age (<1 h, <1 d, <7 d, older) with the failed ones by error class. It also prints
+eight judge metrics (also in `strata digest`), all from recorded rows; the decline classes come only from the
+engine's own bracket tags: a judge's prose-only duplicate decline lands in `other`, and `relevance` has no tag yet.
 
 The `memory_health` pending item (first in the list) is read off the record itself (judgments and
 judgment attempts), not the metrics rows, so a failed or purged metrics write cannot hide a frozen
@@ -1591,7 +1594,7 @@ scope can dismiss it with a reason (`strata_dismiss_pending`); a dismissal cover
 ### Truncated judge answers and the context-loss guard (1.24.0)
 
 A judge answer cut off at its output limit (`stop_reason == max_tokens`) is never read as an answer. The
-engine repeats the same request once with `judge_retry_max_tokens`; a second cut-off raises
+engine repeats the same request once with `judge_retry_max_tokens` (the first try uses `judge_max_tokens`, default 4096); a second cut-off raises
 `JudgeOutputTruncated`, recorded as the attempt's `error_class`, and nothing is applied. A call that re-asks
 (for instance the budget correction) gets its own single retry, so a judgment is at most two calls per ask.
 

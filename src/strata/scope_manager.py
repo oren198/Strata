@@ -132,8 +132,9 @@ WINDOW_TRUNCATION_MARKER = "…[truncated]"
 # Batch-judgment bounds (ADR 0011 D3)
 # ---------------------------------------------------------------------------
 
-#: Output-token ceiling for a judgment call carrying ONE contribution: one
-#: reasoning plus one amendment, the budget every judgment has had.
+#: Library default of ``[judge] judge_max_tokens``: the output-token ceiling for a judgment call
+#: carrying ONE contribution (one reasoning plus one amendment, the budget every judgment has
+#: had). A manager with a config reads the setting; this stays for callers that have none.
 JUDGE_MAX_TOKENS = 4096
 
 #: Added to :data:`JUDGE_MAX_TOKENS` for each contribution in a batch beyond
@@ -143,9 +144,10 @@ JUDGE_MAX_TOKENS = 4096
 JUDGE_BATCH_MAX_TOKENS_PER_EXTRA = 512
 
 
-def _batch_max_tokens(batch_size: int) -> int:
-    """Return the output-token ceiling for a batch of *batch_size* (ADR 0011 D3)."""
-    return JUDGE_MAX_TOKENS + JUDGE_BATCH_MAX_TOKENS_PER_EXTRA * max(0, batch_size - 1)
+def _batch_max_tokens(batch_size: int, base: int = JUDGE_MAX_TOKENS) -> int:
+    """Return the output-token ceiling for a batch of *batch_size* (ADR 0011 D3): *base* (the
+    ``judge_max_tokens`` setting) plus 512 per contribution beyond the first."""
+    return base + JUDGE_BATCH_MAX_TOKENS_PER_EXTRA * max(0, batch_size - 1)
 
 
 #: Which of the two judgment paths a judge call is on (ADR 0014 D2, ADR 0015
@@ -10659,6 +10661,7 @@ class ScopeManager:
         #: The project's ``.strata/config.toml`` (the memory settings), or ``None``: every
         #: setting is then its default. The entry points pass the project's config path.
         self.config_path = config_path
+        self._retry_skip_warned = False
         # slice 2a: judge_output_truncated / judge_retry_higher_limit rows, drained by the app
         self._truncation_events: list[Any] = []
         # slice 2b: one entry per judge API call since the last drain (the attempt's outcome row)
@@ -10724,15 +10727,31 @@ class ScopeManager:
         # 1.24 slice 2a: a cut-off answer is retried once at a higher limit (a batch's ceiling is
         # scaled by the same per-extra increment its first limit was), then fails by name.
         ceiling = memory_settings.read(self.config_path, memory_settings.JUDGE_RETRY_MAX_TOKENS)
-        extra = max(0, int(kwargs.get("max_tokens") or 0) - JUDGE_MAX_TOKENS)
+        first = self._first_try_cap()
+        extra = max(0, int(kwargs.get("max_tokens") or 0) - first)
+        retry = ceiling + extra if ceiling > 0 else 0
+        if 0 < retry <= int(kwargs.get("max_tokens") or 0):
+            if not self._retry_skip_warned:
+                self._retry_skip_warned = True
+                _logger.warning(
+                    "[judge] judge_retry_max_tokens (%s) is not above judge_max_tokens (%s): a "
+                    "cut-off answer is not retried.",
+                    ceiling,
+                    first,
+                )
+            retry = 0
         return metered_messages_create(
             self._client,
             kwargs,
             provider=self._judge_provider,
-            retry_max_tokens=ceiling + extra if ceiling > 0 else 0,
+            retry_max_tokens=retry,
             events=self._truncation_events,
             call_log=self._call_log,
         )
+
+    def _first_try_cap(self) -> int:
+        """``[judge] judge_max_tokens``: the first-try output ceiling for one contribution."""
+        return memory_settings.read(self.config_path, memory_settings.JUDGE_MAX_TOKENS)
 
     def condense(
         self,
@@ -10796,7 +10815,7 @@ class ScopeManager:
 
         response = self._messages_create(
             model=self._model,
-            max_tokens=4096,
+            max_tokens=self._first_try_cap(),
             system=[
                 {
                     "type": "text",
@@ -11941,7 +11960,7 @@ class ScopeManager:
             reasoning_gaps=_reasoning_gaps,
             reasoning_withdraw=_reasoning_withdraw,
             reasoning_adopt=_reasoning_adopt,
-            max_tokens=JUDGE_MAX_TOKENS,
+            max_tokens=self._first_try_cap(),
             summary_max_words=summary_max_words,
             parse=_parse,
             invalid_ops=_invalid_ops,
@@ -15697,7 +15716,7 @@ class ScopeManager:
             reasoning_gaps=_batch_reasoning_gaps,
             reasoning_withdraw=_batch_reasoning_withdraw,
             reasoning_adopt=_batch_reasoning_adopt,
-            max_tokens=_batch_max_tokens(len(new_contributions)),
+            max_tokens=_batch_max_tokens(len(new_contributions), self._first_try_cap()),
             summary_max_words=summary_max_words,
             parse=_parse,
             invalid_ops=_invalid_ops,
@@ -16742,7 +16761,7 @@ class ScopeManager:
 
         response = self._messages_create(
             model=self._model,
-            max_tokens=4096,
+            max_tokens=self._first_try_cap(),
             system=system,
             tools=tools,
             tool_choice={

@@ -33,6 +33,7 @@ from typing import Any
 from strata import health as _health
 from strata import memory_settings as _settings
 from strata import metrics as _metrics
+from strata.record_store import judge_queue as _judge_queue
 
 _logger = logging.getLogger(__name__)
 
@@ -70,8 +71,8 @@ def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
         return f"{who}: {detail.get('failures', '?')} judgment attempts in a row failed."
     if trigger == NO_SUCCESS_HOURS:
         return (
-            f"{who}: no judgment has succeeded for {detail.get('hours', '?')} hours while "
-            f"{detail.get('waiting', '?')} contribution(s) wait."
+            f"{who}: the oldest of {detail.get('waiting', '?')} contribution(s) waiting for a "
+            f"judge has waited {detail.get('hours', '?')} hours."
         )
     if trigger == CONTEXT_LOSS_HOLD:
         return f"{who}: a rewrite of the scope's context was held (rule {detail.get('rule', '?')})."
@@ -181,12 +182,15 @@ def close_alert(
     return _close_conn(store._conn, scope_id, trigger)  # noqa: SLF001
 
 
-def _close_conn(conn: sqlite3.Connection, scope_id: str | None, trigger: str) -> int:
+def _close_conn(
+    conn: sqlite3.Connection, scope_id: str | None, trigger: str, *, reason: str | None = None
+) -> int:
     with conn:
         return conn.execute(
-            "UPDATE alerts SET state = 'closed', closed_at = datetime('now') "
+            "UPDATE alerts SET state = 'closed', closed_at = datetime('now'), "
+            "ack_reason = COALESCE(?, ack_reason) "
             "WHERE state = 'open' AND COALESCE(scope_id, '') = COALESCE(?, '') AND trigger = ?",
-            (scope_id, trigger),
+            (reason, scope_id, trigger),
         ).rowcount
 
 
@@ -413,11 +417,12 @@ def evaluate_for_operator(
     store: Any,  # noqa: ANN401
     *,
     now: datetime | None = None,
+    fleet: Any = None,  # noqa: ANN401
 ) -> None:
     """The operator's read (``operator alerts``, ``digest``): evaluate now, whatever the rate
     limit. Never raises."""
     try:
-        evaluate_time_triggers(store, now=now or _now())
+        evaluate_time_triggers(store, now=now or _now(), fleet=fleet)
     except Exception:  # noqa: BLE001
         _logger.warning("alerts: the time triggers could not be evaluated", exc_info=True)
 
@@ -427,33 +432,31 @@ def evaluate_time_triggers(
     *,
     now: datetime | None = None,
     config_path: Path | None = None,
+    fleet: Any = None,  # noqa: ANN401
 ) -> None:
-    """``no_success_hours`` (ONE aggregate query) and the end of a daily-cap alert."""
+    """``no_success_hours`` and the end of a daily-cap alert.
+
+    ``no_success_hours`` counts only ``judge_queue`` rows of scopes in fleet.yaml and fires when the
+    OLDEST such row has waited ``alert_no_success_hours``, from its own ``created_at``: quiet time
+    alone never fires, and an empty queue closes the alert. An alert of a scope that is not in
+    fleet.yaml closes with the reason "scope not in fleet"; when the fleet cannot be loaded
+    nothing is skipped or closed for that reason."""
     cfg = _cfg(config_path)
     now = now or _now()
     conn = store._conn  # noqa: SLF001
     hours = _settings.read(cfg, _settings.ALERT_NO_SUCCESS_HOURS)
+    in_fleet = _health.fleet_scope_ids(fleet)
     waiting: dict[str, dict[str, Any]] = {}
-    from strata.record_store import is_engine_note  # noqa: PLC0415
-
-    for scope_id, created_at, subject, last_ok in conn.execute(
-        "SELECT c.scope_id, c.created_at, c.subject, "
-        "(SELECT MAX(j.created_at) FROM judgments j JOIN contributions c2 "
-        "   ON c2.id = j.contribution_id WHERE c2.scope_id = c.scope_id) "
-        "FROM contributions c WHERE NOT EXISTS "
-        "(SELECT 1 FROM judgments j WHERE j.contribution_id = c.id)"
-    ).fetchall():
-        if is_engine_note(subject):
-            continue
+    for row in _judge_queue(conn, scope_ids=in_fleet):
         entry = waiting.setdefault(
-            scope_id, {"waiting": 0, "oldest": created_at, "last_ok": last_ok}
+            row["scope_id"], {"waiting": 0, "oldest": row["created_at"], "failed": None}
         )
         entry["waiting"] += 1
-        entry["oldest"] = min(entry["oldest"], created_at)
+        entry["oldest"] = min(entry["oldest"], row["created_at"])
+        entry["failed"] = entry["failed"] or row["error_class"]
     firing: set[str] = set()
     for scope_id, info in waiting.items():
-        baseline = _health.parse_at(info["last_ok"] or info["oldest"])
-        age_hours = (now - baseline).total_seconds() / 3600
+        age_hours = (now - _health.parse_at(info["oldest"])).total_seconds() / 3600
         if age_hours >= hours:
             firing.add(scope_id)
             raise_alert(
@@ -463,15 +466,18 @@ def evaluate_time_triggers(
                 {
                     "hours": int(age_hours),
                     "waiting": info["waiting"],
-                    "last_success_at": info["last_ok"],
+                    "oldest_at": info["oldest"],
+                    "last_error_class": info["failed"],
                 },
                 config_path=cfg,
             )
     for (scope_id,) in conn.execute(
         "SELECT scope_id FROM alerts WHERE state = 'open' AND trigger = ?", (NO_SUCCESS_HOURS,)
     ).fetchall():
-        if scope_id not in firing:
-            _close_conn(conn, scope_id, NO_SUCCESS_HOURS)
+        if scope_id in firing:
+            continue
+        gone = in_fleet is not None and scope_id not in in_fleet
+        _close_conn(conn, scope_id, NO_SUCCESS_HOURS, reason="scope not in fleet" if gone else None)
     day = now.strftime("%Y-%m-%d")
     hit = conn.execute(
         "SELECT 1 FROM metrics_events WHERE kind = ? AND at >= ? LIMIT 1",

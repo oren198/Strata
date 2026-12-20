@@ -7,10 +7,12 @@ It reads rows and writes none: no store connection it is given is ever written t
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from strata import derived_metrics as _derived
 from strata import health as _health
 from strata import memory_settings as _settings
 from strata import metrics as _metrics
@@ -25,7 +27,7 @@ _OPS = {"append": "added", "publish": "added", "retire": "retired", "supersede":
 def build_digest(
     record_store: Any,  # noqa: ANN401
     fleet: Any,  # noqa: ANN401
-    summary_store: Any,  # noqa: ANN401, ARG001 — kept for the surfaces that will need the text
+    summary_store: Any,  # noqa: ANN401
     *,
     since: str | None = None,
     now: datetime | None = None,
@@ -66,6 +68,14 @@ def build_digest(
             if h.reason.startswith(_notices.HOLD_REASON)
         ],
         "review_pass": _review_pass_section(conn, lo),
+        "judge_metrics": _derived.build(
+            record_store,
+            since_days=max(1, math.ceil((now - start).total_seconds() / 86400)),
+            now=now,
+            scopes=scope_ids,
+            fleet=fleet,
+            summaries=summary_store,
+        ),
         "metrics": {
             "judge_usage": _judge_usage(conn, lo),
             "daily_cap_hits": len(rows(_metrics.KIND_DAILY_CAP)),
@@ -307,4 +317,6 @@ def format_digest(report: dict[str, Any]) -> str:
         f"  daily cap hits {m['daily_cap_hits']}",
         f"  acknowledgement deliveries {m['ack_deliveries']}",
     ]
+    if report.get("judge_metrics"):
+        lines += ["", *_derived.format_lines(report["judge_metrics"])]
     return "\n".join(lines)

@@ -5,6 +5,26 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## 1.24.1 (2026-12-20)
+
+A stabilization release. 1.24.0 had these defects, all found on a live fleet the day it shipped:
+
+- **False `no_success_hours` alerts.** The alert counted `manager-refresh` change notices (which are never judged on their own) and contributions of scopes no longer in `fleet.yaml` as "waiting", and it measured from the scope's last success, so a scope that was merely quiet fired as soon as one row was unjudged. It now counts only contributions really waiting for a judge, measures from the oldest such row, skips scopes not in `fleet.yaml` (an open alert for one closes with the reason "scope not in fleet"), and closes when nothing waits. The same single rule now feeds health, `strata stats memory`, the digest and the review pass's stuck items. If `fleet.yaml` cannot be read, nothing is skipped or closed for that reason.
+- **The review pass ran a catch-up pass on enable.** On a store that already had judgments, the first judgment after `strata review-pass enable` started a pass at once. Enabling now starts no catch-up; `strata review-pass` is the pass on demand.
+- **Review reports had no item ids.** A scope's perspective listed its `lost_rule` and `stuck_item` reports without the contribution ids they were about. They now carry `item_ids`. Identical admitted rows (same scope, subject and text) are one `lost_rule` finding with all their ids and a `count`.
+- **The MCP server ignored four settings.** 1.24.0's MCP server (every agent session and the Hermes provider) built its judge without the project's `.strata/config.toml`, so `judge_retry_max_tokens`, `condense_max_tokens`, `d14_reason_max_edit_distance` and `attribution_reask` were always their defaults there. The pending report also read `memory_health_failures` without the config. Every registered setting is now read from the project's config on every entry path (a test sweeps the whole registry).
+- **The judge's first-try output limit was a constant.** It is now `[judge] judge_max_tokens` (default 4096): the judgment call, the review-pass call and the publication-bootstrap call.
+
+### Added
+- `[judge] judge_max_tokens` (default 4096, minimum 256). A batch adds 512 per contribution beyond the first. When `judge_retry_max_tokens` is not above it, the retry of a cut-off answer is skipped, with a one-time warning.
+- `strata stats memory` (text and `--json` key `derived`) and `strata digest` show metrics derived from rows already recorded, with no judge call: judge output tokens per call, truncations per scope per day, the waiting split (judge queue / change-notice backlog / never-judged notices / engine notes), directives admitted vs in the summary vs retired, lapsed, superseded and unexplained, declines by the engine's own reason tag, judge latency and failure classes per day, alert counts per trigger, and review findings per pass. `strata stats memory` also shows the refresh queue per scope.
+
+### Known limits
+- A note reporting that a rule was FOLLOWED can be declined as "contrary to" that rule (#262). Not fixed in 1.24.1.
+- When a summary write drops a directive, no record row says so; the review pass finds it afterwards as a `lost_rule`.
+
+**Upgrading from 1.24.0.** No migration. Nothing a session writes changes. Alerts that were open only because of change notices, removed scopes or quiet time close at the next evaluation. If you set any of the four settings above, the MCP path now uses your value.
+
 ## 1.24.0 (2026-12-20)
 
 **Highlights, in order of what the operator sees.**
