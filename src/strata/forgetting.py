@@ -320,6 +320,12 @@ class RestoreNotAuthority(PermissionError):  # noqa: N818 — the named refusal 
     written."""
 
 
+class RestoreNeedsOperator(PermissionError):  # noqa: N818 — the named refusal is the contract
+    """Under a non-auto automation level a scope session may not restore a rule itself (ADR 0020
+    D8); the operator's door does. Nothing was written to the summary, the events or the
+    retirements; the refusal is a ``restore_refused_needs_operator`` metric row."""
+
+
 class RestoreRefused(ValueError):  # noqa: N818
     """The directive cannot be restored: unknown, not retired, superseded, or in conflict with an
     inherited directive. The reason is in the message; nothing was written."""
@@ -375,6 +381,38 @@ def restore_directive(
         raise RestoreNotAuthority(
             f"RestoreNotAuthority: only a session bound to {retirement.scope_id!r}, which issued "
             f"{directive_id}, may restore it (got a session of {actor.scope_id!r})."
+        )
+    door = f"strata operator restore-directive {retirement.scope_id} {directive_id}"
+    if retirement.retired_by == "operator":
+        # The operator retired it (the only operator provenance on a retirement row): only the
+        # operator may undo that, at every level.
+        raise RestoreNotAuthority(
+            f"RestoreNotAuthority: the operator retired {directive_id}; only the operator "
+            f"restores it: {door}"
+        )
+    level = fleet.effective_automation(retirement.scope_id)
+    if level != "auto":
+        from strata import memory_settings, metrics  # noqa: PLC0415
+
+        record_store.record_metric_events(
+            [
+                metrics.MetricEvent(
+                    metrics.RESTORE_REFUSED_NEEDS_OPERATOR,
+                    scope_id=retirement.scope_id,
+                    session_id=actor.session_id,
+                    detail={
+                        "directive_id": directive_id,
+                        "session_id": actor.session_id,
+                        "level": level,
+                    },
+                )
+            ],
+            retention_days=memory_settings.read(
+                memory_settings.project_config_path(), memory_settings.METRICS_RETENTION_DAYS
+            ),
+        )
+        raise RestoreNeedsOperator(
+            f"RestoreNeedsOperator: under {level}, a restore is the operator's: {door}"
         )
     return restore_locked(
         retirement.scope_id,

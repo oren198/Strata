@@ -279,3 +279,10 @@ _LIMIT_COPY_DECLINE = "A note that cites an operator rule can still occasionally
 
 def test_the_cited_note_copy_decline_limit_is_stated() -> None:
     _in_every_place(_LIMIT_COPY_DECLINE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+
+
+_LIMIT_RESTORE_NEEDS_OPERATOR = "Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it."  # noqa: E501
+
+
+def test_the_restore_under_supervised_or_manual_limit_is_stated() -> None:
+    _in_every_place(_LIMIT_RESTORE_NEEDS_OPERATOR, ("REFERENCE", "README", "CHANGELOG 1.24.0"))

@@ -24,10 +24,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 - A cited note is no longer left declined when the judge mistypes the operator id in its missing-citation reason; the engine checks the note's own citation and asks the judge once more.
 - When the judge mistypes an operator id in a missing-citation decline, the engine now writes the decline reason itself with the correct id, so the contributor is told exactly what to cite.
+- A bound session's restore is no longer applied under the supervised and manual levels: it is refused and the operator restores it; a directive the operator retired can be restored only by the operator. `strata fleet show` now warns when `automation` is not a known level.
 - Hermes plugin 0.3.0: requires strata-mem 1.24.0.
 
 ### Known limits
 
+- Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it.
 - A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
 - A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
 - If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.
@@ -47,7 +49,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - **Approvals leave `rule_change` rows** (ADR 0020 slice 5). Approving a held item writes one row per op applied, naming the requester and the approver; a lapse, a refusal or a reject writes none.
 - **`strata digest`** (ADR 0020 slice 5). A read-only report: rule changes by requester and level, what waits for the operator, declines, a per-scope health table, large condense drops and the metrics. Window `digest_days` (default 7, `[digest]`) or `--since`.
 
-- **Restore a retired directive** (ADR 0020 slice 4). `strata_restore_directive(directive_id, reason)` and `strata operator restore-directive <scope> <directive_id> --reason` bring a retired directive back under its original id and bytes, after the same mechanical checks an addition meets (the inherited-conflict check included), and tell the readers the retirement told (`directive_restored`). Only the issuing scope's bound session, or the operator, may restore; anyone else is refused (`RestoreNotAuthority`) and nothing is written.
+- **Restore a retired directive** (ADR 0020 slice 4). `strata_restore_directive(directive_id, reason)` and `strata operator restore-directive <scope> <directive_id> --reason` bring a retired directive back under its original id and bytes, after the same mechanical checks an addition meets (the inherited-conflict check included), and tell the readers the retirement told (`directive_restored`). Only the issuing scope's bound session, or the operator, may restore; anyone else is refused (`RestoreNotAuthority`) and nothing is written. Under supervised or manual automation (and a `human_review` scope) a session's restore is refused too (`RestoreNeedsOperator`, a `restore_refused_needs_operator` metric row): the operator restores with `strata operator restore-directive`. A directive the operator retired can be restored only by the operator, at every level.
 - **Acknowledgements** (ADR 0020 slice 4). A read that delivers a retire, supersede or restore notice is recorded per session (`notice_deliveries`, migration 0036; setting `acknowledgements`, default true, `[notices]`). `strata stats memory` shows deliveries per notice, sessions reached and date lapses per period.
 - **Declared notices are not dropped unacknowledged** (ADR 0020 slice 4). A condense that drops a notice that supersedes or retires something is held until a session of every scope it reached has been delivered it (escalating to the operator after `pending_escalate_days`); a verdict that loses one has it written back, even when it clears the context. An undeclared correction is still protected only by the marker heuristic and the prompt.
 
@@ -83,7 +85,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   `directive_size_warn` row, and crossing `directive_alert_words` (default 400) one `directive_size_alert` row that
   lists the `alert_oldest_listed` (default 5) oldest own directives. One row per upward crossing; going back below
   resets silently. An alert never trims, refuses or re-asks. **The alerts are visible only in
-  `strata stats memory` until the digest (a later slice): there is no push alert yet.**
+  `strata stats memory`, in `strata digest`, and pushed through `alert_command` when you set one.**
 - **Metrics rows and `strata stats memory`** (ADR 0020 D15/D16, migration 0033). New table `metrics_events` (kept
   `metrics_retention_days`, default 90; 0 keeps everything; purged at a write, at most hourly). Written: the words of
   ancestor directives each perspective read showed (`inherited_directive_words`), D14 echo declines, judge proposals
@@ -98,8 +100,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   nothing pending the key is absent and the perspective is unchanged. `strata_contribute` takes an optional
   `answers_pending`; the new tool `strata_dismiss_pending(item_id, reason)` needs a reason and a session bound to the
   item's scope. An item left open for `pending_escalate_sessions` (3) distinct sessions or `pending_escalate_days`
-  (7) days escalates and is listed by `strata operator pending`; the operator digest that carries these comes in
-  slice 5. `strata stats memory` gains a pending section. **Declines from before 1.24.0 are not listed.** New
+  (7) days escalates and is listed by `strata operator pending`; `strata digest` carries these too.
+  `strata stats memory` gains a pending section. **Declines from before 1.24.0 are not listed.** New
   settings: `[pending]` `pending_shown_max` (20), `pending_escalate_sessions` (3), `pending_escalate_days` (7). The
   session-start hook adds one fixed sentence pointing at the list.
 - **New memory settings** in `.strata/config.toml`, each documented in the README's settings table with its default:
@@ -119,13 +121,13 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - **A removal that goes through always has a reason.** When the judge states none, the record uses the
   contribution's own text (one line, up to 200 characters). (#209)
 - A new loader, `strata.memory_settings`, reads the memory settings in `.strata/config.toml`; a missing value
-  is its default and a bad value gives a warning and the default. It adds no setting yet.
+  is its default and a bad value gives a warning and the default.
 
 - **A scope's rules are its contribution's own words.** When a contribution made in a scope is admitted as a
   rule, the rule is the contribution's text, not the judge's rewording. If the judge would have worded it
   differently, its wording is filed as a suggestion (new table `directive_proposals`, kind `wording`) for the
   scope to adopt or dismiss. A note proposed as context is never turned into a rule; the wording the judge would
-  have published is filed the same way (kind `ratification`). Nothing lists these yet.
+  have published is filed the same way (kind `ratification`). They are listed in the scope's pending list.
 - **`strata judge-check` uses set v2.** The judge-check set differs from v1 only on three items (a2-002, a2-007,
   a2-010), which now expect the contribution's own words to be admitted. Reports from v1 and v2 are not
   comparable on those three items. The verdict reads "meets the judge-check bar" and no longer names a version.
