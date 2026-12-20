@@ -2621,6 +2621,7 @@ class RecordStore:
         scope_id: str,
         limit: int = RECORD_PAGE_SIZE,
         before_id: str | None = None,
+        only_ids: Collection[str] | None = None,
     ) -> RecordPage:
         """Return one page of *scope_id*'s record, newest first (issue #130).
 
@@ -2653,6 +2654,10 @@ class RecordStore:
             before_id: Cursor — return contributions strictly older than this
                        one.  ``None`` (the default) starts at the newest.
                        Pass the previous page's ``next_before_id``.
+            only_ids:  When given, page only the contributions with these ids (a
+                       filtered read, 1.25 A1); ``total`` then counts them, not
+                       the whole record.  ``None`` (the default) pages the whole
+                       record, as before.
 
         Returns:
             One :class:`RecordPage`.  A cursor on the record's oldest row is
@@ -2667,12 +2672,19 @@ class RecordStore:
         if limit < 1:
             raise ValueError(f"limit must be >= 1, got {limit!r}")
 
+        restrict = ""
+        restrict_params: list[object] = []
+        if only_ids is not None:
+            restrict = " AND id IN (SELECT value FROM json_each(?))"
+            restrict_params = [json.dumps(sorted(set(only_ids)))]
+
         total = self._conn.execute(
-            "SELECT COUNT(*) FROM contributions WHERE scope_id = ?",
-            (scope_id,),
+            "SELECT COUNT(*) FROM contributions WHERE scope_id = ?" + restrict,
+            (scope_id, *restrict_params),
         ).fetchone()[0]
 
-        base = """
+        base = (
+            """
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
@@ -2683,7 +2695,9 @@ class RecordStore:
             FROM contributions
             WHERE scope_id = ?
         """
-        params: list[object] = [scope_id]
+            + restrict
+        )
+        params: list[object] = [scope_id, *restrict_params]
         if before_id is not None:
             anchor = self._conn.execute(
                 "SELECT created_at, rowid FROM contributions WHERE id = ? AND scope_id = ?",
@@ -3891,6 +3905,20 @@ class RecordStore:
         if not rows:
             return None
         return [LineageEntry(r["line_no"], tuple(json.loads(r["contribution_ids"]))) for r in rows]
+
+    def context_lineage_versions_naming(self, scope_id: str, contribution_id: str) -> list[int]:
+        """The summary versions of *scope_id*'s stored context lineage (migration 0026) in
+        which some line names *contribution_id*, ascending. Rows stored without a version are
+        left out. A read for the 1.25 note status: a drop row older than one of these does not
+        say when the note left."""
+        rows = self._conn.execute(
+            "SELECT DISTINCT l.summary_version FROM context_lineage l "
+            "WHERE l.scope_id = ? AND l.summary_version IS NOT NULL "
+            "AND EXISTS (SELECT 1 FROM json_each(l.contribution_ids) j WHERE j.value = ?) "
+            "ORDER BY l.summary_version",
+            (scope_id, contribution_id),
+        ).fetchall()
+        return [row[0] for row in rows]
 
     def append_condensation_order_check(
         self,

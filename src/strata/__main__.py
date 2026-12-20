@@ -757,9 +757,19 @@ def cmd_record(args: argparse.Namespace) -> int:
             return _print_swept(args.scope_id, record_store=stores.record_store)
 
         limit = args.limit if args.limit is not None else get_settings().record_page_size
+        filtered = getattr(args, "admitted_not_in_summary", False)
+        only_ids = None
+        if filtered:
+            from strata.note_status import admitted_not_in_summary_ids
+
+            only_ids = admitted_not_in_summary_ids(
+                args.scope_id,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+            )
         try:
             page = stores.record_store.page_record(
-                scope_id=args.scope_id, limit=limit, before_id=args.before
+                scope_id=args.scope_id, limit=limit, before_id=args.before, only_ids=only_ids
             )
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
@@ -770,6 +780,8 @@ def cmd_record(args: argparse.Namespace) -> int:
         states = {s.contribution_id: s for s in page.contribution_states}
 
         print(f"Scope: {args.scope_id}")
+        if filtered:
+            print("Filter: admitted, no longer in the current summary")
         print(f"Contributions: {len(contributions)} of {page.total} (newest first)")
         print(f"Judgments:     {len(judgments)}")
         print()
@@ -869,7 +881,8 @@ def cmd_record(args: argparse.Namespace) -> int:
         # Name the exact next command rather than leaving the reader to work
         # the cursor out — the older pages are one keystroke away, not hidden.
         if page.next_before_id is not None:
-            print(f"Older: strata record {args.scope_id} --before {page.next_before_id}")
+            flag = " --admitted-not-in-summary" if filtered else ""
+            print(f"Older: strata record {args.scope_id}{flag} --before {page.next_before_id}")
     return 0
 
 
@@ -6502,6 +6515,15 @@ def _build_parser() -> argparse.ArgumentParser:
             "Print the scope's correction withdrawals instead (every withdrawal "
             "a correction sweep made, newest first, with its claim/correcting "
             "text, how it was withdrawn, and whether it's been restored)."
+        ),
+    )
+    p_record.add_argument(
+        "--admitted-not-in-summary",
+        action="store_true",
+        dest="admitted_not_in_summary",
+        help=(
+            "Show only admitted contributions that are no longer in the scope's current "
+            "summary (judged from the stored lineage, not from the text)."
         ),
     )
     p_record.set_defaults(func=cmd_record)
