@@ -125,7 +125,7 @@ def _leaving_row(
         if retirement is None or record_store.restoration_of(retirement.id) is not None:
             return None  # never retired, or retired and restored: not what took it out
         return retirement.created_at, retirement.id
-    drops = record_store.list_condensation_drops(contribution_id=contribution_id)
+    drops = record_store.list_condensation_drops(scope_id=scope_id, contribution_id=contribution_id)
     if not drops:
         return None
     newest = drops[-1]  # list_condensation_drops is oldest first

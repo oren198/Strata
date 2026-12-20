@@ -434,3 +434,29 @@ async def test_the_old_keys_are_unchanged(notes) -> None:  # noqa: ANN001
     }
     assert default["page"]["total"] == 5
     assert len(default["contributions"]) == 5
+
+
+# -- the filter's empty and paged cases (review follow-up) --------------------------------------
+
+
+async def test_the_filter_on_a_scope_with_nothing_dropped_is_an_empty_page(tmp_path: Path) -> None:
+    w = World(tmp_path / "w")
+    w.contribute("alpha three four", _admit("alpha three four"))
+    page = await _record(w, admitted_not_in_summary=True)
+    assert page["contributions"] == []
+    assert page["page"]["total"] == 0 and page["page"]["next_before_id"] is None
+
+
+def test_a_restricted_page_walks_with_the_cursor_and_never_leaks_other_rows(notes) -> None:  # noqa: ANN001
+    w, ids = notes
+    wanted = {ids["dropped"], ids["declined"]}
+    first = w.store.page_record(scope_id=SCOPE, limit=1, only_ids=wanted)
+    assert first.total == 2 and len(first.contributions) == 1
+    assert first.next_before_id is not None
+    second = w.store.page_record(
+        scope_id=SCOPE, limit=1, before_id=first.next_before_id, only_ids=wanted
+    )
+    assert len(second.contributions) == 1 and second.next_before_id is None
+    seen = [c.id for c in first.contributions + second.contributions]
+    assert set(seen) == wanted and len(seen) == 2
+    assert w.store.page_record(scope_id=SCOPE, only_ids=[]).total == 0
