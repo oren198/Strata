@@ -75,4 +75,4 @@ def test_0033_applies_on_a_123_store_and_keeps_every_row(tmp_path):
 def test_0033_is_the_only_slice_2_migration_in_the_package():
     names = sorted(p.name for p in PACKAGE_MIGRATIONS.glob("*.sql"))
     assert names[-1] == "0039_summary_snapshots.sql"
-    assert len([n for n in names if n >= "0033"]) == 6
+    assert len([n for n in names if n >= "0033"]) == 7
