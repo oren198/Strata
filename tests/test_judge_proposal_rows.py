@@ -72,6 +72,7 @@ def test_an_old_store_opens_with_its_candidate_rows_intact_and_accepts_the_new_g
         "0041_context_lines.sql",
         "0042_directive_drops.sql",
         "0043_context_line_drops.sql",
+        "0044_contribution_supersedes.sql",
     ]
     assert _rows(db) == before  # every old row carried across verbatim
     with sqlite3.connect(db) as conn:

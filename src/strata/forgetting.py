@@ -604,6 +604,8 @@ def _due_dates(summary, today: date) -> list[Directive]:  # noqa: ANN001
     due = []
     for d in summary.directives if summary is not None else []:
         end = d.end_condition
+        if (d.set_by or "").startswith("judge:"):
+            continue  # 1.25 B7: a judge date is flagged by the review pass, never retired
         if end is not None and end.kind == "date" and end.until:
             try:
                 if date.fromisoformat(end.until) < today:

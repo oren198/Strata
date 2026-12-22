@@ -185,8 +185,6 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
             return "admit_nothing_stored_reask"
         if _last_user_has(messages, _INVENTED_REASK_MARK):
             return "invented_attribution_reask"
-        if _is_cited_decline_reask(messages):
-            return "cited_decline_reask"
         if _is_echo_only_recheck(messages):
             return "attribution_echo_recheck"
         return _FOLLOW_KIND[tool]
@@ -738,14 +736,6 @@ def _last_user_has(messages: list[Any], mark: str) -> bool:
     for message in reversed(messages):
         if isinstance(message, dict) and message.get("role") == "user":
             return mark in _content_text(message.get("content"))
-    return False
-
-
-def _is_cited_decline_reask(messages: list[Any]) -> bool:
-    """The slice 1i re-ask: the judge declined a contribution that cites the directive."""
-    for message in reversed(messages):
-        if isinstance(message, dict) and message.get("role") == "user":
-            return _CITED_REASK_MARK in _content_text(message.get("content"))
     return False
 
 

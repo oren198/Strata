@@ -2599,8 +2599,9 @@ async def strata_contribute(
             non-binding knowledge.
         subject: Optional short label for this contribution (e.g.
             ``rpc-protocol``), used for supersession matching.
-        supersedes: Optional ID of a prior directive this contribution
-            replaces (supersession pattern).
+        supersedes: Optional ID of a prior directive this contribution replaces (one id,
+            or several separated by commas). Name each
+            rule replaced (supersession pattern).
         acted_on: Optional ID of a prior contribution this one reports the
             OUTCOME of acting on (ADR 0017 P1) — "I acted on that item, and
             here is what happened." It counts as an outcome only if the

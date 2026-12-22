@@ -102,32 +102,20 @@ def _notes(judgment: ScopeManagerJudgment) -> list[str]:
 # -- 1. the o3-013 shape, replayed ---------------------------------------------------------------
 
 
-def test_1_the_o3_013_shape_ends_stored_in_four_calls_when_the_last_answer_stores_it():
+def test_1_the_o3_013_shape_is_admitted_by_the_engine_from_the_cited_decline():
     d14 = {
         "decision": "decline",
         "reasoning": ungiven_operator_reason([TAG.id]),
         "directive_ops": [],
         "new_context": None,
     }
-    empty_directive = _answer(
-        "accept_as_directive", reasoning=f"Echoes and cites operator directive {TAG.id}."
-    )
-    as_context = _answer("accept_as_context", context=f"{CITED_ECHO}", reasoning="As context.")
-    stores = _answer("accept_as_directive", ops=[{"op": "append"}], reasoning="Recorded.")
     judgment, client, manager = _judge(
-        d14, empty_directive, as_context, stores,
-        content=CITED_ECHO, summary=EMPTY, classification="directive", memory=MEMORY,
+        d14, content=CITED_ECHO, summary=EMPTY, classification="directive", memory=MEMORY,
     )  # fmt: skip
     kinds = [call_kind_from_request(c) for c in client.judge_calls]
-    assert kinds == [
-        "judgment",
-        "cited_decline_reask",
-        "corrective_reask",
-        "admit_nothing_stored_reask",
-    ]
+    assert kinds == ["judgment"]
     assert judgment.decision == "accept_as_directive"
     assert [d.content for d in judgment.new_summary.directives] == [CITED_ECHO]
-    assert manager.admit_counts["admit_nothing_stored_reask"] == 1
 
 
 # -- 2. empty twice -------------------------------------------------------------------------------

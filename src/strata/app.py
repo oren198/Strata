@@ -226,6 +226,7 @@ from strata.session_state import (
 from strata.settings import Settings, get_settings
 from strata.single_line import collapse, collapse_noting, note_for
 from strata.summary_store import Directive, ScopeSummary, SummaryStore, derive_condensed
+from strata.supersedes import supersedes_ids
 
 _logger = logging.getLogger(__name__)
 
@@ -466,7 +467,9 @@ class ContributeRequest(BaseModel):
     content: str
     proposed_classification: Literal["directive", "context"]
     subject: str | None = None
-    supersedes: str | None = None
+    supersedes: str | None = Field(
+        default=None, description="One id, or several separated by commas."
+    )
     acted_on: str | None = None
     """ADR 0017 P1: the id of a prior contribution this one reports the outcome of
     acting on. Mutually exclusive with ``supersedes``; validated the same way and with
@@ -1269,7 +1272,9 @@ def _check_context_write(
         candidates = record_store.list_accepted_context_contributions(scope_id=scope.id)
         recorded.update(dropped_context_contribution_ids(old, new, candidates))
         carried.update(c.id for c in present_context_contributions(new, candidates))
-        recorded.update(c.supersedes for c in contributions if getattr(c, "supersedes", None))
+        recorded.update(
+            i for c in contributions for i in supersedes_ids(getattr(c, "supersedes", None))
+        )
         raw = getattr(judgment, "context_lineage", None)
         stored = record_store.context_lineage_for(scope.id, context_hash(old))
         if stored and raw is not None:
@@ -1691,7 +1696,9 @@ def _condense_first(
             config_path=config_path,
             record_store=record_store,
         )
-        recorded.update(c.supersedes for c in contributions if getattr(c, "supersedes", None))
+        recorded.update(
+            i for c in contributions for i in supersedes_ids(getattr(c, "supersedes", None))
+        )
         finding = _context_guard.evaluate(
             old,
             parsed.new_context,
@@ -3100,27 +3107,28 @@ def _emit_context_supersession_self_notices(
 
     for contribution_id in judged_contribution_ids:
         contribution = record_store.get_contribution(contribution_id)
-        target_id = contribution.supersedes if contribution is not None else None
-        if not target_id or target_id in removed_directive_ids:
-            continue
-        target = record_store.get_contribution(target_id)
-        if target is None or target.scope_id != scope.id:
-            continue
-        # A superseded DIRECTIVE is announced by the directive-set diff; only
-        # a claim that lived in context has nothing else speaking for it.
-        target_judgment = record_store.get_judgment(target_id)
-        if target_judgment is not None and target_judgment.decision == "accept_as_directive":
-            continue
-        _emit_self_notice(
-            record_store,
-            change_ids=change_ids,
-            item=target_id,
-            kind="withdrawn",
-            source_scope_id=scope.id,
-            before=target.content,
-            after=None,
-            hop=hop,
-        )
+        named = supersedes_ids(contribution.supersedes if contribution is not None else None)
+        for target_id in named:
+            if not target_id or target_id in removed_directive_ids:
+                continue
+            target = record_store.get_contribution(target_id)
+            if target is None or target.scope_id != scope.id:
+                continue
+            # A superseded DIRECTIVE is announced by the directive-set diff; only
+            # a claim that lived in context has nothing else speaking for it.
+            target_judgment = record_store.get_judgment(target_id)
+            if target_judgment is not None and target_judgment.decision == "accept_as_directive":
+                continue
+            _emit_self_notice(
+                record_store,
+                change_ids=change_ids,
+                item=target_id,
+                kind="withdrawn",
+                source_scope_id=scope.id,
+                before=target.content,
+                after=None,
+                hop=hop,
+            )
 
 
 def _emit_directive_set_change(
@@ -5000,7 +5008,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             # a bad supersedes reference is client input error, not a 500.
             raise HTTPException(
                 status_code=422,
-                detail={"error": "supersedes_not_found", "supersedes": body.supersedes},
+                detail={
+                    "error": "supersedes_not_found",
+                    # with several ids, the store's message names exactly the missing ones
+                    "supersedes": str(exc).partition("supersedes not found: ")[2]
+                    or body.supersedes,
+                },
             ) from exc
         except JudgeUnavailable as exc:
             # The contribution and a judgment-attempt-failed event are already

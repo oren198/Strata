@@ -456,7 +456,13 @@ def test_the_first_call_is_byte_identical_whether_or_not_the_re_ask_will_fire() 
         inputs.append(client.messages.create.call_args_list[0].kwargs)
     without, with_ancestors = inputs
     assert _sha_json(without["messages"]) == _SINGLE_MESSAGES_SHA
-    assert without["tools"] == with_ancestors["tools"]
+    # 1.25: the inherited ids are listed in the ``replaces`` choices; nothing else differs
+    listed = json.loads(json.dumps(with_ancestors["tools"]))
+    choices = listed[0]["input_schema"]["properties"]["replaces"]["items"]["enum"]
+    listed[0]["input_schema"]["properties"]["replaces"]["items"]["enum"] = [
+        i for i in choices if i in ("c_old001",)
+    ]
+    assert without["tools"] == listed
     assert without["system"] == with_ancestors["system"]
 
 
