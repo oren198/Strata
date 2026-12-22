@@ -3484,15 +3484,16 @@ def _judge_batch_and_record(
             hop=hop,
             **batch_judge_kwargs,
         )
-        _check_context_write(
-            batch,
-            scope=scope,
-            contributions=list(contributions),
-            previous_summary=inputs.current_summary,
-            record_store=record_store,
-            scope_manager=scope_manager,
-            summary_max_words=summary_max_words,
-        )
+        if not batch.judge_singly:
+            _check_context_write(
+                batch,
+                scope=scope,
+                contributions=list(contributions),
+                previous_summary=inputs.current_summary,
+                record_store=record_store,
+                scope_manager=scope_manager,
+                summary_max_words=summary_max_words,
+            )
     except Exception as exc:  # noqa: BLE001 — every member needs its own error
         _flush_truncation_events(scope_manager, scope_id=scope.id, record_store=record_store)
         # One failed call strands the whole batch, so each member gets the
@@ -3508,6 +3509,44 @@ def _judge_batch_and_record(
             scope_manager=scope_manager,
         )
     _flush_truncation_events(scope_manager, scope_id=scope.id, record_store=record_store)
+
+    def _judge_singly(c: Contribution, kind: str) -> ContributionOutcome | JudgeUnavailable:
+        """One member on the ordinary single path, counted under *kind*."""
+        record_store.record_metric_events(
+            [_metrics.MetricEvent(kind, scope_id=scope.id)], retention_days=_retention_days()
+        )
+        try:
+            return _judge_and_record(
+                contribution=c,
+                scope=scope,
+                stratum=stratum,
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_manager=scope_manager,
+                summary_max_words=summary_max_words,
+                window_verbatim_tail=window_verbatim_tail,
+                recency_window_size=recency_window_size,
+                mode=mode,
+                input_changes=input_changes,
+                change_id=wave_ids[0] if wave_ids else None,
+                hop=hop,
+            )
+        except JudgeUnavailable as exc:
+            return exc
+
+    if batch.judge_singly:
+        # nothing of the batch answer is written; arrival order, each against what the last left
+        record_store.record_metric_events(
+            [_metrics.MetricEvent("batch_fallback_unowned_line", scope_id=scope.id)],
+            retention_days=_retention_days(),
+        )
+        return [_judge_singly(c, "batch_fallback_single_judgment") for c in contributions]
+    alone = set(batch.rejudge_alone) if len(wave_ids) <= 1 else set()
+    if alone:
+        batch = batch.model_copy(
+            update={"verdicts": [v for v in batch.verdicts if v.contribution_id not in alone]}
+        )
     _record_outcomes(
         scope_manager,
         scope_id=scope.id,
@@ -3665,7 +3704,12 @@ def _judge_batch_and_record(
     watermark_after = _scope_watermark(
         scope.id, fleet=fleet, record_store=record_store, summary_store=summary_store
     )
-    return [
+    results: dict[str, ContributionOutcome | JudgeUnavailable] = {
+        c.id: _judge_singly(c, "batch_fallback_replace_name")
+        for c in contributions
+        if c.id in alone
+    }
+    for outcome in [
         ContributionOutcome(
             contribution_id=verdict.contribution_id,
             decision=verdict.decision,
@@ -3681,7 +3725,9 @@ def _judge_batch_and_record(
             watermark_after=watermark_after,
         )
         for verdict in batch.verdicts
-    ]
+    ]:
+        results[outcome.contribution_id] = outcome
+    return [results[c.id] for c in contributions]
 
 
 def _batch_held_member_ids(batch: ScopeManagerBatchJudgment, level: str) -> set[str]:

@@ -74,6 +74,7 @@ from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.forgetting import validate_ends
 from strata.lineage import (
     LineageLineView,
+    context_lines,
     lineage_offered,
 )
 from strata.operator import OperatorItem
@@ -2230,6 +2231,24 @@ def _call_lines(
     return context_ops.lines_for(current_summary.context if current_summary else None)
 
 
+def _lineage_still_true(
+    view: Sequence[LineageLineView] | None,
+    before: ScopeSummary | None,
+    after: ScopeSummary | None,
+) -> list[LineageLineView] | None:
+    """*view* numbers the lines of *before*'s context: keep the entries whose line reads the same
+    at the same number in *after*'s."""
+    if view is None or before is None:
+        return None
+    old = context_lines(before.context)
+    new = context_lines((after or before).context)
+    return [
+        v
+        for v in view
+        if v.line_no <= min(len(old), len(new)) and old[v.line_no - 1] == new[v.line_no - 1]
+    ]
+
+
 def _now_stored(judgment: ScopeManagerBatchJudgment, member_id: str) -> ScopeManagerBatchJudgment:
     """The batch settled before a conflict's re-judge (ADR 0021 D6): when the re-judge then
     stored *member_id*'s change, take it off the "admitted with nothing stored" note and notice."""
@@ -2658,6 +2677,29 @@ VERBATIM_NOTE_DROPPED = (
 
 def _flat(text: str) -> str:
     return " ".join(text.split())
+
+
+def _labelled_by_ops(judgment: _JudgmentT) -> _JudgmentT:
+    """A verdict whose admitting op stands is ``accept_as_directive``: the recorded decision is
+    what every later reader takes the stored item to be. Runs after every gate."""
+    admitting = [o for o in judgment.directive_ops if o.op in _ADMITTING_OPS]
+    if not admitting:
+        return judgment
+    if isinstance(judgment, ScopeManagerBatchJudgment):
+        owners = {o.contribution_id for o in admitting}
+        return judgment.model_copy(
+            update={
+                "verdicts": [
+                    v.model_copy(update={"decision": "accept_as_directive"})
+                    if v.decision == "accept_as_context" and v.contribution_id in owners
+                    else v
+                    for v in judgment.verdicts
+                ]
+            }
+        )
+    if judgment.decision != "accept_as_context":
+        return judgment
+    return judgment.model_copy(update={"decision": "accept_as_directive"})
 
 
 def _verbatim_directives(
@@ -4572,6 +4614,12 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
     ops applied (see :func:`_batch_provenance`). Rendered as the last suffix of
     that member's :meth:`record_notes_for`."""
 
+    judge_singly: bool = False
+    """ADR 0021 D6: a contested line has an op naming no member. This answer is not to be
+    written; the members are judged one at a time."""
+    rejudge_alone: list[str] = Field(default_factory=list)
+    """Members declined here only for an unnamed replacement: judged alone before the decline
+    is recorded (a11-004)."""
     context_conflicts: list[context_ops.Conflict] = Field(default_factory=list)
     """ADR 0021 D6: lines two members' ``context_ops`` both named. The earlier member's op was
     applied; the later member's op on that line was withheld, and
@@ -6359,6 +6407,7 @@ def _apply_batch_answers(
     operator_ids = [operator_id for operator_id, _text in operator_rules]
     ops = list(judgment.directive_ops)
     verdicts, admitted, declined, notes, events = [], [], set(), [], []
+    rejudge_alone: list[str] = []
     for v in judgment.verdicts:
         member = contributions[v.contribution_id]
         cited = (
@@ -6401,9 +6450,13 @@ def _apply_batch_answers(
                 )
             elif uncited:
                 reason = ungiven_operator_reason(uncited)
+        reason_without_naming = reason
         unnamed = _replaced_unnamed(v.replaces, member, own)
         if unnamed:
             reason = verdict_questions.replaced_without_naming_reason(unnamed)
+        if unnamed and verdict_admits(v.decision) and reason_without_naming is None:
+            # a11-004: only the name rule declines it, so the engine judges it alone first
+            rejudge_alone.append(member.id)
         if reason:
             v = v.model_copy(update={"decision": "decline", "reasoning": reason})
             declined.add(member.id)
@@ -6431,6 +6484,7 @@ def _apply_batch_answers(
     return judgment.model_copy(
         update={
             "verdicts": verdicts,
+            "rejudge_alone": rejudge_alone,
             "directive_ops": ops,
             "new_context": context if any_accepted else None,
             "context_plan": plan if any_accepted else None,
@@ -12724,6 +12778,7 @@ class ScopeManager:
             current_summary,
             summary_max_words,
         )
+        final = _labelled_by_ops(final)
         if _admit_reask is not None:
             return final  # the re-ask's own pass: the caller settles it
         settled = self._settle_admit_nothing_stored(
@@ -13382,6 +13437,68 @@ class ScopeManager:
                     "hearsay item, directive op(s) refused (an informant's word never binds): "
                     + "; ".join(op.describe() for op in refused),
                 ],
+            }
+        )
+
+    @staticmethod
+    def _refuse_batch_hearsay_directive_ops(
+        judgment: ScopeManagerBatchJudgment,
+        *,
+        scope: Scope,
+        current_summary: ScopeSummary | None,
+        contributions: Mapping[str, Contribution],
+        mode: JudgeMode,
+    ) -> ScopeManagerBatchJudgment:
+        """:meth:`_refuse_hearsay_directive_ops`, carried to the batch, member by member."""
+        if mode != "ordinary":
+            return judgment
+        refused: dict[str, list[DirectiveOp]] = {}
+        for v in judgment.verdicts:
+            if v.decision != "decline" and _HEARSAY_LABEL_RE.match(v.reasoning or ""):
+                mine = [o for o in judgment.directive_ops if o.contribution_id == v.contribution_id]
+                if mine:
+                    refused[v.contribution_id] = mine
+        if not refused:
+            return judgment
+        kept = [o for o in judgment.directive_ops if o.contribution_id not in refused]
+        previous = current_summary.context if current_summary is not None else ""
+        context = judgment.new_context
+        plan = judgment.context_plan
+        for cid in refused:
+            member = contributions[cid]
+            base = previous if context is None else context
+            if member.content.strip() not in base:
+                context = _append_line(
+                    base,
+                    f"[{cid}] {_who(member.contributor)} ({member.contributor.scope_id}) "
+                    f"reports (hearsay): {member.content.strip()}",
+                )
+                plan = None
+        verdicts = [
+            v.model_copy(update={"decision": "accept_as_context"})
+            if v.contribution_id in refused
+            else v
+            for v in judgment.verdicts
+        ]
+        notes = [
+            f"{cid}: hearsay item, directive op(s) refused (an informant's word never binds): "
+            + "; ".join(o.describe() for o in ops)
+            for cid, ops in refused.items()
+        ]
+        return judgment.model_copy(
+            update={
+                "verdicts": verdicts,
+                "directive_ops": kept,
+                "new_context": context,
+                "context_plan": plan,
+                "new_summary": _apply_batch_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contributions=contributions,
+                    ops=kept,
+                    new_context=context,
+                ),
+                "protocol_notes": [*judgment.protocol_notes, *notes],
             }
         )
 
@@ -16396,6 +16513,13 @@ class ScopeManager:
             contributions=contributions,
             mode=mode,
         )
+        batch_judgment = self._refuse_batch_hearsay_directive_ops(
+            batch_judgment,
+            scope=scope,
+            current_summary=current_summary,
+            contributions=contributions,
+            mode=mode,
+        )
         batch_judgment = self._classify_batch_inherited_context(
             batch_judgment,
             scope=scope,
@@ -16461,6 +16585,7 @@ class ScopeManager:
             current_summary,
             summary_max_words,
         )
+        final = _labelled_by_ops(final)
         settled = self._with_metric_events(
             self._settle_batch_admits_nothing_stored(
                 final,
@@ -16472,12 +16597,18 @@ class ScopeManager:
             scope=scope,
             contributions=contributions,
         )
+        unowned = any(c.earlier is None for c in settled.context_conflicts)
+        if unowned and len(wave_ids) <= 1:
+            # who edited the line first is unknown: the caller drops this answer and judges the
+            # members one by one (the single path carries one change id, hence the wave limit)
+            return settled.model_copy(update={"judge_singly": True})
         return self._rejudge_context_conflicts(
             settled,
             contributions=contributions,
             adopted_proposals=adopted_proposals,
             current_summary=current_summary,
             call_lines=_call_lines(lines, current_summary),
+            lineage_view=lineage_view,
             single={
                 "scope": scope,
                 "stratum": stratum,
@@ -16506,6 +16637,7 @@ class ScopeManager:
         adopted_proposals: Mapping[str, Contribution] | None,
         current_summary: ScopeSummary | None,
         call_lines: Sequence[context_ops.Line],
+        lineage_view: Sequence[LineageLineView] | None,
         single: Mapping[str, Any],
     ) -> ScopeManagerBatchJudgment:
         """ADR 0021 D6, the split: re-judge each LATER member of a batch conflict alone.
@@ -16553,6 +16685,9 @@ class ScopeManager:
                     new_contribution=contributions[member_id],
                     adopted_proposal=(adopted_proposals or {}).get(member_id),
                     context_lines=lines,
+                    lineage_view=_lineage_still_true(
+                        lineage_view, current_summary, judgment.new_summary
+                    ),
                 )
             except Exception as exc:  # noqa: BLE001 — the batch stands; the withheld op drops
                 member_notes.append(
