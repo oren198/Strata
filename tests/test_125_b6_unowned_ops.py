@@ -133,3 +133,18 @@ def test_the_nothing_stored_notice_follows_the_re_judge(world, stores: bool) -> 
     detail = str(other)
     assert b in detail
     assert (f"nothing stored: {a}" in detail) is not stores
+
+
+def test_one_members_second_op_on_a_line_is_noted_and_the_first_stands(world) -> None:  # noqa: ANN001, F811
+    alpha = _seed(world)["alpha one"]
+    members, calls = _run(
+        world,
+        ["member A on alpha", "member B on beta"],
+        lambda _t, m: _batch(
+            _replace(alpha, "alpha first", m[0]), _replace(alpha, "alpha second", m[0]), members=m
+        ),
+    )
+    context = _context(world)
+    assert "alpha first" in context and "alpha second" not in context
+    assert len(calls) == 1
+    assert f"named {alpha} twice" in world.store.get_judgment(members[0]).notes
