@@ -79,6 +79,25 @@ def test_an_admitted_uncited_near_copy_is_declined(decision: str, ops) -> None: 
     assert [e.kind for e in judgment.metric_events].count("engine_near_copy_declined") == 1
 
 
+@pytest.mark.parametrize(("backing", "expected"), [(False, "decline"), (None, "accept_as_context")])
+def test_a_shown_rule_is_checked_without_being_named(backing, expected: str) -> None:  # noqa: ANN001
+    fields = {
+        "decision": "accept_as_context",
+        "restates_operator": [],
+        "claims_operator_backing": backing,
+        "context_ops": [{"op": "add", "text": ECHO}],
+    }
+    judgment = ScopeManager(client=_client(_answer(**fields), _answer(**fields))).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=None,
+        recent_contributions=[],
+        new_contribution=replace(NEW_CONTRIBUTION, content=ECHO, proposed_classification="context"),
+        operator_memory=_memory(RULE),
+    )
+    assert judgment.decision == expected
+
+
 @pytest.mark.parametrize("item", sorted(CITED))
 def test_a_cited_verbatim_restatement_is_admitted(item: str) -> None:
     rule, note = CITED[item]
@@ -172,6 +191,8 @@ def test_every_entry_path_builds_its_manager_with_the_project_config() -> None:
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call) or getattr(node.func, "id", "") != "ScopeManager":
                 continue
+            if source.parent.name == "judgecheck":
+                continue  # the judge check measures the shipped defaults
             built += 1
             assert "config_path" in {k.arg for k in node.keywords}, f"{source}:{node.lineno}"
     assert built >= 6

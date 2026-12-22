@@ -6206,6 +6206,13 @@ def _near_copies(rules: Sequence[tuple[str, str]], content: str, coverage: float
     return found
 
 
+def _answered_backing(verdict: ScopeManagerJudgment | BatchVerdict) -> bool:
+    """Whether the judge's answer says anything on operator restatement: it names a rule it
+    restates, or says no operator backing is claimed. An answer that does neither is left to the
+    attribution re-ask, as in 1.24."""
+    return bool(verdict.restates_operator) or verdict.claims_operator_backing is False
+
+
 def _near_copy_note(ids: Sequence[str]) -> str:
     return f"Engine: near copy of operator rule(s) {', '.join(ids)} without citing them: declined"
 
@@ -6283,7 +6290,11 @@ def _apply_answers(
             }
         )
     if verdict_admits(judgment.decision):
-        copies = _near_copies(operator_rules, contribution.content, near_copy_threshold)
+        copies = (
+            _near_copies(operator_rules, contribution.content, near_copy_threshold)
+            if _answered_backing(judgment)
+            else []
+        )
         if copies:
             declined = _declined_by_answer(judgment, ungiven_operator_reason(copies))
             event = _metrics.MetricEvent("engine_near_copy_declined", scope_id=scope.id)
@@ -6374,7 +6385,7 @@ def _apply_batch_answers(
         reason = None
         copies = (
             _near_copies(operator_rules, member.content, near_copy_threshold)
-            if verdict_admits(v.decision)
+            if verdict_admits(v.decision) and _answered_backing(v)
             else []
         )
         if copies:
