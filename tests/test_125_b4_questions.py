@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from strata import review_pass
+from strata import memory_settings, review_pass, verdict_questions
 from strata.app import run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager, ungiven_operator_reason
@@ -324,3 +324,111 @@ def test_batch_a_cited_d14_decline_is_admitted_by_the_engine() -> None:
     )
     assert [v.decision for v in judgment.verdicts] == ["accept_as_context"] * 2
     assert CITED in judgment.new_summary.context
+
+
+def _batch_replacing(w: World, *answers: dict, supersedes: str | None = None):  # noqa: ANN202
+    """``judge_batch`` over the g_org summary: one member replaces rules, one is a plain note."""
+    one = replace(
+        NEW_CONTRIBUTION,
+        content="No more rules.",
+        proposed_classification="directive",
+        supersedes=supersedes,
+        contributor=replace(NEW_CONTRIBUTION.contributor, scope_id="g_org"),
+    )
+    two = replace(
+        SECOND_CONTRIBUTION, content="The tag job ran.", proposed_classification="context"
+    )
+    client = _client(*[_batch_answer(one.id, two.id, a) for a in answers])
+    judgment = ScopeManager(client=client).judge_batch(
+        scope=w.fleet.get_scope("g_org"),
+        stratum=w.fleet.strata[0],
+        current_summary=w.summaries.read("g_org"),
+        recent_contributions=[],
+        new_contributions=[one, two],
+    )
+    return judgment, client, one
+
+
+def _batch_answer(one: str, two: str, first: dict) -> dict:
+    ops = [{**op, "contribution_id": one} for op in first.get("ops", [])]
+    return {
+        "verdicts": [
+            {
+                "contribution_id": one,
+                "decision": first.get("decision", "accept_as_directive"),
+                "reasoning": first.get("reasoning", "Fine."),
+                "replaces": first["replaces"],
+            },
+            {
+                "contribution_id": two,
+                "decision": "accept_as_context",
+                "reasoning": "Fine.",
+                "replaces": [],
+            },
+        ],
+        "directive_ops": ops,
+        "new_context": "The tag job ran.",
+    }
+
+
+def test_batch_replacing_without_naming_declines_that_member(world: World) -> None:
+    judgment, client, one = _batch_replacing(world, {"ops": _ops(), "replaces": ["c_suite"]})
+    assert [v.decision for v in judgment.verdicts] == ["decline", "accept_as_context"]
+    assert "replaces c_suite without naming" in judgment.verdicts[0].reasoning
+    assert [d.id for d in judgment.new_summary.directives] == ["c_suite", "c_tokens"]
+    assert all(op.contribution_id != one.id for op in judgment.directive_ops)
+
+
+def test_batch_an_unnamed_replacement_is_asked_once(world: World) -> None:
+    judgment, client, _ = _batch_replacing(
+        world, {"ops": _ops(), "replaces": []}, {"ops": _ops(), "replaces": ["c_suite"]}
+    )
+    asked = [c.kwargs["tools"][0]["name"] for c in client.messages.create.call_args_list]
+    assert asked.count("submit_batch_judgment") == 2
+    assert judgment.verdicts[0].decision == "decline"
+
+
+def test_a_foreign_note_naming_two_rules_is_held_for_both(world: World) -> None:
+    """The authority gate reads every id: nothing is retired, both are reported held."""
+    client = _client(_answer([{"op": "append"}], replaces=["c_suite", "c_tokens"]))
+    outcome = run_contribution(
+        scope=world.fleet.get_scope("g_org"),
+        stratum=world.fleet.strata[0],
+        content="No more rules.",
+        proposed_classification="directive",
+        subject=None,
+        supersedes=BOTH,
+        contributor=ContributorRef(
+            scope_id="g_web", skill=None, session_id="s2", ts="2026-12-22T00:00:00Z"
+        ),
+        fleet=world.fleet,
+        record_store=world.store,
+        summary_store=world.summaries,
+        scope_manager=ScopeManager(client=client),
+        summary_max_words=500,
+    )
+    assert world.org_ids() == ["c_suite", "c_tokens"]
+    line = world.summaries.read("g_org").context
+    assert "c_suite" in line and "c_tokens" in line
+    assert outcome.decision == "accept_as_context"
+
+
+def test_a_null_answer_counts_as_answered_and_a_missing_one_does_not() -> None:
+    assert verdict_questions.answers({"replaces": None})["replaces"] == []
+    assert verdict_questions.answers({})["replaces"] is None
+
+
+def test_the_questions_are_required_and_nullable(world: World) -> None:
+    _, client = _run(world, _answer([{"op": "append"}]))
+    schema = client.messages.create.call_args_list[0].kwargs["tools"][0]["input_schema"]
+    assert "replaces" in schema["required"]
+    assert schema["properties"]["replaces"]["type"] == ["array", "null"]
+
+
+def test_the_retired_setting_warns_once_when_set(tmp_path: Path, caplog) -> None:  # noqa: ANN001
+    path = tmp_path / "config.toml"
+    path.write_text("[judge]\nattribution_reask = 0\n", encoding="utf-8")
+    for _ in range(2):
+        assert memory_settings.read(path, memory_settings.ATTRIBUTION_REASK) == 0
+    warned = [r for r in caplog.records if "no effect since 1.25" in r.message]
+    assert len(warned) == 1

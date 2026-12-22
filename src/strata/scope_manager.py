@@ -13527,6 +13527,9 @@ class ScopeManager:
         ]
         tool_name = tool["name"]
 
+        # a retired setting is still read, so a config that sets it is warned once
+        memory_settings.read(self.config_path, memory_settings.ATTRIBUTION_REASK)
+
         def _call(messages: list[dict]):
             try:
                 return self._messages_create(

@@ -25,7 +25,7 @@ def replaced_without_naming_reason(ids: Sequence[str]) -> str:
 
 def _field(ids: Sequence[str], description: str) -> dict:
     return {
-        "type": "array",
+        "type": ["array", "null"],
         "items": {"type": "string", "enum": list(ids)},
         "description": description,
     }
@@ -66,5 +66,6 @@ def answers(raw: Mapping) -> dict:
 
     return {
         "restates_operator": ids(raw.get("restates_operator")),
-        "replaces": ids(raw["replaces"]) if isinstance(raw.get("replaces"), list) else None,
+        # a null is an answer ("none"); only a missing key is an older judge
+        "replaces": ids(raw["replaces"]) if "replaces" in raw else None,
     }
