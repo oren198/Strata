@@ -45,7 +45,7 @@ except ImportError:  # pragma: no cover — Windows has no fcntl
     fcntl = None  # type: ignore[assignment]
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 # ---------------------------------------------------------------------------
 # Error
@@ -496,6 +496,19 @@ class FleetConfig(BaseModel):
     (a retire or a supersede is held for the operator; additions apply) or ``manual`` (every
     directive change is held, as ``human_review: 1``). Absent is ``auto``. An unknown value warns
     and means ``auto``: a fleet file never fails to load over it."""
+
+    automation_invalid: str | None = Field(default=None, exclude=True)
+    """The value fleet.yaml gave ``automation`` when it was not a level (1.25 A3), else ``None``:
+    the load still means ``auto``, and the operator's alerts name the typo. Never written out."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _remember_automation_typo(cls, data: object) -> object:
+        if isinstance(data, dict) and "automation" in data:
+            value = data["automation"]
+            if not (isinstance(value, str) and value in AUTOMATION_LEVELS):
+                return {**data, "automation_invalid": str(value)}
+        return data
 
     @field_validator("automation", mode="before")
     @classmethod

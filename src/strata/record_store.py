@@ -103,6 +103,10 @@ def _new_retirement_request_id() -> str:
     return f"rr_{secrets.token_hex(8)}"
 
 
+def _new_restore_request_id() -> str:
+    return f"rs_{secrets.token_hex(8)}"
+
+
 def _new_held_condense_id() -> str:
     return f"hc_{secrets.token_hex(8)}"
 
@@ -332,6 +336,21 @@ class HeldJudgment:
     scope_id: str
     decision: str
     held_at: str
+
+
+@dataclass(frozen=True)
+class RestoreRequest:
+    """A bound session's own ``strata_restore`` under ``supervised`` / ``manual`` (1.25 A3):
+    waiting for the operator. The directive stays retired until it is approved."""
+
+    id: str
+    scope_id: str
+    directive_id: str
+    reason: str
+    actor_session_id: str
+    requested_at: str
+    disposition: Literal["held", "approved", "rejected", "lapsed"]
+    resolution: str | None
 
 
 @dataclass(frozen=True)
@@ -2268,6 +2287,64 @@ class RecordStore:
             self.record_summary_snapshot(scope_id, version, rendered, keep=keep)
 
         return sink
+
+    def append_restore_request(
+        self, *, scope_id: str, directive_id: str, reason: str, actor_session_id: str
+    ) -> RestoreRequest:
+        """Record a session's restore as HELD; a held request for the same directive is reused."""
+        with self._conn:
+            existing = self._conn.execute(
+                "SELECT * FROM restore_requests WHERE scope_id = ? AND directive_id = ? "
+                "AND disposition = 'held'",
+                (scope_id, directive_id),
+            ).fetchone()
+            if existing is not None:
+                return RestoreRequest(**dict(existing))
+            request_id = _new_restore_request_id()
+            self._conn.execute(
+                "INSERT INTO restore_requests (id, scope_id, directive_id, reason, "
+                "actor_session_id) VALUES (?, ?, ?, ?, ?)",
+                (request_id, scope_id, directive_id, reason, actor_session_id),
+            )
+        request = self.get_restore_request(request_id)
+        assert request is not None
+        return request
+
+    def get_restore_request(self, request_id: str) -> RestoreRequest | None:
+        row = self._conn.execute(
+            "SELECT * FROM restore_requests WHERE id = ?", (request_id,)
+        ).fetchone()
+        return None if row is None else RestoreRequest(**dict(row))
+
+    def list_restore_requests(
+        self, *, scope_id: str | None = None, disposition: str | None = None
+    ) -> list[RestoreRequest]:
+        clauses, params = [], []
+        if scope_id is not None:
+            clauses.append("scope_id = ?")
+            params.append(scope_id)
+        if disposition is not None:
+            clauses.append("disposition = ?")
+            params.append(disposition)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"SELECT * FROM restore_requests {where} ORDER BY requested_at ASC, rowid ASC",  # noqa: S608
+            params,
+        ).fetchall()
+        return [RestoreRequest(**dict(row)) for row in rows]
+
+    def set_restore_request_disposition(
+        self, request_id: str, disposition: str, *, resolution: str | None = None
+    ) -> None:
+        """Move a HELD restore request to ``approved`` / ``rejected`` / ``lapsed`` (once)."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE restore_requests SET disposition = ?, resolution = ? "
+                "WHERE id = ? AND disposition = 'held'",
+                (disposition, resolution, request_id),
+            )
+        if cursor.rowcount != 1:
+            raise KeyError(f"{request_id} is not a held restore request.")
 
     def append_retirement_request(
         self,

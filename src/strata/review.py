@@ -120,6 +120,17 @@ def list_held(
                 requester=request.actor_session_id,
             )
         )
+    for restore in record_store.list_restore_requests(scope_id=scope_id, disposition=HELD):
+        items.append(
+            HeldItem(
+                restore.id,
+                "restore_request",
+                restore.scope_id,
+                restore.requested_at,
+                f"restore {restore.directive_id}: {restore.reason}",
+                requester=restore.actor_session_id,
+            )
+        )
     from strata import memory_settings as _ms  # noqa: PLC0415
     from strata import notices as _notices  # noqa: PLC0415
 
@@ -247,6 +258,14 @@ def approve(
             scope_manager=scope_manager,
             summary_max_words=summary_max_words,
         ).act
+    if item_id.startswith("rs_"):
+        return _approve_restore_request(
+            item_id,
+            operator=operator,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+        )
     if item_id.startswith("rr_"):
         return _approve_request(
             item_id,
@@ -292,6 +311,18 @@ def reject(
             scope_manager=scope_manager,
             summary_max_words=summary_max_words,
         ).act
+    if item_id.startswith("rs_"):
+        restore = _held_restore(item_id, record_store)
+        with scope_lock(restore.scope_id):
+            record_store.set_restore_request_disposition(item_id, REJECTED, resolution=reason)
+            return record_store.append_review_act(
+                item_id=item_id,
+                scope_id=restore.scope_id,
+                action="reject",
+                actor=operator,
+                reason=reason,
+                directive_id=restore.directive_id,
+            )
     if item_id.startswith("rr_"):
         request = _held_request(item_id, record_store)
         with scope_lock(request.scope_id):
@@ -321,6 +352,70 @@ def _held_request(item_id: str, record_store: RecordStore) -> RetirementRequest:
     if request is None or request.disposition != HELD:
         raise ReviewRefusal(f"{item_id} is not a held retirement request.")
     return request
+
+
+def _held_restore(item_id: str, record_store: RecordStore):  # noqa: ANN202
+    request = record_store.get_restore_request(item_id)
+    if request is None or request.disposition != HELD:
+        raise ReviewRefusal(f"{item_id} is not a held restore request.")
+    return request
+
+
+def _approve_restore_request(
+    item_id: str,
+    *,
+    operator: str,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> ReviewAct:
+    """Approve a session's held restore: the directive comes back under its original id and
+    bytes, with a ``rule_change`` row naming the scope that asked and the operator who approved.
+    If it is no longer retired (the operator restored it meanwhile) the request lapses."""
+    from strata.forgetting import RestoreRefused, restore_locked  # noqa: PLC0415
+
+    request = _held_restore(item_id, record_store)
+    # restore_locked takes the scope lock itself (it is not re-entrant): none is held here
+    retirement = record_store.retirement_for_directive(
+        request.directive_id, scope_id=request.scope_id
+    )
+    if retirement is None or record_store.restoration_of(retirement.id) is not None:
+        record_store.set_restore_request_disposition(item_id, LAPSED)
+        return record_store.append_review_act(
+            item_id=item_id,
+            scope_id=request.scope_id,
+            action="lapse",
+            actor=operator,
+            directive_id=request.directive_id,
+        )
+    try:
+        restore_locked(
+            request.scope_id,
+            request.directive_id,
+            request.reason,
+            restored_by=f"operator-approved:{operator}",
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+        )
+    except RestoreRefused as exc:
+        raise ReviewRefusal(str(exc)) from exc
+    record_store.set_restore_request_disposition(item_id, APPROVED)
+    _record_rule_changes(
+        record_store,
+        [_RequestOp("restore")],
+        scope_id=request.scope_id,
+        requester=request.scope_id,
+        contribution_id=None,
+        operator=operator,
+    )
+    return record_store.append_review_act(
+        item_id=item_id,
+        scope_id=request.scope_id,
+        action="approve",
+        actor=operator,
+        directive_id=request.directive_id,
+    )
 
 
 def _held_judgment(item_id: str, record_store: RecordStore):  # noqa: ANN202
@@ -360,7 +455,7 @@ def _approve_request(
         live = {d.id for d in summary.directives} if summary is not None else set()
         if request.directive_id not in live and any(
             r.directive_id == request.directive_id
-            and r.retired_by == "scope-session"
+            and r.retired_by in ("scope-session", "operator-approved")
             and r.actor_session_id == request.actor_session_id
             for r in record_store.list_retirements(scope_id=request.scope_id)
         ):
@@ -391,7 +486,7 @@ def _approve_request(
             request.kind,
             request.notice,
             actor_session_id=request.actor_session_id,  # the requester
-            retired_by="scope-session",
+            retired_by="operator-approved",  # 1.25: the operator enacted it; restoring is theirs
             cause="act",
             end_condition=None,
             evidence_contribution_id=None,
