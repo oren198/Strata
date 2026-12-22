@@ -1660,7 +1660,7 @@ recorded. Rule B needs stored lineage; without it only rule A applies. Rewording
 metric row; `judge_output_truncated` and `judge_retry_higher_limit` rows count cut-offs and retries.
 `strata stats memory` shows the three counts.
 
-When two members of one batch change the same context line (a `replace` or `remove` whose `rests_on` names each member), the engine applies the earlier member's change and every other op, then re-judges the later member alone, once, against the updated context; a later op that still names that line is dropped and noted on its record row. When an op on the line names no member (a `remove` usually names none), every op on the line is withheld, the line stays as it was, and the members that named it are re-judged (ADR 0021 D6, 1.25 B6).
+When two members of one batch change the same context line (a `replace` or `remove` whose `rests_on` names each member), the engine applies the earlier member's change and every other op, then re-judges the later member alone, once, against the updated context; a later op that still names that line is dropped and noted on its record row. When an op on the line names no member (a `remove` usually names none), nothing of the batch answer is written and the members are judged one at a time (metric `batch_fallback_unowned_line`, and `batch_fallback_single_judgment` per member); a refresh covering several changes keeps the line unchanged instead. A member the batch would decline only for replacing a rule without naming it is judged alone first (`batch_fallback_replace_name`) (ADR 0021 D6, 1.25 B6).
 
 ### Condense first (1.24.0)
 

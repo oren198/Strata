@@ -22,7 +22,10 @@ def _unowned_remove(line_id: str) -> dict:
     return {"op": "remove", "line_id": line_id, "reason": "stale"}
 
 
-def test_an_unowned_remove_against_an_owned_replace_keeps_the_line(world) -> None:  # noqa: ANN001, F811
+SINGLES = ["submit_batch_judgment", "submit_judgment", "submit_judgment"]
+
+
+def test_an_unowned_remove_against_an_owned_replace_is_judged_singly(world) -> None:  # noqa: ANN001, F811
     alpha = _seed(world)["alpha one"]
     members, calls = _run(
         world,
@@ -30,18 +33,16 @@ def test_an_unowned_remove_against_an_owned_replace_keeps_the_line(world) -> Non
         lambda _t, m: _batch(
             _unowned_remove(alpha), _replace(alpha, "alpha by A", m[0]), members=m
         ),
-        lambda _t, m: _single(_replace(alpha, "alpha by A again", m[0])),
+        lambda _t, m: _single(_replace(alpha, "alpha by A alone", m[0])),
+        lambda _t, m: _single(_add("delta from B", m[1])),
     )
     context = _context(world)
-    assert "alpha one" in context and "alpha by A" not in context
-    assert [_tool(c) for c in calls] == ["submit_batch_judgment", "submit_judgment"]
-    notes = world.store.get_judgment(members[0]).notes
-    assert "the line is kept as it was" in notes and "re-judged alone" in notes
-    assert f"Dropped context-op on {alpha}:" in notes
-    assert "re-judged" not in world.store.get_judgment(members[1]).notes
+    assert "alpha by A alone" in context and "delta from B" in context
+    assert [_tool(c) for c in calls] == SINGLES
+    assert all("batch conflict" not in world.store.get_judgment(m).notes for m in members)
 
 
-def test_the_re_judge_of_a_withheld_line_can_still_add(world) -> None:  # noqa: ANN001, F811
+def test_the_single_judging_of_a_contested_line_can_add(world) -> None:  # noqa: ANN001, F811
     alpha = _seed(world)["alpha one"]
     _members, calls = _run(
         world,
@@ -50,33 +51,32 @@ def test_the_re_judge_of_a_withheld_line_can_still_add(world) -> None:  # noqa: 
             _unowned_remove(alpha), _replace(alpha, "alpha by A", m[0]), members=m
         ),
         lambda _t, m: _single(_add("epsilon from A", m[0])),
+        lambda _t, m: _single(_add("zeta from B", m[1])),
     )
     context = _context(world)
-    assert "alpha one" in context and "epsilon from A" in context
-    assert len(calls) == 2
+    assert "alpha one" in context and "epsilon from A" in context and "zeta from B" in context
+    assert [_tool(c) for c in calls] == SINGLES
 
 
-def test_two_unowned_removes_keep_the_line_and_re_judge_nothing(world) -> None:  # noqa: ANN001, F811
+def test_two_unowned_removes_are_judged_singly(world) -> None:  # noqa: ANN001, F811
     ids = _seed(world)
     alpha, gamma = ids["alpha one"], ids["gamma three"]
-    members, calls = _run(
+    _members, calls = _run(
         world,
         ["member A on alpha", "member B on gamma"],
         lambda _t, m: _batch(
             _unowned_remove(alpha),
             _unowned_remove(alpha),
-            _replace(gamma, "gamma by B", m[1]),
+            _replace(gamma, "gamma by batch", m[1]),
             members=m,
         ),
+        lambda _t, m: _single(_unowned_remove(alpha)),
+        lambda _t, m: _single(_replace(gamma, "gamma by B", m[1])),
     )
     context = _context(world)
-    assert "alpha one" in context and "gamma by B" in context
-    assert [_tool(c) for c in calls] == ["submit_batch_judgment"]
-    assert any(
-        f"batch conflict on {alpha}: the line is kept as it was"
-        in world.store.get_judgment(m).notes
-        for m in members
-    )
+    assert "alpha one" not in context and "gamma by B" in context
+    assert "gamma by batch" not in context  # nothing of the batch answer is written
+    assert [_tool(c) for c in calls] == SINGLES
 
 
 def test_a_lone_unowned_remove_is_applied_as_before(world) -> None:  # noqa: ANN001, F811
@@ -116,23 +116,20 @@ def test_the_nothing_stored_notice_follows_the_re_judge(world, stores: bool) -> 
 
     def rejudge(_t: str, m: list[str]) -> dict:
         if stores:
-            return _single(_add("epsilon from A", m[0]))
-        return _single(_replace(alpha, "alpha by A again", m[0]))  # frozen: dropped
+            return _single(_add("epsilon from B", m[1]))
+        return _single(_replace(alpha, "alpha by B again", m[1]))  # frozen: dropped
 
     members, _calls = _run(
         world,
         ["member A on alpha", "member B on beta"],
         lambda _t, m: _batch(
-            _unowned_remove(alpha), _replace(alpha, "alpha by A", m[0]), members=m
+            _replace(alpha, "alpha by B", m[1]), _replace(alpha, "alpha one", m[0]), members=m
         ),
         rejudge,
     )
     a, b = members
-    assert bool(_not_stored(world, a)) is not stores
-    (other,) = _not_stored(world, b)  # B stored nothing either way
-    detail = str(other)
-    assert b in detail
-    assert (f"nothing stored: {a}" in detail) is not stores
+    assert bool(_not_stored(world, b)) is not stores  # B is the later member, re-judged
+    assert _not_stored(world, a)  # A's edit changes no word
 
 
 def test_one_members_second_op_on_a_line_is_noted_and_the_first_stands(world) -> None:  # noqa: ANN001, F811

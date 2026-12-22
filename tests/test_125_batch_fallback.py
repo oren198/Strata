@@ -3,27 +3,20 @@ a member a batch would decline only for an unnamed replacement is judged alone f
 
 from __future__ import annotations
 
-from dataclasses import replace
 from unittest.mock import MagicMock
 
 import pytest
 
 from strata.app import _judge_batch_and_record
-from strata.context_ops import Line
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager
-from tests.test_125_b2_context_ops import _context, _seed
+from tests.test_125_b2_context_ops import _context, _pending, _seed
 from tests.test_125_b4_questions import _answer, _decline
 from tests.test_125_b4_questions import _run as single_run
 from tests.test_125_b4_questions import world as rules_world  # noqa: F401 — the fixture
-from tests.test_scope_manager import (
-    NEW_CONTRIBUTION,
-    SECOND_CONTRIBUTION,
-    STRATUM,
-    _fake_response,
-)
-from tests.test_scope_manager import SCOPE as ONE
+from tests.test_scope_manager import _fake_response
 from tests.test_v125_batch_conflict import (
+    SCOPE,
     _add,
     _batch,
     _replace,
@@ -103,30 +96,32 @@ def test_a_batch_with_no_conflict_makes_one_call(world) -> None:  # noqa: ANN001
 
 def test_with_several_waves_the_line_is_withheld(world) -> None:  # noqa: ANN001, F811
     """The single path carries one change id, so a multi-wave refresh cannot be split."""
+    alpha = _seed(world)["alpha one"]
+    members = [_pending(world, c) for c in ("member A on alpha", "member B on beta")]
     seen: list[str] = []
 
     def respond(**kwargs: object) -> MagicMock:
-        seen.append(kwargs["tools"][0]["name"])
-        ops = [_unowned_remove("l_1"), _unowned_remove("l_1")]
-        return _fake_response(_batch(*ops, members=["c_a", "c_b"]))
+        seen.append(_tool(kwargs))
+        ops = [_unowned_remove(alpha), _unowned_remove(alpha), _add("delta", members[1])]
+        return _fake_response(_batch(*ops, members=members))
 
     client = MagicMock()
     client.messages.create.side_effect = respond
-    a, b = (
-        replace(c, id=i, proposed_classification="context")
-        for c, i in ((NEW_CONTRIBUTION, "c_a"), (SECOND_CONTRIBUTION, "c_b"))
-    )
-    judgment = ScopeManager(client=client).judge_batch(
-        scope=ONE,
-        stratum=STRATUM,
-        current_summary=None,
-        recent_contributions=[],
-        new_contributions=[a, b],
-        context_lines=[Line("l_1", "alpha one")],
+    _judge_batch_and_record(
+        scope=world.fleet.get_scope(SCOPE),
+        stratum=world.fleet.strata[0],
+        contributions=[world.store.get_contribution(m) for m in members],
+        fleet=world.fleet,
+        record_store=world.store,
+        summary_store=world.summaries,
+        scope_manager=ScopeManager(client=client),
+        summary_max_words=500,
         change_ids=["chg_1", "chg_2"],
     )
-    assert not judgment.judge_singly and set(seen) == {"submit_batch_judgment"}  # no single
-    assert any("the line is kept as it was" in n for n in judgment.protocol_notes)
+    assert seen == ["submit_batch_judgment"]  # no single judging
+    assert "alpha one" in _context(world) and "delta" in _context(world)
+    assert any("the line is kept as it was" in world.store.get_judgment(m).notes for m in members)
+    assert _metric(world.store, UNOWNED) == 0
 
 
 # -- a11-004: the name rule alone never declines a member from inside a batch -------------------
