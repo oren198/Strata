@@ -44,6 +44,12 @@ The 1.24 condense call (slice 2c) becomes the ONLY place context text is rewritt
   - follows, unrelated or tightens: admit (subject to the other gates);
   - loosens or carves_exception without the authority: decline, or propose to the authority;
   - a departure or consequence report needs a named occurrence.
+- Amendment (decided by the operator 2026-12-22): a sixth relation value, `departed`.
+  - `departed`: the note reports a specific past occasion on which the rule was not followed, and names that occasion (what happened, and when or where). It is admitted as context only, never as a directive. The rule stands unchanged, and the report counts as evidence for the authority that issued the rule, which may revise it.
+  - Without a named occasion the note is declined as a generalisation. This is a declared property of the system, not something the philosophy derives: a vague departure report reads as standing permission.
+  - A note that says the rule may be set aside on a future occasion, or on a class of occasions, is not a departure report. It proposes an exception, which is judged on its own relation and can be made only by the rule's own authority.
+  - A departure report carries no authority, and no number of them becomes an exception unless that authority acts.
+  - Word-list hits while the judge answers `follows` or `unrelated` (decided by the operator 2026-12-22): at the `auto` automation level the note is admitted, with an alert and an operator review item; at `supervised` or `manual` it is held for the operator, with an alert.
 - This replaces the 1e/1h closed lists and the #242 word markers, and fixes #262 by design: a note that follows a rule is `follows`, and is admitted.
 
 ### D6. Batch conflict: two members of one batch edit the same line (decided 2026-12-20: split on conflict)
