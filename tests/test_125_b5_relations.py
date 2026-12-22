@@ -174,7 +174,29 @@ def test_a_directive_with_an_admitting_relation_binds(relation: str) -> None:
 @pytest.mark.parametrize("relation", ["loosens", "carves_exception"])
 def test_a_directive_that_loosens_never_binds(relation: str) -> None:
     judgment = _directive(relation)
-    assert judgment.decision != "accept_as_directive" and not judgment.directive_ops
+    assert judgment.decision == "decline" and not judgment.directive_ops
+    assert PUMPS in judgment.reasoning and relation.replace("_", " ") in judgment.reasoning
+    assert judgment.new_summary is None
+
+
+def _publication(answer: dict):  # noqa: ANN202
+    client = MagicMock()
+    client.messages.create.side_effect = [_fake_response(answer)]
+    check = ScopeManager(client=client).check_publication_exception(
+        scope=SCOPE,
+        content="File the harbour book weekly.",
+        kind="directive",
+        ancestor_directives=ANCESTORS,
+        operator_memory=None,
+    )
+    return check, client
+
+
+@pytest.mark.parametrize(("relation", "outcome"), [("unrelated", "accept"), ("loosens", "refuse")])
+def test_a_published_directive_item_is_classified(relation: str, outcome: str) -> None:
+    check, client = _publication({"rules": [_rule(relation)]})
+    assert check.decision == outcome
+    assert client.messages.create.call_count == 1
 
 
 def test_the_tools_offer_the_five_relations() -> None:
