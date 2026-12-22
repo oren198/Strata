@@ -44,6 +44,7 @@ OVER_BUDGET_AFTER_REASK = "over_budget_after_reask"
 DAILY_TOKEN_CAP = "daily_token_cap"
 CONDENSE_PARTIAL_STREAK = "condense_partial_streak"
 REVIEW_FINDINGS = "review_findings"
+LIST_HIT = "list_hit"  # 1.25 B5: a word list flagged a note the judge passed
 AUTOMATION_INVALID = "automation_invalid"  # 1.25 A3: fleet.yaml automation is not a level
 
 _COLUMNS = (
@@ -89,6 +90,9 @@ def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
             f"{who}: fleet.yaml automation is {detail.get('value', '?')!r}, which is not one of "
             "auto, supervised, manual. The fleet runs as 'auto' (nothing is held). Fix the value."
         )
+    if trigger == LIST_HIT:
+        what = "is held for review" if detail.get("held") else "was admitted; please check it"
+        return f"{who}: {detail.get('item', '?')} {what}: {detail.get('reason', '?')}."
     if trigger == REVIEW_FINDINGS:
         return f"{who}: the last review pass found {detail.get('findings', '?')} problem(s)."
     if trigger == CONDENSE_PARTIAL_STREAK:
@@ -359,6 +363,31 @@ def on_daily_cap(
             )
 
     _guarded("the daily-cap trigger", run)
+
+
+def on_list_hit(
+    store: Any,  # noqa: ANN401
+    scope_id: str,
+    item_id: str,
+    reason: str,
+    *,
+    held: bool,
+    config_path: Path | None = None,
+) -> None:
+    """A word list flagged an item the judge passed: one alert per scope, updated per item."""
+    cfg = _cfg(config_path)
+
+    def run() -> None:
+        if _settings.read(cfg, _settings.ALERT_LIST_HIT):
+            raise_alert(
+                store,
+                scope_id,
+                LIST_HIT,
+                {"item": item_id, "reason": reason, "held": held},
+                config_path=cfg,
+            )
+
+    _guarded("the list-hit trigger", run)
 
 
 def on_review_findings(

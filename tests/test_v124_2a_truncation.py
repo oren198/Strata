@@ -19,6 +19,8 @@ from tests.test_scope_manager import (
     _fake_response,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 ANSWER = {
     "decision": "accept_as_context",
     "reasoning": "ok",

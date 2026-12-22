@@ -11,6 +11,8 @@ from strata.summary_store import ScopeSummary
 from .lost_directive_world import World, _single, contributor
 from .test_v124_2a_truncation import cut
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 WORDS = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"]
 
 

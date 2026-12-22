@@ -15,6 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi.testclient import TestClient
 
 import strata.judge_usage as judge_usage
@@ -46,6 +47,8 @@ from .test_scope_manager import (
     _accept_context_input,
     _fake_response,
 )
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 _JUDGE_BUILDER_SHA256 = "a52f38bb5af3de9015a4f18da7c6d054b4bd0df28dd825641494d47151a036d3"
 

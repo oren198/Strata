@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.judge_usage import call_kind_from_request
 from strata.scope_manager import (
     INVENTED_ATTRIBUTION_NOTE,
@@ -36,6 +38,8 @@ from tests.test_v19_138_attribution import (
     _judge,
     _judge_calls,
 )
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 TAG_PARENT = "g_exec"
 MENTION = "We reviewed the cafeteria numbers for March and saw no anomalies."

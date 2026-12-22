@@ -13,6 +13,8 @@ from strata.scope_manager import ScopeManager
 from strata.summary_store import Directive
 from tests.test_scope_manager import NEW_CONTRIBUTION, SCOPE, STRATUM, _fake_response
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 RULE = (
     "Every controlled-drug dispensing must be independently checked by a second pharmacist before "
     "it leaves the pharmacy."

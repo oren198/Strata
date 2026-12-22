@@ -25,6 +25,8 @@ from tests.test_scope_manager import (
 from tests.test_v19_138_attribution import EMPTY, TAG
 from tests.v121_126_support import World, directive_answer
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 MEMORY = [("g_exec", [TAG])]
 CITED = f"Releases are tagged before they are published, per operator directive {TAG.id}."
 UNCITED = "Releases are tagged before they are published; the operator requires it."

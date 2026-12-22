@@ -906,6 +906,23 @@ def _add_report(
     )
 
 
+def add_operator_report(
+    store: Any,  # noqa: ANN401
+    pass_id: str,
+    kind: str,
+    item_ids: list[str],
+    scope_id: str,
+    reason: str,
+) -> None:
+    """One open item in the operator's review reports, filed outside a pass."""
+    conn = store._conn  # noqa: SLF001
+    with conn:
+        _add_report(
+            conn, pass_id, "operator", kind, item_ids,
+            finding_scope=scope_id, reason=reason, payload=None,
+        )  # fmt: skip
+
+
 def _file(store: Any, pass_id: str, findings: list[dict[str, Any]]) -> None:  # noqa: ANN401
     """File every finding through the existing acts and record each report. No directive, summary
     or contribution is written."""

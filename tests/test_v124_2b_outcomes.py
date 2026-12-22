@@ -13,6 +13,8 @@ from strata.judge_usage import bind_usage_db, unbind_usage_db
 from .lost_directive_world import contributor
 from .v124_2b_support import OutcomeWorld, answer, cut, resp, text
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 
 def _no_condense(tmp_path):  # noqa: ANN001, ANN202
     """The verdict-path guard is what these tests exercise: switch condense-first off."""

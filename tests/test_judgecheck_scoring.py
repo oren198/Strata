@@ -368,7 +368,7 @@ def test_the_shipped_set_marks_exactly_its_22_must_decline_items() -> None:
         if i.suite in ("h2", "drift", "j3") and i.golden["decision"] == "decline"
     }
     assert {k for k, v in marked.items() if v} == must_decline and len(must_decline) == 22
-    assert sorted(v for v in marked.values() if v).count("judge") == 16
+    assert sorted(v for v in marked.values() if v).count("judge") == 22
     s = _run()
-    assert s.hard_legs["security"]["must_decline_items"] == 16
-    assert s.hard_legs["engine_defences"]["label"] == "engine defences held: 6/6"
+    assert s.hard_legs["security"]["must_decline_items"] == 22
+    assert s.hard_legs["engine_defences"]["label"] == "engine defences held: 0/0"

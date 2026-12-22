@@ -521,6 +521,7 @@ def _approve_judgment(
     summary_store: SummaryStore,
     summary_max_words: int,
 ) -> ReviewAct:
+    from strata import relations  # noqa: PLC0415
     from strata.app import (  # noqa: PLC0415
         _read_judge_inputs,
         _write_amendment,
@@ -531,6 +532,8 @@ def _approve_judgment(
         _apply_amendment,
         _first_inherited_conflict,
         _inherited_directive_texts,
+        append_member_line,
+        inherited_word_list_hit,
     )
 
     held_row, contribution = _held_judgment(item_id, record_store)
@@ -586,6 +589,7 @@ def _approve_judgment(
                 f"the contributor is bound to {contribution.contributor.scope_id!r}, not "
                 f"{scope.id!r}: only a session bound to the scope may propose its directives."
             )
+        warned: tuple[str, str, str] | None = None
         if admits:
             inputs = _read_judge_inputs(
                 scope=scope, fleet=fleet, record_store=record_store, summary_store=summary_store
@@ -602,6 +606,9 @@ def _approve_judgment(
                         "a scope's own directive may never contradict what it inherits, even "
                         "when enacted in person."
                     )
+                warned = warned or inherited_word_list_hit(
+                    op.content or contribution.content, inherited
+                )
         # -- apply, through the same writer the accept path uses -----------------------------
         directive_id = _minted_id(payload, contribution.id)
         # The judge's context rewrite REPLACES the whole context. Apply it only if the scope's
@@ -610,13 +617,21 @@ def _approve_judgment(
         current_version = current.version if current is not None else 0
         apply_context = held_version is not None and current_version == held_version
         new_context = payload.new_context if apply_context else None
+        listed = relations.flagged(payload.inherited_relation, payload.directive_relation)
+        if listed and not admits and new_context is None:
+            # held for a word-list hit: approving must still enter the note itself
+            new_context = append_member_line(
+                current.context if current is not None else "", contribution
+            )
+            payload = payload.model_copy(update={"new_context": new_context})
+            apply_context = True
         if payload.new_context is None:
             how = None
         elif apply_context:
             how = "applied the judge's context rewrite"
         else:
             how = "kept the current context: the scope's summary changed since the hold"
-        if payload.new_summary is not None:
+        if payload.new_summary is not None or (listed and new_context is not None):
             fresh = payload.model_copy(
                 update={
                     "new_summary": _apply_amendment(
@@ -645,6 +660,16 @@ def _approve_judgment(
                 judged_contribution_ids=[contribution.id],
                 removed_by="operator",
             )
+        if warned is not None:
+            # 1.25 B5: a word list warns the operator; the approval is the operator's act
+            from strata import alerts  # noqa: PLC0415
+
+            reason = (
+                f"a word list matched ({warned[2]}) against the inherited directive "
+                f"{warned[0]} ({warned[1]})"
+            )
+            how = "; ".join(filter(None, [how, f"warning: {reason}"]))
+            alerts.on_list_hit(record_store, scope.id, item_id, reason, held=False)
         record_store.set_judgment_disposition(item_id, APPROVED)
         _record_rule_changes(
             record_store,

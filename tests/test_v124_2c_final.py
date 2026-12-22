@@ -15,6 +15,8 @@ from strata.metrics import format_memory_report, memory_report
 from .test_v124_2c_condense import _batch, _batch_answer, _members
 from .v124_2c_support import CondenseWorld, condensed, resp, text, verdict
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 CONDENSE = "submit_condensed_context"
 NOTICE = "2027-04-14 notice: the directive 'every ledger deploy needs two approvals' was retired."
 PAD = " ".join(f"status{i}" for i in range(40))

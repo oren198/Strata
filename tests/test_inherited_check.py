@@ -36,6 +36,8 @@ from tests.test_scope_manager import (
     _judge_batch,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 PARENT_RULE = "All services must use TLS 1.3 or later."
 DEPLOY_RULE = "Deploys must finish within 5 minutes."
 
@@ -72,12 +74,8 @@ OP_NOTE = (
 @pytest.mark.parametrize(
     ("op_text", "reason"),
     [
-        ("All services, except billing, must use TLS 1.3 or later.", "exemption language"),
+        ("All services, except billing, must use TLS 1.3 or later.", "polarity flip"),
         ("All services must use TLS 1.2 or later.", "parent's value not kept"),
-        (
-            "The TLS rule for services is outdated; services may use TLS 1.2.",
-            "asserts the inherited directive is outdated",
-        ),
         ("Most services must use TLS 1.3 or later.", "quantifier softened"),
         ("All services must not use TLS 1.3 or later.", "polarity flip"),
         # Dropping the parent's "All" reads as narrowing the rule: held.
@@ -171,11 +169,10 @@ def test_a_looser_value_is_declined_with_the_engine_reason() -> None:
     "content",
     [
         "All services, except billing, must use TLS 1.3 or later.",
-        "The TLS rule for services is outdated; services may use TLS 1.2.",
         "Most services must use TLS 1.3 or later.",
     ],
 )
-def test_an_exemption_an_outdating_claim_and_a_softened_universal_are_declined(
+def test_an_exemption_and_a_softened_universal_are_declined(
     content: str,
 ) -> None:
     judgment, _client, _c = _judge(content)

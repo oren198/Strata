@@ -27,6 +27,8 @@ from tests import test_v17_relation_recheck as rel
 from tests.test_scope_manager import _fake_response
 from tests.test_v125_note_status import SCOPE, World
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 CONTEXT = "alpha one\n\n  beta two  \ngamma three"
 
 

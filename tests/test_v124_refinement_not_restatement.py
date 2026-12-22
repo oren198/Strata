@@ -8,6 +8,8 @@ answers, so these show the paths still work; whether the judge USES the wording 
 
 from __future__ import annotations
 
+import pytest
+
 from strata.scope_manager import (
     _BATCH_SYSTEM_PROMPT,
     _SYSTEM_PROMPT,
@@ -22,6 +24,8 @@ from tests.test_v19_138_attribution import (
     _judge,
     _judge_calls,
 )
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 
 def _flat(text: str) -> str:

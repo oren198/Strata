@@ -14,6 +14,8 @@ from strata.__main__ import main
 from strata.settings import get_settings
 from tests.v124_s7_support import World, count
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 ORIGINAL = """\
 # my project's strata settings
 db = "strata.db"

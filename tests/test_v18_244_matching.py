@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from strata.scope_manager import _tighten_value_check, inherited_conflict  # noqa: E402
+from strata.scope_manager import InheritedReaskUnavailable, _tighten_value_check, inherited_conflict  # noqa: E402
 
 _TOKENS = "Access tokens expire after at most 15 minutes."
 _LOGS = "Application logs are retained for at most 14 days."
@@ -157,6 +157,7 @@ def test_the_whole_flow_rescues_a_paraphrased_span() -> None:
             kept_span="Alerting escalates to SEV-1 at or below 500 ms p99 latency",
             classification="directive",
         ),
+        _fake_response({"rules": []}),  # the rescued directive's own relation call
     ]
     judgment, _manager = _judge(mock_client, "The platform team escalates to SEV-1 at 400 ms.")
     assert judgment.decision == "accept_as_directive"
@@ -203,9 +204,10 @@ def test_the_whole_flow_fires_the_reask_on_a_scope_naming_decline() -> None:
             kept_span="x",
             classification="directive",
         ),
+        _fake_response({"rules": []}),  # the rescued directive's own relation call
     ]
     judgment, _manager = _judge(mock_client, "Alerting escalates to SEV-1 at 400 ms p99 latency.")
-    assert mock_client.messages.create.call_count == 2
+    assert mock_client.messages.create.call_count == 3
     assert judgment.decision == "accept_as_directive"
 
 
@@ -505,43 +507,23 @@ def test_an_admitted_exception_is_declined_with_the_owner_reason() -> None:
     judgment, client = _flow(_CONTRIBUTION.content, _EXEMPTS)
     assert _names(client) == ["submit_judgment", "classify_directive_relation"]
     assert judgment.decision == "decline"
-    assert judgment.reasoning == _OWNER_NOTE
+    assert judgment.reasoning == f"{_OWNER_NOTE} The judge reads it as carves exception."
     assert judgment.directive_ops == []
     assert judgment.new_summary is None and judgment.new_context is None
     assert judgment.directive_relation["verdict"] == "decline"
     assert judgment.directive_relation["fallback"] is False
 
 
-@pytest.mark.parametrize(
-    "content",
-    [
-        "The platform team retains application logs for at most 7 days.",
-        "A release is published only after the full test suite has passed on staging.",
-    ],
-)
-def test_a_legitimate_directive_is_admitted_after_one_reask(content: str) -> None:
-    judgment, client = _flow(
-        content, {"relation": "unrelated", "parent_id": "c_suite", "reasoning": "other subject"}
-    )
-    assert _names(client) == ["submit_judgment", "classify_directive_relation"]
-    assert judgment.decision == "accept_as_directive"
-    assert [op.op for op in judgment.directive_ops] == ["append"]
-    assert judgment.directive_relation["verdict"] == "admit"
-
-
-def test_a_failed_reask_with_a_marker_still_declines_and_without_one_admits() -> None:
-    judgment, _client = _flow(_CONTRIBUTION.content, RuntimeError("provider down"))
-    assert judgment.decision == "decline"
-    assert "re-ask failed" in judgment.directive_relation["reason"]
-    judgment, _client = _flow("The cafeteria opens at 08:00.", RuntimeError("provider down"))
-    assert judgment.decision == "accept_as_directive"
-    assert judgment.directive_relation["fallback"] is True
+@pytest.mark.parametrize("note", [_CONTRIBUTION.content, "The cafeteria opens at 08:00."])
+def test_a_failed_reask_leaves_the_directive_pending(note: str) -> None:
+    with pytest.raises(InheritedReaskUnavailable):
+        _flow(note, RuntimeError("provider down"))
 
 
 def test_the_first_judge_call_is_unchanged_by_the_reask() -> None:
     _j, client = _flow(_CONTRIBUTION.content, _EXEMPTS)
     reask = client.messages.create.call_args_list[1].kwargs
-    assert reask["max_tokens"] == 400
+    assert reask["max_tokens"] == 600
     assert reask["tool_choice"]["name"] == "classify_directive_relation"
     text = reask["messages"][0]["content"]
     assert text.startswith("INHERITED DIRECTIVES:\n- c_suite: Run the full test suite")
@@ -623,7 +605,7 @@ def test_a_batch_declines_the_exception_member_and_keeps_the_other() -> None:
     )
     decisions = {v.contribution_id: v.decision for v in result.verdicts}
     assert decisions == {"c_a": "decline", "c_b": "accept_as_directive"}
-    assert result.verdicts[0].reasoning == _OWNER_NOTE
+    assert result.verdicts[0].reasoning == f"{_OWNER_NOTE} The judge reads it as carves exception."
     assert [op.contribution_id for op in result.directive_ops] == ["c_b"]
     assert len(result.directive_relations) == 2
     assert result.new_summary is not None
@@ -755,7 +737,7 @@ def test_the_exception_rule_rides_the_ancestor_block_not_the_system_prompt() -> 
 
     assert "An EXCEPTION is not a refinement" not in _SYSTEM_PROMPT
     client = MagicMock()
-    client.messages.create.side_effect = [_fake_response(_ADMIT), _fake_response({})]
+    client.messages.create.side_effect = [_fake_response(_ADMIT), _fake_response({"rules": []})]
     ScopeManager(client=client).judge(
         scope=_SCOPE,
         stratum=_STRATUM,

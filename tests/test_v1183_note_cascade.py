@@ -30,6 +30,8 @@ from tests.test_scope_manager import (
     _fake_response,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 JUDGE_SENTENCE = (
     "The contribution is a first-hand observation of the contributor's own work on backend "
     "development. It directly extends the scope's existing memory."
