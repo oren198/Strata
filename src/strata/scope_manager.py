@@ -9303,6 +9303,7 @@ def _neutral(text: str) -> str:
         .replace("an inherited directive", "a directive that binds this scope")
         .replace("ONE inherited directive", "ONE directive that binds this scope")
         .replace("the inherited directive", "the directive that binds this scope")
+        .replace("inherited directives", "directives that bind this scope")
     )
 
 
