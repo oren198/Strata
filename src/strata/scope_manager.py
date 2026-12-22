@@ -8925,9 +8925,8 @@ def verify_relation_ground(
         # as before") is a comma followed by a space, never a truncation.
         return haystack[end] == "," and end + 1 < len(haystack) and haystack[end + 1].isdigit()
 
-    classification = answer.get("classification")
-    if classification not in ("directive", "context"):
-        classification = proposed_classification
+    # the re-check never chooses the classification (j1h-007): the proposal stands
+    classification = proposed_classification
 
     _ClsOrNone = Literal["directive", "context"] | None
 
