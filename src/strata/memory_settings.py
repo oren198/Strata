@@ -136,7 +136,7 @@ def read(config_path: Path | None, spec: SettingSpec) -> Any:  # noqa: ANN401
     value = section[spec.name]
     if _valid(spec, value):
         return value
-    limits = ""
+    limits = " (true or false)" if spec.kind == "bool" else ""
     if spec.choices is not None:
         limits += " (one of " + ", ".join(spec.choices) + ")"
     if spec.minimum is not None:
