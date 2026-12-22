@@ -156,19 +156,21 @@ def test_input_changes_block_is_omitted_when_there_are_none():
 
 
 def test_judge_tool_schema_asks_for_context_sources():
-    field = JUDGE_TOOL["input_schema"]["properties"]["context_sources"]
-    assert "published item ids" in field["description"]
-    assert "new_context" in field["description"]
+    ops = JUDGE_TOOL["input_schema"]["properties"]["context_ops"]  # 1.25 B2: per op
+    field = ops["items"]["properties"]["rests_on"]
+    assert "published items" in field["description"]
+    assert "line rests on" in field["description"]
 
 
 def test_batch_judge_tool_inherits_context_sources():
-    assert "context_sources" in JUDGE_BATCH_TOOL["input_schema"]["properties"]
+    ops = JUDGE_BATCH_TOOL["input_schema"]["properties"]["context_ops"]
+    assert "rests_on" in ops["items"]["properties"]
 
 
 def test_system_prompt_explains_context_sources():
     from strata.scope_manager import _SYSTEM_PROMPT
 
-    assert "context_sources" in _SYSTEM_PROMPT
+    assert "`rests_on` on a context op (ADR 0014 D3)" in _SYSTEM_PROMPT
 
 
 # ---------------------------------------------------------------------------
@@ -495,10 +497,10 @@ def test_the_refresh_block_says_which_case_applies():
         mode="input_change_refresh", input_changes=[_change_event(kind="published")]
     )
     assert "all additions" in additions
-    assert "`new_context` is dropped" in additions
+    assert "`context_ops` are dropped" in additions
 
     removal = _preamble(
         mode="input_change_refresh", input_changes=[_change_event(kind="withdrawn")]
     )
-    assert "`new_context` is dropped on this refresh" not in removal
+    assert "`context_ops` are dropped on this refresh" not in removal
     assert "restate" in removal.lower()

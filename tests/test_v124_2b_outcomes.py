@@ -56,7 +56,12 @@ def test_a_scripted_accept_writes_exactly_one_outcome_and_a_context_size_and_not
     w.script = [resp(answer("accept_as_context", text(20)))]
     w.contribute()
     new = [r for r in w.rs.list_metric_events() if r["id"] not in seen]
-    assert sorted(r["kind"] for r in new) == ["context_size", "judgment_outcome"]
+    # the scripted judge answers new_context, so the 1.25 fallback is counted once
+    assert sorted(r["kind"] for r in new) == [
+        "context_size",
+        "judgment_outcome",
+        "new_context_fallback",
+    ]
 
 
 def test_a_decline_is_an_outcome_not_a_failure(w):

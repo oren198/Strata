@@ -864,9 +864,7 @@ def _record_lineage(
         raw_lineage = [
             {
                 "line": number,
-                "contribution_ids": [
-                    i for i in by_text.get(text, judged_contribution_ids) if i in allowed
-                ],
+                "sources": [i for i in by_text.get(text, judged_contribution_ids) if i in allowed],
             }
             for number, text in enumerate(context_lines(written.context), start=1)
         ]

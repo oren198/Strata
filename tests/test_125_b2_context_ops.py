@@ -13,6 +13,7 @@ import pytest
 
 from strata import context_ops, metrics
 from strata.app import _judge_batch_and_record, run_contribution
+from strata.lineage import context_hash
 from strata.record_store import ContributorRef
 from strata.scope_manager import (
     ATTRIBUTION_RECHECK_TOOL,
@@ -474,3 +475,45 @@ def test_stats_memory_shows_the_fallback_per_scope_and_day(world: World) -> None
     assert report()["new_context_fallback"] == {SCOPE: {day: 2}}
     assert f"{SCOPE} {day}: 2" in metrics.format_memory_report(report())
     json.dumps(report()["new_context_fallback"])
+
+
+def test_lineage_built_from_rests_on_matches_what_the_old_answer_recorded(tmp_path: Path) -> None:
+    """The same change said both ways stores the same lineage and the same order check."""
+    stored = {}
+    for way in ("old", "ops"):
+        w = World(tmp_path / way)
+        w.summaries.attach_snapshots(w.store.snapshot_sink(None))
+        first = Judge(w, {**_admit(), "context_ops": None, "new_context": "one"}).contribute("a")
+        second = Judge(w, {**_admit(), "context_ops": None, "new_context": "one\ntwo"}).contribute(
+            "b"
+        )
+        ids = {r.text: r.line_id for r in w.store.current_context_lines(SCOPE)}
+        if way == "old":
+            answer = lambda _t, new, first=first: {  # noqa: E731
+                **_admit(),
+                "context_ops": None,
+                "new_context": "one\nthree",
+                "context_lineage": [
+                    {"line": 1, "sources": [first]},
+                    {"line": 2, "sources": [new]},
+                ],
+            }
+            third = Judge(w, answer).contribute("c", max_words=4)
+        else:
+            third = Judge(
+                w,
+                lambda _t, new, line=ids["two"]: _admit(
+                    {"op": "replace", "line_id": line, "text": "three", "rests_on": [new]}
+                ),
+            ).contribute("c", max_words=4)
+        names = {first: "first", second: "second", third: "third"}
+        entries = w.store.context_lineage_for(SCOPE, context_hash("one\nthree"))
+        measure = w.store.condensation_order_metrics()
+        stored[way] = (
+            [(e.line, [names[i] for i in e.sources]) for e in entries],
+            measure["measured"],
+            measure["unmeasured_by_reason"],
+        )
+        w.store.close()
+    assert stored["ops"] == stored["old"]
+    assert stored["ops"][0] == [(1, ["first"]), (2, ["third"])]

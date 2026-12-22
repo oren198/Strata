@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from strata import context_ops
 from strata.lineage import LineageLineView
 from strata.scope_manager import ScopeManager
 from strata.summary_store import ScopeSummary
@@ -24,21 +25,26 @@ from tests.test_scope_manager import (
     _fake_response,
 )
 
-# the rule and the instruction, byte for byte
+# 1.25 B2: the block lists every line with its id; near the budget it also carries the rule
+_HEADER = "CONTEXT LINES — change the context only through context_ops, by these ids.\n"
 _RULE = (
-    "CONTEXT LINES — this context is near its budget, so a condensation is likely.\n"
+    "This context is near its budget, so a condensation is likely.\n"
     "Under budget pressure drop, in order: context superseded by newer context; then "
     "unexamined context, oldest first; then examined context, oldest first.\n"
-    "Report `context_lineage`: for every line of your new_context, the contribution ids "
-    "it rests on (several if you merge notes; none if it rests on no admitted note).\n"
 )
-GOLDEN_WITHOUT_LINEAGE = _RULE + "\n"
-GOLDEN_WITH_LINEAGE = (
-    _RULE
-    + "[1] rests on c_aaa (2026-10-01, unexamined), c_bbb (2026-10-02, examined)\n"
-    + "[2] rests on no admitted note\n"
-    + "\n"
-)
+
+
+def _block(*, near: bool, lineage: bool = False) -> str:
+    first, second = (x.line_id for x in context_ops.lines_for(CONTEXT))
+    sources = "  (rests on c_aaa (2026-10-01, unexamined), c_bbb (2026-10-02, examined))"
+    return (
+        _HEADER
+        + (_RULE if near else "")
+        + f"[{first}] first line of context{sources if lineage else ''}\n"
+        + f"[{second}] second line of context\n"
+        + "\n"
+    )
+
 
 CONTEXT = "first line of context\nsecond line of context"  # 8 words
 OVER, UNDER = 10, 100  # 8 words is >= half of 10, and below half of 100
@@ -115,28 +121,31 @@ class TestTheOverThresholdMessage:
     ) -> None:
         message = build(OVER, VIEW)["messages"][0]["content"]
         assert message.count("CONTEXT LINES") == 1
-        assert GOLDEN_WITH_LINEAGE + MARKER in message
+        assert _block(near=True, lineage=True) + MARKER in message
 
     def test_the_block_without_stored_lineage_is_exactly_the_rule_alone(self, build) -> None:
         message = build(OVER, None)["messages"][0]["content"]
-        assert GOLDEN_WITHOUT_LINEAGE + MARKER in message
-        assert "[1]" not in message.split(MARKER)[0].rsplit("CONTEXT LINES", 1)[1]
+        assert _block(near=True) + MARKER in message
+        assert "rests on" not in message.split(MARKER)[0].rsplit("CONTEXT LINES", 1)[1]
 
     def test_below_the_threshold_there_is_no_block_and_the_message_is_unchanged(
         self, build
     ) -> None:
+        """Below the threshold: the ids only, no drop-order rule and no dates."""
         under = build(UNDER, VIEW)["messages"][0]["content"]
-        assert "CONTEXT LINES" not in under
+        assert _block(near=False) + MARKER in under
+        assert "Under budget pressure" not in under
         over = build(OVER, VIEW)["messages"][0]["content"]
-        # taking the block out of the over-threshold message leaves the under-threshold one,
-        # except for the budget line, which differs only in its number
-        stripped = over.replace(GOLDEN_WITH_LINEAGE, "")
-        assert stripped.replace(f"at most {OVER} words", f"at most {UNDER} words") == under
+        # swapping the block leaves the same message, except for the budget line's number
+        swapped = over.replace(_block(near=True, lineage=True), _block(near=False))
+        assert swapped.replace(f"at most {OVER} words", f"at most {UNDER} words") == under
 
     def test_the_tool_variant_is_offered_only_with_the_block(self, build) -> None:
+        """1.25 B2: no variant any more; every call offers rests_on on each op instead."""
+
         def properties(kwargs: dict) -> dict:
             return kwargs["tools"][0]["input_schema"]["properties"]
 
-        assert "context_lineage" in properties(build(OVER, VIEW))
-        assert "context_lineage" in properties(build(OVER, None))
-        assert "context_lineage" not in properties(build(UNDER, VIEW))
+        for offered in (build(OVER, VIEW), build(OVER, None), build(UNDER, VIEW)):
+            assert "context_lineage" not in properties(offered)
+            assert "rests_on" in properties(offered)["context_ops"]["items"]["properties"]

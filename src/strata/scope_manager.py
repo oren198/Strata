@@ -15806,11 +15806,7 @@ class ScopeManager:
         batch_judgment = self._call_with_correctives(
             user_message=user_message,
             system_prompt=_BATCH_SYSTEM_PROMPT,
-            tool=(
-                _with_lineage_property(JUDGE_BATCH_TOOL)
-                if _batch_lineage_offered
-                else JUDGE_BATCH_TOOL
-            ),
+            tool=JUDGE_BATCH_TOOL,
             attribution_gaps=_batch_attribution_gap_ids,
             attribution_corrective=_batch_attribution_corrective,
             attribution_checked=_batch_attribution_checked,

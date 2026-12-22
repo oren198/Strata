@@ -94,12 +94,14 @@ def render_block(lines: Sequence[Line], *, near_budget_view: Sequence[Any] | Non
             "Under budget pressure drop, in order: context superseded by newer context; then "
             "unexamined context, oldest first; then examined context, oldest first."
         )
-    facts = {i: f" ({d}, {s})" for v in near_budget_view or () for i, d, s in v.items}
-    for line in lines:
-        if not line.text.strip():
-            continue
+    # the view numbers the non-blank lines; where it names a line's notes, it is what is shown
+    viewed = {v.line_no: v.items for v in near_budget_view or ()}
+    facts = {i: f" ({d}, {s})" for items in viewed.values() for i, d, s in items}
+    for number, line in enumerate((x for x in lines if x.text.strip()), start=1):
         row = f"[{line.line_id}] {line.text}"
-        sources = [i for i in line.rests_on if i != UNKNOWN]
+        sources = [i for i, _, _ in viewed.get(number, ())] or [
+            i for i in line.rests_on if i != UNKNOWN
+        ]
         if sources:
             shown = ", ".join(f"{i}{facts.get(i, '')}" for i in sources[:3])
             more = f" +{len(sources) - 3}" if len(sources) > 3 else ""

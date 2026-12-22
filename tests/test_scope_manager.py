@@ -537,7 +537,7 @@ def test_judge_tool_no_longer_carries_new_summary() -> None:
     schema = JUDGE_TOOL["input_schema"]
     assert "new_summary" not in schema["properties"]
     assert "new_summary" not in schema["required"]
-    assert schema["required"] == ["decision", "reasoning", "directive_ops", "new_context"]
+    assert schema["required"] == ["decision", "reasoning", "directive_ops", "context_ops"]
 
 
 def test_judge_tool_directive_ops_schema_lists_the_four_ops() -> None:
@@ -550,7 +550,7 @@ def test_judge_tool_directive_ops_schema_lists_the_four_ops() -> None:
     assert item["required"] == ["op"]
     for field in ("content", "subject", "supersedes", "id"):
         assert item["properties"][field]["type"] == ["string", "null"]
-    assert JUDGE_TOOL["input_schema"]["properties"]["new_context"]["type"] == ["string", "null"]
+    assert JUDGE_TOOL["input_schema"]["properties"]["context_ops"]["type"] == ["array", "null"]
 
 
 def _accept_directive_input() -> dict:
@@ -1114,7 +1114,7 @@ def test_over_budget_triggers_one_corrective_retry() -> None:
     # ADR 0011 D1: the corrective asks for a shorter context, not a rewritten summary.
     # ADR 0020 D1: and never for a retirement (the judge is not the authority over directives).
     assert "do not retire directives" in text_blocks[0]["text"]
-    assert "`new_context`" in text_blocks[0]["text"]
+    assert "shorten or remove lines with `context_ops`" in text_blocks[0]["text"]
     assert "do not restate them" in text_blocks[0]["text"]
 
     # The returned judgment reflects the SECOND response, not the first.
@@ -3678,8 +3678,9 @@ def test_system_prompt_states_the_amendment_contract() -> None:
     flat = " ".join(_SYSTEM_PROMPT.split())
     assert "you do NOT rewrite the summary" in flat
     assert "`directive_ops`" in flat
-    assert "`new_context`" in flat
+    assert "`context_ops`" in flat
     assert "preserved by the engine byte for byte" in flat
+    assert "A line no op names is kept byte for byte" in flat
     for op in ("`append`", "`publish`", "`supersede`", "`retire`"):
         assert op in flat
 
@@ -3708,7 +3709,7 @@ def test_system_prompt_narrows_operator_attribution_to_publish_or_context() -> N
     flat = " ".join(_SYSTEM_PROMPT.split())
     assert "must never be `append`ed" in flat
     assert "`publish` it with the attribution written in" in flat
-    assert "or carry it in `new_context` with the attribution" in flat
+    assert "or carry it in a context line with the attribution" in flat
 
 
 def test_system_prompt_no_longer_asks_the_judge_to_quote_parent_directives() -> None:
@@ -3900,7 +3901,7 @@ def _judge_batch(mock_client: MagicMock, contributions=BATCH, **kwargs):  # noqa
 def test_batch_tool_carries_per_contribution_verdicts_and_one_amendment() -> None:
     schema = JUDGE_BATCH_TOOL["input_schema"]
     assert JUDGE_BATCH_TOOL["name"] == "submit_batch_judgment"
-    assert schema["required"] == ["verdicts", "directive_ops", "new_context"]
+    assert schema["required"] == ["verdicts", "directive_ops", "context_ops"]
     verdict = schema["properties"]["verdicts"]["items"]
     assert verdict["required"] == ["contribution_id", "decision", "reasoning"]
     assert verdict["properties"]["decision"]["enum"] == [
@@ -3910,7 +3911,8 @@ def test_batch_tool_carries_per_contribution_verdicts_and_one_amendment() -> Non
     ]
     # ONE amendment for the batch — never a summary, never one amendment each.
     assert "new_summary" not in schema["properties"]
-    assert schema["properties"]["new_context"]["type"] == ["string", "null"]
+    assert schema["properties"]["context_ops"]["type"] == ["array", "null"]
+    assert "new_context" not in schema["properties"]
     assert "decision" not in schema["properties"]
     assert "reasoning" not in schema["properties"]
 
@@ -5184,7 +5186,7 @@ def test_system_prompt_says_a_superseded_claim_leaves_the_context() -> None:
     flat = " ".join(_SYSTEM_PROMPT.split())
 
     assert "A SUPERSEDED OR RETRACTED CLAIM LEAVES THE CONTEXT." in flat
-    assert "the replaced claim leaves `new_context` ENTIRELY" in flat
+    assert "the replaced claim leaves the context ENTIRELY (`remove` or `replace` its line)" in flat
     assert "do not restate it, do not cite it, and do not narrate the transition" in flat
     # The mechanism the benchmark author named: a citation is not a removal.
     assert "it gives the dead claim a new home with a footnote" in flat
