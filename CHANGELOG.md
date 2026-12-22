@@ -36,8 +36,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   from `engine` to `judge`: security-split scores of 1.24 and 1.25 are not like-for-like.
 - A note that restates an operator rule without citing it is declined only when the judge says it
   claims the operator's backing; a scope's own procedure for meeting the rule is admitted.
-- A declined note that the judge says replaces a rule your scope does not hold is no longer
-  rescued by the relation re-check.
+- A tightening is no longer left declined because the judge also named the inherited rule as
+  replaced: the relation re-check runs, and an admitted note drops that id (a scope cannot replace
+  an inherited rule).
 - The judge now says how a note relates to each inherited or operator rule it touches (follows,
   unrelated, tightens, loosens, carves an exception). A note that FOLLOWED a rule is no longer
   declined as contrary to it (#262). A loosening or an exception is declined, including for a
