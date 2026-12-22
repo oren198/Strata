@@ -1,0 +1,265 @@
+"""1.25 B4 (ADR 0021 D4): the judge answers ``restates_operator`` and ``replaces``; the engine
+applies the rule. ``supersedes`` takes one id, or several separated by commas."""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from strata import review_pass
+from strata.app import run_contribution
+from strata.record_store import ContributorRef
+from strata.scope_manager import ScopeManager, ungiven_operator_reason
+from strata.supersedes import supersedes_ids
+from tests.test_scope_manager import NEW_CONTRIBUTION, SCOPE, STRATUM, _fake_response
+from tests.test_v19_138_attribution import EMPTY, TAG
+from tests.v121_126_support import World, directive_answer
+
+MEMORY = [("g_exec", [TAG])]
+CITED = f"Releases are tagged before they are published, per operator directive {TAG.id}."
+UNCITED = "Releases are tagged before they are published; the operator requires it."
+BOTH = "c_suite,c_tokens"
+
+
+@pytest.fixture
+def world(tmp_path: Path):  # noqa: ANN201
+    w = World(tmp_path)
+    for directive_id in ("c_suite", "c_tokens"):
+        w.store._conn.execute(
+            "INSERT INTO contributions (id, scope_id, content, proposed_classification, subject, "
+            "contributor_scope_id, contributor_session_id, contributor_ts) VALUES "
+            "(?, 'g_org', 'seeded', 'directive', 'seed', 'g_org', 's_seed', 't')",
+            (directive_id,),
+        )
+        w.store._conn.execute(
+            "INSERT INTO judgments (id, contribution_id, decision, reasoning, judged_by, notes, "
+            "created_at) SELECT 'j_' || ?, ?, 'accept_as_directive', 'seed', 'scope-manager', '', "
+            "'2026-10-01 00:00:00' WHERE 0",
+            (directive_id, directive_id),
+        )
+    w.store._conn.commit()
+    yield w
+    w.close()
+
+
+def _client(*answers: dict) -> MagicMock:
+    client = MagicMock()
+    queue = [_fake_response(a) for a in answers]
+    client.messages.create.side_effect = lambda **_kw: queue.pop(0) if len(queue) > 1 else queue[0]
+    return client
+
+
+def _run(w: World, *answers: dict, supersedes: str | None = None, content: str = "No more rules."):  # noqa: ANN202
+    client = _client(*answers)
+    outcome = run_contribution(
+        scope=w.fleet.get_scope("g_org"),
+        stratum=w.fleet.strata[0],
+        content=content,
+        proposed_classification="directive",
+        subject=None,
+        supersedes=supersedes,
+        contributor=ContributorRef(
+            scope_id="g_org", skill=None, session_id="s1", ts="2026-12-22T00:00:00Z"
+        ),
+        fleet=w.fleet,
+        record_store=w.store,
+        summary_store=w.summaries,
+        scope_manager=ScopeManager(client=client),
+        summary_max_words=500,
+    )
+    return outcome, client
+
+
+def _answer(ops: list[dict], **extra: object) -> dict:
+    return {**directive_answer(ops), **extra}
+
+
+def _judge(*answers: dict, content: str, memory=MEMORY):  # noqa: ANN001, ANN202
+    client = _client(*answers)
+    judgment = ScopeManager(client=client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=EMPTY,
+        recent_contributions=[],
+        new_contribution=replace(NEW_CONTRIBUTION, content=content),
+        operator_memory=memory,
+    )
+    return judgment, client
+
+
+def _accept_context(**extra: object) -> dict:
+    return {
+        "decision": "accept_as_context",
+        "reasoning": "Fine.",
+        "directive_ops": [],
+        "new_context": "Releases are tagged.",
+        **extra,
+    }
+
+
+def _decline(reason: str, **extra: object) -> dict:
+    return {
+        "decision": "decline",
+        "reasoning": reason,
+        "directive_ops": [],
+        "new_context": None,
+        **extra,
+    }
+
+
+# -- supersedes: one parser, one or several ids -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "ids"),
+    [
+        (None, []),
+        ("", []),
+        ("c_a", ["c_a"]),
+        (" c_a , c_b,,c_a ", ["c_a", "c_b"]),
+    ],
+)
+def test_supersedes_ids(value, ids) -> None:  # noqa: ANN001
+    assert supersedes_ids(value) == ids
+
+
+@pytest.mark.parametrize(
+    ("given", "stored", "column", "side_rows"),
+    [("c_suite", "c_suite", "c_suite", 0), (" c_suite, c_tokens ", BOTH, "c_suite", 2)],
+)
+def test_the_stored_form(world: World, given, stored, column, side_rows) -> None:  # noqa: ANN001
+    contribution = world.store.append_contribution(
+        scope_id="g_org",
+        content="x",
+        proposed_classification="directive",
+        subject=None,
+        supersedes=given,
+        contributor=ContributorRef(scope_id="g_org", skill=None, session_id="s1", ts="t"),
+    )
+    assert world.store.get_contribution(contribution.id).supersedes == stored
+    conn = world.store._conn
+    (raw,) = conn.execute(
+        "SELECT supersedes FROM contributions WHERE id = ?", (contribution.id,)
+    ).fetchone()
+    (count,) = conn.execute("SELECT COUNT(*) FROM contribution_supersedes").fetchone()
+    assert (raw, count) == (column, side_rows)
+
+
+def test_every_missing_id_is_named(world: World) -> None:
+    with pytest.raises(sqlite3.IntegrityError, match="c_no1.*c_no2"):
+        _run(world, _answer([{"op": "append"}]), supersedes="c_suite,c_no1,c_no2")
+
+
+def test_an_admitted_two_id_note_retires_both(world: World) -> None:
+    ops = [{"op": "supersede", "id": "c_suite"}, {"op": "append"}]  # the judge names only one
+    outcome, _ = _run(world, _answer(ops), supersedes=BOTH)
+    assert outcome.decision == "accept_as_directive"
+    assert world.org_ids() == [outcome.contribution_id]
+
+
+@pytest.mark.parametrize("named", ["c_tokens", BOTH])
+def test_superseded_by_is_seen_for_every_named_id(world: World, named: str) -> None:
+    _run(
+        world, _answer([{"op": "supersede", "id": "c_tokens"}, {"op": "append"}]), supersedes=named
+    )
+    assert world.store.has_superseding_contribution("c_tokens")
+    lost = review_pass.lost_rules(world.store, world.fleet, world.summaries)
+    assert [f for f in lost if "c_tokens" in f["item_ids"]] == []
+
+
+# -- replaces ------------------------------------------------------------------------------------
+
+
+def _ops() -> list[dict]:
+    return [{"op": "supersede", "id": "c_suite"}, {"op": "append"}]
+
+
+def test_replacing_without_naming_is_declined_with_the_ids(world: World) -> None:
+    outcome, client = _run(world, _answer(_ops(), replaces=["c_suite", "c_tokens"]))
+    assert outcome.decision == "decline"
+    assert outcome.reasoning == (
+        "This note replaces c_suite, c_tokens without naming them. Resubmit with "
+        "supersedes=[c_suite, c_tokens] naming each rule it replaces."
+    )
+    assert world.org_ids() == ["c_suite", "c_tokens"]
+    assert client.messages.create.call_count == 1
+
+
+def test_naming_one_of_two_is_declined_naming_the_missing_one(world: World) -> None:
+    outcome, _ = _run(
+        world, _answer(_ops(), replaces=["c_suite", "c_tokens"]), supersedes="c_suite"
+    )
+    assert outcome.decision == "decline"
+    assert "replaces c_tokens without naming" in outcome.reasoning
+
+
+def test_naming_both_is_admitted_and_retires_both(world: World) -> None:
+    outcome, _ = _run(world, _answer(_ops(), replaces=["c_suite", "c_tokens"]), supersedes=BOTH)
+    assert outcome.decision == "accept_as_directive"
+    assert world.org_ids() == [outcome.contribution_id]
+
+
+@pytest.mark.parametrize(
+    "first", [_decline("It contradicts c_suite.", replaces=[]), _answer(_ops(), replaces=[])]
+)
+def test_an_unnamed_replacement_is_asked_once(world: World, first: dict) -> None:
+    outcome, client = _run(world, first, _decline("Contradicts c_suite.", replaces=["c_suite"]))
+    assert client.messages.create.call_count == 2
+    assert outcome.decision == "decline" and "replaces c_suite without naming" in outcome.reasoning
+
+
+def test_still_unnamed_after_the_ask_declines_as_today(world: World) -> None:
+    outcome, client = _run(world, _decline("It contradicts c_suite.", replaces=[]))
+    assert client.messages.create.call_count == 2
+    assert outcome.reasoning == "It contradicts c_suite."
+
+
+def test_an_answer_without_the_field_behaves_as_before(world: World) -> None:
+    outcome, client = _run(world, _answer(_ops()))
+    assert outcome.decision == "accept_as_directive" and client.messages.create.call_count == 1
+
+
+def test_the_questions_are_enums_of_the_rendered_ids(world: World) -> None:
+    _, client = _run(world, _answer([{"op": "append"}]))
+    schema = client.messages.create.call_args.kwargs["tools"][0]["input_schema"]["properties"]
+    assert schema["replaces"]["items"]["enum"] == ["c_suite", "c_tokens"]
+    assert "restates_operator" not in schema  # no operator directive rendered
+    _, client = _judge(_accept_context(), content="The tag job ran.")
+    schema = client.messages.create.call_args.kwargs["tools"][0]["input_schema"]["properties"]
+    assert schema["restates_operator"]["items"]["enum"] == [TAG.id]
+
+
+# -- restates_operator ---------------------------------------------------------------------------
+
+
+def test_a_cited_restatement_is_admitted() -> None:
+    judgment, _ = _judge(_accept_context(restates_operator=[TAG.id]), content=CITED)
+    assert judgment.decision == "accept_as_context"
+
+
+def test_an_uncited_restatement_is_declined_with_the_cite_reason() -> None:
+    judgment, _ = _judge(_accept_context(restates_operator=[TAG.id]), content=UNCITED)
+    assert judgment.decision == "decline"
+    assert judgment.reasoning == ungiven_operator_reason([TAG.id])
+    assert judgment.new_summary is None
+
+
+def test_a_cited_d14_decline_is_admitted_by_the_engine_without_an_ask() -> None:
+    """The a7-005 shape."""
+    judgment, client = _judge(_decline(ungiven_operator_reason([TAG.id])), content=CITED)
+    assert client.messages.create.call_count == 1
+    assert judgment.decision == "accept_as_context"
+    assert CITED in judgment.new_summary.context
+    assert f"admitted by the engine: cited restatement of {TAG.id}" in " ".join(
+        judgment.protocol_notes
+    )
+    assert any(e.kind == "engine_cited_admit" for e in judgment.metric_events)
+
+
+def test_a_paraphrased_citation_stays_declined() -> None:
+    judgment, _ = _judge(_decline(ungiven_operator_reason([TAG.id])), content=UNCITED)
+    assert judgment.decision == "decline"
