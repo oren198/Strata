@@ -60,7 +60,7 @@ RESCUE = {
 }
 
 
-def _judge(replaces: list[str]):  # noqa: ANN202
+def _judge(replaces: list[str], *, note=NOTE, ancestors=ANCESTORS, rescue=RESCUE):  # noqa: ANN001, ANN202
     decline = {
         "decision": "decline",
         "reasoning": "This contradicts the inherited directive c-pharmacy-r1.",
@@ -72,7 +72,7 @@ def _judge(replaces: list[str]):  # noqa: ANN202
 
     def create(**kwargs):  # noqa: ANN003, ANN202
         name = kwargs["tool_choice"]["name"]
-        return _fake_response(RESCUE if name == "recheck_relation" else decline)
+        return _fake_response(rescue if name == "recheck_relation" else decline)
 
     client = MagicMock()
     client.messages.create.side_effect = create
@@ -82,9 +82,9 @@ def _judge(replaces: list[str]):  # noqa: ANN202
         current_summary=None,
         recent_contributions=[],
         new_contribution=replace(
-            NEW_CONTRIBUTION, content=NOTE, proposed_classification="directive"
+            NEW_CONTRIBUTION, content=note, proposed_classification="directive"
         ),
-        ancestor_directives=ANCESTORS,
+        ancestor_directives=ancestors,
         operator_memory=OPERATOR,
     )
     return judgment, [
@@ -102,6 +102,20 @@ def test_a_decline_that_says_it_replaces_an_inherited_or_operator_rule_stays(nam
 
 
 def test_a_decline_that_replaces_nothing_is_still_rescued() -> None:  # guard: the #262 shape
-    judgment, calls = _judge([])
+    # 1.25 B4: only "tightens" rescues, so the pair is one whose value the engine can verify
+    [(scope_id, [rule])] = ANCESTORS
+    parent = "Alerting escalates to SEV-1 at or below 500 ms p99 latency."
+    note = "Alerting now escalates to SEV-1 at or below 300 ms p99 latency."
+    judgment, calls = _judge(
+        [],
+        note=note,
+        ancestors=[(scope_id, [rule.model_copy(update={"content": parent})])],
+        rescue={
+            **RESCUE,
+            "relation": "tightens",
+            "tighten_kind": "rule",
+            "kept_span": "escalates to SEV-1 at or below 300 ms p99 latency",
+        },
+    )
     assert "recheck_relation" in calls
     assert judgment.decision == "accept_as_directive"
