@@ -616,6 +616,10 @@ class SummaryStore:
         # Determine the next version.
         existing = self.read(scope_id)
         next_version = (existing.version if existing is not None else 0) + 1
+        if existing is not None and self._snapshot_sink is not None:
+            # 1.25 B1: the text being replaced is recorded first (a no-op when already recorded),
+            # so the first write after an upgrade keeps the old lines' ids and sources
+            self._snapshot(scope_id, existing.version, _render_summary(existing))
 
         # Build the summary that will actually be written.
         to_write = summary.model_copy(update={"version": next_version, "exists": True})
@@ -631,16 +635,16 @@ class SummaryStore:
         os.replace(tmp, final)
         _fsync_directory(final.parent)
         if self._snapshot_sink is not None:
-            try:
-                self._snapshot_sink(scope_id, to_write.version, _render_summary(to_write))
-            except Exception:  # noqa: BLE001 — a missing snapshot only means a full read later
-                logging.getLogger(__name__).warning(
-                    "summary snapshot for %s v%s not recorded",
-                    scope_id,
-                    to_write.version,
-                    exc_info=True,
-                )
+            self._snapshot(scope_id, to_write.version, _render_summary(to_write))
         return to_write
+
+    def _snapshot(self, scope_id: str, version: int, rendered: str) -> None:
+        try:
+            self._snapshot_sink(scope_id, version, rendered)  # type: ignore[misc]
+        except Exception:  # noqa: BLE001 — a missing record only means a full read later
+            logging.getLogger(__name__).warning(
+                "summary snapshot for %s v%s not recorded", scope_id, version, exc_info=True
+            )
 
     def delete(self, scope_id: str) -> bool:
         """Remove the summary file for *scope_id*.

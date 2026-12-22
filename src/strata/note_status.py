@@ -24,10 +24,14 @@ Reads only. Nothing here writes, judges or changes a summary.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from strata.lineage import context_hash, context_lines
+from strata.record_store import UNKNOWN_SOURCE
+
+_logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from strata.record_store import ContributionState, Judgment, RecordStore
@@ -40,14 +44,25 @@ class SummaryMembership:
 
     directive_ids: frozenset[str]
     context_ids: frozenset[str] | None
-    """``None`` when the context has text but no lineage is stored for exactly that text."""
+    """The ids the current context lines rest on; ``None`` when the rows can't be read."""
+    unknown_since: int | None = None
+    """The newest ``since_version`` among lines of unknown sources, ``None`` when there are none.
+    Such a line could rest on a note admitted at or before that version."""
+    admitted_version: Mapping[str, int | None] = field(default_factory=dict)
 
     def in_summary(self, contribution_id: str, decision: str) -> bool | None:
         if decision == "accept_as_directive":
             return contribution_id in self.directive_ids
         if self.context_ids is None:
             return None
-        return contribution_id in self.context_ids
+        if contribution_id in self.context_ids:
+            return True
+        if self.unknown_since is None:
+            return False
+        # a line of unknown sources that was there before the note was admitted can't rest on it;
+        # only one that could postdate the note leaves the answer unknown (1.25 B1)
+        version = self.admitted_version.get(contribution_id)
+        return False if version is not None and self.unknown_since < version else None
 
 
 def summary_membership(
@@ -58,13 +73,20 @@ def summary_membership(
     if summary is None:
         return SummaryMembership(frozenset(), frozenset())
     directive_ids = frozenset(d.id for d in summary.directives)
-    if not context_lines(summary.context):
-        return SummaryMembership(directive_ids, frozenset())  # an empty context rests on nothing
-    lineage = record_store.context_lineage_for(scope_id, context_hash(summary.context))
-    if lineage is None:
-        return SummaryMembership(directive_ids, None)
+    # the rows mirror the file; a store from before 1.25 is seeded here, on first read
+    try:
+        rows = record_store.sync_context_lines(scope_id, summary.version, summary.context)
+    except Exception:  # noqa: BLE001 — a read never fails because of the mirror
+        _logger.warning("context lines of %s not synced", scope_id, exc_info=True)
+        rows = record_store.current_context_lines(scope_id)
+        if "\n".join(r.text for r in rows) != summary.context:
+            return SummaryMembership(directive_ids, None)  # unsure: null, never a guess
+    unknown = [r.since_version for r in rows if r.rests_on == [UNKNOWN_SOURCE]]
     return SummaryMembership(
-        directive_ids, frozenset(i for entry in lineage for i in entry.sources)
+        directive_ids,
+        frozenset(i for r in rows for i in r.rests_on if i != UNKNOWN_SOURCE),
+        max(unknown) if unknown else None,
+        record_store.admitted_versions(scope_id),
     )
 
 
