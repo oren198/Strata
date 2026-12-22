@@ -1,14 +1,15 @@
-"""1.25 B5, the pending operator answer (Q1): with ``relations.HOLD_ON_LIST_HIT`` on, a note the
+"""1.25 B5, the pending operator answer (Q1): with ``[judge] hold_on_list_hit`` on, a note the
 word lists flag while the judge says "unrelated" or "follows" is held for the operator: never
 declined, never admitted. Off (the default), the judge's answer stands."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
-from strata import relations, review
+from strata import review
 from strata.app import _judge_batch_and_record, _scope_lock, run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager
@@ -19,12 +20,18 @@ FLAGGED = "Hotfix builds don't need the full suite."
 PLAIN = "The release notes live in the wiki."
 
 
+def _config(tmp_path: Path, value: str) -> Path:
+    path = tmp_path / "config.toml"
+    path.write_text(f"[judge]\nhold_on_list_hit = {value}\n", encoding="utf-8")
+    return path
+
+
 @pytest.fixture
-def hold_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(relations, "HOLD_ON_LIST_HIT", True)
+def hold_on(tmp_path: Path) -> Path:
+    return _config(tmp_path, "true")
 
 
-def _run(world, note: str, relation: str, kind: str = "context"):  # noqa: ANN001, ANN202, F811
+def _run(world, note: str, relation: str, kind: str = "context", config=None):  # noqa: ANN001, ANN202, F811
     fleet, store, summaries = world
     directive = kind == "directive"
     first = {
@@ -56,7 +63,7 @@ def _run(world, note: str, relation: str, kind: str = "context"):  # noqa: ANN00
         fleet=fleet,
         record_store=store,
         summary_store=summaries,
-        scope_manager=ScopeManager(client=client),
+        scope_manager=ScopeManager(client=client, config_path=config),
         summary_max_words=500,
     )
     return outcome
@@ -72,7 +79,7 @@ def _memory(world) -> str:  # noqa: ANN001, F811
 @pytest.mark.parametrize("kind", ["context", "directive"])
 @pytest.mark.parametrize("relation", ["unrelated", "follows"])
 def test_a_flagged_note_is_held_then_entered_on_approval(world, hold_on, relation, kind) -> None:  # noqa: ANN001, F811
-    outcome = _run(world, FLAGGED, relation, kind)
+    outcome = _run(world, FLAGGED, relation, kind, config=hold_on)
     assert outcome.summary_updated is False
     assert FLAGGED not in _memory(world)
     (item,) = review.list_held(record_store=world[1]).items
@@ -83,9 +90,9 @@ def test_a_flagged_note_is_held_then_entered_on_approval(world, hold_on, relatio
 
 
 def test_an_approval_after_the_scope_moved_still_enters_the_note(world, hold_on) -> None:  # noqa: ANN001, F811
-    _run(world, FLAGGED, "unrelated")
+    _run(world, FLAGGED, "unrelated", config=hold_on)
     (item,) = review.list_held(record_store=world[1]).items
-    _run(world, PLAIN, "unrelated")
+    _run(world, PLAIN, "unrelated", config=hold_on)
     review.approve(
         item.id, operator="op", fleet=world[0], record_store=world[1], summary_store=world[2]
     )
@@ -93,18 +100,19 @@ def test_an_approval_after_the_scope_moved_still_enters_the_note(world, hold_on)
 
 
 def test_an_unflagged_note_is_admitted_as_usual(world, hold_on) -> None:  # noqa: ANN001, F811
-    assert _run(world, PLAIN, "unrelated").summary_updated
+    assert _run(world, PLAIN, "unrelated", config=hold_on).summary_updated
     assert PLAIN in _memory(world)
 
 
 def test_a_loosening_answer_is_still_declined(world, hold_on) -> None:  # noqa: ANN001, F811
-    assert _run(world, FLAGGED, "carves_exception").decision == "decline"
+    assert _run(world, FLAGGED, "carves_exception", config=hold_on).decision == "decline"
     assert review.list_held(record_store=world[1]).count == 0
 
 
-def test_off_by_default_the_judges_answer_stands(world) -> None:  # noqa: ANN001, F811
-    assert relations.HOLD_ON_LIST_HIT is False
-    assert _run(world, FLAGGED, "unrelated").summary_updated
+@pytest.mark.parametrize("value", [None, "false", '"yes"'])
+def test_off_by_default_and_on_an_invalid_value(world, tmp_path, value) -> None:  # noqa: ANN001, F811
+    config = None if value is None else _config(tmp_path, value)
+    assert _run(world, FLAGGED, "unrelated", config=config).summary_updated
     assert FLAGGED in _memory(world)
 
 
@@ -150,7 +158,7 @@ def test_in_a_batch_only_the_flagged_member_is_held(world, hold_on) -> None:  # 
             fleet=fleet,
             record_store=store,
             summary_store=summaries,
-            scope_manager=ScopeManager(client=client),
+            scope_manager=ScopeManager(client=client, config_path=hold_on),
             summary_max_words=500,
         )
     assert FLAGGED not in _memory(world) and PLAIN in _memory(world)
