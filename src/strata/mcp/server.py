@@ -193,6 +193,8 @@ def _init_stores() -> None:
     _summary_store = SummaryStore(_summaries_dir)
     # 1.25 A2: each summary write also keeps its rendered text in the record DB, for delta reads.
     _summary_store.attach_snapshots(_record_store.snapshot_sink(None))
+    # 1.25 B3: and the ids of the directives it dropped, for a directive_drops row each.
+    _summary_store.attach_directive_drops(_record_store.directive_drop_sink())
     _session_store = SessionStateStore(_sessions_dir)
     _publish_connect_seam_problem()
 

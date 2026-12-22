@@ -18,6 +18,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - **Held restore requests.** Under `supervised` / `manual` automation a scope session's restore now waits for the operator (`held: true`, a request id) instead of being refused; approve, reject and lapse go through the review list (migration 0040, `restore_requests`). `RestoreNeedsOperator` is deprecated: importable, no longer raised.
 - A mistyped `fleet.yaml` `automation` value raises an `automation_invalid` alert, not only a log warning.
 
+- **Directive drops** (1.25 B3, ADR 0021 D3, directive half). Every summary write records one `directive_drops` row (migration 0042) for each directive that left the summary: the version where it is first absent, the path (`retire`, `supersede`, `fulfils`, `lapse`, `operator`, or `unexplained` when no act explains it) and the act's cause id. The review pass's `lost_rule` finding adds `unexplained_drop_ids`, and a directive's note status reads `dropped_at` / `dropped_by` from these rows. Verdicts, summaries and tool signatures are unchanged.
+
 ### Changed
 - A retire the operator approved carries `operator-approved` provenance, so restoring it is the operator's.
 
