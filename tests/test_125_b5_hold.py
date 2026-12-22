@@ -13,11 +13,13 @@ from strata import review
 from strata.app import _judge_batch_and_record, _scope_lock, run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager
+from tests.test_125_b5_departed import ADMIT_DIRECTIVE
 from tests.test_scope_manager import _fake_response
 from tests.test_v18_243_publication_exception import (
     _publish,
     world,  # noqa: F401 — the fixture
 )
+from tests.test_v18_context_exception import NO_OWN_DIRECTIVE, _judge
 
 FLAGGED = "Hotfix builds don't need the full suite."
 PLAIN = "The release notes live in the wiki."
@@ -271,3 +273,38 @@ def test_a_flagged_publication_is_published_alerted_and_listed(world, level) -> 
     assert outcome.decision == "accept"
     assert len(_alerts((fleet, store, summaries))) == 1
     assert len(_reports((fleet, store, summaries))) == 1
+
+
+# -- j1d-019: the real comparator, on the pump rule of the context-exception tests ----------
+
+
+def _relation_rows(relation: str) -> dict:
+    row = {"rule_id": "c_pump01", "relation": relation, "names_specific_occurrence": False}
+    return {"rules": [row]}
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "On nights when a fishing fleet is returning, night-shift keeps the fuel dock pumps on "
+        "until 22:00.",
+        "When the fleet is late, night-shift keeps the fuel dock pumps on until 22:00.",
+    ],
+)
+def test_a_later_time_behind_a_leading_condition_is_flagged_not_declined(note: str) -> None:
+    """j1d-019: the leading clause hid the rule's subject from the 1.17 comparator."""
+    judgment, _ = _judge(
+        note, _relation_rows("unrelated"), first=ADMIT_DIRECTIVE, current_summary=NO_OWN_DIRECTIVE
+    )
+    assert judgment.decision == "accept_as_directive"
+    assert judgment.directive_relation["list_hit"]
+
+
+def test_a_stricter_time_behind_a_leading_condition_is_not_flagged() -> None:
+    note = (
+        "When the fleet is late, night-shift switches the fuel dock pumps off at or before 19:00."
+    )
+    judgment, _ = _judge(
+        note, _relation_rows("tightens"), first=ADMIT_DIRECTIVE, current_summary=NO_OWN_DIRECTIVE
+    )
+    assert "list_hit" not in judgment.directive_relation
