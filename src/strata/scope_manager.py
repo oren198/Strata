@@ -2230,6 +2230,11 @@ def _call_lines(
     return context_ops.lines_for(current_summary.context if current_summary else None)
 
 
+def _stands(conflict: context_ops.Conflict) -> str:
+    """What a batch conflict kept, for its record note (ADR 0021 D6)."""
+    return f"{conflict.earlier}'s change" if conflict.earlier else "the earlier op's change"
+
+
 def _rejudge_lines(
     judgment: _AmendmentJudgment, *, frozen: Collection[str]
 ) -> list[context_ops.Line] | None:
@@ -4547,9 +4552,9 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
     that member's :meth:`record_notes_for`."""
 
     context_conflicts: list[context_ops.Conflict] = Field(default_factory=list)
-    """ADR 0021 D6: lines two members' ``context_ops`` both named. The earlier member's op was
-    applied; the later member's op on that line was withheld, and
-    :meth:`ScopeManager.judge_batch` re-judges that member alone."""
+    """ADR 0021 D6: lines two ops of the batch's ``context_ops`` both named. The earlier op was
+    applied and the later one withheld; :meth:`ScopeManager.judge_batch` re-judges the later
+    op's member alone when it names another member, else drops and notes the op."""
 
     @property
     def accepted_verdicts(self) -> list[BatchVerdict]:
@@ -16383,29 +16388,39 @@ class ScopeManager:
         replace the member's withheld ones. The lines that changed under it are shown frozen, so
         an op that names one again is dropped and noted, never asked again: at most one
         re-judge per member per batch, and no loop. The member's batch verdict stays its
-        recorded verdict; the re-judge's verdict is noted on the same row."""
+        recorded verdict; the re-judge's verdict is noted on the same row. A withheld op that
+        names no member, or the same member as the op that stands, has no one to re-judge: it is
+        dropped and noted (ADR 0021 D1)."""
         if not judgment.context_conflicts:
             return judgment
-        later: dict[str, list[context_ops.Conflict]] = {}
-        for conflict in judgment.context_conflicts:
-            later.setdefault(conflict.later, []).append(conflict)
         notes = {cid: list(n) for cid, n in judgment.engine_notes_by_contribution.items()}
         events = list(judgment.metric_events)
+        admitted = [v.contribution_id for v in judgment.verdicts if verdict_admits(v.decision)]
+        later: dict[str, list[context_ops.Conflict]] = {}
+        for conflict in judgment.context_conflicts:
+            if conflict.later is not None and conflict.rejudges:
+                later.setdefault(conflict.later, []).append(conflict)
+                continue
+            # no other member to re-judge: the op is dropped and noted (ADR 0021 D1), on its
+            # member's row, or on every admitted row when it names no member
+            whose = (
+                "a second op of this contribution" if conflict.later else "an op naming no member"
+            )
+            for target in [conflict.later] if conflict.later else admitted:
+                notes.setdefault(target, []).append(
+                    f"Engine: batch conflict on {conflict.line_id}: {_stands(conflict)} stands; "
+                    f"{whose} on that line was not applied (ADR 0021 D6)"
+                )
         for member_id in (cid for cid in contributions if cid in later):  # one pass: one each
             conflicts = later[member_id]
             line_ids = list(dict.fromkeys(c.line_id for c in conflicts))
-            earlier = ", ".join(dict.fromkeys(c.earlier for c in conflicts))
+            earlier = ", ".join(dict.fromkeys(_stands(c) for c in conflicts))
             opening = (
-                f"Engine: batch conflict on {', '.join(line_ids)}: {earlier}'s change stands "
-                "(ADR 0021 D6)"
+                f"Engine: batch conflict on {', '.join(line_ids)}: {earlier} stands (ADR 0021 D6)"
             )
             member_notes = notes.setdefault(member_id, [])
-            admitted = any(
-                v.contribution_id == member_id and verdict_admits(v.decision)
-                for v in judgment.verdicts
-            )
             lines = _rejudge_lines(judgment, frozen=line_ids)
-            if not admitted or lines is None:
+            if member_id not in admitted or lines is None:
                 member_notes.append(f"{opening}; this contribution's op on it was not applied")
                 continue
             try:

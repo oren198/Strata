@@ -225,12 +225,17 @@ def frozen_note(line_id: str) -> str:
 
 @dataclass(frozen=True)
 class Conflict:
-    """ADR 0021 D6: two batch members' ops name one line. *earlier* keeps its op; *later*'s op
-    on that line is withheld and *later* is re-judged alone."""
+    """ADR 0021 D6: two ops of one batch answer name one line. The *earlier* op stays; the
+    *later* op is withheld. Each side names its batch member, or ``None`` when its op names no
+    member. Only a later member that is known and differs from the earlier one is re-judged."""
 
     line_id: str
-    earlier: str
-    later: str
+    earlier: str | None
+    later: str | None
+
+    @property
+    def rejudges(self) -> bool:
+        return self.later is not None and self.later != self.earlier
 
 
 def _owner(op: Mapping[str, Any], order: Mapping[str, int]) -> str | None:
@@ -246,13 +251,14 @@ def _owner(op: Mapping[str, Any], order: Mapping[str, int]) -> str | None:
 def split_conflicts(
     raw: Mapping[str, Any], lines: Sequence[Line], members: Sequence[str]
 ) -> tuple[dict, list[Conflict]]:
-    """ADR 0021 D6, detection: the same line id in the ``replace``/``remove`` ops of two batch
-    *members* (contribution order). Returns the raw answer with every later member's op on such
-    a line taken out, and the conflicts found. No judge call decides this.
+    """ADR 0021 D6, detection by line id alone: two or more ``replace``/``remove`` ops of one
+    batch answer that name the same shown line. Returns the raw answer with every op but the
+    earliest on such a line taken out, and the conflicts found. No judge call decides this.
 
-    The EARLIER member's op and every conflict-free op stay. An op that names no member in its
-    ``rests_on``, or a line not shown, is no member conflict and is left as it is. An answer
-    with no conflict is returned unchanged."""
+    Which op is earliest: by the contribution order of their members (*members*) when every op
+    on the line names one in its ``rests_on``, else by their order in the list. The op the
+    schema lets go without ``rests_on`` (a ``remove``) is a conflict like any other; it only
+    names no member to re-judge. An answer with no conflict is returned unchanged."""
     if not isinstance(raw.get("context_ops"), (list, str)):
         return dict(raw), []
     try:
@@ -261,23 +267,25 @@ def split_conflicts(
         return dict(raw), []  # resolve() raises it, as before
     order = {m: n for n, m in enumerate(members)}
     known = {line.line_id for line in lines if line.text.strip()}
-    owned: list[tuple[dict, str | None, str]] = []
-    first: dict[str, str] = {}
-    for op in ops:
+    on_line: dict[str, list[int]] = {}
+    for n, op in enumerate(ops):
         line_id = str(op.get("line_id") or "")
-        owner = _owner(op, order) if op["op"] != "add" and line_id in known else None
-        owned.append((op, owner, line_id))
-        if owner is not None and (line_id not in first or order[owner] < order[first[line_id]]):
-            first[line_id] = owner
-    kept: list[dict] = []
+        if op["op"] != "add" and line_id in known:
+            on_line.setdefault(line_id, []).append(n)
+    owners = [_owner(op, order) for op in ops]
+    withheld: set[int] = set()
     conflicts: list[Conflict] = []
-    for op, owner, line_id in owned:
-        if owner is not None and owner != first[line_id]:
-            conflict = Conflict(line_id, first[line_id], owner)
+    for line_id, positions in on_line.items():
+        if len(positions) < 2:
+            continue
+        if all(owners[n] is not None for n in positions):
+            positions = sorted(positions, key=lambda n: (order[owners[n]], n))  # type: ignore[index]
+        first, *rest = positions
+        for n in rest:
+            withheld.add(n)
+            conflict = Conflict(line_id, owners[first], owners[n])
             if conflict not in conflicts:
                 conflicts.append(conflict)
-            continue
-        kept.append(op)
     if not conflicts:
         return dict(raw), []
-    return {**raw, "context_ops": kept}, conflicts
+    return {**raw, "context_ops": [op for n, op in enumerate(ops) if n not in withheld]}, conflicts

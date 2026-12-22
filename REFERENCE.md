@@ -1659,7 +1659,7 @@ recorded. Rule B needs stored lineage; without it only rule A applies. Rewording
 metric row; `judge_output_truncated` and `judge_retry_higher_limit` rows count cut-offs and retries.
 `strata stats memory` shows the three counts.
 
-When two members of one batch change the same context line (a `replace` or `remove` whose `rests_on` names each member), the engine applies the earlier member's change and every other op, then re-judges the later member alone, once, against the updated context; a later op that still names that line is dropped and noted on its record row (ADR 0021 D6, 1.25 B6).
+When two `replace`/`remove` ops of one batch name the same context line, the engine applies the earlier one (by the contribution order of the members their `rests_on` name, or by list order when one names no member) and every other op, then re-judges the later op's member alone, once, against the updated context; a later op with no other member to re-judge, or a re-judge op that names that line again, is dropped and noted on the record (ADR 0021 D6, 1.25 B6).
 
 ### Condense first (1.24.0)
 
