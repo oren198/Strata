@@ -14916,7 +14916,7 @@ class ScopeManager:
             chosen[2],
             inherited_context_words([d[2] for d in shown]),
         )
-        held = relations.held_on_list_hit(verdict, rule, marker)
+        held = relations.held_on_list_hit(verdict, rule, marker, enabled=self._hold_on_list_hit())
         self._relation_extras[(contribution.id, "context")] = {
             "occurrence_span": occurrence,
             "instead_span": None,
@@ -14932,6 +14932,9 @@ class ScopeManager:
             "origin": chosen[1],
             "reason": reason,
         }
+
+    def _hold_on_list_hit(self) -> bool:
+        return memory_settings.read(self.config_path, memory_settings.HOLD_ON_LIST_HIT)
 
     @staticmethod
     def _deciding_rule(
@@ -15258,7 +15261,10 @@ class ScopeManager:
                 verdict = "decline"
                 reason = f"the judge says it {rule.relation.replace('_', ' ')}"
         held = relations.held_on_list_hit(
-            verdict, rule, _relaxation_marker(text, [d[2] for d in covered])
+            verdict,
+            rule,
+            _relaxation_marker(text, [d[2] for d in covered]),
+            enabled=self._hold_on_list_hit(),
         )
         return {
             **({"operator_hold": held} if held else {}),

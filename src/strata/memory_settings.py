@@ -181,6 +181,11 @@ DATE_NEAR_DAYS_SETTING = register(SettingSpec("date_near_days", "forgetting", 7,
 ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int", minimum=0))
 
 
+#: 1.25 (B5 Q1): a note the word lists flag while the judge says "unrelated" or "follows" is held
+#: for the operator instead of being admitted
+HOLD_ON_LIST_HIT = register(SettingSpec("hold_on_list_hit", "judge", False, "bool"))
+
+
 # -- the 1.24.0 settings (slice 3): the pending list --------------------------------------------
 
 PENDING_SHOWN_MAX = register(SettingSpec("pending_shown_max", "pending", 20, "int", minimum=0))

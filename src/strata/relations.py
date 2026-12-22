@@ -10,10 +10,7 @@ from dataclasses import dataclass
 RELATIONS: tuple[str, ...] = ("follows", "unrelated", "tightens", "loosens", "carves_exception")
 #: the relations that stop a note from being admitted without the authority to change the rule
 STOPS: frozenset[str] = frozenset({"loosens", "carves_exception"})
-#: PENDING the operator's answer (B5 Q1): a note the word lists flag while the judge says
-#: "unrelated" or "follows" is held for the operator. Off: the judge's answer stands.
-HOLD_ON_LIST_HIT = False
-#: the relations the switch above applies to
+#: the relations `[judge] hold_on_list_hit` applies to
 HELD_RELATIONS: frozenset[str] = frozenset({"follows", "unrelated"})
 #: a one-off departure an older judge reports: admitted with a label, never a licence
 DEPARTED = "departed"
@@ -151,9 +148,11 @@ def context_verdict(rule: Touched | None) -> tuple[str, str]:
     return "admit", rule.relation
 
 
-def held_on_list_hit(verdict: str, rule: Touched | None, marker: str | None) -> str | None:
+def held_on_list_hit(
+    verdict: str, rule: Touched | None, marker: str | None, *, enabled: bool
+) -> str | None:
     """The word-list marker that holds this note for the operator, or ``None``."""
-    if not (HOLD_ON_LIST_HIT and marker) or verdict.startswith("decline"):
+    if not (enabled and marker) or verdict.startswith("decline"):
         return None
     return marker if rule is None or rule.relation in HELD_RELATIONS else None
 
