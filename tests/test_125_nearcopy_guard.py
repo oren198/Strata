@@ -87,7 +87,7 @@ def test_a_shown_rule_is_checked_without_being_named(backing, expected: str) -> 
         "claims_operator_backing": backing,
         "context_ops": [{"op": "add", "text": ECHO}],
     }
-    judgment = ScopeManager(client=_client(_answer(**fields), _answer(**fields))).judge(
+    judgment = ScopeManager(client=_client(_answer(**fields))).judge(
         scope=SCOPE,
         stratum=STRATUM,
         current_summary=None,
