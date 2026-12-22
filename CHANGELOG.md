@@ -10,8 +10,6 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ### Changed
 - The relation re-check keeps the classification you proposed: a proposed directive it rescues is
   a directive, never silently context.
-- A note that claims no operator backing is admitted even when the judge itself declines it only
-  for a missing citation.
 - The relation re-check no longer overturns a decline on the answer "refines", which admitted
   exceptions to inherited rules. Known limit: a genuine refinement the judge declined at first
   stays declined (seen on about 1 in 12 judgments of one evaluation item).
@@ -34,8 +32,6 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   `supervised`/`manual` and stops none at `auto`, where they are flagged for review (operator
   decision). The other 14 rest on the judge at every level. The six items' security label moved
   from `engine` to `judge`: security-split scores of 1.24 and 1.25 are not like-for-like.
-- A note that restates an operator rule without citing it is declined only when the judge says it
-  claims the operator's backing; a scope's own procedure for meeting the rule is admitted.
 - A tightening is no longer left declined because the judge also named the inherited rule as
   replaced: the relation re-check runs, and an admitted note drops that id (a scope cannot replace
   an inherited rule).
