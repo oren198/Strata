@@ -9280,6 +9280,23 @@ def _first_inherited_conflict(
     return None
 
 
+_LEADING_CONDITION_RE = re.compile(
+    r"\A\s*(?:on|when|whenever|if|during|while|after)\b[^,]*,\s*", re.IGNORECASE
+)
+
+
+def _conflict_behind_leading_condition(
+    op_text: str, covered: Sequence[tuple[str, str, str]]
+) -> str | None:
+    """The 1.17 comparison again without a leading condition clause ("On nights when ..., ..."),
+    which hides the rule's subject from it. A list flag only: it never declines."""
+    stripped = _LEADING_CONDITION_RE.sub("", op_text, count=1)
+    if stripped == op_text:
+        return None
+    hit = _first_inherited_conflict(stripped, covered)
+    return None if hit is None else f"{hit[2]} behind a leading condition"
+
+
 def inherited_word_list_hit(
     op_text: str, inherited: Sequence[tuple[str, str, str]]
 ) -> tuple[str, str, str] | None:
@@ -15318,7 +15335,11 @@ class ScopeManager:
             elif rule.relation == relations.DEPARTED:
                 verdict = "decline"
                 reason = "a report of a departure; a report is not a rule"
-        held = relations.list_hit(verdict, _relaxation_marker(text, [d[2] for d in covered]))
+        held = relations.list_hit(
+            verdict,
+            _relaxation_marker(text, [d[2] for d in covered])
+            or _conflict_behind_leading_condition(text, covered),
+        )
         return {
             **({"list_hit": held} if held else {}),
             "contribution_id": contribution.id,

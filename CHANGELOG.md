@@ -24,6 +24,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   at `auto` it is admitted, with a `list_hit` alert (setting `alert_list_hit`) and a review item.
   A flagged publication is admitted, alerted and reviewed at every level (publications have no
   held queue).
+- A proposed directive whose looser time or value sits behind a leading condition ("On nights
+  when ..., ... until 22:00") is now flagged the same way; the value comparison used to miss it.
 - Known change: under `auto`, the cases the word lists used to decline now rest on the judge and
   are flagged for your review; `supervised` and `manual` scopes hold them.
 - `strata operator review approve` no longer refuses a held directive for a word-list match against
