@@ -431,6 +431,7 @@ def lost_rules(store: Any, fleet: Any, summary_store: Any) -> list[dict[str, Any
         "AND (j.disposition IS NULL OR j.disposition = 'approved') "
         "AND NOT EXISTS (SELECT 1 FROM retirements r WHERE r.directive_id = c.id) "
         "AND NOT EXISTS (SELECT 1 FROM contributions s WHERE s.supersedes = c.id) "
+        "AND NOT EXISTS (SELECT 1 FROM contribution_supersedes x WHERE x.superseded_id = c.id) "
         "AND NOT EXISTS (SELECT 1 FROM pending_notices p WHERE p.contribution_id = c.id "
         "                AND p.kind = 'not_stored') "
         "ORDER BY c.rowid"

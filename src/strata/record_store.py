@@ -72,6 +72,7 @@ from strata.fleet_config import FleetConfig
 from strata.metrics import MetricEvent, log_failure_once
 from strata.single_line import collapse
 from strata.summary_store import SummaryStore
+from strata.supersedes import supersedes_ids
 
 # ---------------------------------------------------------------------------
 # ID helpers
@@ -1393,6 +1394,19 @@ class RecordStore:
         self._conn.commit()
         return self._fetch_contribution(contribution_id)
 
+    def _with_ids(self, contribution: Contribution) -> Contribution:
+        """*contribution* with ``supersedes`` as ``"a,b"`` when it names several (1.25 B4)."""
+        if contribution.supersedes is None:
+            return contribution
+        rows = self._conn.execute(
+            "SELECT superseded_id FROM contribution_supersedes WHERE contribution_id = ? "
+            "ORDER BY position",
+            (contribution.id,),
+        ).fetchall()
+        if not rows:
+            return contribution
+        return replace(contribution, supersedes=",".join(r[0] for r in rows))
+
     def _insert_contribution(
         self,
         *,
@@ -1417,6 +1431,19 @@ class RecordStore:
         where the notice and its event row are two halves of one event (ADR
         0014 D5) — can put both inside a single transaction.
         """
+        several = supersedes_ids(supersedes)
+        if len(several) > 1:
+            missing = [
+                one
+                for one in several
+                if self._conn.execute("SELECT 1 FROM contributions WHERE id = ?", (one,)).fetchone()
+                is None
+            ]
+            if missing:
+                raise sqlite3.IntegrityError(f"supersedes not found: {', '.join(missing)}")
+            supersedes = several[0]
+        else:
+            several = []
         contribution_id = _new_contribution_id()
         # Labels sit on one line (spec 03a): every writer of a contribution goes through here.
         subject = collapse(subject)
@@ -1452,6 +1479,11 @@ class RecordStore:
                 fulfils,
                 received_via,
             ),
+        )
+        self._conn.executemany(
+            "INSERT INTO contribution_supersedes (contribution_id, superseded_id, position) "
+            "VALUES (?, ?, ?)",
+            [(contribution_id, one, n) for n, one in enumerate(several)],
         )
         return contribution_id
 
@@ -1496,7 +1528,7 @@ class RecordStore:
         else:
             sql = base + " ORDER BY created_at ASC, rowid ASC"
             rows = self._conn.execute(sql, params).fetchall()
-        return [_contribution_from_row(row) for row in rows]
+        return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
     def list_accepted_context_contributions(self, *, scope_id: str) -> list[Contribution]:
         """Return *scope_id*'s contributions judged ``accept_as_context``, oldest first.
@@ -1532,7 +1564,7 @@ class RecordStore:
             """,
             (scope_id,),
         ).fetchall()
-        return [_contribution_from_row(row) for row in rows]
+        return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
     def get_contribution(self, contribution_id: str) -> Contribution | None:
         """Return the contribution with *contribution_id*, or ``None`` if absent.
@@ -1563,7 +1595,7 @@ class RecordStore:
         ).fetchone()
         if row is None:
             raise KeyError(f"Contribution not found: {contribution_id!r}")
-        return _contribution_from_row(row)
+        return self._with_ids(_contribution_from_row(row))
 
     def get_raised_contribution(self, outcome_contribution_id: str) -> Contribution | None:
         """Return the contribution (at the issuing scope) raised FROM
@@ -1591,7 +1623,7 @@ class RecordStore:
             """,
             (outcome_contribution_id,),
         ).fetchone()
-        return _contribution_from_row(row) if row is not None else None
+        return self._with_ids(_contribution_from_row(row)) if row is not None else None
 
     def get_raised_operator_evidence(self, outcome_contribution_id: str) -> OperatorEvidence | None:
         """Return the :class:`OperatorEvidence` row raised FROM
@@ -3160,7 +3192,7 @@ class RecordStore:
 
         rows = self._conn.execute(base, params).fetchall()
         has_more = len(rows) > limit
-        contributions = [_contribution_from_row(row) for row in rows[:limit]]
+        contributions = [self._with_ids(_contribution_from_row(row)) for row in rows[:limit]]
 
         contribution_ids = [c.id for c in contributions]
         judgments = self._judgments_for(contribution_ids)
@@ -3329,7 +3361,7 @@ class RecordStore:
             """,
             (acted_on,),
         ).fetchall()
-        return [_contribution_from_row(row) for row in rows]
+        return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
     def is_superseded(self, contribution_id: str) -> bool:
         """Return whether some ACCEPTED contribution names *contribution_id* as its
@@ -3344,11 +3376,12 @@ class RecordStore:
             SELECT 1
             FROM contributions c
             JOIN judgments j ON j.contribution_id = c.id
-            WHERE c.supersedes = ? AND j.decision IN (?, ?)
+            WHERE (c.supersedes = ? OR EXISTS (SELECT 1 FROM contribution_supersedes x
+              WHERE x.contribution_id = c.id AND x.superseded_id = ?)) AND j.decision IN (?, ?)
               AND (j.disposition IS NULL OR j.disposition = 'approved')
             LIMIT 1
             """,
-            (contribution_id, *ACCEPTED_DECISIONS),
+            (contribution_id, contribution_id, *ACCEPTED_DECISIONS),
         ).fetchone()
         return row is not None
 
@@ -3452,7 +3485,10 @@ class RecordStore:
             """,
             (JUDGE_FAILED, scope_id, limit),
         ).fetchall()
-        return [_recent_contribution_from_row(row) for row in reversed(rows)]
+        return [
+            replace(recent, contribution=self._with_ids(recent.contribution))
+            for recent in (_recent_contribution_from_row(row) for row in reversed(rows))
+        ]
 
     def get_latest_accepted_contribution(self, *, scope_id: str) -> Contribution | None:
         """Return *scope_id*'s newest accepted contribution, or ``None`` if it has none.
@@ -3497,7 +3533,7 @@ class RecordStore:
         ).fetchone()
         if row is None:
             return None
-        return _contribution_from_row(row)
+        return self._with_ids(_contribution_from_row(row))
 
     # ------------------------------------------------------------------
     # Operator acts (the operator's own record — ADR 0008 D1)
@@ -4465,9 +4501,11 @@ class RecordStore:
         row = self._conn.execute(
             """
             SELECT 1 FROM contributions c JOIN judgments j ON j.contribution_id = c.id
-            WHERE c.supersedes = ? AND j.decision != 'decline' LIMIT 1
+            WHERE (c.supersedes = ? OR EXISTS (SELECT 1 FROM contribution_supersedes x
+              WHERE x.contribution_id = c.id AND x.superseded_id = ?))
+              AND j.decision != 'decline' LIMIT 1
             """,
-            (contribution_id,),
+            (contribution_id, contribution_id),
         ).fetchone()
         return row is not None
 

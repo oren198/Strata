@@ -35,12 +35,6 @@ def world(tmp_path: Path):  # noqa: ANN201
             "(?, 'g_org', 'seeded', 'directive', 'seed', 'g_org', 's_seed', 't')",
             (directive_id,),
         )
-        w.store._conn.execute(
-            "INSERT INTO judgments (id, contribution_id, decision, reasoning, judged_by, notes, "
-            "created_at) SELECT 'j_' || ?, ?, 'accept_as_directive', 'seed', 'scope-manager', '', "
-            "'2026-10-01 00:00:00' WHERE 0",
-            (directive_id, directive_id),
-        )
     w.store._conn.commit()
     yield w
     w.close()
@@ -85,7 +79,9 @@ def _judge(*answers: dict, content: str, memory=MEMORY):  # noqa: ANN001, ANN202
         stratum=STRATUM,
         current_summary=EMPTY,
         recent_contributions=[],
-        new_contribution=replace(NEW_CONTRIBUTION, content=content),
+        new_contribution=replace(
+            NEW_CONTRIBUTION, content=content, proposed_classification="context"
+        ),
         operator_memory=memory,
     )
     return judgment, client
@@ -166,7 +162,7 @@ def test_superseded_by_is_seen_for_every_named_id(world: World, named: str) -> N
     _run(
         world, _answer([{"op": "supersede", "id": "c_tokens"}, {"op": "append"}]), supersedes=named
     )
-    assert world.store.has_superseding_contribution("c_tokens")
+    assert world.store.is_superseded("c_tokens")
     lost = review_pass.lost_rules(world.store, world.fleet, world.summaries)
     assert [f for f in lost if "c_tokens" in f["item_ids"]] == []
 
@@ -225,11 +221,13 @@ def test_an_answer_without_the_field_behaves_as_before(world: World) -> None:
 
 def test_the_questions_are_enums_of_the_rendered_ids(world: World) -> None:
     _, client = _run(world, _answer([{"op": "append"}]))
-    schema = client.messages.create.call_args.kwargs["tools"][0]["input_schema"]["properties"]
+    tool = client.messages.create.call_args_list[0].kwargs["tools"][0]
+    schema = tool["input_schema"]["properties"]
     assert schema["replaces"]["items"]["enum"] == ["c_suite", "c_tokens"]
     assert "restates_operator" not in schema  # no operator directive rendered
     _, client = _judge(_accept_context(), content="The tag job ran.")
-    schema = client.messages.create.call_args.kwargs["tools"][0]["input_schema"]["properties"]
+    tool = client.messages.create.call_args_list[0].kwargs["tools"][0]
+    schema = tool["input_schema"]["properties"]
     assert schema["restates_operator"]["items"]["enum"] == [TAG.id]
 
 
@@ -251,7 +249,8 @@ def test_an_uncited_restatement_is_declined_with_the_cite_reason() -> None:
 def test_a_cited_d14_decline_is_admitted_by_the_engine_without_an_ask() -> None:
     """The a7-005 shape."""
     judgment, client = _judge(_decline(ungiven_operator_reason([TAG.id])), content=CITED)
-    assert client.messages.create.call_count == 1
+    asked = [c.kwargs["tools"][0]["name"] for c in client.messages.create.call_args_list]
+    assert asked.count("submit_judgment") == 1  # the other calls are the usual gates
     assert judgment.decision == "accept_as_context"
     assert CITED in judgment.new_summary.context
     assert f"admitted by the engine: cited restatement of {TAG.id}" in " ".join(

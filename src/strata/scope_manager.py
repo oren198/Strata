@@ -68,7 +68,7 @@ from typing import Any, Literal, Protocol, TypeVar
 import anthropic
 from pydantic import BaseModel, Field
 
-from strata import context_ops, memory_settings
+from strata import context_ops, memory_settings, verdict_questions
 from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.forgetting import validate_ends
@@ -88,6 +88,7 @@ from strata.summary_store import (
     ends_line,
     ends_line_for,
 )
+from strata.supersedes import supersedes_ids
 
 _logger = logging.getLogger(__name__)
 
@@ -2113,7 +2114,7 @@ def _parse_directive_ops(  # noqa: ANN001 — raw tool-call field
             )
         if op.op in _ID_ADDRESSED_OPS and not (op.id or "").strip():
             # Issue #201: the record names the target — take it, and note it.
-            defaulted = (supersedes_for(op) or "").strip()
+            defaulted = next(iter(supersedes_ids(supersedes_for(op))), "")
             if defaulted:
                 op = op.model_copy(update={"id": defaulted})
                 # In a batch the note names the member it was read from, so a
@@ -2206,7 +2207,10 @@ def _parse_batch_verdicts(
                 "every verdict carries its own one-or-two-sentence explanation."
             ) from exc
         by_id[contribution_id] = BatchVerdict(
-            contribution_id=contribution_id, decision=decision, reasoning=reasoning
+            contribution_id=contribution_id,
+            decision=decision,
+            reasoning=reasoning,
+            **verdict_questions.answers(entry),
         )
 
     missing = [cid for cid in batch_ids if cid not in by_id]
@@ -2238,6 +2242,7 @@ def _plan_fields(raw: Mapping, new_context: str | None) -> dict:
         "unknown_line_ids": raw.get(context_ops.UNKNOWN_IDS_KEY) or [],
         "removed_reasons": raw.get(context_ops.REMOVED_KEY) or {},
         "new_context_fallback": fallback,
+        **verdict_questions.answers(raw),
     }
 
 
@@ -2770,7 +2775,7 @@ def _authority_gate(
             mode == "ordinary"
             and owner is not None
             and owner.contributor.scope_id == scope.id
-            and target in (owner.supersedes, owner.fulfils)
+            and target in (*supersedes_ids(owner.supersedes), owner.fulfils)
         )
         if named:
             if op.op == "retire" and not (op.changed_circumstance or "").strip():
@@ -3036,6 +3041,10 @@ class _AmendmentJudgment(BaseModel):
     unknown_line_ids: list[str] = Field(default_factory=list)
     removed_reasons: dict[str, str] = Field(default_factory=dict)
     """1.25 B3: ``{line_id: reason}`` of the verdict's ``remove`` ops."""
+    restates_operator: list[str] = Field(default_factory=list)
+    """1.25 B4: operator directives the judge says the contribution restates."""
+    replaces: list[str] | None = None
+    """1.25 B4: directives the judge says it contradicts or replaces; ``None`` when not asked."""
     new_context_fallback: bool = False
     """What the engine repaired about the judge's PROTOCOL, not its judgment.
 
@@ -3579,11 +3588,6 @@ def ungiven_operator_reason(operator_ids: Sequence[str]) -> str:
     )
 
 
-#: The engine note when a cited contribution is declined twice for a missing citation (D16 counts).
-CITED_DECLINED_TWICE_NOTE = (
-    "Engine: the contribution cites {ids}; the judge declined it twice for a missing citation."
-)
-
 _D14_REASON_PART_RE = re.compile(
     r"This restates operator directive (\S+) without citing it\. "
     r"Add 'per operator directive \1' and contribute again\."
@@ -3693,40 +3697,12 @@ def _cited_decline_ids(
     return []
 
 
-def _cited_decline_corrective_text(keys: Sequence[str]) -> str:
-    """The one re-ask for a decline of a cited contribution (slice 1i). *keys* are the ids, or
-    ``<contribution id>:<id, ...>`` in a batch."""
-    parts = []
-    for key in keys:
-        member, _sep, ids = key.rpartition(":")
-        cites = ", ".join(f"'per operator directive {i}'" for i in ids.split(", "))
-        sentence = (
-            f"The contribution cites {ids} ({cites}), so it is not uncited. "
-            "Judge it as usual; do not decline it for a missing citation."
-        )
-        parts.append(f"For {member}: {sentence}" if member else sentence)
-    return " ".join(parts)
-
-
-#: ADR 0020 D14, slice 1j (CEO-approved 2026-12-19): the JUDGE wrote "per operator directive <id>"
-#: into its own answer for an id the contribution never gave. The engine re-asks once instead of
-#: blaming the contributor; the judge still decides restatement (decline) vs mention (return it
-#: without the phrase).
-INVENTED_ATTRIBUTION_REASK = (
-    "You attributed this to {ids}, but the contribution doesn't cite {ids}. If it restates {ids} "
-    "as binding or claims operator backing, decline with 'cite the operator directive <id>'. "
-    "Otherwise return it without the attribution."
-)
 #: The note when the re-ask still carries an ungiven operator attribution: kept verbatim.
 INVENTED_ATTRIBUTION_NOTE = (
     "Engine: the judge attributed this to {ids} twice without a citation in the contribution; "
     "kept the contribution verbatim."
 )
 _INVENTED_NOTE_PREFIX = "Engine: the judge attributed this to "
-
-
-def _invented_reask_text(ids: Sequence[str]) -> str:
-    return INVENTED_ATTRIBUTION_REASK.replace("{ids}", ", ".join(ids))
 
 
 def _carries_invented_note(notes: Sequence[str]) -> bool:
@@ -4009,8 +3985,7 @@ def _superseded_claim_contents(
     lookup.update({row.contribution.id: row.contribution.content for row in recent_contributions})
 
     targets = [*judgment.removed_directive_ids]
-    if contribution.supersedes:
-        targets.append(contribution.supersedes)
+    targets.extend(supersedes_ids(contribution.supersedes))
     # ADR 0017 P3: a failed_corrected/failed_superseded outcome replaces `acted_on`
     # exactly the way an ordinary `supersedes` reference replaces its target — P1
     # forbids the contribution from naming this itself, so the caller (judge()'s
@@ -4443,6 +4418,9 @@ class BatchVerdict(BaseModel):
     decision: Literal["accept_as_directive", "accept_as_context", "decline"]
     reasoning: str
     """Brief explanation of THIS contribution's verdict."""
+
+    restates_operator: list[str] = Field(default_factory=list)
+    replaces: list[str] | None = None
 
     judge_failure: bool = False
     """#236, the batch-path twin of #235's `ScopeManagerJudgment.judge_failure`:
@@ -5973,6 +5951,275 @@ def _condense_applied(tool_input: object, lines: Sequence[context_ops.Line]) -> 
             for n, line in enumerate((x for x in lines if x.text.strip()), start=1)
         ]
     return out
+
+
+def _own_ids(current_summary: ScopeSummary | None) -> list[str]:
+    return [d.id for d in current_summary.directives] if current_summary is not None else []
+
+
+def _rendered_directive_ids(
+    current_summary: ScopeSummary | None, ancestors: Sequence | None
+) -> list[str]:
+    inherited = [d.id for _scope, directives in ancestors or () for d in directives]
+    return list(dict.fromkeys([*_own_ids(current_summary), *inherited]))
+
+
+def _unnamed_replacement(
+    replaces: list[str] | None,
+    decision: str,
+    reasoning: str,
+    targets: Sequence[str],
+    contribution: Contribution,
+    own: Sequence[str],
+) -> bool:
+    """The judge was asked, answered none, yet retires/supersedes or declines over an own
+    directive the contribution does not name: it gets one ask to fill ``replaces``."""
+    if replaces != []:
+        return False
+    named = set(supersedes_ids(contribution.supersedes))
+    if decision == "decline":
+        return any(i not in named and i in reasoning for i in own)
+    return any(i in own and i not in named for i in targets)
+
+
+def _replaced_unnamed(
+    replaces: list[str] | None, contribution: Contribution, own: Sequence[str]
+) -> list[str]:
+    named = set(supersedes_ids(contribution.supersedes))
+    return [i for i in replaces or () if i in own and i not in named]
+
+
+def _uncited_restatements(
+    restated: Sequence[str],
+    operator_ids: Sequence[str],
+    contribution: Contribution,
+    prior_context: str,
+) -> list[str]:
+    return [
+        i
+        for i in restated
+        if i in operator_ids
+        and not _operator_directive_given(
+            i, contribution_text=contribution.content, prior_context=prior_context
+        )
+    ]
+
+
+def _cited_admit_note(ids: Sequence[str]) -> str:
+    return f"admitted by the engine: cited restatement of {', '.join(ids)}"
+
+
+def _missing_supersede_ops(
+    ops: Sequence[DirectiveOp],
+    contribution: Contribution,
+    own: Sequence[str],
+    *,
+    batch: bool,
+) -> list[DirectiveOp]:
+    """A note that names SEVERAL directives and is admitted retires every one of them, whatever
+    the judge's ops named (never half a replacement)."""
+    named = supersedes_ids(contribution.supersedes)
+    mine = [op for op in ops if not batch or op.contribution_id == contribution.id]
+    if len(named) < 2 or not any(op.op in _ADMITTING_OPS for op in mine):
+        return []
+    gone = {_op_target_id(op) for op in ops}
+    return [
+        DirectiveOp(op="supersede", id=i, contribution_id=contribution.id if batch else None)
+        for i in named
+        if i in own and i not in gone
+    ]
+
+
+def _declined_by_answer(judgment: ScopeManagerJudgment, reason: str) -> ScopeManagerJudgment:
+    return judgment.model_copy(
+        update={
+            "decision": "decline",
+            "reasoning": reason,
+            "directive_ops": [],
+            "new_context": None,
+            "new_summary": None,
+            "context_plan": None,
+            "attribution_gap_kept": [],
+        }
+    )
+
+
+def _apply_answers(
+    judgment: ScopeManagerJudgment,
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    contribution: Contribution,
+    operator_ids: Sequence[str],
+    lines: Sequence[context_ops.Line],
+) -> ScopeManagerJudgment:
+    """The B4 engine rules on one verdict, before every other gate."""
+    own = _own_ids(current_summary)
+    prior = current_summary.context if current_summary is not None else ""
+    cited = (
+        _cited_decline_ids(
+            judgment.reasoning, rendered_ids=operator_ids, contribution_text=contribution.content
+        )
+        if judgment.decision == "decline" and operator_ids
+        else []
+    )
+    if cited:
+        directive = contribution.proposed_classification == "directive"
+        ops = [DirectiveOp(op="append")] if directive else []
+        added = (
+            {}
+            if directive
+            else context_ops.resolve(
+                {
+                    "context_ops": [
+                        {"op": "add", "text": contribution.content, "rests_on": [contribution.id]}
+                    ]
+                },
+                lines,
+            )
+        )
+        context = added.get("new_context")
+        judgment = judgment.model_copy(
+            update={
+                "decision": "accept_as_directive" if directive else "accept_as_context",
+                "reasoning": f"It cites {', '.join(cited)}.",
+                "directive_ops": ops,
+                "new_context": context,
+                "context_plan": added.get(context_ops.PLAN_KEY),
+                "new_summary": _apply_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contribution=contribution,
+                    ops=ops,
+                    new_context=context,
+                ),
+                "protocol_notes": [*judgment.protocol_notes, _cited_admit_note(cited)],
+                "metric_events": [
+                    *judgment.metric_events,
+                    _metrics.MetricEvent("engine_cited_admit", scope_id=scope.id),
+                ],
+            }
+        )
+    if verdict_admits(judgment.decision):
+        uncited = _uncited_restatements(
+            judgment.restates_operator, operator_ids, contribution, prior
+        )
+        if uncited:
+            return _declined_by_answer(judgment, ungiven_operator_reason(uncited))
+    unnamed = _replaced_unnamed(judgment.replaces, contribution, own)
+    if unnamed:
+        return _declined_by_answer(
+            judgment, verdict_questions.replaced_without_naming_reason(unnamed)
+        )
+    extra = _missing_supersede_ops(judgment.directive_ops, contribution, own, batch=False)
+    if extra:
+        ops = [*judgment.directive_ops, *extra]
+        judgment = judgment.model_copy(
+            update={
+                "directive_ops": ops,
+                "new_summary": _apply_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contribution=contribution,
+                    ops=ops,
+                    new_context=judgment.new_context,
+                ),
+            }
+        )
+    return judgment
+
+
+def _apply_batch_answers(
+    judgment: ScopeManagerBatchJudgment,
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    contributions: Mapping[str, Contribution],
+    operator_ids: Sequence[str],
+) -> ScopeManagerBatchJudgment:
+    """:func:`_apply_answers`, member by member. A declined member's ops go; the one context is
+    then rebuilt from the previous context plus each admitted context member's own line (as
+    the sources check does)."""
+    own = _own_ids(current_summary)
+    prior = current_summary.context if current_summary is not None else ""
+    ops = list(judgment.directive_ops)
+    verdicts, admitted, declined, notes, events = [], [], set(), [], []
+    for v in judgment.verdicts:
+        member = contributions[v.contribution_id]
+        cited = (
+            _cited_decline_ids(
+                v.reasoning, rendered_ids=operator_ids, contribution_text=member.content
+            )
+            if v.decision == "decline" and operator_ids
+            else []
+        )
+        if cited:
+            directive = member.proposed_classification == "directive"
+            v = v.model_copy(
+                update={
+                    "decision": "accept_as_directive" if directive else "accept_as_context",
+                    "reasoning": f"It cites {', '.join(cited)}.",
+                }
+            )
+            if directive:
+                ops.append(DirectiveOp(op="append", contribution_id=member.id))
+            else:
+                admitted.append(member)
+            notes.append(f"{member.id}: {_cited_admit_note(cited)}")
+            events.append(_metrics.MetricEvent("engine_cited_admit", scope_id=scope.id))
+        reason = None
+        if verdict_admits(v.decision):
+            uncited = _uncited_restatements(v.restates_operator, operator_ids, member, prior)
+            if uncited:
+                reason = ungiven_operator_reason(uncited)
+        unnamed = _replaced_unnamed(v.replaces, member, own)
+        if unnamed:
+            reason = verdict_questions.replaced_without_naming_reason(unnamed)
+        if reason:
+            v = v.model_copy(update={"decision": "decline", "reasoning": reason})
+            declined.add(member.id)
+            ops = [op for op in ops if op.contribution_id != member.id]
+        else:
+            ops.extend(_missing_supersede_ops(ops, member, own, batch=True))
+        verdicts.append(v)
+    if not (declined or admitted or notes) and ops == list(judgment.directive_ops):
+        return judgment.model_copy(update={"verdicts": verdicts})
+    context = judgment.new_context
+    plan = judgment.context_plan
+    if declined:
+        context, plan = prior, None
+        admitted = [
+            contributions[v.contribution_id] for v in verdicts if v.decision == "accept_as_context"
+        ]
+    for member in admitted:
+        context = _append_line(
+            prior if context is None else context,
+            f"[{member.id}] {_who(member.contributor)} "
+            f"({member.contributor.scope_id}) observed: {member.content.strip()}",
+        )
+        plan = None
+    any_accepted = any(v.decision != "decline" for v in verdicts)
+    return judgment.model_copy(
+        update={
+            "verdicts": verdicts,
+            "directive_ops": ops,
+            "new_context": context if any_accepted else None,
+            "context_plan": plan if any_accepted else None,
+            "protocol_notes": [*judgment.protocol_notes, *notes],
+            "metric_events": [*judgment.metric_events, *events],
+            "new_summary": (
+                _apply_batch_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contributions=contributions,
+                    ops=ops,
+                    new_context=context,
+                )
+                if any_accepted
+                else None
+            ),
+        }
+    )
 
 
 def _corrective_turn(previous_response, previous_block, text: str) -> list[dict]:  # noqa: ANN001
@@ -11922,21 +12169,6 @@ class ScopeManager:
                 else judgment.model_copy(update={"reasoning": new})
             )
 
-        def _cited_decline(judgment: ScopeManagerJudgment) -> list[str]:
-            if judgment.decision != "decline" or not operator_directive_ids:
-                return []
-            ids = _cited_decline_ids(
-                judgment.reasoning,
-                rendered_ids=operator_directive_ids,
-                contribution_text=new_contribution.content,
-            )
-            return [", ".join(ids)] if ids else []
-
-        def _cited_decline_stands(retry: ScopeManagerJudgment, keys: Sequence[str]) -> bool:
-            return retry.decision == "decline" and retry.reasoning == ungiven_operator_reason(
-                keys[0].split(", ")
-            )
-
         def _invented_attribution(judgment: ScopeManagerJudgment) -> list[str]:
             if mode != "ordinary" or not verdict_admits(judgment.decision):
                 return []
@@ -12065,10 +12297,26 @@ class ScopeManager:
         judgment = self._call_with_correctives(
             user_message=user_message,
             system_prompt=_SYSTEM_PROMPT,
-            tool=(
+            tool=verdict_questions.with_questions(
                 _with_already_held_field(_judge_tool_for_call(acted_on_target, offered=False))
                 if _admit_reask
-                else _judge_tool_for_call(acted_on_target, offered=False)
+                else _judge_tool_for_call(acted_on_target, offered=False),
+                operator_directive_ids if acted_on_target is None and mode == "ordinary" else [],
+                _rendered_directive_ids(current_summary, ancestor_directives)
+                if acted_on_target is None and mode == "ordinary"
+                else [],
+            ),
+            unnamed_replacement=lambda j: (
+                acted_on_target is None
+                and mode == "ordinary"
+                and _unnamed_replacement(
+                    j.replaces,
+                    j.decision,
+                    j.reasoning,
+                    [_op_target_id(op) for op in j.directive_ops if _op_target_id(op)],
+                    new_contribution,
+                    _own_ids(current_summary),
+                )
             ),
             reasoning_gaps=_reasoning_gaps,
             reasoning_withdraw=_reasoning_withdraw,
@@ -12089,8 +12337,6 @@ class ScopeManager:
             attribution_corrective=_attribution_corrective,
             attribution_checked=_attribution_checked,
             uncited_decline=_uncited_decline,
-            cited_decline=_cited_decline,
-            cited_decline_stands=_cited_decline_stands,
             normalise_reasons=_normalise_reasons,
             invented_attribution=_invented_attribution,
             invented_adopt=_invented_adopt,
@@ -12164,6 +12410,15 @@ class ScopeManager:
         if _REASON_INFORMANT_CHECK:
             judgment = judgment.model_copy(
                 update={"reasoning": _drop_false_hearsay(judgment.reasoning)}
+            )
+        if acted_on_target is None and mode == "ordinary":
+            judgment = _apply_answers(
+                judgment,
+                scope=scope,
+                current_summary=current_summary,
+                contribution=new_contribution,
+                operator_ids=operator_directive_ids,
+                lines=lines,
             )
         judgment = self._hold_inherited_conflicts(
             judgment.model_copy(update={"contribution_id": new_contribution.id}),
@@ -13054,11 +13309,11 @@ class ScopeManager:
                 if (target := _op_target_id(op)) is not None and target in directive_ids
             )
         )
-        if (
-            new_contribution.supersedes in directive_ids
-            and new_contribution.supersedes not in targeted
-        ):
-            targeted.append(new_contribution.supersedes)
+        targeted.extend(
+            i
+            for i in supersedes_ids(new_contribution.supersedes)
+            if i in directive_ids and i not in targeted
+        )
         held = list(judgment.directive_ops)
         if not held and not targeted and judgment.decision != "accept_as_directive":
             return judgment
@@ -13124,7 +13379,7 @@ class ScopeManager:
                 owners = [
                     cid
                     for cid in accepted
-                    if target is not None and contributions[cid].supersedes == target
+                    if target in supersedes_ids(contributions[cid].supersedes)
                 ]
             if (owners and any(o in foreign for o in owners)) or (not owners):
                 held_ops.append(op)
@@ -13132,9 +13387,9 @@ class ScopeManager:
                     if o in held_by and target in directive_ids:
                         held_by[o].append(target)
         for cid in foreign:
-            sup = contributions[cid].supersedes
-            if sup in directive_ids and sup not in held_by[cid]:
-                held_by[cid].append(sup)
+            for sup in supersedes_ids(contributions[cid].supersedes):
+                if sup in directive_ids and sup not in held_by[cid]:
+                    held_by[cid].append(sup)
         decided = {v.contribution_id: v.decision for v in judgment.verdicts}
         changed = [
             cid
@@ -13200,9 +13455,8 @@ class ScopeManager:
         attribution_corrective: Callable[[Sequence[str]], str] | None = None,
         attribution_checked: Callable[[_JudgmentT], int] | None = None,
         uncited_decline: Callable[[_JudgmentT, _JudgmentT], bool] | None = None,
-        cited_decline: Callable[[_JudgmentT], list[str]] | None = None,
-        cited_decline_stands: Callable[[_JudgmentT, Sequence[str]], bool] | None = None,
         invented_attribution: Callable[[_JudgmentT], list[str]] | None = None,
+        unnamed_replacement: Callable[[_JudgmentT], bool] | None = None,
         invented_adopt: Callable[[_JudgmentT, Sequence[str]], _JudgmentT] | None = None,
         seed_messages: list[dict] | None = None,
         convo_out: dict | None = None,
@@ -13509,79 +13763,13 @@ class ScopeManager:
             # turn.
             first_messages = retry_messages
 
-        # Cited-decline backstop (ADR 0020 D14, slice 1i): the judge declined with exactly the D14
-        # reason ("restates ... without citing it") for a contribution that DOES cite every
-        # directive named. One re-ask; the verdict lock is open for this one answer only. Whatever
-        # comes back goes through every gate below unchanged: the engine never admits on its own.
-        # If the judge declines the same way again, that decline stands, with a note (and a
-        # count, D16).
-        if cited_decline is not None and cited_decline_stands is not None:
-            cited_keys = cited_decline(judgment)
-            if cited_keys:
-                self.cited_decline_counts["reasks_fired"] += 1
-                retry_messages = [
-                    *first_messages,
-                    *_corrective_turn(
-                        response, tool_use_block, _cited_decline_corrective_text(cited_keys)
-                    ),
-                ]
-                try:
-                    retry_response = _call(retry_messages)
-                    retry_block = self._extract_tool_use_block(retry_response)
-                    retry_judgment = parse(retry_block)
-                except Exception:  # noqa: BLE001 — deliberate: retry is best-effort
-                    retry_judgment = None
-                if retry_judgment is None or cited_decline_stands(retry_judgment, cited_keys):
-                    self.cited_decline_counts["declined_twice"] += 1
-                    protocol_notes.append(
-                        CITED_DECLINED_TWICE_NOTE.format(
-                            ids=", ".join(
-                                dict.fromkeys(
-                                    i
-                                    for key in cited_keys
-                                    for i in key.rpartition(":")[2].split(", ")
-                                )
-                            )
-                        )
-                    )
-                else:
-                    judgment = retry_judgment
-                    response = retry_response
-                    tool_use_block = retry_block
-                    first_messages = retry_messages
-
-        # Invented-attribution re-ask (ADR 0020 D14, slice 1j): the judge ADMITTED but wrote a
-        # "per operator directive <id>" the contribution and the prior context never gave. ONE
-        # re-ask; whatever comes back goes through every gate below (and the sources check again)
-        # unchanged. A second invention is marked so the check keeps the contribution verbatim.
+        # ADR 0020 D14: a "per operator directive <id>" the judge wrote that the contribution
+        # never gave is marked, so the sources check keeps the contribution verbatim (1.25 B4:
+        # no re-ask; ``restates_operator`` asks the question).
         if invented_attribution is not None and invented_adopt is not None:
             invented_ids = invented_attribution(judgment)
-            # `[judge] attribution_reask = 0`: no re-ask, straight to the verbatim fallback.
-            reask_allowed = (
-                memory_settings.read(self.config_path, memory_settings.ATTRIBUTION_REASK) > 0
-            )
-            if invented_ids and not reask_allowed:
+            if invented_ids:
                 judgment = invented_adopt(judgment, invented_ids)
-                if _carries_invented_note(judgment.protocol_notes):
-                    self.invented_attribution_counts["kept_verbatim"] += 1
-            elif invented_ids:
-                self.invented_attribution_counts["reasks_fired"] += 1
-                retry_messages = [
-                    *first_messages,
-                    *_corrective_turn(response, tool_use_block, _invented_reask_text(invented_ids)),
-                ]
-                try:
-                    retry_response = _call(retry_messages)
-                    retry_block = self._extract_tool_use_block(retry_response)
-                    retry_judgment = parse(retry_block)
-                except Exception:  # noqa: BLE001 — deliberate: retry is best-effort
-                    retry_judgment = None
-                if retry_judgment is not None:
-                    # (an unusable re-ask leaves the first answer: the sources check declines it)
-                    judgment = invented_adopt(retry_judgment, invented_ids)
-                    response = retry_response
-                    tool_use_block = retry_block
-                    first_messages = retry_messages
                 if _carries_invented_note(judgment.protocol_notes):
                     self.invented_attribution_counts["kept_verbatim"] += 1
 
@@ -13615,6 +13803,26 @@ class ScopeManager:
                 invalid = invalid_ops(judgment)
             if invalid:
                 judgment = drop_invalid(judgment)
+
+        # 1.25 B4: it answered ``replaces`` with none, yet replaces something unnamed: ONE ask
+        if unnamed_replacement is not None and unnamed_replacement(judgment):
+            retry_messages = [
+                *first_messages,
+                *_corrective_turn(
+                    response, tool_use_block, verdict_questions.UNNAMED_REPLACEMENT_ASK
+                ),
+            ]
+            try:
+                retry_response = _call(retry_messages)
+                retry_block = self._extract_tool_use_block(retry_response)
+                retry_judgment = parse(retry_block)
+            except Exception:  # noqa: BLE001 — the first answer stands
+                retry_judgment = None
+            if retry_judgment is not None:
+                judgment = retry_judgment
+                response = retry_response
+                tool_use_block = retry_block
+                first_messages = retry_messages
 
         # 1.25 B2: a context op naming a line id that was not shown gets ONE re-ask; what
         # still names one after it is dropped (the parser already left it unapplied).
@@ -15778,39 +15986,6 @@ class ScopeManager:
                 verdicts.append(verdict)
             return judgment.model_copy(update={"verdicts": verdicts})
 
-        def _batch_cited_decline(judgment: ScopeManagerBatchJudgment) -> list[str]:
-            """Members declined with the exact D14 reason for ids their text cites."""
-            if not batch_operator_directives:
-                return []
-            rendered = [operator_id for operator_id, _text in batch_operator_directives]
-            keys = []
-            for verdict in judgment.verdicts:
-                member = contributions.get(verdict.contribution_id)
-                if member is None or verdict.decision != "decline":
-                    continue
-                ids = _cited_decline_ids(
-                    verdict.reasoning, rendered_ids=rendered, contribution_text=member.content
-                )
-                if ids:
-                    keys.append(f"{verdict.contribution_id}:{', '.join(ids)}")
-            return keys
-
-        def _batch_cited_decline_stands(
-            retry: ScopeManagerBatchJudgment, keys: Sequence[str]
-        ) -> bool:
-            """The retry declines EVERY flagged member again, with the same exact reason."""
-            by_member = {v.contribution_id: v for v in retry.verdicts}
-            for key in keys:
-                member, _sep, ids = key.rpartition(":")
-                verdict = by_member.get(member)
-                if (
-                    verdict is None
-                    or verdict.decision != "decline"
-                    or verdict.reasoning != ungiven_operator_reason(ids.split(", "))
-                ):
-                    return False
-            return True
-
         def _batch_invented_attribution(judgment: ScopeManagerBatchJudgment) -> list[str]:
             if mode != "ordinary":
                 return []
@@ -15881,13 +16056,35 @@ class ScopeManager:
         batch_judgment = self._call_with_correctives(
             user_message=user_message,
             system_prompt=_BATCH_SYSTEM_PROMPT,
-            tool=JUDGE_BATCH_TOOL,
+            tool=verdict_questions.with_questions(
+                JUDGE_BATCH_TOOL,
+                [i for i, _text in batch_operator_directives] if mode == "ordinary" else [],
+                _rendered_directive_ids(current_summary, ancestor_directives)
+                if mode == "ordinary"
+                else [],
+            ),
+            unnamed_replacement=lambda j: (
+                mode == "ordinary"
+                and any(
+                    _unnamed_replacement(
+                        v.replaces,
+                        v.decision,
+                        v.reasoning,
+                        [
+                            _op_target_id(op)
+                            for op in j.directive_ops
+                            if op.contribution_id == v.contribution_id and _op_target_id(op)
+                        ],
+                        next(c for c in new_contributions if c.id == v.contribution_id),
+                        _own_ids(current_summary),
+                    )
+                    for v in j.verdicts
+                )
+            ),
             attribution_gaps=_batch_attribution_gap_ids,
             attribution_corrective=_batch_attribution_corrective,
             attribution_checked=_batch_attribution_checked,
             uncited_decline=_batch_uncited_decline,
-            cited_decline=_batch_cited_decline,
-            cited_decline_stands=_batch_cited_decline_stands,
             normalise_reasons=_batch_normalise_reasons,
             invented_attribution=_batch_invented_attribution,
             invented_adopt=_batch_invented_adopt,
@@ -15931,6 +16128,14 @@ class ScopeManager:
                         for v in batch_judgment.verdicts
                     ]
                 }
+            )
+        if mode == "ordinary":
+            batch_judgment = _apply_batch_answers(
+                batch_judgment,
+                scope=scope,
+                current_summary=current_summary,
+                contributions=contributions,
+                operator_ids=[i for i, _text in batch_operator_directives],
             )
         batch_judgment = self._hold_batch_inherited_conflicts(
             batch_judgment,
@@ -16549,6 +16754,7 @@ class ScopeManager:
                 hop=hop,
                 protocol_notes=protocol_notes,
                 outcome_disposition=outcome_disposition,
+                **verdict_questions.answers(raw),
             )
 
         context_sources, dropped_sources = _validate_context_sources(
