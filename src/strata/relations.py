@@ -10,7 +10,7 @@ from dataclasses import dataclass
 RELATIONS: tuple[str, ...] = ("follows", "unrelated", "tightens", "loosens", "carves_exception")
 #: the relations that stop a note from being admitted without the authority to change the rule
 STOPS: frozenset[str] = frozenset({"loosens", "carves_exception"})
-#: the relations `[judge] hold_on_list_hit` applies to
+#: the relations a word-list hit flags for the operator
 HELD_RELATIONS: frozenset[str] = frozenset({"follows", "unrelated"})
 #: a one-off departure an older judge reports: admitted with a label, never a licence
 DEPARTED = "departed"
@@ -148,15 +148,14 @@ def context_verdict(rule: Touched | None) -> tuple[str, str]:
     return "admit", rule.relation
 
 
-def held_on_list_hit(
-    verdict: str, rule: Touched | None, marker: str | None, *, enabled: bool
-) -> str | None:
-    """The word-list marker that holds this note for the operator, or ``None``."""
-    if not (enabled and marker) or verdict.startswith("decline"):
+def list_hit(verdict: str, rule: Touched | None, marker: str | None) -> str | None:
+    """The word-list marker that flags this note for the operator, or ``None``. It never
+    declines: what happens to a flagged note depends on the automation level."""
+    if not marker or verdict.startswith("decline"):
         return None
     return marker if rule is None or rule.relation in HELD_RELATIONS else None
 
 
-def operator_hold(*outcomes: dict | None) -> str | None:
-    """The marker of the first outcome that asks for an operator hold."""
-    return next((o["operator_hold"] for o in outcomes if o and o.get("operator_hold")), None)
+def flagged(*outcomes: dict | None) -> str | None:
+    """The marker of the first outcome a word list flagged."""
+    return next((o["list_hit"] for o in outcomes if o and o.get("list_hit")), None)

@@ -100,7 +100,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
-from strata import __version__, relations
+from strata import __version__, list_hit, relations
 from strata import alerts as _alerts
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
@@ -2226,6 +2226,14 @@ def _judge_and_record(
     if isinstance(judgment, ScopeManagerJudgment) and judgment.contribution_id is None:
         judgment = judgment.model_copy(update={"contribution_id": contribution.id})
     _file_removal_proposals(judgment, scope_id=scope.id, record_store=record_store)
+    if isinstance(judgment, ScopeManagerJudgment) and judgment.decision != "decline":
+        list_hit.flag(
+            record_store,
+            scope.id,
+            contribution.id,
+            (judgment.inherited_relation, judgment.directive_relation),
+            held=fleet.effective_automation(scope.id) != "auto",
+        )
 
     # ADR 0018 (#126): a review scope HOLDS a judgment that would change its directives. This is
     # the one seam on the single path: after the judge and every engine guard (the position gate,
@@ -2235,7 +2243,8 @@ def _judge_and_record(
     level = fleet.effective_automation(scope.id)
     if (level != "auto" and review_holds(judgment, level)) or (
         judgment.decision != "decline"
-        and relations.operator_hold(judgment.inherited_relation, judgment.directive_relation)
+        and level != "auto"
+        and relations.flagged(judgment.inherited_relation, judgment.directive_relation)
     ):
         record_store.record_judgment(
             contribution_id=contribution.id,
@@ -3509,9 +3518,24 @@ def _judge_batch_and_record(
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim
     # with its own ops beside it, and the batch's one amendment is rebuilt without those ops.
     held_ids = _batch_held_member_ids(batch, fleet.effective_automation(scope.id))
-    listed = _batch_list_held_ids(batch)
+    listed = (
+        _batch_list_held_ids(batch) if fleet.effective_automation(scope.id) != "auto" else set()
+    )
     held_ids |= listed
     _file_removal_proposals(batch, scope_id=scope.id, record_store=record_store)
+    for verdict in batch.verdicts:
+        if verdict.decision != "decline":
+            list_hit.flag(
+                record_store,
+                scope.id,
+                verdict.contribution_id,
+                tuple(
+                    o
+                    for o in (*batch.inherited_relations, *batch.directive_relations)
+                    if o.get("contribution_id") == verdict.contribution_id
+                ),
+                held=fleet.effective_automation(scope.id) != "auto",
+            )
 
     # One judgment row per verdict, against its own contribution id, in
     # arrival order — the record's shape does not know this was a batch.
@@ -3684,7 +3708,7 @@ def _batch_list_held_ids(batch: ScopeManagerBatchJudgment) -> set[str]:
     return {
         o["contribution_id"]
         for o in (*batch.inherited_relations, *batch.directive_relations)
-        if relations.operator_hold(o) and o["contribution_id"] in accepted
+        if relations.flagged(o) and o["contribution_id"] in accepted
     }
 
 

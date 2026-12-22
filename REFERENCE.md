@@ -1578,7 +1578,6 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `candidate_disuse_days` | `[forgetting]` | 60 | 1 | A directive not acted on for this long opens a `disuse` retirement candidate. |
 | `date_near_days` | `[forgetting]` | 7 | 0 | A directive whose end date is within this many days opens a `date_near` candidate. |
 | `attribution_reask` | `[judge]` | 1 | 0 | Re-asks when the judge writes an operator attribution nobody gave, before the engine keeps the contribution verbatim. 0 goes straight to keeping it verbatim. |
-| `hold_on_list_hit` | `[judge]` | false | | A note the engine's exception word lists flag while the judge says it is unrelated to a rule, or follows it, is held for the operator (never declined, never admitted). Publications have no review queue and follow the judge. |
 | `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
 | `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |
 | `pending_escalate_days` | `[pending]` | 7 | 0 | An item still open after this many days escalates. 0 never escalates by days. |
@@ -1614,6 +1613,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `lock_stale_minutes` | `[review_pass]` | 120 | 1 | A running-pass lock older than this, or whose process is gone, is recovered by the next pass or trigger. |
 | `stuck_after_minutes` | `[review_pass]` | 10 | 1 | A contribution waiting this long with no judgment attempt is reported by the pass as a stuck item. |
 | `alert_review_findings` | `[alerts]` | true | — | A review pass with at least one finding opens ONE fleet-wide `review_findings` alert; a clean pass closes it. |
+| `alert_list_hit` | `[alerts]` | true | — | A note or publication the exception word lists flag, while the judge says it follows or is unrelated to a rule, opens one `list_hit` alert per scope. Turning it off hides only the alert: the hold or the review item stays. |
 <!-- settings-table:end -->
 
 ### Monitoring: every judgment attempt leaves a row (1.24.0)

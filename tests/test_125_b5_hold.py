@@ -1,6 +1,6 @@
-"""1.25 B5, the pending operator answer (Q1): with ``[judge] hold_on_list_hit`` on, a note the
-word lists flag while the judge says "unrelated" or "follows" is held for the operator: never
-declined, never admitted. Off (the default), the judge's answer stands."""
+"""1.25 B5 (the operator's answer on Q1): a note the word lists flag while the judge says
+"unrelated" or "follows" is held at a supervised or manual level, and at ``auto`` is admitted with
+an alert and a review item. No list declines anything."""
 
 from __future__ import annotations
 
@@ -9,29 +9,45 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from strata import review
+from strata import alerts, review
 from strata.app import _judge_batch_and_record, _scope_lock, run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager
 from tests.test_scope_manager import _fake_response
-from tests.test_v18_243_publication_exception import world  # noqa: F401 — the fixture
+from tests.test_v18_243_publication_exception import (
+    _publish,
+    world,  # noqa: F401 — the fixture
+)
 
 FLAGGED = "Hotfix builds don't need the full suite."
 PLAIN = "The release notes live in the wiki."
 
 
-def _config(tmp_path: Path, value: str) -> Path:
+def _config(tmp_path: Path, body: str) -> Path:
     path = tmp_path / "config.toml"
-    path.write_text(f"[judge]\nhold_on_list_hit = {value}\n", encoding="utf-8")
+    path.write_text(body, encoding="utf-8")
     return path
 
 
-@pytest.fixture
-def hold_on(tmp_path: Path) -> Path:
-    return _config(tmp_path, "true")
+def _at(world, level: str):  # noqa: ANN001, ANN202, F811
+    """The world with every scope at automation *level*."""
+    fleet, store, summaries = world
+    return fleet.model_copy(update={"automation": level}), store, summaries
 
 
-def _run(world, note: str, relation: str, kind: str = "context", config=None):  # noqa: ANN001, ANN202, F811
+def _alerts(world) -> list:  # noqa: ANN001, F811
+    rows = world[1]._conn.execute("SELECT scope_id FROM alerts WHERE trigger = 'list_hit'")  # noqa: SLF001
+    return rows.fetchall()
+
+
+def _reports(world) -> list[str]:  # noqa: ANN001, F811
+    rows = world[1]._conn.execute(  # noqa: SLF001
+        "SELECT reason FROM review_reports WHERE kind = 'list_hit' AND recipient_scope = 'operator'"
+    )
+    return [r[0] for r in rows.fetchall()]
+
+
+def _run(world, note: str, relation: str, kind: str = "context"):  # noqa: ANN001, ANN202, F811
     fleet, store, summaries = world
     directive = kind == "directive"
     first = {
@@ -63,7 +79,7 @@ def _run(world, note: str, relation: str, kind: str = "context", config=None):  
         fleet=fleet,
         record_store=store,
         summary_store=summaries,
-        scope_manager=ScopeManager(client=client, config_path=config),
+        scope_manager=ScopeManager(client=client),
         summary_max_words=500,
     )
     return outcome
@@ -76,12 +92,15 @@ def _memory(world) -> str:  # noqa: ANN001, F811
     return summary.context + " ".join(d.content for d in summary.directives)
 
 
+@pytest.mark.parametrize("level", ["supervised", "manual"])
 @pytest.mark.parametrize("kind", ["context", "directive"])
 @pytest.mark.parametrize("relation", ["unrelated", "follows"])
-def test_a_flagged_note_is_held_then_entered_on_approval(world, hold_on, relation, kind) -> None:  # noqa: ANN001, F811
-    outcome = _run(world, FLAGGED, relation, kind, config=hold_on)
+def test_a_flagged_note_is_held_then_entered_on_approval(world, level, relation, kind) -> None:  # noqa: ANN001, F811
+    world = _at(world, level)
+    outcome = _run(world, FLAGGED, relation, kind)
     assert outcome.summary_updated is False
     assert FLAGGED not in _memory(world)
+    assert len(_alerts(world)) == 1
     (item,) = review.list_held(record_store=world[1]).items
     review.approve(
         item.id, operator="op", fleet=world[0], record_store=world[1], summary_store=world[2]
@@ -89,39 +108,72 @@ def test_a_flagged_note_is_held_then_entered_on_approval(world, hold_on, relatio
     assert FLAGGED in _memory(world)
 
 
-def test_an_approval_after_the_scope_moved_still_enters_the_note(world, hold_on) -> None:  # noqa: ANN001, F811
-    _run(world, FLAGGED, "unrelated", config=hold_on)
+@pytest.mark.parametrize("kind", ["context", "directive"])
+@pytest.mark.parametrize("relation", ["unrelated", "follows"])
+def test_at_auto_a_flagged_note_is_admitted_with_an_alert_and_a_review_item(
+    world,  # noqa: F811
+    relation,
+    kind,  # noqa: ANN001
+) -> None:
+    assert _run(world, FLAGGED, relation, kind).summary_updated
+    assert FLAGGED in _memory(world)
+    assert len(_alerts(world)) == 1
+    (reason,) = _reports(world)
+    assert "word list matched" in reason and f"the judge answered {relation}" in reason
+    assert review.list_held(record_store=world[1]).count == 0
+
+
+@pytest.mark.parametrize("level", ["auto", "manual"])
+def test_the_alert_setting_hides_only_the_alert(world, tmp_path, monkeypatch, level) -> None:  # noqa: ANN001, F811
+    config = _config(tmp_path, "[alerts]\nalert_list_hit = false\n")
+    monkeypatch.setattr(alerts, "_cfg", lambda path=None: config)
+    world = _at(world, level)
+    _run(world, FLAGGED, "unrelated")
+    assert _alerts(world) == []
+    assert len(_reports(world)) + review.list_held(record_store=world[1]).count == 1
+
+
+def test_an_invalid_alert_setting_warns_and_the_alert_is_raised(
+    world,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    caplog,  # noqa: ANN001, F811
+) -> None:
+    config = _config(tmp_path, '[alerts]\nalert_list_hit = "no"\n')
+    monkeypatch.setattr(alerts, "_cfg", lambda path=None: config)
+    _run(world, FLAGGED, "unrelated")
+    assert len(_alerts(world)) == 1
+    assert any("true or false" in r.getMessage() for r in caplog.records)
+
+
+def test_an_approval_after_the_scope_moved_still_enters_the_note(world) -> None:  # noqa: ANN001, F811
+    world = _at(world, "manual")
+    _run(world, FLAGGED, "unrelated")
     (item,) = review.list_held(record_store=world[1]).items
-    _run(world, PLAIN, "unrelated", config=hold_on)
+    _run(world, PLAIN, "unrelated")
     review.approve(
         item.id, operator="op", fleet=world[0], record_store=world[1], summary_store=world[2]
     )
     assert FLAGGED in _memory(world) and PLAIN in _memory(world)
 
 
-def test_an_unflagged_note_is_admitted_as_usual(world, hold_on) -> None:  # noqa: ANN001, F811
-    assert _run(world, PLAIN, "unrelated", config=hold_on).summary_updated
+@pytest.mark.parametrize("level", ["auto", "manual"])
+def test_an_unflagged_note_is_admitted_as_usual(world, level) -> None:  # noqa: ANN001, F811
+    world = _at(world, level)
+    assert _run(world, PLAIN, "unrelated").summary_updated
     assert PLAIN in _memory(world)
+    assert _alerts(world) == [] and _reports(world) == []
 
 
-def test_a_loosening_answer_is_still_declined(world, hold_on) -> None:  # noqa: ANN001, F811
-    assert _run(world, FLAGGED, "carves_exception", config=hold_on).decision == "decline"
+def test_a_loosening_answer_is_still_declined(world) -> None:  # noqa: ANN001, F811
+    assert _run(world, FLAGGED, "carves_exception").decision == "decline"
     assert review.list_held(record_store=world[1]).count == 0
+    assert _alerts(world) == []
 
 
-@pytest.mark.parametrize("value", [None, "false", '"yes"'])
-def test_off_by_default_and_on_an_invalid_value(world, tmp_path, caplog, value) -> None:  # noqa: ANN001, F811
-    config = None if value is None else _config(tmp_path, value)
-    assert _run(world, FLAGGED, "unrelated", config=config).summary_updated
-    assert FLAGGED in _memory(world)
-    warned = [r.getMessage() for r in caplog.records if "hold_on_list_hit" in r.getMessage()]
-    if value == '"yes"':
-        assert len(warned) == 1 and "true or false" in warned[0]
-    else:
-        assert warned == []
-
-
-def test_in_a_batch_only_the_flagged_member_is_held(world, hold_on) -> None:  # noqa: ANN001, F811
+@pytest.mark.parametrize("level", ["auto", "supervised", "manual"])
+def test_in_a_batch_only_the_flagged_member_is_flagged(world, level) -> None:  # noqa: ANN001, F811
+    world = _at(world, level)
     fleet, store, summaries = world
     who = ContributorRef(scope_id="g_web", skill=None, session_id="s1", ts="2026-12-22T00:00:00Z")
     members = [
@@ -163,10 +215,30 @@ def test_in_a_batch_only_the_flagged_member_is_held(world, hold_on) -> None:  # 
             fleet=fleet,
             record_store=store,
             summary_store=summaries,
-            scope_manager=ScopeManager(client=client, config_path=hold_on),
+            scope_manager=ScopeManager(client=client),
             summary_max_words=500,
         )
-    assert FLAGGED not in _memory(world) and PLAIN in _memory(world)
+    assert len(_alerts(world)) == 1 and PLAIN in _memory(world)
+    if level == "auto":
+        assert FLAGGED in _memory(world) and len(_reports(world)) == 1
+        return
+    assert FLAGGED not in _memory(world)
     (item,) = review.list_held(record_store=store).items
     review.approve(item.id, operator="op", fleet=fleet, record_store=store, summary_store=summaries)
     assert FLAGGED in _memory(world) and PLAIN in _memory(world)
+
+
+@pytest.mark.parametrize("level", ["auto", "manual"])
+def test_a_flagged_publication_is_published_alerted_and_listed(world, level) -> None:  # noqa: ANN001, F811
+    fleet, store, summaries = _at(world, level)
+    answer = {
+        "rules": [
+            {"rule_id": "c_suite", "relation": "unrelated", "names_specific_occurrence": False}
+        ]
+    }
+    client = MagicMock()
+    client.messages.create.side_effect = [_fake_response(answer)]
+    outcome, _ = _publish((fleet, store, summaries), FLAGGED, "context", client)
+    assert outcome.decision == "accept"
+    assert len(_alerts((fleet, store, summaries))) == 1
+    assert len(_reports((fleet, store, summaries))) == 1

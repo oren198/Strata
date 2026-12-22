@@ -9133,12 +9133,6 @@ def inherited_conflict(
         return None
     if _names_a_different_instance(ancestor_text, op_text):
         return None
-    # Exemption and outdating language is about the parent rule itself, so it
-    # is held on any shared subject word, before the head-noun narrowing.
-    if _exemption_marker_problem(op_text):
-        return "exemption language"
-    if _outdating_marker_problem(op_text):
-        return "asserts the inherited directive is outdated"
     if not _head_nouns_compatible(ancestor_text, op_text):
         return None
     if _quantifier_softened(ancestor_text, op_text):
@@ -14917,14 +14911,14 @@ class ScopeManager:
             chosen[2],
             inherited_context_words([d[2] for d in shown]),
         )
-        held = relations.held_on_list_hit(verdict, rule, marker, enabled=self._hold_on_list_hit())
+        held = relations.list_hit(verdict, rule, marker)
         self._relation_extras[(contribution.id, "context")] = {
             "occurrence_span": occurrence,
             "instead_span": None,
             "marker": held,
         }
         return {
-            **({"operator_hold": held} if held else {}),
+            **({"list_hit": held} if held else {}),
             "contribution_id": contribution.id,
             "kind": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
@@ -14933,9 +14927,6 @@ class ScopeManager:
             "origin": chosen[1],
             "reason": reason,
         }
-
-    def _hold_on_list_hit(self) -> bool:
-        return memory_settings.read(self.config_path, memory_settings.HOLD_ON_LIST_HIT)
 
     @staticmethod
     def _deciding_rule(
@@ -15151,16 +15142,11 @@ class ScopeManager:
 
     @staticmethod
     def _directive_item_refusal(body: str, inherited: Sequence[tuple[str, str, str]]) -> str | None:
-        """The refusal note for a published DIRECTIVE item that changes or relaxes an
-        inherited directive, or ``None``. No judge call: the 1.17 inherited check, then the
-        #244 verifier read with no answer (a relaxation marker on an inherited subject, or a
-        reversed state or out-of-bound value on a shared object subject)."""
+        """The refusal note for a published DIRECTIVE item whose value or polarity changes an
+        inherited directive, or ``None``. No judge call: the 1.17 inherited check."""
         hit = _first_inherited_conflict(body, inherited)
         if hit is not None:
             return _publication_refusal_note(hit[0], hit[1])
-        verdict, _reason, target, _fallback = verify_directive_relation({}, body, inherited)
-        if verdict == "decline" and target is not None:
-            return _publication_refusal_note(target[0], target[1])
         return None
 
     def _classified_item_refusal(
@@ -15261,14 +15247,9 @@ class ScopeManager:
                 # never kept as context: a loosening in context would still steer agents
                 verdict = "decline"
                 reason = f"the judge says it {rule.relation.replace('_', ' ')}"
-        held = relations.held_on_list_hit(
-            verdict,
-            rule,
-            _relaxation_marker(text, [d[2] for d in covered]),
-            enabled=self._hold_on_list_hit(),
-        )
+        held = relations.list_hit(verdict, rule, _relaxation_marker(text, [d[2] for d in covered]))
         return {
-            **({"operator_hold": held} if held else {}),
+            **({"list_hit": held} if held else {}),
             "contribution_id": contribution.id,
             "relation": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
@@ -15315,37 +15296,17 @@ class ScopeManager:
         if not texts or not inherited:
             return first
         outcome: dict | None = None
-        if first.relation_recheck is not None:
-            # A #237 rescue ran: its verifier never looked for a relaxation marker or a
-            # loose conflict. Those engine checks run here, with no judge call; evidence
-            # of either means it does not become a directive.
-            for text in texts:
-                verdict, reason, target, _fallback = verify_directive_relation({}, text, inherited)
-                if verdict == "decline" and target is not None:
-                    outcome = {
-                        "contribution_id": contribution.id,
-                        "relation": "rescued",
-                        "verdict": "decline",
-                        "fallback": False,
-                        "inherited_id": target[0],
-                        "origin": target[1],
-                        "reason": f"rescued directive: {reason}",
-                    }
-                    break
-            if outcome is None:
-                return first
-        else:
-            for text in texts:
-                result = self._classify_directive_relation(
-                    contribution=contribution,
-                    text=text,
-                    covered=inherited_for_context(text, inherited),
-                    context_words=inherited_context_words([d[2] for d in inherited]),
-                )
-                if outcome is None or result["verdict"] == "decline":
-                    outcome = result
-                if result["verdict"] == "decline":
-                    break
+        for text in texts:
+            result = self._classify_directive_relation(
+                contribution=contribution,
+                text=text,
+                covered=inherited_for_context(text, inherited),
+                context_words=inherited_context_words([d[2] for d in inherited]),
+            )
+            if outcome is None or result["verdict"] == "decline":
+                outcome = result
+            if result["verdict"] == "decline":
+                break
         assert outcome is not None  # noqa: S101 — texts is non-empty
         update: dict = {
             "directive_relation": outcome,

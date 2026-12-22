@@ -612,7 +612,7 @@ def _approve_judgment(
         current_version = current.version if current is not None else 0
         apply_context = held_version is not None and current_version == held_version
         new_context = payload.new_context if apply_context else None
-        listed = relations.operator_hold(payload.inherited_relation, payload.directive_relation)
+        listed = relations.flagged(payload.inherited_relation, payload.directive_relation)
         if listed and not admits and new_context is None:
             # held for a word-list hit: approving must still enter the note itself
             new_context = append_member_line(
