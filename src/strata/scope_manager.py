@@ -14688,6 +14688,13 @@ class ScopeManager:
             return first
         if first.attribution_recheck is not None:
             return first
+        # B4: the verdict itself says the note replaces a rule this scope does not hold. That is
+        # not a refinement, so nothing here may admit it (dev gate 2, j1h-028).
+        own = _own_ids(current_summary)
+        foreign = [i for i in first.replaces or () if i not in own]
+        if foreign:
+            note = f"no relation recheck: the verdict says it replaces {', '.join(foreign)}"
+            return first.model_copy(update={"protocol_notes": [*first.protocol_notes, note]})
 
         ancestor_map: dict[str, str] = {}
         for _ancestor_scope_id, directives in ancestor_directives or ():
