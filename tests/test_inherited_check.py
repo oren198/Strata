@@ -309,7 +309,9 @@ def test_the_judge_inputs_are_byte_identical_with_inherited_directives_present()
     without, with_ancestors = calls
     # The no-ancestor scenario is the pre-1.17.1 pinned one.
     assert _sha_json(without["messages"]) == _SINGLE_MESSAGES_SHA
-    assert without["tools"] == with_ancestors["tools"]
+    # 1.25: the inherited ids are listed in the ``replaces`` choices; nothing else differs
+    listed = json.dumps(with_ancestors["tools"]).replace(', "c_par001"', "")
+    assert json.dumps(without["tools"]) == listed.replace('"c_par001", ', "")
     assert without["system"] == with_ancestors["system"]
     assert "c_par001" in json.dumps(with_ancestors["messages"])  # rendered, as before
 
