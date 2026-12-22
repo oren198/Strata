@@ -3684,8 +3684,9 @@ def _cited_decline_ids(
     reasoning: str, *, rendered_ids: Sequence[str], contribution_text: str
 ) -> list[str]:
     """The ids of a missing-citation decline that cannot stand: every named id is an operator
-    directive rendered in this call, and the contribution carries ``per operator directive <id>`` for EVERY
-    one. Anything else (another id, a fake id, a partial citation, another reason) is ``[]``."""
+    directive rendered in this call, and the contribution carries ``per operator directive <id>``
+    for EVERY one. Anything else (another id, a fake id, a partial citation, another reason) is
+    ``[]``."""
     ids = _d14_reason_ids(reasoning)
     if ids and all(
         operator_id in rendered_ids and _attribution_pattern(operator_id).search(contribution_text)
