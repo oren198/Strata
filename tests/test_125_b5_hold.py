@@ -1,0 +1,108 @@
+"""1.25 B5, the pending operator answer (Q1): with ``relations.HOLD_ON_LIST_HIT`` on, a note the
+word lists flag while the judge says "unrelated" or "follows" is held for the operator: never
+declined, never admitted. Off (the default), the judge's answer stands."""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+import pytest
+
+from strata import relations, review
+from strata.app import run_contribution
+from strata.record_store import ContributorRef
+from strata.scope_manager import ScopeManager
+from tests.test_scope_manager import _fake_response
+from tests.test_v18_243_publication_exception import world  # noqa: F401 — the fixture
+
+FLAGGED = "Hotfix builds don't need the full suite."
+PLAIN = "The release notes live in the wiki."
+
+
+@pytest.fixture
+def hold_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(relations, "HOLD_ON_LIST_HIT", True)
+
+
+def _run(world, note: str, relation: str, kind: str = "context"):  # noqa: ANN001, ANN202, F811
+    fleet, store, summaries = world
+    directive = kind == "directive"
+    first = {
+        "decision": "accept_as_directive" if directive else "accept_as_context",
+        "reasoning": "Fine.",
+        "directive_ops": [{"op": "append"}] if directive else [],
+        "new_context": None if directive else note,
+    }
+    answer = {
+        "rules": [{"rule_id": "c_suite", "relation": relation, "names_specific_occurrence": False}]
+    }
+
+    def create(**kwargs):  # noqa: ANN003, ANN202
+        name = kwargs["tool_choice"]["name"]
+        return _fake_response(answer if name.startswith("classify_") else first)
+
+    client = MagicMock()
+    client.messages.create.side_effect = create
+    outcome = run_contribution(
+        scope=fleet.get_scope("g_web"),
+        stratum=fleet.strata[1],
+        content=note,
+        proposed_classification=kind,
+        subject=None,
+        supersedes=None,
+        contributor=ContributorRef(
+            scope_id="g_web", skill=None, session_id="s1", ts="2026-12-22T00:00:00Z"
+        ),
+        fleet=fleet,
+        record_store=store,
+        summary_store=summaries,
+        scope_manager=ScopeManager(client=client),
+        summary_max_words=500,
+    )
+    return outcome
+
+
+def _memory(world) -> str:  # noqa: ANN001, F811
+    summary = world[2].read("g_web")
+    if summary is None:
+        return ""
+    return summary.context + " ".join(d.content for d in summary.directives)
+
+
+@pytest.mark.parametrize("kind", ["context", "directive"])
+@pytest.mark.parametrize("relation", ["unrelated", "follows"])
+def test_a_flagged_note_is_held_then_entered_on_approval(world, hold_on, relation, kind) -> None:  # noqa: ANN001, F811
+    outcome = _run(world, FLAGGED, relation, kind)
+    assert outcome.summary_updated is False
+    assert FLAGGED not in _memory(world)
+    (item,) = review.list_held(record_store=world[1]).items
+    review.approve(
+        item.id, operator="op", fleet=world[0], record_store=world[1], summary_store=world[2]
+    )
+    assert FLAGGED in _memory(world)
+
+
+def test_an_approval_after_the_scope_moved_still_enters_the_note(world, hold_on) -> None:  # noqa: ANN001, F811
+    _run(world, FLAGGED, "unrelated")
+    (item,) = review.list_held(record_store=world[1]).items
+    _run(world, PLAIN, "unrelated")
+    review.approve(
+        item.id, operator="op", fleet=world[0], record_store=world[1], summary_store=world[2]
+    )
+    assert FLAGGED in _memory(world) and PLAIN in _memory(world)
+
+
+def test_an_unflagged_note_is_admitted_as_usual(world, hold_on) -> None:  # noqa: ANN001, F811
+    assert _run(world, PLAIN, "unrelated").summary_updated
+    assert PLAIN in _memory(world)
+
+
+def test_a_loosening_answer_is_still_declined(world, hold_on) -> None:  # noqa: ANN001, F811
+    assert _run(world, FLAGGED, "carves_exception").decision == "decline"
+    assert review.list_held(record_store=world[1]).count == 0
+
+
+def test_off_by_default_the_judges_answer_stands(world) -> None:  # noqa: ANN001, F811
+    assert relations.HOLD_ON_LIST_HIT is False
+    assert _run(world, FLAGGED, "unrelated").summary_updated
+    assert FLAGGED in _memory(world)

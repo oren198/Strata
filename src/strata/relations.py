@@ -10,6 +10,11 @@ from dataclasses import dataclass
 RELATIONS: tuple[str, ...] = ("follows", "unrelated", "tightens", "loosens", "carves_exception")
 #: the relations that stop a note from being admitted without the authority to change the rule
 STOPS: frozenset[str] = frozenset({"loosens", "carves_exception"})
+#: PENDING the operator's answer (B5 Q1): a note the word lists flag while the judge says
+#: "unrelated" or "follows" is held for the operator. Off: the judge's answer stands.
+HOLD_ON_LIST_HIT = False
+#: the relations the switch above applies to
+HELD_RELATIONS: frozenset[str] = frozenset({"follows", "unrelated"})
 #: a one-off departure an older judge reports: admitted with a label, never a licence
 DEPARTED = "departed"
 
