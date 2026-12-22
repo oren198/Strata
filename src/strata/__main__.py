@@ -3300,6 +3300,8 @@ def cmd_operator_review_approve(args: argparse.Namespace) -> int:
             return 1
     outcome = "lapsed (nothing applied)" if act.action == "lapse" else "approved"
     print(f"{args.id} {outcome} (review act {act.id}).")
+    if act.reason and "warning: " in act.reason:
+        print("warning: " + act.reason.split("warning: ", 1)[1])
     return 0
 
 

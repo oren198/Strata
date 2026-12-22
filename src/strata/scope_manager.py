@@ -9248,6 +9248,26 @@ def _first_inherited_conflict(
     return None
 
 
+def inherited_word_list_hit(
+    op_text: str, inherited: Sequence[tuple[str, str, str]]
+) -> tuple[str, str, str] | None:
+    """``(id, origin, what matched)`` when the exemption or outdating word list matches
+    *op_text* against an inherited rule on the same subject. 1.25 B5: it declines nothing;
+    the caller warns."""
+    context_words = inherited_context_words([text for *_, text in inherited])
+    op_text = _CITED_ID.sub("", op_text)
+    for directive_id, origin, text in inherited:
+        if not _is_covered_subject(text, op_text, context_words):
+            continue
+        if _names_a_different_instance(text, op_text):
+            continue
+        if _exemption_marker_problem(op_text):
+            return directive_id, origin, "exemption language"
+        if _outdating_marker_problem(op_text):
+            return directive_id, origin, "says the inherited directive is outdated"
+    return None
+
+
 def _inherited_hold_note(directive_id: str, origin: str) -> str:
     """#244 step 1 (the philosopher's ruling A, c_6894f2b1d28a11ea): the engine's reason when a
     child's directive changes an inherited one. The exception belongs to the scope that owns

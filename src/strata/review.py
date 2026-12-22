@@ -533,6 +533,7 @@ def _approve_judgment(
         _first_inherited_conflict,
         _inherited_directive_texts,
         append_member_line,
+        inherited_word_list_hit,
     )
 
     held_row, contribution = _held_judgment(item_id, record_store)
@@ -588,6 +589,7 @@ def _approve_judgment(
                 f"the contributor is bound to {contribution.contributor.scope_id!r}, not "
                 f"{scope.id!r}: only a session bound to the scope may propose its directives."
             )
+        warned: tuple[str, str, str] | None = None
         if admits:
             inputs = _read_judge_inputs(
                 scope=scope, fleet=fleet, record_store=record_store, summary_store=summary_store
@@ -604,6 +606,9 @@ def _approve_judgment(
                         "a scope's own directive may never contradict what it inherits, even "
                         "when enacted in person."
                     )
+                warned = warned or inherited_word_list_hit(
+                    op.content or contribution.content, inherited
+                )
         # -- apply, through the same writer the accept path uses -----------------------------
         directive_id = _minted_id(payload, contribution.id)
         # The judge's context rewrite REPLACES the whole context. Apply it only if the scope's
@@ -655,6 +660,16 @@ def _approve_judgment(
                 judged_contribution_ids=[contribution.id],
                 removed_by="operator",
             )
+        if warned is not None:
+            # 1.25 B5: a word list warns the operator; the approval is the operator's act
+            from strata import alerts  # noqa: PLC0415
+
+            reason = (
+                f"a word list matched ({warned[2]}) against the inherited directive "
+                f"{warned[0]} ({warned[1]})"
+            )
+            how = "; ".join(filter(None, [how, f"warning: {reason}"]))
+            alerts.on_list_hit(record_store, scope.id, item_id, reason, held=False)
         record_store.set_judgment_disposition(item_id, APPROVED)
         _record_rule_changes(
             record_store,
