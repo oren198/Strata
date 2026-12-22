@@ -71,6 +71,7 @@ from pydantic import BaseModel, Field
 from strata import context_ops, memory_settings
 from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
+from strata.forgetting import validate_ends
 from strata.lineage import (
     LineageLineView,
     lineage_offered,
@@ -387,6 +388,14 @@ JUDGE_TOOL: dict = {
                             "description": (
                                 "publish only: the id of the directive this published "
                                 "directive replaces, if any."
+                            ),
+                        },
+                        "expires": {
+                            "type": ["string", "null"],
+                            "description": (
+                                "append / publish only, and only when the contribution "
+                                "itself says when the rule ends: 'until=YYYY-MM-DD' or "
+                                "'when=<the condition>'. Omit otherwise."
                             ),
                         },
                         "id": {
@@ -1838,6 +1847,9 @@ class DirectiveOp(BaseModel):
     supersedes: str | None = None
     """``publish`` only: the id of the directive this one replaces, if any."""
 
+    expires: str | None = None
+    """1.25 B7: ``append`` / ``publish`` only: ``until=YYYY-MM-DD`` or ``when=<text>``."""
+
     id: str | None = None
     """``supersede`` / ``retire`` only: the directive id being removed."""
 
@@ -2083,6 +2095,7 @@ def _parse_directive_ops(  # noqa: ANN001 — raw tool-call field
             content=entry.get("content"),
             subject=collapse(entry.get("subject")),
             supersedes=entry.get("supersedes"),
+            expires=entry.get("expires") if isinstance(entry.get("expires"), str) else None,
             id=entry.get("id"),
             changed_circumstance=(
                 str(entry["changed_circumstance"]).strip() or None
@@ -2821,6 +2834,22 @@ def _authority_gate(
     return judgment.model_copy(update=update)
 
 
+#: ``set_by`` of an end condition the judge set: flagged when passed, never retired by mechanism
+JUDGE_SET_BY = "judge:"
+
+
+def _op_end_condition(op: DirectiveOp) -> EndCondition | None:
+    """The end condition of an op's ``expires`` (``until=<date>`` / ``when=<text>``), or ``None``
+    when it has none or it is not usable (then noted, never guessed)."""
+    key, _sep, value = (op.expires or "").partition("=")
+    if key.strip() not in ("until", "when"):
+        return None
+    try:
+        return validate_ends({key.strip(): value.strip()})
+    except ValueError:
+        return None
+
+
 def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
     """Build the directive row an ``append``/``publish`` op admits.
 
@@ -2830,6 +2859,11 @@ def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
     may override the subject; an omitted subject keeps the contribution's own
     tag rather than dropping it.
     """
+    end, set_by = _contribution_end_condition(contribution), None
+    if contribution.ends:  # the author's own end wins over the judge's
+        set_by = contribution.id
+    elif (judged := _op_end_condition(op)) is not None:
+        end, set_by = judged, f"{JUDGE_SET_BY}{contribution.id}"
     if op.op == "append":
         content = contribution.content
         subject = contribution.subject
@@ -2844,8 +2878,8 @@ def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
         source_skill=collapse(contribution.contributor.skill),
         created_at=contribution.created_at,
         adopted_from=contribution.adopted_from,
-        end_condition=_contribution_end_condition(contribution),
-        set_by=contribution.id if contribution.ends else None,
+        end_condition=end,
+        set_by=set_by,
     )
 
 
@@ -13863,6 +13897,12 @@ class ScopeManager:
 
         if judgment.new_context_fallback:
             self.new_context_fallback_counts["applied"] += 1
+
+        protocol_notes.extend(
+            f"Dropped an unusable expires value: {op.expires}"
+            for op in judgment.directive_ops
+            if op.expires and _op_end_condition(op) is None
+        )
 
         if judgment.unknown_line_ids:
             protocol_notes.append(

@@ -65,7 +65,7 @@ def test_a_judge_expiry_is_stored_and_rendered(world: World, expires, kind, valu
     assert directive.end_condition.kind == kind
     assert value in (directive.end_condition.until, directive.end_condition.condition)
     assert directive.set_by == f"judge:{outcome.contribution_id}"
-    rendered = (world.summaries._dir / "g_org.md").read_text(encoding="utf-8")
+    rendered = (Path(world.summaries.summaries_dir) / "g_org.md").read_text(encoding="utf-8")
     assert "- ends: " in rendered and f"set_by=judge:{outcome.contribution_id}" in rendered
 
 
