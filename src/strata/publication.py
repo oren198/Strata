@@ -597,11 +597,18 @@ def _relation_rows(check) -> list[dict]:  # noqa: ANN001
     ]
 
 
-def _flag_list_hit(record_store, scope_id: str, item_id: str, check) -> None:  # noqa: ANN001
+def _flag_list_hit(record_store, scope_id: str, item_id: str, check, manager) -> None:  # noqa: ANN001
     """A published item a word list flagged: publications have no held queue, so it is flagged
     and alerted at every level."""
     if check is not None and check.decision == "accept":
-        list_hit.flag(record_store, scope_id, item_id, (check.inherited_relation,), held=False)
+        list_hit.flag(
+            record_store,
+            scope_id,
+            item_id,
+            (check.inherited_relation,),
+            held=False,
+            config_path=getattr(manager, "config_path", None),
+        )
 
 
 def _origin_label(
@@ -934,7 +941,7 @@ def propose_publish(
             relations=_relation_rows(exception_check),
         )
         if judgment.decision == "accept":
-            _flag_list_hit(record_store, scope_id, act.id, exception_check)
+            _flag_list_hit(record_store, scope_id, act.id, exception_check, scope_manager)
 
         artifact_updated = False
         if judgment.decision == "accept":
@@ -1709,7 +1716,7 @@ def propose_restore(
             relations=_relation_rows(exception_check),
         )
         if judgment.decision == "accept":
-            _flag_list_hit(record_store, scope_id, act.id, exception_check)
+            _flag_list_hit(record_store, scope_id, act.id, exception_check, scope_manager)
 
         artifact_updated = False
         if judgment.decision == "accept":
@@ -3390,7 +3397,7 @@ def bootstrap_publication(
                 reasoning=item_reasoning,
                 relations=_relation_rows(boot_check),
             )
-            _flag_list_hit(record_store, scope_id, act.id, boot_check)
+            _flag_list_hit(record_store, scope_id, act.id, boot_check, scope_manager)
             recorded.append(
                 PublishedItem(
                     id=act.id,

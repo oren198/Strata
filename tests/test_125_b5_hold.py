@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from strata import alerts, review
+from strata import review
 from strata.app import _judge_batch_and_record, _scope_lock, run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager
@@ -47,7 +47,7 @@ def _reports(world) -> list[str]:  # noqa: ANN001, F811
     return [r[0] for r in rows.fetchall()]
 
 
-def _run(world, note: str, relation: str, kind: str = "context"):  # noqa: ANN001, ANN202, F811
+def _run(world, note: str, relation: str, kind: str = "context", config=None):  # noqa: ANN001, ANN202, F811
     fleet, store, summaries = world
     directive = kind == "directive"
     first = {
@@ -79,7 +79,7 @@ def _run(world, note: str, relation: str, kind: str = "context"):  # noqa: ANN00
         fleet=fleet,
         record_store=store,
         summary_store=summaries,
-        scope_manager=ScopeManager(client=client),
+        scope_manager=ScopeManager(client=client, config_path=config),
         summary_max_words=500,
     )
     return outcome
@@ -124,11 +124,10 @@ def test_at_auto_a_flagged_note_is_admitted_with_an_alert_and_a_review_item(
 
 
 @pytest.mark.parametrize("level", ["auto", "manual"])
-def test_the_alert_setting_hides_only_the_alert(world, tmp_path, monkeypatch, level) -> None:  # noqa: ANN001, F811
+def test_the_alert_setting_hides_only_the_alert(world, tmp_path, level) -> None:  # noqa: ANN001, F811
     config = _config(tmp_path, "[alerts]\nalert_list_hit = false\n")
-    monkeypatch.setattr(alerts, "_cfg", lambda path=None: config)
     world = _at(world, level)
-    _run(world, FLAGGED, "unrelated")
+    _run(world, FLAGGED, "unrelated", config=config)
     assert _alerts(world) == []
     assert len(_reports(world)) + review.list_held(record_store=world[1]).count == 1
 
@@ -140,8 +139,7 @@ def test_an_invalid_alert_setting_warns_and_the_alert_is_raised(
     caplog,  # noqa: ANN001, F811
 ) -> None:
     config = _config(tmp_path, '[alerts]\nalert_list_hit = "no"\n')
-    monkeypatch.setattr(alerts, "_cfg", lambda path=None: config)
-    _run(world, FLAGGED, "unrelated")
+    _run(world, FLAGGED, "unrelated", config=config)
     assert len(_alerts(world)) == 1
     assert any("true or false" in r.getMessage() for r in caplog.records)
 

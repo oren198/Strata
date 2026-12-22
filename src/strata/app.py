@@ -2233,6 +2233,7 @@ def _judge_and_record(
             contribution.id,
             (judgment.inherited_relation, judgment.directive_relation),
             held=fleet.effective_automation(scope.id) != "auto",
+            config_path=getattr(scope_manager, "config_path", None),
         )
 
     # ADR 0018 (#126): a review scope HOLDS a judgment that would change its directives. This is
@@ -3535,6 +3536,7 @@ def _judge_batch_and_record(
                     if o.get("contribution_id") == verdict.contribution_id
                 ),
                 held=fleet.effective_automation(scope.id) != "auto",
+                config_path=getattr(scope_manager, "config_path", None),
             )
 
     # One judgment row per verdict, against its own contribution id, in
