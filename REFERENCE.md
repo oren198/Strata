@@ -1525,7 +1525,7 @@ version = "1.12.0"
 - If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.
 - When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25.
 - A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25.
-- Under supervised or manual automation, a scope's restore of a rule waits for the operator's approval.
+- Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it. Since 1.25 the scope's request is held for the operator to approve.
 - A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.
 - The review pass is OFF by default; turn it on with `strata review-pass enable`.
 - Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
