@@ -60,6 +60,9 @@ def _run(world, note: str, relation: str, kind: str = "context", config=None, oc
         "rules": [{"rule_id": "c_suite", "relation": relation, "names_specific_occurrence": False}]
     }
 
+    if occurrence is not None:
+        answer["rules"][0] |= {"names_specific_occurrence": True, "occurrence": occurrence}
+
     def create(**kwargs):  # noqa: ANN003, ANN202
         name = kwargs["tool_choice"]["name"]
         return _fake_response(answer if name.startswith("classify_") else first)
