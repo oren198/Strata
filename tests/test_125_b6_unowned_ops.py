@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from tests.test_125_b2_context_ops import _context, _seed
 from tests.test_v125_batch_conflict import (
+    SCOPE,
     _add,
     _batch,
     _replace,
@@ -97,3 +100,36 @@ def test_single_judging_is_untouched(world) -> None:  # noqa: ANN001, F811
     )
     assert "alpha by A" in _context(world)  # the second op on a line replaces the first
     assert [_tool(c) for c in calls] == ["submit_judgment"]
+
+
+def _not_stored(world, contribution_id: str) -> list:  # noqa: ANN001, F811
+    return [
+        n
+        for n in world.store.list_pending_notices(scope_id=SCOPE, states=("open",))
+        if n.contribution_id == contribution_id and n.kind == "not_stored"
+    ]
+
+
+@pytest.mark.parametrize("stores", [True, False])
+def test_the_nothing_stored_notice_follows_the_re_judge(world, stores: bool) -> None:  # noqa: ANN001, F811
+    alpha = _seed(world)["alpha one"]
+
+    def rejudge(_t: str, m: list[str]) -> dict:
+        if stores:
+            return _single(_add("epsilon from A", m[0]))
+        return _single(_replace(alpha, "alpha by A again", m[0]))  # frozen: dropped
+
+    members, _calls = _run(
+        world,
+        ["member A on alpha", "member B on beta"],
+        lambda _t, m: _batch(
+            _unowned_remove(alpha), _replace(alpha, "alpha by A", m[0]), members=m
+        ),
+        rejudge,
+    )
+    a, b = members
+    assert bool(_not_stored(world, a)) is not stores
+    (other,) = _not_stored(world, b)  # B stored nothing either way
+    detail = str(other)
+    assert b in detail
+    assert (f"nothing stored: {a}" in detail) is not stores
