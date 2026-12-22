@@ -338,6 +338,21 @@ class HeldJudgment:
     held_at: str
 
 
+#: ``rests_on`` of a line whose sources are not known (1.25 B1); never invented
+UNKNOWN_SOURCE = "unknown"
+
+
+@dataclass(frozen=True)
+class ContextLine:
+    """One line of a scope's context at a summary version (``context_lines``, 1.25 B1)."""
+
+    position: int
+    line_id: str
+    text: str
+    rests_on: list[str]
+    since_version: int
+
+
 @dataclass(frozen=True)
 class RestoreRequest:
     """A bound session's own ``strata_restore`` under ``supervised`` / ``manual`` (1.25 A3):
@@ -2277,14 +2292,125 @@ class RecordStore:
 
         return sink
 
+    def admitted_versions(self, scope_id: str) -> dict[str, int | None]:
+        """``{contribution_id: summary version its verdict produced}`` for the scope."""
+        return dict(
+            self._conn.execute(
+                "SELECT j.contribution_id, j.summary_version FROM judgments j "
+                "JOIN contributions c ON c.id = j.contribution_id WHERE c.scope_id = ?",
+                (scope_id,),
+            ).fetchall()
+        )
+
+    def context_lines_at(self, scope_id: str, version: int) -> list[ContextLine]:
+        rows = self._conn.execute(
+            "SELECT position, line_id, text, rests_on, since_version FROM context_lines "
+            "WHERE scope_id = ? AND version = ? ORDER BY position",
+            (scope_id, version),
+        ).fetchall()
+        return [ContextLine(r[0], r[1], r[2], json.loads(r[3]), r[4]) for r in rows]
+
+    def current_context_lines(self, scope_id: str) -> list[ContextLine]:
+        """The rows of the newest version this store has lines for."""
+        (version,) = self._conn.execute(
+            "SELECT MAX(version) FROM context_lines WHERE scope_id = ?", (scope_id,)
+        ).fetchone()
+        return [] if version is None else self.context_lines_at(scope_id, version)
+
+    def sync_context_lines(
+        self, scope_id: str, version: int, context: str, *, keep: int | None = None
+    ) -> list[ContextLine]:
+        """The rows of *context* at summary *version*, written now if missing (the lazy seed, and
+        every write). A line with the text of a line of the newest earlier version keeps its id,
+        sources and ``since_version`` (matched in order); any other line gets a new id and the
+        sources the stored lineage names for this exact text, else ``["unknown"]``. One
+        transaction, idempotent: a second call for the same text changes nothing. With *keep*,
+        only the newest *keep* versions stay (the current one always does)."""
+        texts = context.split("\n") if context else []
+        have = self.context_lines_at(scope_id, version)
+        if [line.text for line in have] == texts and keep is None:
+            return have
+        from strata.lineage import context_hash  # noqa: PLC0415 — lineage imports this module
+
+        with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            have = self.context_lines_at(scope_id, version)
+            if [line.text for line in have] != texts:
+                (previous,) = self._conn.execute(
+                    "SELECT MAX(version) FROM context_lines WHERE scope_id = ? AND version < ?",
+                    (scope_id, version),
+                ).fetchone()
+                pool: dict[str, list[ContextLine]] = {}
+                # a same-version rewrite (a hand edit) keeps ids from the rows it replaces
+                for line in have or (
+                    [] if previous is None else self.context_lines_at(scope_id, previous)
+                ):
+                    pool.setdefault(line.text, []).append(line)
+                lineage = self.context_lineage_for(scope_id, context_hash(context))
+                sources = {entry.line: list(entry.sources) for entry in lineage or []}
+                self._conn.execute(
+                    "DELETE FROM context_lines WHERE scope_id = ? AND version = ?",
+                    (scope_id, version),
+                )
+                number = 0
+                for position, text in enumerate(texts):
+                    number += bool(text.strip())
+                    if pool.get(text):
+                        old = pool[text].pop(0)
+                        line_id, rests_on, since = old.line_id, old.rests_on, old.since_version
+                    else:
+                        line_id, since = f"l_{secrets.token_hex(8)}", version
+                        rests_on = [UNKNOWN_SOURCE] if text.strip() else []
+                    if rests_on == [UNKNOWN_SOURCE] and number in sources:
+                        rests_on = sources[number]
+                    self._conn.execute(
+                        "INSERT OR IGNORE INTO context_lines (scope_id, version, position, "
+                        "line_id, text, rests_on, since_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (scope_id, version, position, line_id, text, json.dumps(rests_on), since),
+                    )
+            if keep is not None:
+                self._conn.execute(
+                    "DELETE FROM context_lines WHERE scope_id = ? AND (version > ? OR version "
+                    "<= ?)",
+                    (scope_id, version, version - max(1, keep)),
+                )
+        return self.context_lines_at(scope_id, version)
+
+    def _apply_lineage_to_lines(
+        self, scope_id: str, context_hash_: str, lines: Sequence[tuple[int, Sequence[str]]]
+    ) -> None:
+        """Give the newest version's rows the sources just validated for exactly their text."""
+        from strata.lineage import context_hash  # noqa: PLC0415
+
+        current = self.current_context_lines(scope_id)
+        if not current or context_hash("\n".join(r.text for r in current)) != context_hash_:
+            return
+        (version,) = self._conn.execute(
+            "SELECT MAX(version) FROM context_lines WHERE scope_id = ?", (scope_id,)
+        ).fetchone()
+        sources = {number: list(ids) for number, ids in lines}
+        number = 0
+        for row in current:
+            if not row.text.strip():
+                continue
+            number += 1
+            if number in sources:
+                self._conn.execute(
+                    "UPDATE context_lines SET rests_on = ? WHERE scope_id = ? AND version = ? "
+                    "AND position = ?",
+                    (json.dumps(sources[number]), scope_id, version, row.position),
+                )
+
     def snapshot_sink(self, config_path: Path | None):  # noqa: ANN201
         """The callable a :class:`SummaryStore` hands each write to (see ``attach_snapshots``)."""
         from strata import memory_settings  # noqa: PLC0415
+        from strata.summary_store import parse_rendered  # noqa: PLC0415
 
         def sink(scope_id: str, version: int, rendered: str) -> None:
             path = config_path if config_path is not None else memory_settings.project_config_path()
             keep = memory_settings.read(path, memory_settings.DELTA_HISTORY_VERSIONS)
             self.record_summary_snapshot(scope_id, version, rendered, keep=keep)
+            self.sync_context_lines(scope_id, version, parse_rendered(rendered).context, keep=keep)
 
         return sink
 
@@ -4019,6 +4145,7 @@ class RecordStore:
                 for n, ids in lines
             ],
         )
+        self._apply_lineage_to_lines(scope_id, context_hash, lines)
         self._conn.commit()
 
     def context_lineage_for(self, scope_id: str, context_hash: str):  # noqa: ANN201

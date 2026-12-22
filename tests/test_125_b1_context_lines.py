@@ -43,9 +43,13 @@ class Env:
             contributor=ContributorRef(scope_id=SCOPE, skill=None, session_id="s", ts="t"),
         )  # fmt: skip
         self.store.record_judgment(
-            contribution_id=c.id, decision="accept_as_context", judged_by="m", notes="",
-            summary_version=version,
-        )  # fmt: skip
+            contribution_id=c.id, decision="accept_as_context", judged_by="m", notes=""
+        )
+        with self.store._conn:  # noqa: SLF001 — the version the verdict produced (0013)
+            self.store._conn.execute(  # noqa: SLF001
+                "UPDATE judgments SET summary_version = ? WHERE contribution_id = ?",
+                (version, c.id),
+            )
         return c.id
 
     def rows(self) -> list[tuple[str, str, list[str], int]]:
