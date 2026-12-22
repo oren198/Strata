@@ -15,6 +15,8 @@ from strata.record_store import RecordStore
 from strata.scope_manager import ADMIT_NOTHING_STORED_REASON, ScopeManager
 from tests.v121_126_support import NEW_RULE, World, directive_answer
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 
 def _world(tmp_path: Path) -> World:
     return World(tmp_path)

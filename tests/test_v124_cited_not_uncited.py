@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.judge_usage import call_kind_from_request
 from strata.scope_manager import (
     _BATCH_SYSTEM_PROMPT,
@@ -29,6 +31,8 @@ from tests.test_scope_manager import (
     _fake_response,
 )
 from tests.test_v19_138_attribution import EMPTY, TAG, UNRELATED, _accept, _judge, _judge_calls
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 OTHER = OperatorItem(
     id="op_other02",

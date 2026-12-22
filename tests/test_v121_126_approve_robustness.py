@@ -15,6 +15,8 @@ import pytest
 from strata import review
 from tests.v121_126_support import NEW_RULE, World, directive_answer
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 
 @pytest.fixture
 def world(tmp_path: Path):  # noqa: ANN201

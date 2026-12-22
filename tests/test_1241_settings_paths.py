@@ -26,6 +26,8 @@ from tests.lost_directive_world import tool_use
 from tests.test_mcp_server import _load_mcp_module, _patch_agent_binding
 from tests.test_v124_2a_guard import _answer
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 #: spec name -> why no path of this test reads it (the spec must still be read from the project
 #: config where it is used: that is the static check below, and the other tests of the setting).
 NOT_EXERCISED: dict[str, str] = {

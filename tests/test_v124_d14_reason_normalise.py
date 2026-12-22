@@ -27,6 +27,8 @@ from tests.test_scope_manager import (
 from tests.test_v19_138_attribution import EMPTY, TAG, UNRELATED, _judge, _judge_calls
 from tests.test_v124_cited_not_uncited import CITED, MEMORY, _batch, _decline, _verdicts
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 UNCITED = "Releases are tagged before they are published."
 TWIN = OperatorItem(
     id="op_tag002",

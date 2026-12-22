@@ -141,4 +141,6 @@ def context_verdict(rule: Touched | None) -> tuple[str, str]:
         return "departure_report", "a specific past occurrence"
     if rule.relation == "follows" and rule.occurrence is not None:
         return "consequence_report", "a specific past occurrence"
+    if rule.relation == "unrelated":
+        return "admit", "answered unrelated; no covered exception"
     return "admit", rule.relation

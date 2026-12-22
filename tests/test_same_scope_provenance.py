@@ -52,6 +52,8 @@ from tests.test_scope_manager import (
     _judge_batch,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 PARENT = "g_prov_par"
 CHILD = "g_prov_kid"
 

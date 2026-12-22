@@ -16,6 +16,8 @@ import pytest
 
 from .lost_directive_world import NEW_TEXT, OTHER_TEXT, UNKNOWN, World
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 D, C = "accept_as_directive", "accept_as_context"
 DROPPED = "Dropped amendment op(s), not applied:"
 STORED = (

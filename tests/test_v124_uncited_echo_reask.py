@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.judge_usage import call_kind_from_request
 from strata.scope_manager import (
     SOURCE_NOTE_DECLINED,
@@ -40,6 +42,8 @@ from tests.test_v19_138_attribution import (
     _judge_calls,
     _two_context_verdicts,
 )
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 REASON = ungiven_operator_reason([TAG.id])
 
@@ -240,7 +244,7 @@ def test_with_two_uncited_ids_the_reask_gives_the_one_combined_reason_and_copyin
     assert _mine(judgment) == [SOURCE_NOTE_DECLINED + f"{TAG.id}, {SECOND.id}"]
 
 
-def test_a_decline_another_check_wrote_keeps_its_own_reason_over_the_d14_decline():
+def test_a_decline_another_check_wrote_keeps_its_own_reason_over_the_d14_decline(relation_stub):
     # the o1 shape: an uncited echo that also contradicts the operator rule it echoes. The
     # inherited-conflict decline is written after the re-ask and must not be replaced.
     rule = OperatorItem(
@@ -250,6 +254,7 @@ def test_a_decline_another_check_wrote_keeps_its_own_reason_over_the_d14_decline
         subject="two-person-review",
         created_at="2026-01-01T00:00:00+00:00",
     )
+    relation_stub[rule.id] = "carves_exception"  # this test's point is that decline
     text = (
         "We're moving to single-reviewer approval for deploy-tooling changes to speed up "
         "iteration -- two-person review is no longer required."

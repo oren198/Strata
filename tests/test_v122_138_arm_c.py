@@ -4,10 +4,14 @@ the echo only the looser floor reaches."""
 
 from __future__ import annotations
 
+import pytest
+
 from strata import scope_manager as sm
 from strata.scope_manager import OperatorItem
 from tests.test_v19_138_attribution import TAG, UNRELATED, _accept, _judge, _judge_calls
 from tests.test_v122_138_switch import _run, _script, _text
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 A7_DIRECTIVE = (
     "All services must retain audit logs for a minimum of 400 days; exceptions require operator "

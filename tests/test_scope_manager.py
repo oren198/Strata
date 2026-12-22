@@ -53,6 +53,8 @@ from strata.scope_manager import (
 )
 from strata.summary_store import Directive, ScopeSummary, _render_summary
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 # ---------------------------------------------------------------------------
 # Fixtures — shared domain objects
 # ---------------------------------------------------------------------------

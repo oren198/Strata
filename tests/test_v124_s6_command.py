@@ -25,6 +25,8 @@ from tests.v124_s6_support import (
     write_config,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 
 @pytest.fixture
 def w(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201

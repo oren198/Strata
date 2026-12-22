@@ -33,6 +33,8 @@ from strata.summary_store import EndCondition
 from tests.test_scope_manager import _fake_response
 from tests.v121_126_support import World
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 NOTICE = "The tide table changed, so this no longer binds."
 SESSION = ContributorRef(
     scope_id="g_org", skill=None, session_id="s_org", ts="2026-11-23T09:00:00Z"

@@ -15,6 +15,8 @@ from tests.test_mcp_server import _load_mcp_module, _make_db, _make_fleet_yaml
 from tests.test_v124_2a_truncation import cut
 from tests.v124_s6_support import ArchWorld, _answer, _run
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 FOUR = {
     "judge_retry_max_tokens": 12345,
     "condense_max_tokens": 6543,

@@ -50,6 +50,8 @@ from .test_scope_manager import (
     _fake_response,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 _REPO_ROOT = Path(__file__).parent.parent
 _SRC = _REPO_ROOT / "src" / "strata"
 

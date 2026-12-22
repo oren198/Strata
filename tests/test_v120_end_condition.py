@@ -18,6 +18,8 @@ from strata.scope_manager import (
 from strata.summary_store import Directive, EndCondition, ScopeSummary, SummaryStore
 from tests.test_scope_manager import NEW_CONTRIBUTION, SCOPE, STRATUM, _fake_response
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 NOW = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
 
 

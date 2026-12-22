@@ -11,6 +11,8 @@ from strata.review import ReviewRefusal
 
 from .v124_2c_support import CondenseWorld, condensed, resp, text, verdict
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 CONDENSE = "submit_condensed_context"
 
 

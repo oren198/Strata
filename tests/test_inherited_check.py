@@ -36,6 +36,8 @@ from tests.test_scope_manager import (
     _judge_batch,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 PARENT_RULE = "All services must use TLS 1.3 or later."
 DEPLOY_RULE = "Deploys must finish within 5 minutes."
 

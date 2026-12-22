@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from strata.scope_manager import ungiven_operator_reason
 from tests.test_scope_manager import NEW_CONTRIBUTION
 from tests.test_v19_138_attribution import TAG, UNRELATED, _judge, _judge_calls
@@ -18,6 +20,8 @@ from tests.test_v124_cited_not_uncited import (
     _decline,
     _verdicts,
 )
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 MISTYPED = "op_tag01"  # one character short of the rendered op_tag001
 GATE_REASON = (  # the shape the judge wrote at the release gate: the two ids differ

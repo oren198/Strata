@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.scope_manager import (
     ScopeManager,
     _all_memory_word_count,
@@ -18,6 +20,8 @@ from strata.scope_manager import (
 )
 from strata.summary_store import Directive, ScopeSummary
 from tests.test_scope_manager import NEW_CONTRIBUTION, SCOPE, STRATUM, _fake_response
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 
 def _directive(i: int, words: int) -> Directive:
