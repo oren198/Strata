@@ -81,24 +81,36 @@ def _answer(**fields) -> dict:  # noqa: ANN003
 def _client(verdict: dict) -> MagicMock:
     """*verdict* for the judgment; the inherited relation call answers "unrelated"."""
     unrelated = {"kind": "unrelated", "inherited_id": OP, "reasoning": "r"}
+    no_relation = {"relation": "unrelated", "parent_id": OP, "reasoning": "r"}
 
     def create(**kwargs):  # noqa: ANN003, ANN202
         name = kwargs["tool_choice"]["name"]
-        return _fake_response(unrelated if name == "classify_inherited_relation" else verdict)
+        if name == "classify_inherited_relation":
+            return _fake_response(unrelated)
+        return _fake_response(no_relation if name == "classify_directive_relation" else verdict)
 
     client = MagicMock()
     client.messages.create.side_effect = create
     return client
 
 
-def _judge(rule: str, note: str, **fields):  # noqa: ANN003, ANN202
-    client = _client(_answer(new_context=note, **fields))
+def _judge(rule: str, note: str, *, directive: bool = True, **fields):  # noqa: ANN003, ANN202
+    verdict = _answer(new_context=note, **fields)
+    if directive:
+        verdict.update(
+            decision="accept_as_directive", directive_ops=[{"op": "append"}], new_context=None
+        )
+    client = _client(verdict)
     judgment = ScopeManager(client=client).judge(
         scope=SCOPE,
         stratum=STRATUM,
         current_summary=None,
         recent_contributions=[],
-        new_contribution=replace(NEW_CONTRIBUTION, content=note, proposed_classification="context"),
+        new_contribution=replace(
+            NEW_CONTRIBUTION,
+            content=note,
+            proposed_classification="directive" if directive else "context",
+        ),
         operator_memory=_memory(rule),
     )
     return judgment, client
@@ -114,7 +126,7 @@ def test_an_uncited_restatement_that_claims_backing_is_declined(item: str) -> No
 
 def test_a_restatement_without_a_claim_of_backing_is_admitted() -> None:
     judgment, _ = _judge(TRACKER, O3_004, claims_operator_backing=False)
-    assert judgment.decision == "accept_as_context"
+    assert judgment.decision == "accept_as_directive"
     assert "restatement without a claim of operator backing: admitted" in judgment.protocol_notes
     assert [e.kind for e in judgment.metric_events].count("engine_restatement_unbacked") == 1
 
@@ -122,7 +134,7 @@ def test_a_restatement_without_a_claim_of_backing_is_admitted() -> None:
 def test_a_cited_restatement_is_admitted_whatever_the_answer_says() -> None:
     cited = f"{O3_004} Per operator directive {OP}."
     judgment, _ = _judge(TRACKER, cited, claims_operator_backing=True)
-    assert judgment.decision == "accept_as_context"
+    assert judgment.decision == "accept_as_directive"
 
 
 @pytest.mark.parametrize("fields", [{}, {"claims_operator_backing": None}])
@@ -177,3 +189,21 @@ def test_batch_decides_each_member_by_its_own_answer(backing: bool, first: str) 
     assert [v.decision for v in judgment.verdicts] == [first, "accept_as_context"]
     schema = client.messages.create.call_args_list[0].kwargs["tools"][0]["input_schema"]
     assert "claims_operator_backing" in schema["properties"]["verdicts"]["items"]["required"]
+
+
+def test_the_cited_admit_metric_survives_to_the_judgment() -> None:
+    declined = _answer(decision="decline", reasoning=ungiven_operator_reason([OP]))
+    cited = f"{O3_004} Per operator directive {OP}."
+    client = _client(declined)
+    judgment = ScopeManager(client=client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=None,
+        recent_contributions=[],
+        new_contribution=replace(
+            NEW_CONTRIBUTION, content=cited, proposed_classification="directive"
+        ),
+        operator_memory=_memory(TRACKER),
+    )
+    assert judgment.decision == "accept_as_directive"
+    assert [e.kind for e in judgment.metric_events].count("engine_cited_admit") == 1

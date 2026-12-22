@@ -3042,6 +3042,7 @@ class _AmendmentJudgment(BaseModel):
     removed_reasons: dict[str, str] = Field(default_factory=dict)
     """1.25 B3: ``{line_id: reason}`` of the verdict's ``remove`` ops."""
     restates_operator: list[str] = Field(default_factory=list)
+    claims_operator_backing: bool | None = None
     """1.25 B4: operator directives the judge says the contribution restates."""
     replaces: list[str] | None = None
     """1.25 B4: directives the judge says it contradicts or replaces; ``None`` when not asked."""
@@ -4433,6 +4434,7 @@ class BatchVerdict(BaseModel):
     """Brief explanation of THIS contribution's verdict."""
 
     restates_operator: list[str] = Field(default_factory=list)
+    claims_operator_backing: bool | None = None
     replaces: list[str] | None = None
 
     judge_failure: bool = False
@@ -6018,6 +6020,9 @@ def _uncited_restatements(
     ]
 
 
+_UNBACKED_NOTE = "restatement without a claim of operator backing: admitted"
+
+
 def _cited_admit_note(ids: Sequence[str]) -> str:
     return f"admitted by the engine: cited restatement of {', '.join(ids)}"
 
@@ -6117,7 +6122,17 @@ def _apply_answers(
         uncited = _uncited_restatements(
             judgment.restates_operator, operator_ids, contribution, prior
         )
-        if uncited:
+        if uncited and judgment.claims_operator_backing is False:
+            judgment = judgment.model_copy(
+                update={
+                    "protocol_notes": [*judgment.protocol_notes, _UNBACKED_NOTE],
+                    "metric_events": [
+                        *judgment.metric_events,
+                        _metrics.MetricEvent("engine_restatement_unbacked", scope_id=scope.id),
+                    ],
+                }
+            )
+        elif uncited:
             return _declined_by_answer(judgment, ungiven_operator_reason(uncited))
     unnamed = _replaced_unnamed(judgment.replaces, contribution, own)
     if unnamed:
@@ -6183,7 +6198,12 @@ def _apply_batch_answers(
         reason = None
         if verdict_admits(v.decision):
             uncited = _uncited_restatements(v.restates_operator, operator_ids, member, prior)
-            if uncited:
+            if uncited and v.claims_operator_backing is False:
+                notes.append(f"{member.id}: {_UNBACKED_NOTE}")
+                events.append(
+                    _metrics.MetricEvent("engine_restatement_unbacked", scope_id=scope.id)
+                )
+            elif uncited:
                 reason = ungiven_operator_reason(uncited)
         unnamed = _replaced_unnamed(v.replaces, member, own)
         if unnamed:
@@ -12597,7 +12617,9 @@ class ScopeManager:
         if len({c.contributor.session_id for c in contributions.values()}) > 1:
             session = None
         requester = {cid: c.contributor.scope_id for cid, c in contributions.items()}
-        events = _metrics.counter_events(
+        # the rows the engine rules already put on the judgment are kept
+        events = list(judgment.metric_events)
+        events += _metrics.counter_events(
             before, _metrics.counter_snapshot(self), scope_id=scope.id, session_id=session
         )
         events += _metrics.rule_change_events(
