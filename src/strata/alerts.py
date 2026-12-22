@@ -44,6 +44,7 @@ OVER_BUDGET_AFTER_REASK = "over_budget_after_reask"
 DAILY_TOKEN_CAP = "daily_token_cap"
 CONDENSE_PARTIAL_STREAK = "condense_partial_streak"
 REVIEW_FINDINGS = "review_findings"
+AUTOMATION_INVALID = "automation_invalid"  # 1.25 A3: fleet.yaml automation is not a level
 
 _COLUMNS = (
     "id, scope_id, trigger, first_seen, last_seen, count, detail_json, state, closed_at, ack_reason"
@@ -83,6 +84,11 @@ def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
         )
     if trigger == DAILY_TOKEN_CAP:
         return f"{who}: the daily token cap was reached ({detail.get('used')}/{detail.get('cap')})."
+    if trigger == AUTOMATION_INVALID:
+        return (
+            f"{who}: fleet.yaml automation is {detail.get('value', '?')!r}, which is not one of "
+            "auto, supervised, manual. The fleet runs as 'auto' (nothing is held). Fix the value."
+        )
     if trigger == REVIEW_FINDINGS:
         return f"{who}: the last review pass found {detail.get('findings', '?')} problem(s)."
     if trigger == CONDENSE_PARTIAL_STREAK:
@@ -445,7 +451,8 @@ def evaluate_time_triggers(
     now = now or _now()
     conn = store._conn  # noqa: SLF001
     hours = _settings.read(cfg, _settings.ALERT_NO_SUCCESS_HOURS)
-    in_fleet = _health.fleet_scope_ids(fleet)
+    loaded = _health.load_fleet(fleet)
+    in_fleet = _health.fleet_scope_ids(loaded) if loaded is not None else None
     waiting: dict[str, dict[str, Any]] = {}
     for row in _judge_queue(conn, scope_ids=in_fleet):
         entry = waiting.setdefault(
@@ -478,6 +485,11 @@ def evaluate_time_triggers(
             continue
         gone = in_fleet is not None and scope_id not in in_fleet
         _close_conn(conn, scope_id, NO_SUCCESS_HOURS, reason="scope not in fleet" if gone else None)
+    typo = getattr(loaded, "automation_invalid", None) if loaded is not None else None
+    if typo:
+        raise_alert(store, None, AUTOMATION_INVALID, {"value": typo}, config_path=cfg)
+    elif loaded is not None:
+        _close_conn(conn, None, AUTOMATION_INVALID)
     day = now.strftime("%Y-%m-%d")
     hit = conn.execute(
         "SELECT 1 FROM metrics_events WHERE kind = ? AND at >= ? LIMIT 1",

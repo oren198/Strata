@@ -30,8 +30,9 @@ _logger = logging.getLogger(__name__)
 #: :data:`COUNTER_DICTS`), e.g. ``admit_counts.batch_member_nothing_stored``.
 INHERITED_DIRECTIVE_WORDS = "inherited_directive_words"
 ECHO_DECLINE = "echo_decline"
-RESTORE_REFUSED_NEEDS_OPERATOR = "restore_refused_needs_operator"
+RESTORE_REFUSED_NEEDS_OPERATOR = "restore_refused_needs_operator"  # deprecated: no longer written
 DELTA_READ_SERVED = "delta_read_served"  # 1.25 A2: metrics only, never read to decide a send
+RESTORE_HELD = "restore_held"  # 1.25 A3: a session's restore filed for the operator
 D14_REASON_NORMALISED = "d14_reason_normalised"
 D14_REASON_UNRESOLVED = "d14_reason_unresolved"
 JUDGE_PROPOSAL = "judge_proposal"

@@ -315,15 +315,20 @@ def apply_retire_effects(
 # -- restore a retired directive (slice 4) ---------------------------------------------------
 
 
+#: ``retirements.retired_by`` values that make a restore the operator's: the operator's own retire
+#: and a session's retire the operator approved (1.25 A3).
+OPERATOR_PROVENANCE = ("operator", "operator-approved")
+
+
 class RestoreNotAuthority(PermissionError):  # noqa: N818 — the named refusal is the contract
     """A restore by anyone but the issuing scope's bound session (or the operator). Nothing was
     written."""
 
 
-class RestoreNeedsOperator(PermissionError):  # noqa: N818 — the named refusal is the contract
-    """Under a non-auto automation level a scope session may not restore a rule itself (ADR 0020
-    D8); the operator's door does. Nothing was written to the summary, the events or the
-    retirements; the refusal is a ``restore_refused_needs_operator`` metric row."""
+class RestoreNeedsOperator(PermissionError):  # noqa: N818 — the named refusal was the contract
+    """Deprecated since 1.25: kept importable so old callers do not break; the engine no longer
+    raises it. Under a non-auto automation level a scope session's restore is HELD for the
+    operator (a ``restore_requests`` row, see :class:`RestoreHeld`) instead of refused."""
 
 
 class RestoreRefused(ValueError):  # noqa: N818
@@ -337,6 +342,18 @@ class Restoration:
     scope_id: str
     retirement_id: str
     change_ids: list[str]
+    held: bool = False
+
+
+@dataclass(frozen=True)
+class RestoreHeld:
+    """A restore under ``supervised`` / ``manual``: filed for the operator, nothing changed yet."""
+
+    directive_id: str
+    scope_id: str
+    request_id: str
+    level: str
+    held: bool = True
 
 
 def _superseder_of(record_store: RecordStore, directive_id: str) -> str | None:
@@ -355,7 +372,7 @@ def restore_directive(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
-) -> Restoration:
+) -> Restoration | RestoreHeld:
     """Restore a retired directive to its scope, under its ORIGINAL id and bytes.
 
     The authority's act: only a session bound to the scope that issued the directive may make it
@@ -383,25 +400,35 @@ def restore_directive(
             f"{directive_id}, may restore it (got a session of {actor.scope_id!r})."
         )
     door = f"strata operator restore-directive {retirement.scope_id} {directive_id}"
-    if retirement.retired_by == "operator":
-        # The operator retired it (the only operator provenance on a retirement row): only the
+    if retirement.retired_by in OPERATOR_PROVENANCE:
+        # The operator retired it, or approved the retire a session asked for (1.25): only the
         # operator may undo that, at every level.
         raise RestoreNotAuthority(
-            f"RestoreNotAuthority: the operator retired {directive_id}; only the operator "
-            f"restores it: {door}"
+            f"RestoreNotAuthority: the operator retired {directive_id} (or approved its retire); "
+            f"only the operator restores it: {door}"
         )
     level = fleet.effective_automation(retirement.scope_id)
     if level != "auto":
+        # 1.25: the restore WAITS for the operator (a held request, as a session's retire does).
         from strata import memory_settings, metrics  # noqa: PLC0415
 
+        if not reason or not reason.strip():
+            raise ValueError("A restore needs a reason of at least one sentence.")
+        request = record_store.append_restore_request(
+            scope_id=retirement.scope_id,
+            directive_id=directive_id,
+            reason=reason.strip(),
+            actor_session_id=actor.session_id,
+        )
         record_store.record_metric_events(
             [
                 metrics.MetricEvent(
-                    metrics.RESTORE_REFUSED_NEEDS_OPERATOR,
+                    metrics.RESTORE_HELD,
                     scope_id=retirement.scope_id,
                     session_id=actor.session_id,
                     detail={
                         "directive_id": directive_id,
+                        "request_id": request.id,
                         "session_id": actor.session_id,
                         "level": level,
                     },
@@ -411,8 +438,11 @@ def restore_directive(
                 memory_settings.project_config_path(), memory_settings.METRICS_RETENTION_DAYS
             ),
         )
-        raise RestoreNeedsOperator(
-            f"RestoreNeedsOperator: under {level}, a restore is the operator's: {door}"
+        return RestoreHeld(
+            directive_id=directive_id,
+            scope_id=retirement.scope_id,
+            request_id=request.id,
+            level=level,
         )
     return restore_locked(
         retirement.scope_id,

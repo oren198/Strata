@@ -101,7 +101,7 @@ def test_a_held_restore_is_on_the_review_list_and_the_scopes_pending_list(world)
     held = _held(world)
     items = review.list_held(record_store=world[1], scope_id="g_org").items
     (item,) = [i for i in items if i.id == held.request_id]
-    assert item.kind == "restore_request" and "c_suite" in item.text
+    assert item.kind == "restore_request" and "c_suite" in item.summary
     listed = pending.build_pending(
         world[1], "g_org", session_id="s_org", config_path=None, directive_content={}
     )

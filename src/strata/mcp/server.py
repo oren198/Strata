@@ -2985,6 +2985,11 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
     readers the retirement told get a ``directive_restored`` notice. This tool takes no scope
     and no actor: both come from the session binding.
 
+    Under ``supervised`` / ``manual`` automation (or ``human_review``) the restore WAITS for the
+    operator: the answer is ``restored: false``, ``held: true`` and a ``request_id``, and the
+    directive stays retired until it is approved. A directive the operator retired, or whose
+    retire the operator approved, is refused: only the operator restores it.
+
     Args:
         directive_id: The id of the retired directive.
         reason: Why it is restored.
@@ -3014,6 +3019,18 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
         )
     except (RestoreNotAuthority, RestoreNeedsOperator, RestoreRefused, ValueError) as exc:
         raise RuntimeError(str(exc)) from exc
+    if getattr(done, "held", False):
+        return {
+            "directive_id": done.directive_id,
+            "scope_id": done.scope_id,
+            "restored": False,
+            "held": True,
+            "request_id": done.request_id,
+            "message": (
+                f"Under {done.level} a restore waits for the operator: request {done.request_id} "
+                f"is filed. {done.directive_id} stays retired until it is approved."
+            ),
+        }
     return {
         "directive_id": done.directive_id,
         "scope_id": done.scope_id,
