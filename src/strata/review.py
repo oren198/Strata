@@ -643,6 +643,7 @@ def _approve_judgment(
                 removals=[(d, contribution.id) for d in payload.removed_directive_ids],
                 withdraw_reasoning=payload.reasoning,
                 judged_contribution_ids=[contribution.id],
+                removed_by="operator",
             )
         record_store.set_judgment_disposition(item_id, APPROVED)
         _record_rule_changes(
@@ -822,6 +823,7 @@ def approve_held_condense(
                 "the engine will retry with a fresh condense."
             )
         write_condensed_context(
+            removed_by="operator",
             scope=scope,
             current=current,
             new_context=held.new_context,

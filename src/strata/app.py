@@ -83,6 +83,7 @@ import json
 import logging
 import os
 import pathlib
+import secrets
 import sqlite3
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequence
@@ -118,6 +119,9 @@ from strata.condense import notice_lines as _condense_notice_lines
 from strata.condense import parse_answer as parse_condense_answer
 from strata.condense import target_words as _condense_target
 from strata.console_marks import TOKEN_VERIFIED_KEY
+from strata.context_ops import PLAN_KEY as _PLAN_KEY
+from strata.context_ops import REMOVED_KEY as _REMOVED_KEY
+from strata.context_ops import lines_for
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
@@ -787,6 +791,9 @@ class _AnyJudge:
     def judge_batch(self, **kwargs: Any) -> Any:
         return self._call("judge_batch", kwargs)
 
+    def condense(self, **kwargs: Any) -> Any:
+        return self._call("condense", kwargs)
+
     def _call(self, name: str, kwargs: dict) -> Any:
         method = getattr(self._judge, name)
         if "context_lines" in kwargs and not _takes_kwarg(method, "context_lines"):
@@ -862,7 +869,9 @@ def _record_lineage(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
-) -> None:
+    removed_by: str = "judge",
+    ref: str | None = None,
+) -> list[dict]:
     """After a summary write: record the context's lineage and the order check, one
     `condensation_order_checks` row per write that changed the context (measured or not)."""
     allowed = {c.id for c in record_store.list_accepted_context_contributions(scope_id=scope.id)}
@@ -914,11 +923,23 @@ def _record_lineage(
         ),
         record_store=record_store,
     )
+    if previous_summary is not None:  # the rows the drops are measured against
+        record_store.sync_context_lines(
+            scope.id, previous_summary.version, previous_summary.context
+        )
+    record_store.sync_context_lines(scope.id, written.version, written.context)
     if plan:
-        record_store.sync_context_lines(scope.id, written.version, written.context)
         record_store.apply_context_plan(scope.id, written.version, plan)
     if events:
         record_store.record_metric_events(events, retention_days=_retention_days())
+    return record_store.settle_line_drops(
+        scope.id,
+        written.version,
+        removed_by=removed_by,
+        ref=ref or ", ".join(judged_contribution_ids) or None,
+        previous_version=previous_summary.version if previous_summary else None,
+        reasons=getattr(judgment, "removed_reasons", None),
+    )
 
 
 def _context_line_rows(
@@ -1558,12 +1579,14 @@ def _condense_first(
             summary_max_words,
             _memory_settings.read(config_path, _memory_settings.CONDENSE_TARGET_RATIO),
         )
+        shown = lines_for(current.context, _context_line_rows(scope.id, current, record_store))
         message = _condense_input(
             old,
             summary_max_words,
             [(i, by_id[i].content) for i in note_ids],
             {e.line: e.sources for e in stored or []},
             target,
+            line_ids=[x.line_id for x in shown if x.text.strip()],
         )
 
         def foreign(note_id: str) -> bool:
@@ -1602,7 +1625,8 @@ def _condense_first(
                 [],
             )
         try:
-            answer = condense(
+            answer = _AnyJudge(scope_manager).condense(
+                context_lines=shown,
                 user_message=message,
                 budget=summary_max_words,
                 required_lines=required,
@@ -1747,6 +1771,8 @@ def _condense_first(
         dropped=parsed.dropped,
         lineage_warnings=parsed.warnings,
         partial=parsed.partial,
+        plan=answer.get(_PLAN_KEY),
+        removed_reasons=answer.get(_REMOVED_KEY),
         judged=ids,
         fleet=fleet,
         record_store=record_store,
@@ -1792,6 +1818,10 @@ def write_condensed_context(
     summary_max_words: int,
     lineage_warnings: Sequence[str] = (),
     partial: bool = False,
+    plan: list[dict] | None = None,
+    removed_reasons: Mapping[str, str] | None = None,
+    removed_by: str = "condense",
+    fallback: bool = False,
 ) -> ScopeSummary:
     """Write a condensed context as its own summary write (directives untouched), with its
     lineage, drop rows and a record note. Shared by the engine's condense and the operator's
@@ -1806,33 +1836,33 @@ def write_condensed_context(
     )
     assert new_summary.directives == current.directives  # noqa: S101 — directives untouched
     written = summary_store.write(scope.id, new_summary)
-    _record_context_rows(
-        record_store,
-        scope.id,
-        current,
-        written,
-        summary_max_words,
-        condense_dropped=list(dict.fromkeys([*dropped, *mechanical])),
-        lineage_warnings=list(lineage_warnings),
-        partial=partial,
-    )
+    call_id = f"cnd_{secrets.token_hex(8)}"
     try:
-        _record_lineage(
+        rows = _record_lineage(
             scope=scope,
             previous_summary=current,
             written=written,
-            judgment=SimpleNamespace(context_lineage=list(raw_lineage), lineage_offered=True),  # type: ignore[arg-type]
+            judgment=SimpleNamespace(  # type: ignore[arg-type]
+                context_lineage=list(raw_lineage),
+                lineage_offered=True,
+                context_plan=plan,
+                removed_reasons=removed_reasons,
+                new_context_fallback=fallback,
+            ),
             judged_contribution_ids=[],
             fleet=fleet,
             record_store=record_store,
             summary_store=summary_store,
+            removed_by=removed_by,
+            ref=call_id,
         )
+        dropped = _condense_dropped_ids(record_store, scope.id, written, rows, dropped, mechanical)
         record_store.append_condensation_drops(
             scope_id=scope.id,
             summary_version=written.version,
             budget=summary_max_words,
             drops=_condense_drop_rows(
-                list(dict.fromkeys([*dropped, *mechanical])),
+                dropped,
                 candidates=candidates,
                 words_before=old_words,
                 words_after=new_words,
@@ -1843,6 +1873,16 @@ def write_condensed_context(
         )
     except Exception:
         _logger.exception("condense lineage or drop rows failed for scope %r", scope.id)
+    _record_context_rows(
+        record_store,
+        scope.id,
+        current,
+        written,
+        summary_max_words,
+        condense_dropped=dropped,
+        lineage_warnings=list(lineage_warnings),
+        partial=partial,
+    )
     _record_condense_note(
         record_store,
         scope_id=scope.id,
@@ -1850,8 +1890,38 @@ def write_condensed_context(
         new_words=new_words,
         dropped=dropped,
         judged=judged,
+        call_id=call_id,
     )
     return written
+
+
+def _condense_dropped_ids(
+    record_store: RecordStore,
+    scope_id: str,
+    written: ScopeSummary,
+    rows: Sequence[Mapping],
+    listed: Sequence[str],
+    mechanical: Sequence[str],
+) -> list[str]:
+    """The notes a condense dropped. The line rows are the authority: a note on a removed or
+    replaced line and on no line now. Where a removed line's sources were never known the rows
+    cannot tell, so the condenser's list and the verbatim-text check are kept beside them."""
+    standing = {
+        i
+        for line in record_store.context_lines_at(scope_id, written.version)
+        for i in line.rests_on
+    }
+    from_rows = [i for row in rows for i in row["dropped_ids"] if i not in standing]
+    if any(not row["rests_on"] or UNKNOWN_SOURCE in row["rests_on"] for row in rows) or not rows:
+        return list(dict.fromkeys([*from_rows, *listed, *mechanical]))
+    if set(from_rows) != set(listed):
+        _logger.warning(
+            "condense for scope %r: dropped_note_ids %s disagrees with the line rows %s",
+            scope_id,
+            sorted(listed),
+            sorted(set(from_rows)),
+        )
+    return list(dict.fromkeys(from_rows))
 
 
 def _condense_input(
@@ -1860,9 +1930,15 @@ def _condense_input(
     notes: Sequence[tuple[str, str]],
     line_sources: Mapping[int, Sequence[str]],
     target: int | None = None,
+    line_ids: Sequence[str] = (),
 ) -> str:
     return build_condense_message(
-        context=context, budget=budget, notes=notes, line_sources=line_sources, target=target
+        context=context,
+        budget=budget,
+        notes=notes,
+        line_sources=line_sources,
+        target=target,
+        line_ids=line_ids,
     )
 
 
@@ -1874,6 +1950,7 @@ def _record_condense_note(
     new_words: int,
     dropped: Sequence[str],
     judged: Sequence[str],
+    call_id: str,
 ) -> None:
     """The record's own line for a condense: an engine note (renders as ``note``, never pending)."""
     try:
@@ -1881,7 +1958,8 @@ def _record_condense_note(
             scope_id=scope_id,
             content=(
                 f"[Condensed the context from {old_words} to {new_words} words before judging "
-                f"{', '.join(judged)}. Notes dropped: {', '.join(dropped) if dropped else 'none'}.]"
+                f"{', '.join(judged)}. Notes dropped: {', '.join(dropped) if dropped else 'none'}. "
+                f"Call {call_id}.]"
             ),
             proposed_classification="context",
             subject=ENGINE_NOTE_SUBJECT,
@@ -2365,6 +2443,7 @@ def _judge_and_record(
         # the implicit binding ADR 0011 D3 leaves exactly as it was.
         _write_amendment(
             judgment,
+            removed_by="refresh" if mode == "input_change_refresh" else "judge",
             scope=scope,
             fleet=fleet,
             record_store=record_store,
@@ -2434,6 +2513,7 @@ def _write_amendment(
     withdraw_correcting_after: str | None = None,
     withdraw_corrected_claim_content: str | None = None,
     withdraw_correcting_claim_id: str | None = None,
+    removed_by: str = "judge",
     scope_manager: ScopeManager | None = None,
 ) -> None:
     """Write an accepted amendment's summary and everything that follows from it.
@@ -2553,6 +2633,7 @@ def _write_amendment(
                 fleet=fleet,
                 record_store=record_store,
                 summary_store=summary_store,
+                removed_by=removed_by,
             )
         except Exception:
             _logger.exception("condensation lineage write failed for scope %r", scope.id)
@@ -3509,6 +3590,7 @@ def _judge_batch_and_record(
         )
         _write_amendment(
             amend,
+            removed_by="refresh" if mode == "input_change_refresh" else "judge",
             scope=scope,
             fleet=fleet,
             record_store=record_store,

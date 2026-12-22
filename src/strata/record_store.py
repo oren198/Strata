@@ -64,6 +64,7 @@ import sqlite3
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -345,6 +346,10 @@ class HeldJudgment:
 
 #: ``rests_on`` of a line whose sources are not known (1.25 B1); never invented
 UNKNOWN_SOURCE = "unknown"
+
+
+def _known(rests_on: Sequence[str]) -> list[str]:
+    return [i for i in rests_on if i != UNKNOWN_SOURCE]
 
 
 @dataclass(frozen=True)
@@ -2349,6 +2354,102 @@ class RecordStore:
                     (line_id, json.dumps(line["rests_on"]), scope_id, version, row.position),
                 )
 
+    def _insert_line_drop(
+        self,
+        scope_id: str,
+        version: int,
+        line: ContextLine,
+        dropped_ids: Sequence[str],
+    ) -> None:
+        self._conn.execute(
+            "INSERT OR IGNORE INTO context_line_drops (id, scope_id, line_id, text, rests_on, "
+            "dropped_ids, version, removed_by, ref, reason, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'rewrite', NULL, NULL, ?)",
+            (
+                f"ld_{secrets.token_hex(8)}",
+                scope_id,
+                line.line_id,
+                line.text,
+                json.dumps(line.rests_on),
+                json.dumps(list(dropped_ids)),
+                version,
+                datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
+            ),
+        )
+
+    def settle_line_drops(
+        self,
+        scope_id: str,
+        version: int,
+        *,
+        removed_by: str,
+        ref: str | None,
+        previous_version: int | None = None,
+        reasons: Mapping[str, str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Finish the drop rows of *version* once the verdict's ids and sources are applied: a
+        row whose line is still there is a replace (it keeps only the sources the line stopped
+        carrying, and goes away if none), and every row learns who removed it and why. Returns
+        the rows of the version."""
+        current = {line.line_id: line for line in self.context_lines_at(scope_id, version)}
+        with self._own_or_nested_transaction():
+            # a line that stayed under its own text but stopped carrying a source
+            for old in (
+                []
+                if previous_version is None
+                else self.context_lines_at(scope_id, previous_version)
+            ):
+                line = current.get(old.line_id)
+                lost = (
+                    []
+                    if line is None
+                    else [i for i in _known(old.rests_on) if i not in line.rests_on]
+                )
+                if lost:
+                    self._insert_line_drop(scope_id, version, old, lost)
+            for row in self.list_context_line_drops(scope_id=scope_id, version=version):
+                line = current.get(row["line_id"])
+                reason = (reasons or {}).get(row["line_id"]) or row["reason"]
+                dropped = row["dropped_ids"]
+                if line is not None:
+                    dropped = [i for i in dropped if i not in line.rests_on]
+                    if not dropped:
+                        self._conn.execute(
+                            "DELETE FROM context_line_drops WHERE id = ?", (row["id"],)
+                        )
+                        continue
+                    reason = "replaced"
+                self._conn.execute(
+                    "UPDATE context_line_drops SET removed_by = ?, ref = ?, reason = ?, "
+                    "dropped_ids = ? WHERE id = ?",
+                    (removed_by, ref, reason, json.dumps(dropped), row["id"]),
+                )
+        return self.list_context_line_drops(scope_id=scope_id, version=version)
+
+    def list_context_line_drops(
+        self, *, scope_id: str, version: int | None = None
+    ) -> list[dict[str, Any]]:
+        """The scope's context-line drop rows, oldest first."""
+        sql = (
+            "SELECT id, line_id, text, rests_on, dropped_ids, version, removed_by, ref, reason, "
+            "created_at FROM context_line_drops WHERE scope_id = ?"
+        )
+        params: list[Any] = [scope_id]
+        if version is not None:
+            sql += " AND version = ?"
+            params.append(version)
+        keys = (
+            "id", "line_id", "text", "rests_on", "dropped_ids", "version", "removed_by", "ref",
+            "reason", "created_at",
+        )  # fmt: skip
+        out = []
+        for row in self._conn.execute(sql + " ORDER BY version, rowid", params):
+            item = dict(zip(keys, row, strict=True))
+            item["rests_on"] = json.loads(item["rests_on"])
+            item["dropped_ids"] = json.loads(item["dropped_ids"])
+            out.append(item)
+        return out
+
     def admitted_versions(self, scope_id: str) -> dict[str, int | None]:
         """``{contribution_id: summary version its verdict produced}`` for the scope."""
         return dict(
@@ -2402,6 +2503,15 @@ class RecordStore:
         transaction, idempotent: a second call for the same text changes nothing. With *keep*,
         only the newest *keep* versions stay (the current one always does)."""
         texts = context.split("\n") if context else []
+        # an emptied context keeps one blank row, so the lines before it are not read as current
+        if (
+            not texts
+            and self._conn.execute(
+                "SELECT 1 FROM context_lines WHERE scope_id = ? AND version <= ?",
+                (scope_id, version),
+            ).fetchone()
+        ):
+            texts = [""]
         have = self.context_lines_at(scope_id, version)
         if [line.text for line in have] == texts and keep is None:
             return have
@@ -2416,9 +2526,10 @@ class RecordStore:
                 ).fetchone()
                 pool: dict[str, list[ContextLine]] = {}
                 # a same-version rewrite (a hand edit) keeps ids from the rows it replaces
-                for line in have or (
+                base = have or (
                     [] if previous is None else self.context_lines_at(scope_id, previous)
-                ):
+                )
+                for line in base:
                     pool.setdefault(line.text, []).append(line)
                 lineage = self.context_lineage_for(scope_id, context_hash(context))
                 sources = {entry.line: list(entry.sources) for entry in lineage or []}
@@ -2442,6 +2553,10 @@ class RecordStore:
                         "line_id, text, rests_on, since_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (scope_id, version, position, line_id, text, json.dumps(rests_on), since),
                     )
+                kept = {line.line_id for line in self.context_lines_at(scope_id, version)}
+                for line in base:
+                    if line.line_id not in kept and line.text.strip():
+                        self._insert_line_drop(scope_id, version, line, _known(line.rests_on))
             if keep is not None:
                 self._conn.execute(
                     "DELETE FROM context_lines WHERE scope_id = ? AND (version > ? OR version "

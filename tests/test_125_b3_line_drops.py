@@ -197,7 +197,6 @@ def _condense(world: World, make_ops) -> tuple:  # noqa: ANN001
     judge.manager.config_path.write_text("[memory]\ncondense_enabled = true\n", encoding="utf-8")
     _condense_first(
         scope=world.fleet.get_scope(SCOPE),
-        current=world.summaries.read(SCOPE),
         fleet=world.fleet,
         record_store=world.store,
         summary_store=world.summaries,
@@ -230,7 +229,7 @@ def test_condense_is_applied_as_ops_and_writes_rows(world: World) -> None:
     assert after.context == "alpha alpha alpha alpha" and _line(world, after.context) == keep
     (row,) = _drops(world)
     assert (row["removed_by"], row["reason"], row["dropped_ids"]) == ("condense", "stale", [b])
-    assert re.fullmatch(r"cd_[0-9a-f]+", row["ref"])
+    assert re.fullmatch(r"cnd_[0-9a-f]+", row["ref"])
     assert any(
         row["ref"] in c.content for c in world.store.page_record(scope_id=SCOPE).contributions
     )
@@ -305,7 +304,6 @@ def test_a_condenser_without_context_lines_is_called_as_before(world: World) -> 
     old = Old()
     _condense_first(
         scope=world.fleet.get_scope(SCOPE),
-        current=world.summaries.read(SCOPE),
         fleet=world.fleet,
         record_store=world.store,
         summary_store=world.summaries,
