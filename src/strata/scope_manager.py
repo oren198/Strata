@@ -3697,7 +3697,7 @@ def _cited_decline_ids(
     # found nothing to check. When EVERY id the reason names is not a rendered operator directive,
     # key the re-ask on the ids the CONTRIBUTION itself cites, provided it cites at least as many
     # as the reason names. A reason naming a rendered id, or more ids than the note cites, stands.
-    named = _D14_SHAPE_RE.findall(reasoning or "")
+    named = ids
     if named and not any(operator_id in rendered_ids for operator_id in named):
         cited = [
             operator_id
@@ -6031,6 +6031,7 @@ def _uncited_restatements(
     ]
 
 
+_REFINES_NOT_RESCUED_NOTE = "relation re-check said refines; a decline is not rescued on refines"
 _UNBACKED_NOTE = "restatement without a claim of operator backing: admitted"
 
 
@@ -14831,6 +14832,24 @@ class ScopeManager:
                 relation if isinstance(relation, str) else None,
                 parent_id if isinstance(parent_id, str) else None,
                 result,
+            )
+
+        if relation == "refines":
+            # dev gate 2b: on the recorded live calls "refines" admitted exceptions (j1h-028,
+            # j1h-020), so it overturns nothing
+            return _noted(
+                first.model_copy(
+                    update={
+                        "protocol_notes": [*first.protocol_notes, _REFINES_NOT_RESCUED_NOTE],
+                        "metric_events": [
+                            *first.metric_events,
+                            _metrics.MetricEvent("engine_refines_not_rescued", scope_id=scope.id),
+                        ],
+                    }
+                ),
+                relation,
+                parent_id,
+                "declined (not rescued on refines)",
             )
 
         assert classification is not None  # noqa: S101 — ok=True always carries one
