@@ -770,19 +770,33 @@ def _takes_kwarg(method: object, name: str) -> bool:
     return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 
-def _call_optional(method: Callable, optional: Mapping[str, Any], /, **kwargs: Any) -> Any:
-    """``method(**kwargs)``, plus the *optional* keywords the judge object takes (1.25 B2).
+class _AnyJudge:
+    """The judge object, calling it without ``context_lines`` when it can't take it (1.25 B2).
 
     A judge object may be a stand-in or a user's wrapper with an older signature: it is then
     called exactly as before. A wrapper that takes ``**kwargs`` and forwards them to an older
-    judge says so only by raising, so that one call is repeated without them."""
-    extra = {k: v for k, v in optional.items() if _takes_kwarg(method, k)}
-    try:
-        return method(**kwargs, **extra)
-    except TypeError as exc:
-        if not any(f"unexpected keyword argument '{k}'" in str(exc) for k in extra):
-            raise
-        return method(**kwargs)
+    judge says so only by raising, so that one call is repeated without it."""
+
+    def __init__(self, judge: object) -> None:
+        self._judge = judge
+
+    def judge(self, **kwargs: Any) -> Any:
+        return self._call("judge", kwargs)
+
+    def judge_batch(self, **kwargs: Any) -> Any:
+        return self._call("judge_batch", kwargs)
+
+    def _call(self, name: str, kwargs: dict) -> Any:
+        method = getattr(self._judge, name)
+        if "context_lines" in kwargs and not _takes_kwarg(method, "context_lines"):
+            del kwargs["context_lines"]
+        try:
+            return method(**kwargs)
+        except TypeError as exc:
+            if "context_lines" not in kwargs or "'context_lines'" not in str(exc):
+                raise
+            del kwargs["context_lines"]
+            return method(**kwargs)
 
 
 def _context_item_facts(
@@ -2025,7 +2039,8 @@ def _judge_and_record(
     if examined_context:
         judge_kwargs["examined_context"] = examined_context
     rows = _context_line_rows(scope.id, inputs.current_summary, record_store)
-    line_kwargs = {"context_lines": rows} if rows else {}
+    if rows:
+        judge_kwargs["context_lines"] = rows
     # v1.20: the stored lineage of the current context, shown only on a call that is offered the
     # lineage block (context near its budget). The kwarg appears only then.
     if inputs.current_summary is not None and lineage_offered(
@@ -2053,9 +2068,7 @@ def _judge_and_record(
     try:
         if condense_failure is not None:
             raise condense_failure
-        judgment: ScopeManagerJudgment = _call_optional(
-            scope_manager.judge,
-            line_kwargs,
+        judgment: ScopeManagerJudgment = _AnyJudge(scope_manager).judge(
             scope=scope,
             stratum=stratum,
             ancestor_directives=inputs.ancestor_directives,
@@ -3318,7 +3331,8 @@ def _judge_batch_and_record(
     if examined_context:
         batch_judge_kwargs["examined_context"] = examined_context
     rows = _context_line_rows(scope.id, inputs.current_summary, record_store)
-    line_kwargs = {"context_lines": rows} if rows else {}
+    if rows:
+        batch_judge_kwargs["context_lines"] = rows
     if inputs.current_summary is not None and lineage_offered(
         inputs.current_summary.context, summary_max_words, mode=mode
     ):
@@ -3346,9 +3360,7 @@ def _judge_batch_and_record(
     try:
         if condense_failure is not None:
             raise condense_failure
-        batch: ScopeManagerBatchJudgment = _call_optional(
-            scope_manager.judge_batch,
-            line_kwargs,
+        batch: ScopeManagerBatchJudgment = _AnyJudge(scope_manager).judge_batch(
             scope=scope,
             stratum=stratum,
             ancestor_directives=inputs.ancestor_directives,
