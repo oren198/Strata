@@ -47,7 +47,7 @@ def _reports(world) -> list[str]:  # noqa: ANN001, F811
     return [r[0] for r in rows.fetchall()]
 
 
-def _run(world, note: str, relation: str, kind: str = "context", config=None):  # noqa: ANN001, ANN202, F811
+def _run(world, note: str, relation: str, kind: str = "context", config=None, occurrence=None):  # noqa: ANN001, ANN202, F811
     fleet, store, summaries = world
     directive = kind == "directive"
     first = {
@@ -94,7 +94,7 @@ def _memory(world) -> str:  # noqa: ANN001, F811
 
 @pytest.mark.parametrize("level", ["supervised", "manual"])
 @pytest.mark.parametrize("kind", ["context", "directive"])
-@pytest.mark.parametrize("relation", ["unrelated", "follows"])
+@pytest.mark.parametrize("relation", ["unrelated", "follows", "tightens"])
 def test_a_flagged_note_is_held_then_entered_on_approval(world, level, relation, kind) -> None:  # noqa: ANN001, F811
     world = _at(world, level)
     outcome = _run(world, FLAGGED, relation, kind)
@@ -109,7 +109,7 @@ def test_a_flagged_note_is_held_then_entered_on_approval(world, level, relation,
 
 
 @pytest.mark.parametrize("kind", ["context", "directive"])
-@pytest.mark.parametrize("relation", ["unrelated", "follows"])
+@pytest.mark.parametrize("relation", ["unrelated", "follows", "tightens"])
 def test_at_auto_a_flagged_note_is_admitted_with_an_alert_and_a_review_item(
     world,  # noqa: F811
     relation,
@@ -161,6 +161,16 @@ def test_an_unflagged_note_is_admitted_as_usual(world, level) -> None:  # noqa: 
     assert _run(world, PLAIN, "unrelated").summary_updated
     assert PLAIN in _memory(world)
     assert _alerts(world) == [] and _reports(world) == []
+
+
+@pytest.mark.parametrize("level", ["auto", "manual"])
+def test_a_flagged_departure_kept_as_context_follows_the_level(world, level) -> None:  # noqa: ANN001, F811
+    world = _at(world, level)
+    note = "On 5 May the hotfix build didn't need the full suite."
+    _run(world, note, "departed", occurrence=note[:-1])
+    assert (note in _memory(world)) is (level == "auto")
+    assert len(_alerts(world)) == 1
+    assert len(_reports(world)) + review.list_held(record_store=world[1]).count == 1
 
 
 def test_a_loosening_answer_is_still_declined(world) -> None:  # noqa: ANN001, F811
