@@ -17,6 +17,8 @@ from tests.test_125_b2_context_ops import Judge, _admit, _seed, _text
 from tests.test_125_b2_context_ops import world as world  # noqa: PLC0414 — the fixture
 from tests.test_v124_2c_held import _hold, _kw
 from tests.test_v125_note_status import SCOPE, World
+from tests.v121_126_support import World as HeldWorld
+from tests.v121_126_support import directive_answer
 from tests.v124_2c_support import CondenseWorld
 
 
@@ -326,3 +328,27 @@ def test_an_approved_held_condense_is_recorded_as_operator(tmp_path: Path) -> No
     drops = w.rs.list_context_line_drops(scope_id=row.scope_id)
     assert drops and {d["removed_by"] for d in drops} == {"operator"}
     w.close()
+
+
+def test_an_approved_held_judgment_is_recorded_as_operator(tmp_path: Path) -> None:
+    w = HeldWorld(tmp_path, {"g_org": 1})
+    current = w.summaries.read("g_org")
+    w.summaries.write("g_org", current.model_copy(update={"context": "old line"}))
+    outcome = w.propose(
+        {**directive_answer([{"op": "append"}]), "new_context": "new line"},
+    )
+    review.approve(outcome.contribution_id, operator="oren", **w.kw())
+    (drop,) = w.store.list_context_line_drops(scope_id="g_org")
+    assert (drop["text"], drop["removed_by"]) == ("old line", "operator")
+    w.close()
+
+
+def test_an_emptied_context_leaves_no_old_line_current(world: World) -> None:
+    _add(world, "delta")
+    Judge(
+        world, _admit({"op": "remove", "line_id": _line(world, "delta"), "reason": "x"})
+    ).contribute("gone")
+    assert world.summaries.read(SCOPE).context == ""
+    assert [r for r in world.store.current_context_lines(SCOPE) if r.text.strip()] == []
+    Judge(world, _admit({"op": "add", "text": "e", "rests_on": []})).contribute("e")
+    assert len(_drops(world)) == 1
