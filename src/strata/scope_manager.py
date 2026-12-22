@@ -74,6 +74,7 @@ from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.forgetting import validate_ends
 from strata.lineage import (
     LineageLineView,
+    context_lines,
     lineage_offered,
 )
 from strata.operator import OperatorItem
@@ -2228,6 +2229,24 @@ def _call_lines(
     if lines is not None:
         return lines
     return context_ops.lines_for(current_summary.context if current_summary else None)
+
+
+def _lineage_still_true(
+    view: Sequence[LineageLineView] | None,
+    before: ScopeSummary | None,
+    after: ScopeSummary | None,
+) -> list[LineageLineView] | None:
+    """*view* numbers the lines of *before*'s context: keep the entries whose line reads the same
+    at the same number in *after*'s."""
+    if view is None or before is None:
+        return None
+    old = context_lines(before.context)
+    new = context_lines((after or before).context)
+    return [
+        v
+        for v in view
+        if v.line_no <= min(len(old), len(new)) and old[v.line_no - 1] == new[v.line_no - 1]
+    ]
 
 
 def _now_stored(judgment: ScopeManagerBatchJudgment, member_id: str) -> ScopeManagerBatchJudgment:
@@ -16495,6 +16514,7 @@ class ScopeManager:
             adopted_proposals=adopted_proposals,
             current_summary=current_summary,
             call_lines=_call_lines(lines, current_summary),
+            lineage_view=lineage_view,
             single={
                 "scope": scope,
                 "stratum": stratum,
@@ -16523,6 +16543,7 @@ class ScopeManager:
         adopted_proposals: Mapping[str, Contribution] | None,
         current_summary: ScopeSummary | None,
         call_lines: Sequence[context_ops.Line],
+        lineage_view: Sequence[LineageLineView] | None,
         single: Mapping[str, Any],
     ) -> ScopeManagerBatchJudgment:
         """ADR 0021 D6, the split: re-judge each LATER member of a batch conflict alone.
@@ -16570,6 +16591,9 @@ class ScopeManager:
                     new_contribution=contributions[member_id],
                     adopted_proposal=(adopted_proposals or {}).get(member_id),
                     context_lines=lines,
+                    lineage_view=_lineage_still_true(
+                        lineage_view, current_summary, judgment.new_summary
+                    ),
                 )
             except Exception as exc:  # noqa: BLE001 — the batch stands; the withheld op drops
                 member_notes.append(
