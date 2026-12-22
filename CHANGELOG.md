@@ -15,6 +15,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   that the citation is missing.
 - A note that cites the operator rule is admitted when the judge declines it only for a missing
   citation, also when the judge words that sentence differently.
+- New setting `[judge] hold_on_list_hit` (default false): a note the exception word lists flag
+  while the judge says it follows or is unrelated to a rule is held for the operator.
 - A note that restates an operator rule without citing it is declined only when the judge says it
   claims the operator's backing; a scope's own procedure for meeting the rule is admitted.
 - A declined note that the judge says replaces a rule your scope does not hold is no longer
