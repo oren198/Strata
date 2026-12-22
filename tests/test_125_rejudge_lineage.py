@@ -77,6 +77,6 @@ def test_the_re_judge_is_shown_the_lineage_of_the_unchanged_lines() -> None:
     )
     sent = client.messages.create.call_args_list[-1].kwargs["messages"][0]["content"]
     rejudge = sent if isinstance(sent, str) else "".join(p.get("text", "") for p in sent)
-    assert "[1] rests on c_note1" in rejudge and "[3] rests on c_note3" in rejudge
-    assert "[2] rests on no admitted note" in rejudge  # changed by the earlier member
-    assert "c_note2 (" not in rejudge
+    assert "alpha one  (rests on c_note1 (" in rejudge
+    assert "gamma three  (rests on c_note3 (" in rejudge
+    assert "c_note2" not in rejudge  # that line was changed by the earlier member
