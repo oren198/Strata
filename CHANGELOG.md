@@ -17,16 +17,19 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   that the citation is missing.
 - A note that cites the operator rule is admitted when the judge declines it only for a missing
   citation, also when the judge words that sentence differently.
-- The exception word lists decline nothing any more. When they flag a note the judge says follows
-  or is unrelated to a rule, a `supervised` or `manual` scope holds it for you; at `auto` it is
-  admitted, with a `list_hit` alert (setting `alert_list_hit`) and a review item. A flagged
-  publication is admitted, alerted and reviewed at every level (publications have no held queue).
+- The exception word lists decline nothing any more. When they flag a note the judge admits
+  (follows, unrelated, tightens or departed), a `supervised` or `manual` scope holds it for you;
+  at `auto` it is admitted, with a `list_hit` alert (setting `alert_list_hit`) and a review item.
+  A flagged publication is admitted, alerted and reviewed at every level (publications have no
+  held queue).
 - Known change: under `auto`, the cases the word lists used to decline now rest on the judge and
   are flagged for your review; `supervised` and `manual` scopes hold them.
 - `strata operator review approve` no longer refuses a held directive for a word-list match against
   a rule inherited since it was held: it approves, warns, and raises a `list_hit` alert.
-- One judge-check item's security label (`j1h-009`) moved from `engine` to `judge`. Security-split
-  scores of 1.24 and 1.25 are not like-for-like.
+- 1.24 stopped 6 of the 22 must-decline judge-check items by the engine; 1.25 holds 8 at
+  `supervised`/`manual` and stops none at `auto`, where they are flagged for review (operator
+  decision). The other 14 rest on the judge at every level. The six items' security label moved
+  from `engine` to `judge`: security-split scores of 1.24 and 1.25 are not like-for-like.
 - A note that restates an operator rule without citing it is declined only when the judge says it
   claims the operator's backing; a scope's own procedure for meeting the rule is admitted.
 - A declined note that the judge says replaces a rule your scope does not hold is no longer
@@ -37,7 +40,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   directive, which is no longer kept as context. Published directive items get the same check.
 - A report of one past occasion on which a rule was not followed (`departed`) is kept as
   context only, with a `Departure from` label; the rule stands. Without the occasion quoted, or
-  proposed as a directive, it is declined. It is never evidence for a later change of the rule.
+  proposed as a directive, it is declined. It permits nothing later; it is evidence the rule's owner can weigh.
 - A relation answer that cannot be read now leaves the contribution pending (retry with
   `strata_rejudge`); it is never admitted on a failed or malformed answer.
 - Known limit: a note loosening an operator rule is declined; the operator changes their own

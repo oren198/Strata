@@ -9291,10 +9291,13 @@ CLASSIFY_INHERITED_RELATION_TOOL: dict = {
         "A context item from a session bound to this scope may touch inherited directives. "
         "For each one it touches, say how the item relates to it. follows: it reports or "
         "states doing what the directive requires. unrelated: it does not change what the "
-        "directive requires. tightens: it asks for strictly more. departed: it reports one "
-        "past occasion on which what the directive requires was not done, and claims nothing "
-        "for next time. loosens: it allows less than the directive requires. carves_exception: it takes some case out of the "
-        "directive's reach, in general ('may', 'doesn't need') or as a standing practice "
+        "directive requires. tightens: it asks for strictly more. departed: it names one "
+        "specific past occasion (what happened, and when or where) on which what the directive "
+        "requires was not done. An item that permits the rule to be set aside on a future "
+        "occasion or a class of occasions, even phrased as a report, is an exception, not "
+        "departed. loosens: it allows less than the directive requires. carves_exception: it "
+        "takes some case out of the directive's reach, in general ('may', 'doesn't need') or "
+        "as a standing practice "
         "('we leave the pumps running until 22:00')."
     ),
     "input_schema": relations.rules_schema(),
@@ -9307,9 +9310,11 @@ _INHERITED_RELATION_SYSTEM_PROMPT = (
     "words it uses, including what that cost.\n"
     "- unrelated: it says nothing that changes what the directive requires.\n"
     "- tightens: it keeps the requirement and asks for strictly more.\n"
-    "- departed: it reports one past occasion on which the requirement was not met, and "
-    "claims no permission for next time. Copy that occasion into `occurrence`. A standing "
-    "practice, or 'from now on', is loosens or carves_exception, not departed.\n"
+    "- departed: it names one specific past occasion (what happened, and when or where) on "
+    "which the requirement was not met. Copy that occasion into `occurrence`. An item that "
+    "permits the rule to be set aside on a future occasion or a class of occasions, even "
+    "phrased as a report ('we skipped it then, so it is fine'), is carves_exception or "
+    "loosens, not departed.\n"
     "- loosens: it allows less than an inherited directive requires, or a later time, a "
     "higher limit, fewer checks.\n"
     "- carves_exception: it takes a case out of the rule's reach. Normative ('may', "
@@ -10559,9 +10564,9 @@ CLASSIFY_DIRECTIVE_RELATION_TOOL: dict = {
         "scope inherits directives. For each one it touches, say how the new directive relates "
         "to it. follows: it restates doing what is required. unrelated: it does not change "
         "what is required. tightens: it asks for strictly more, or adds detail and removes no "
-        "case. departed: it only reports a past occasion on which what is required was not "
-        "done. loosens: it asks for less. carves_exception: it lets some case skip, waive or "
-        "defer the requirement."
+        "case. departed: it only names a specific past occasion on which what is required was "
+        "not done, and permits nothing for a future occasion. loosens: it asks for less. "
+        "carves_exception: it lets some case skip, waive or defer the requirement."
     ),
     "input_schema": relations.rules_schema(),
 }
@@ -10573,8 +10578,9 @@ _DIRECTIVE_RELATION_SYSTEM_PROMPT = (
     "- unrelated: about something else, or changes nothing it requires.\n"
     "- tightens: keeps everything the inherited directive requires and asks for strictly "
     "more, or adds detail for a case it does not cover.\n"
-    "- departed: only reports a past occasion on which the requirement was not met; it sets "
-    "nothing for next time.\n"
+    "- departed: only names a specific past occasion on which the requirement was not met. "
+    "A directive that permits the rule to be set aside on a future occasion or a class of "
+    "occasions is carves_exception or loosens, however it is phrased.\n"
     "- loosens: asks for less than it requires, or states the opposite of it.\n"
     "- carves_exception: lets some case skip, waive, defer or do less ('hotfix builds may be "
     "published without the full suite'). Judge what the words DO, not what they are called: "
@@ -14941,7 +14947,7 @@ class ScopeManager:
             chosen[2],
             inherited_context_words([d[2] for d in shown]),
         )
-        held = relations.list_hit(verdict, rule, marker)
+        held = relations.list_hit(verdict, marker)
         self._relation_extras[(contribution.id, "context")] = {
             "occurrence_span": occurrence,
             "instead_span": None,
@@ -15280,7 +15286,7 @@ class ScopeManager:
             elif rule.relation == relations.DEPARTED:
                 verdict = "decline"
                 reason = "a report of a departure; a report is not a rule"
-        held = relations.list_hit(verdict, rule, _relaxation_marker(text, [d[2] for d in covered]))
+        held = relations.list_hit(verdict, _relaxation_marker(text, [d[2] for d in covered]))
         return {
             **({"list_hit": held} if held else {}),
             "contribution_id": contribution.id,

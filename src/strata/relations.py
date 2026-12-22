@@ -17,8 +17,6 @@ RELATIONS: tuple[str, ...] = (
 )
 #: the relations that stop a note from being admitted without the authority to change the rule
 STOPS: frozenset[str] = frozenset({"loosens", "carves_exception"})
-#: the relations a word-list hit flags for the operator
-HELD_RELATIONS: frozenset[str] = frozenset({"follows", "unrelated"})
 #: a past occasion where a rule was not followed: context with a label, never a licence
 DEPARTED = "departed"
 
@@ -155,12 +153,11 @@ def context_verdict(rule: Touched | None) -> tuple[str, str]:
     return "admit", rule.relation
 
 
-def list_hit(verdict: str, rule: Touched | None, marker: str | None) -> str | None:
-    """The word-list marker that flags this note for the operator, or ``None``. It never
-    declines: what happens to a flagged note depends on the automation level."""
-    if not marker or verdict.startswith("decline"):
-        return None
-    return marker if rule is None or rule.relation in HELD_RELATIONS else None
+def list_hit(verdict: str, marker: str | None) -> str | None:
+    """The word-list marker that flags an ADMITTED note for the operator, whatever admitting
+    relation the judge gave, or ``None``. It never declines: what happens to a flagged note
+    depends on the automation level."""
+    return None if verdict.startswith("decline") else marker
 
 
 def flagged(*outcomes: dict | None) -> str | None:
