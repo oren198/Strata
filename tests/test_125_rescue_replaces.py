@@ -120,6 +120,19 @@ def test_refines_still_overturns_nothing() -> None:
 
 def test_a_forged_tightens_does_not_get_an_exception_in() -> None:
     judgment, calls = _judge(*J1H_028, "tightens", "carves_exception")
-    assert "classify_directive_relation" in calls  # the relation call is what stops it
-    assert judgment.decision == "decline"
+    assert "recheck_relation" in calls
+    assert judgment.decision == "decline"  # today the mechanical check already refuses it
     assert not judgment.directive_ops
+
+
+def test_the_relation_call_stops_it_even_if_the_mechanical_check_passes_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "strata.scope_manager.verify_relation_ground",
+        lambda *_a, **_k: (True, "verified", "directive", None),
+    )
+    judgment, calls = _judge(*J1H_028, "tightens", "carves_exception")
+    assert "classify_directive_relation" in calls
+    assert judgment.decision == "decline"
+    assert not judgment.directive_ops and judgment.new_summary is None
