@@ -61,7 +61,8 @@ import json
 import re
 import secrets
 import sqlite3
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -2302,6 +2303,24 @@ class RecordStore:
             ).fetchall()
         )
 
+    @contextmanager
+    def _own_or_nested_transaction(self) -> Iterator[None]:
+        """Our own ``BEGIN IMMEDIATE`` transaction, or a SAVEPOINT inside the caller's open one
+        (which stays the caller's to commit)."""
+        if not self._conn.in_transaction:
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                yield
+            return
+        self._conn.execute("SAVEPOINT context_lines")
+        try:
+            yield
+        except BaseException:
+            self._conn.execute("ROLLBACK TO context_lines")
+            self._conn.execute("RELEASE context_lines")
+            raise
+        self._conn.execute("RELEASE context_lines")
+
     def context_lines_at(self, scope_id: str, version: int) -> list[ContextLine]:
         rows = self._conn.execute(
             "SELECT position, line_id, text, rests_on, since_version FROM context_lines "
@@ -2332,8 +2351,7 @@ class RecordStore:
             return have
         from strata.lineage import context_hash  # noqa: PLC0415 — lineage imports this module
 
-        with self._conn:
-            self._conn.execute("BEGIN IMMEDIATE")
+        with self._own_or_nested_transaction():
             have = self.context_lines_at(scope_id, version)
             if [line.text for line in have] != texts:
                 (previous,) = self._conn.execute(
@@ -2379,7 +2397,9 @@ class RecordStore:
     def _apply_lineage_to_lines(
         self, scope_id: str, context_hash_: str, lines: Sequence[tuple[int, Sequence[str]]]
     ) -> None:
-        """Give the newest version's rows the sources just validated for exactly their text."""
+        """Give the newest version's rows the sources just validated for exactly their text. The
+        validated lineage WINS over whatever sources a row already had (it is the authority for
+        the current text); only :meth:`sync_context_lines` keeps a line's known sources."""
         from strata.lineage import context_hash  # noqa: PLC0415
 
         current = self.current_context_lines(scope_id)
