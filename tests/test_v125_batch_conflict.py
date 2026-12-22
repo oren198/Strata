@@ -235,3 +235,43 @@ def test_a_batch_with_no_conflict_makes_no_extra_judge_call(world: World) -> Non
     assert [_tool(c) for c in calls] == ["submit_batch_judgment"]
     for member in members:
         assert "re-judged" not in world.store.get_judgment(member).notes
+
+
+def _bare_remove(line_id: str) -> dict:
+    """A remove as the schema describes it: no ``rests_on``, so it names no member."""
+    return {"op": "remove", "line_id": line_id, "reason": "stale"}
+
+
+def test_a_remove_with_no_rests_on_after_an_edit_is_still_a_conflict(world: World) -> None:
+    """D6 detection is by line id alone: a remove naming no member does not undo the earlier
+    edit. With no member to re-judge, the op is dropped and noted, and no extra call is made."""
+    ids = _seed(world)
+    alpha = ids["alpha one"]
+    members, calls = _run(
+        world,
+        ["member A on alpha", "member B drops alpha"],
+        lambda _t, m: _batch(_replace(alpha, "alpha by A", m[0]), _bare_remove(alpha), members=m),
+    )
+    assert "alpha by A" in _context(world)
+    assert [_tool(c) for c in calls] == ["submit_batch_judgment"]
+    for member in members:
+        assert f"batch conflict on {alpha}" in world.store.get_judgment(member).notes
+
+
+def test_a_remove_with_no_rests_on_first_stands_and_the_later_member_is_re_judged(
+    world: World,
+) -> None:
+    ids = _seed(world)
+    alpha = ids["alpha one"]
+    members, calls = _run(
+        world,
+        ["member A drops alpha", "member B on alpha"],
+        lambda _t, m: _batch(_bare_remove(alpha), _replace(alpha, "alpha by B", m[1]), members=m),
+        lambda _t, m: _single(_add("epsilon from B", m[1])),
+    )
+    context = _context(world)
+    assert "alpha" not in context
+    assert "epsilon from B" in context
+    assert [_tool(c) for c in calls] == ["submit_batch_judgment", "submit_judgment"]
+    assert "member B on alpha" in _text(calls[1])
+    assert "re-judged alone" in world.store.get_judgment(members[1]).notes
