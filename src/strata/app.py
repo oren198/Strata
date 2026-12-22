@@ -100,7 +100,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
-from strata import __version__
+from strata import __version__, relations
 from strata import alerts as _alerts
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
@@ -213,6 +213,7 @@ from strata.scope_manager import (
     ScopeManagerBatchJudgment,
     ScopeManagerJudgment,
     _apply_batch_amendment,
+    append_member_line,
     is_held_note,
     strip_record_only_notes,
     suggest_description,
@@ -2232,7 +2233,10 @@ def _judge_and_record(
     # a held item. The verdict is recorded verbatim with disposition `held`, and the judge's whole
     # answer rides beside it so an approval can apply exactly those ops later.
     level = fleet.effective_automation(scope.id)
-    if level != "auto" and review_holds(judgment, level):
+    if (level != "auto" and review_holds(judgment, level)) or (
+        judgment.decision != "decline"
+        and relations.operator_hold(judgment.inherited_relation, judgment.directive_relation)
+    ):
         record_store.record_judgment(
             contribution_id=contribution.id,
             decision=judgment.decision,
@@ -3505,6 +3509,8 @@ def _judge_batch_and_record(
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim
     # with its own ops beside it, and the batch's one amendment is rebuilt without those ops.
     held_ids = _batch_held_member_ids(batch, fleet.effective_automation(scope.id))
+    listed = _batch_list_held_ids(batch)
+    held_ids |= listed
     _file_removal_proposals(batch, scope_id=scope.id, record_store=record_store)
 
     # One judgment row per verdict, against its own contribution id, in
@@ -3672,6 +3678,16 @@ def _batch_held_member_ids(batch: ScopeManagerBatchJudgment, level: str) -> set[
     return held & {v.contribution_id for v in accepted}
 
 
+def _batch_list_held_ids(batch: ScopeManagerBatchJudgment) -> set[str]:
+    """The accepted members a word-list hit holds for the operator (B5 Q1 switch)."""
+    accepted = {v.contribution_id for v in batch.verdicts if v.decision != "decline"}
+    return {
+        o["contribution_id"]
+        for o in (*batch.inherited_relations, *batch.directive_relations)
+        if relations.operator_hold(o) and o["contribution_id"] in accepted
+    }
+
+
 def _held_member_payload(
     batch: ScopeManagerBatchJudgment, verdict: BatchVerdict, summary_version: int
 ) -> str:
@@ -3688,6 +3704,22 @@ def _held_member_payload(
         directive_ops=ops,
         new_context=None,
         new_summary=batch.new_summary if ops else None,
+        inherited_relation=next(
+            (
+                o
+                for o in batch.inherited_relations
+                if o.get("contribution_id") == verdict.contribution_id
+            ),
+            None,
+        ),
+        directive_relation=next(
+            (
+                o
+                for o in batch.directive_relations
+                if o.get("contribution_id") == verdict.contribution_id
+            ),
+            None,
+        ),
     )
     return encode_held(held.model_dump_json(), summary_version)
 
@@ -3708,6 +3740,17 @@ def _batch_without_held(
     kept_ops = [op for op in batch.directive_ops if (op.contribution_id or first) not in held_ids]
     kept_verdicts = [v for v in batch.verdicts if v.contribution_id not in held_ids]
     update: dict = {"directive_ops": kept_ops, "verdicts": kept_verdicts}
+    if held_ids & _batch_list_held_ids(batch):
+        # the batch's one context was written with the held note in it: rebuild it from the
+        # previous context plus each kept context member's own line
+        by_id = {c.id: c for c in contributions}
+        context = current_summary.context if current_summary is not None else ""
+        for v in kept_verdicts:
+            if v.decision == "accept_as_context":
+                context = append_member_line(context, by_id[v.contribution_id])
+        update["new_context"] = context
+        batch = batch.model_copy(update={"new_context": context, "context_plan": None})
+        update["context_plan"] = None
     if batch.new_summary is not None and any(v.decision != "decline" for v in kept_verdicts):
         update["new_summary"] = _apply_batch_amendment(
             scope=scope,

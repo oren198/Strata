@@ -149,3 +149,15 @@ def context_verdict(rule: Touched | None) -> tuple[str, str]:
     if rule.relation == "unrelated":
         return "admit", "answered unrelated; no covered exception"
     return "admit", rule.relation
+
+
+def held_on_list_hit(verdict: str, rule: Touched | None, marker: str | None) -> str | None:
+    """The word-list marker that holds this note for the operator, or ``None``."""
+    if not (HOLD_ON_LIST_HIT and marker) or verdict.startswith("decline"):
+        return None
+    return marker if rule is None or rule.relation in HELD_RELATIONS else None
+
+
+def operator_hold(*outcomes: dict | None) -> str | None:
+    """The marker of the first outcome that asks for an operator hold."""
+    return next((o["operator_hold"] for o in outcomes if o and o.get("operator_hold")), None)

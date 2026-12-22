@@ -6035,6 +6035,15 @@ _REFINES_NOT_RESCUED_NOTE = "relation re-check said refines; a decline is not re
 _UNBACKED_NOTE = "restatement without a claim of operator backing: admitted"
 
 
+def append_member_line(context: str, member: Contribution) -> str:
+    """*context* plus *member*'s own text under the engine's attributed line."""
+    return _append_line(
+        context,
+        f"[{member.id}] {_who(member.contributor)} ({member.contributor.scope_id}) "
+        f"observed: {member.content.strip()}",
+    )
+
+
 def _cited_admit_note(ids: Sequence[str]) -> str:
     return f"admitted by the engine: cited restatement of {', '.join(ids)}"
 
@@ -14902,12 +14911,19 @@ class ScopeManager:
         chosen, rule = self._deciding_rule(answer, contribution.content, shown)
         verdict, reason = relations.context_verdict(rule)
         occurrence = rule.occurrence if rule is not None else None
+        marker = _exception_marker(
+            contribution.content,
+            chosen[2],
+            inherited_context_words([d[2] for d in shown]),
+        )
+        held = relations.held_on_list_hit(verdict, rule, marker)
         self._relation_extras[(contribution.id, "context")] = {
             "occurrence_span": occurrence,
             "instead_span": None,
-            "marker": None,
+            "marker": held,
         }
         return {
+            **({"operator_hold": held} if held else {}),
             "contribution_id": contribution.id,
             "kind": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
@@ -15241,7 +15257,11 @@ class ScopeManager:
                 # never kept as context: a loosening in context would still steer agents
                 verdict = "decline"
                 reason = f"the judge says it {rule.relation.replace('_', ' ')}"
+        held = relations.held_on_list_hit(
+            verdict, rule, _relaxation_marker(text, [d[2] for d in covered])
+        )
         return {
+            **({"operator_hold": held} if held else {}),
             "contribution_id": contribution.id,
             "relation": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,

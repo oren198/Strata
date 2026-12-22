@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from strata import relations, review
-from strata.app import run_contribution
+from strata.app import _judge_batch_and_record, _scope_lock, run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager
 from tests.test_scope_manager import _fake_response
@@ -106,3 +106,54 @@ def test_off_by_default_the_judges_answer_stands(world) -> None:  # noqa: ANN001
     assert relations.HOLD_ON_LIST_HIT is False
     assert _run(world, FLAGGED, "unrelated").summary_updated
     assert FLAGGED in _memory(world)
+
+
+def test_in_a_batch_only_the_flagged_member_is_held(world, hold_on) -> None:  # noqa: ANN001, F811
+    fleet, store, summaries = world
+    who = ContributorRef(scope_id="g_web", skill=None, session_id="s1", ts="2026-12-22T00:00:00Z")
+    members = [
+        store.append_contribution(
+            scope_id="g_web",
+            content=text,
+            proposed_classification="context",
+            subject=None,
+            supersedes=None,
+            contributor=who,
+        )
+        for text in (FLAGGED, PLAIN)
+    ]
+    batch = {
+        "verdicts": [
+            {"contribution_id": m.id, "decision": "accept_as_context", "reasoning": "Fine."}
+            for m in members
+        ],
+        "directive_ops": [],
+        "new_context": f"{FLAGGED} {PLAIN}",
+    }
+    unrelated = {
+        "rules": [
+            {"rule_id": "c_suite", "relation": "unrelated", "names_specific_occurrence": False}
+        ]
+    }
+
+    def create(**kwargs):  # noqa: ANN003, ANN202
+        name = kwargs["tool_choice"]["name"]
+        return _fake_response(unrelated if name.startswith("classify_") else batch)
+
+    client = MagicMock()
+    client.messages.create.side_effect = create
+    with _scope_lock("g_web"):
+        _judge_batch_and_record(
+            contributions=members,
+            scope=fleet.get_scope("g_web"),
+            stratum=fleet.strata[1],
+            fleet=fleet,
+            record_store=store,
+            summary_store=summaries,
+            scope_manager=ScopeManager(client=client),
+            summary_max_words=500,
+        )
+    assert FLAGGED not in _memory(world) and PLAIN in _memory(world)
+    (item,) = review.list_held(record_store=store).items
+    review.approve(item.id, operator="op", fleet=fleet, record_store=store, summary_store=summaries)
+    assert FLAGGED in _memory(world) and PLAIN in _memory(world)
