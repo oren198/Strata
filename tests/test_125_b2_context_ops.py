@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from strata import context_ops, metrics
-from strata.app import _judge_batch_and_record, run_contribution
+from strata.app import _judge_and_record, _judge_batch_and_record, run_contribution
 from strata.lineage import context_hash
 from strata.record_store import ContributorRef
 from strata.scope_manager import (
@@ -517,3 +517,88 @@ def test_lineage_built_from_rests_on_matches_what_the_old_answer_recorded(tmp_pa
         w.store.close()
     assert stored["ops"] == stored["old"]
     assert stored["ops"][0] == [(1, ["first"]), (2, ["third"])]
+
+
+class Judge1241:
+    """A judge object with the 1.24.1 signature: no ``context_lines``."""
+
+    def __init__(self, answer: dict) -> None:
+        client = MagicMock()
+        client.messages.create.return_value = _fake_response(answer)
+        self.manager = ScopeManager(client=client)
+        self.calls = 0
+
+    def judge(self, *, scope, stratum, current_summary, recent_contributions, new_contribution,
+              ancestor_directives=None, summary_max_words=500, entitlement=None,
+              operator_memory=None, current_publication=None, peer_publications=None,
+              parent_publication=None, window_verbatim_tail=0, mode="ordinary",
+              input_changes=None, change_id=None, hop=0, acted_on_target=None,
+              examined_context=None, adopted_proposal=None, lineage_view=None):  # fmt: skip
+        self.calls += 1
+        kwargs = {k: v for k, v in locals().items() if k not in ("self", "__class__")}
+        if not kwargs["window_verbatim_tail"]:
+            del kwargs["window_verbatim_tail"]
+        return self.manager.judge(**kwargs)
+
+    def judge_batch(self, *, scope, stratum, current_summary, recent_contributions,
+                    new_contributions, ancestor_directives=None, summary_max_words=500,
+                    entitlement=None, operator_memory=None, current_publication=None,
+                    peer_publications=None, parent_publication=None, window_verbatim_tail=0,
+                    mode="ordinary", input_changes=None, change_ids=(), hop=0,
+                    examined_context=None, adopted_proposals=None, lineage_view=None):  # fmt: skip
+        self.calls += 1
+        kwargs = {k: v for k, v in locals().items() if k not in ("self", "__class__")}
+        if not kwargs["window_verbatim_tail"]:
+            del kwargs["window_verbatim_tail"]
+        return self.manager.judge_batch(**kwargs)
+
+
+class Forwarder:
+    """A wrapper that accepts any keyword and hands them all to an older judge."""
+
+    def __init__(self, inner: Judge1241) -> None:
+        self.inner = inner
+
+    def judge(self, **kwargs: object) -> object:
+        return self.inner.judge(**kwargs)
+
+    def judge_batch(self, **kwargs: object) -> object:
+        return self.inner.judge_batch(**kwargs)
+
+
+@pytest.mark.parametrize("wrap", [False, True], ids=["plain", "forwarder"])
+@pytest.mark.parametrize("path", ["single", "refresh", "batch"])
+def test_a_judge_with_the_old_signature_still_judges(world: World, path: str, wrap: bool) -> None:
+    ids = _seed(world)
+    note = _pending(world, "delta")
+    add = {"op": "add", "text": "delta", "rests_on": [note]}
+    answer = _admit(add)
+    if path == "batch":
+        other = _pending(world, "epsilon")
+        answer = {
+            "verdicts": [
+                {"contribution_id": m, "decision": "accept_as_context", "reasoning": "r"}
+                for m in (note, other)
+            ],
+            "directive_ops": [],
+            "context_ops": [add],
+        }
+    old = Judge1241(answer)
+    kwargs = {
+        "scope": world.fleet.get_scope(SCOPE),
+        "stratum": world.fleet.strata[0],
+        "fleet": world.fleet,
+        "record_store": world.store,
+        "summary_store": world.summaries,
+        "scope_manager": Forwarder(old) if wrap else old,
+        "summary_max_words": 500,
+    }
+    if path == "batch":
+        members = [world.store.get_contribution(m) for m in (note, other)]
+        _judge_batch_and_record(contributions=members, **kwargs)
+    else:
+        mode = {"mode": "input_change_refresh"} if path == "refresh" else {}
+        _judge_and_record(contribution=world.store.get_contribution(note), **kwargs, **mode)
+    assert old.calls == 1
+    assert _context(world) == CONTEXT + "\ndelta"
+    assert _rows(world)["alpha one"].line_id == ids["alpha one"]
