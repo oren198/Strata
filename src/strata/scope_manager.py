@@ -8925,8 +8925,9 @@ def verify_relation_ground(
         # as before") is a comma followed by a space, never a truncation.
         return haystack[end] == "," and end + 1 < len(haystack) and haystack[end + 1].isdigit()
 
-    # the re-check never chooses the classification (j1h-007): the proposal stands
-    classification = proposed_classification
+    classification = answer.get("classification")
+    if classification not in ("directive", "context"):
+        classification = proposed_classification
 
     _ClsOrNone = Literal["directive", "context"] | None
 
@@ -14749,7 +14750,8 @@ class ScopeManager:
         judge_reasoning = judge_reasoning if isinstance(judge_reasoning, str) else ""
 
         ok, result, classification, context_text = verify_relation_ground(
-            answer,
+            # the re-check never chooses the classification (j1h-007): the proposal stands
+            {**answer, "classification": None},
             parent_text,
             contribution.content,
             contribution.proposed_classification,
