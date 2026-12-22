@@ -24,9 +24,9 @@ Reads only. Nothing here writes, judges or changes a summary.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-import logging
 from typing import TYPE_CHECKING
 
 from strata.record_store import UNKNOWN_SOURCE
