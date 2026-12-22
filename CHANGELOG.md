@@ -94,6 +94,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Fixed
 
+- Batch and single judgments now apply the same rules to each note, and the recorded decision says what was stored.
 - `strata stats memory` read `fleet.yaml` a second time; it now uses the fleet the caller loaded.
 
 ## 1.24.1 (2026-12-20)
