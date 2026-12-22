@@ -14735,14 +14735,6 @@ class ScopeManager:
             return first
         if first.attribution_recheck is not None:
             return first
-        # B4: the verdict itself says the note replaces a rule this scope does not hold. That is
-        # not a refinement, so nothing here may admit it (dev gate 2, j1h-028).
-        own = _own_ids(current_summary)
-        foreign = [i for i in first.replaces or () if i not in own]
-        if foreign:
-            note = f"no relation recheck: the verdict says it replaces {', '.join(foreign)}"
-            return first.model_copy(update={"protocol_notes": [*first.protocol_notes, note]})
-
         ancestor_map: dict[str, str] = {}
         for _ancestor_scope_id, directives in ancestor_directives or ():
             ancestor_map.update({d.id: d.content for d in directives})
@@ -14867,6 +14859,21 @@ class ScopeManager:
             )
 
         assert classification is not None  # noqa: S101 — ok=True always carries one
+        # A scope cannot replace an inherited rule, so a rescued admit carries only its own ids
+        # (the judge names the inherited rule here on many contradiction declines).
+        own = _own_ids(current_summary)
+        foreign = [i for i in first.replaces or () if i not in own]
+        if foreign:
+            note = (
+                f"rescued: the verdict's replaces of {', '.join(foreign)} dropped, a scope cannot "
+                "replace an inherited rule"
+            )
+            first = first.model_copy(
+                update={
+                    "replaces": [i for i in first.replaces or () if i in own],
+                    "protocol_notes": [*first.protocol_notes, note],
+                }
+            )
         reasoning_text = (
             f"{judge_reasoning} [Rescued: {result}]" if judge_reasoning else f"Rescued: {result}."
         )
