@@ -49,6 +49,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   `strata_rejudge`); it is never admitted on a failed or malformed answer.
 - Known limit: a note loosening an operator rule is declined; the operator changes their own
   rule.
+- Known behaviour: a note that reports departing from the scope's OWN rule and is proposed as a
+  directive is admitted as a directive: the bound session changes its own rules (flagged only where
+  the scope also inherits a rule and a word list matches).
 - `supersedes` (MCP and HTTP) takes one id, or several separated by commas. An admitted note
   retires every directive it names. Migration 0044.
 - A note that replaces a binding rule must name it: otherwise it is declined with the ids to put
