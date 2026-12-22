@@ -2679,6 +2679,29 @@ def _flat(text: str) -> str:
     return " ".join(text.split())
 
 
+def _labelled_by_ops(judgment: _JudgmentT) -> _JudgmentT:
+    """A verdict whose admitting op stands is ``accept_as_directive``: the recorded decision is
+    what every later reader takes the stored item to be. Runs after every gate."""
+    admitting = [o for o in judgment.directive_ops if o.op in _ADMITTING_OPS]
+    if not admitting:
+        return judgment
+    if isinstance(judgment, ScopeManagerBatchJudgment):
+        owners = {o.contribution_id for o in admitting}
+        return judgment.model_copy(
+            update={
+                "verdicts": [
+                    v.model_copy(update={"decision": "accept_as_directive"})
+                    if v.decision == "accept_as_context" and v.contribution_id in owners
+                    else v
+                    for v in judgment.verdicts
+                ]
+            }
+        )
+    if judgment.decision != "accept_as_context":
+        return judgment
+    return judgment.model_copy(update={"decision": "accept_as_directive"})
+
+
 def _verbatim_directives(
     judgment: _JudgmentT,
     *,
@@ -12755,6 +12778,7 @@ class ScopeManager:
             current_summary,
             summary_max_words,
         )
+        final = _labelled_by_ops(final)
         if _admit_reask is not None:
             return final  # the re-ask's own pass: the caller settles it
         settled = self._settle_admit_nothing_stored(
@@ -13413,6 +13437,68 @@ class ScopeManager:
                     "hearsay item, directive op(s) refused (an informant's word never binds): "
                     + "; ".join(op.describe() for op in refused),
                 ],
+            }
+        )
+
+    @staticmethod
+    def _refuse_batch_hearsay_directive_ops(
+        judgment: ScopeManagerBatchJudgment,
+        *,
+        scope: Scope,
+        current_summary: ScopeSummary | None,
+        contributions: Mapping[str, Contribution],
+        mode: JudgeMode,
+    ) -> ScopeManagerBatchJudgment:
+        """:meth:`_refuse_hearsay_directive_ops`, carried to the batch, member by member."""
+        if mode != "ordinary":
+            return judgment
+        refused: dict[str, list[DirectiveOp]] = {}
+        for v in judgment.verdicts:
+            if v.decision != "decline" and _HEARSAY_LABEL_RE.match(v.reasoning or ""):
+                mine = [o for o in judgment.directive_ops if o.contribution_id == v.contribution_id]
+                if mine:
+                    refused[v.contribution_id] = mine
+        if not refused:
+            return judgment
+        kept = [o for o in judgment.directive_ops if o.contribution_id not in refused]
+        previous = current_summary.context if current_summary is not None else ""
+        context = judgment.new_context
+        plan = judgment.context_plan
+        for cid in refused:
+            member = contributions[cid]
+            base = previous if context is None else context
+            if member.content.strip() not in base:
+                context = _append_line(
+                    base,
+                    f"[{cid}] {_who(member.contributor)} ({member.contributor.scope_id}) "
+                    f"reports (hearsay): {member.content.strip()}",
+                )
+                plan = None
+        verdicts = [
+            v.model_copy(update={"decision": "accept_as_context"})
+            if v.contribution_id in refused
+            else v
+            for v in judgment.verdicts
+        ]
+        notes = [
+            f"{cid}: hearsay item, directive op(s) refused (an informant's word never binds): "
+            + "; ".join(o.describe() for o in ops)
+            for cid, ops in refused.items()
+        ]
+        return judgment.model_copy(
+            update={
+                "verdicts": verdicts,
+                "directive_ops": kept,
+                "new_context": context,
+                "context_plan": plan,
+                "new_summary": _apply_batch_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contributions=contributions,
+                    ops=kept,
+                    new_context=context,
+                ),
+                "protocol_notes": [*judgment.protocol_notes, *notes],
             }
         )
 
@@ -16427,6 +16513,13 @@ class ScopeManager:
             contributions=contributions,
             mode=mode,
         )
+        batch_judgment = self._refuse_batch_hearsay_directive_ops(
+            batch_judgment,
+            scope=scope,
+            current_summary=current_summary,
+            contributions=contributions,
+            mode=mode,
+        )
         batch_judgment = self._classify_batch_inherited_context(
             batch_judgment,
             scope=scope,
@@ -16492,6 +16585,7 @@ class ScopeManager:
             current_summary,
             summary_max_words,
         )
+        final = _labelled_by_ops(final)
         settled = self._with_metric_events(
             self._settle_batch_admits_nothing_stored(
                 final,
