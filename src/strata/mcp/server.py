@@ -3028,7 +3028,8 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
             "request_id": done.request_id,
             "message": (
                 f"Under {done.level} a restore waits for the operator: request {done.request_id} "
-                f"is filed. {done.directive_id} stays retired until it is approved."
+                f"{'is already waiting' if done.already_waiting else 'is filed'}. "
+                f"{done.directive_id} stays retired until it is approved."
             ),
         }
     return {

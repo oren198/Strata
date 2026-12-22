@@ -50,6 +50,8 @@ def test_a_second_restore_of_the_same_directive_reuses_the_held_request(world) -
     first = _held(world)
     again = restore_directive("c_suite", REASON, OWNER, **_kw(world))
     assert again.request_id == first.request_id and len(_requests(world)) == 1
+    assert again.held is True and len(_requests(world, "held")) == 1
+    assert first.already_waiting is False and again.already_waiting is True
 
 
 def test_auto_is_unchanged(world) -> None:  # noqa: ANN001

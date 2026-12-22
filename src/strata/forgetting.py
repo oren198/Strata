@@ -353,6 +353,8 @@ class RestoreHeld:
     scope_id: str
     request_id: str
     level: str
+    already_waiting: bool = False
+    """``True`` when a held request for this directive already existed: nothing new was filed."""
     held: bool = True
 
 
@@ -414,6 +416,12 @@ def restore_directive(
 
         if not reason or not reason.strip():
             raise ValueError("A restore needs a reason of at least one sentence.")
+        waiting = any(
+            r.directive_id == directive_id
+            for r in record_store.list_restore_requests(
+                scope_id=retirement.scope_id, disposition="held"
+            )
+        )
         request = record_store.append_restore_request(
             scope_id=retirement.scope_id,
             directive_id=directive_id,
@@ -443,6 +451,7 @@ def restore_directive(
             scope_id=retirement.scope_id,
             request_id=request.id,
             level=level,
+            already_waiting=waiting,
         )
     return restore_locked(
         retirement.scope_id,
