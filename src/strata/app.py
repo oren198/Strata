@@ -83,6 +83,7 @@ import json
 import logging
 import os
 import pathlib
+import secrets
 import sqlite3
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequence
@@ -99,7 +100,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
-from strata import __version__
+from strata import __version__, list_hit, relations
 from strata import alerts as _alerts
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
@@ -118,6 +119,9 @@ from strata.condense import notice_lines as _condense_notice_lines
 from strata.condense import parse_answer as parse_condense_answer
 from strata.condense import target_words as _condense_target
 from strata.console_marks import TOKEN_VERIFIED_KEY
+from strata.context_ops import PLAN_KEY as _PLAN_KEY
+from strata.context_ops import REMOVED_KEY as _REMOVED_KEY
+from strata.context_ops import lines_for
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
@@ -209,6 +213,7 @@ from strata.scope_manager import (
     ScopeManagerBatchJudgment,
     ScopeManagerJudgment,
     _apply_batch_amendment,
+    append_member_line,
     is_held_note,
     strip_record_only_notes,
     suggest_description,
@@ -222,6 +227,7 @@ from strata.session_state import (
 from strata.settings import Settings, get_settings
 from strata.single_line import collapse, collapse_noting, note_for
 from strata.summary_store import Directive, ScopeSummary, SummaryStore, derive_condensed
+from strata.supersedes import supersedes_ids
 
 _logger = logging.getLogger(__name__)
 
@@ -289,6 +295,7 @@ def get_summary_store(
     snapshot in the record DB too (1.25 A2: delta reads)."""
     store = SummaryStore(paths.summaries_dir)
     store.attach_snapshots(RecordStore.db_snapshot_sink(paths.db_path))
+    store.attach_directive_drops(RecordStore.db_directive_drop_sink(paths.db_path))  # 1.25 B3
     return store
 
 
@@ -461,7 +468,9 @@ class ContributeRequest(BaseModel):
     content: str
     proposed_classification: Literal["directive", "context"]
     subject: str | None = None
-    supersedes: str | None = None
+    supersedes: str | None = Field(
+        default=None, description="One id, or several separated by commas."
+    )
     acted_on: str | None = None
     """ADR 0017 P1: the id of a prior contribution this one reports the outcome of
     acting on. Mutually exclusive with ``supersedes``; validated the same way and with
@@ -786,6 +795,9 @@ class _AnyJudge:
     def judge_batch(self, **kwargs: Any) -> Any:
         return self._call("judge_batch", kwargs)
 
+    def condense(self, **kwargs: Any) -> Any:
+        return self._call("condense", kwargs)
+
     def _call(self, name: str, kwargs: dict) -> Any:
         method = getattr(self._judge, name)
         if "context_lines" in kwargs and not _takes_kwarg(method, "context_lines"):
@@ -861,7 +873,9 @@ def _record_lineage(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
-) -> None:
+    removed_by: str = "judge",
+    ref: str | None = None,
+) -> list[dict]:
     """After a summary write: record the context's lineage and the order check, one
     `condensation_order_checks` row per write that changed the context (measured or not)."""
     allowed = {c.id for c in record_store.list_accepted_context_contributions(scope_id=scope.id)}
@@ -913,11 +927,23 @@ def _record_lineage(
         ),
         record_store=record_store,
     )
+    if previous_summary is not None:  # the rows the drops are measured against
+        record_store.sync_context_lines(
+            scope.id, previous_summary.version, previous_summary.context
+        )
+    record_store.sync_context_lines(scope.id, written.version, written.context)
     if plan:
-        record_store.sync_context_lines(scope.id, written.version, written.context)
         record_store.apply_context_plan(scope.id, written.version, plan)
     if events:
         record_store.record_metric_events(events, retention_days=_retention_days())
+    return record_store.settle_line_drops(
+        scope.id,
+        written.version,
+        removed_by=removed_by,
+        ref=ref or ", ".join(judged_contribution_ids) or None,
+        previous_version=previous_summary.version if previous_summary else None,
+        reasons=getattr(judgment, "removed_reasons", None),
+    )
 
 
 def _context_line_rows(
@@ -1247,7 +1273,9 @@ def _check_context_write(
         candidates = record_store.list_accepted_context_contributions(scope_id=scope.id)
         recorded.update(dropped_context_contribution_ids(old, new, candidates))
         carried.update(c.id for c in present_context_contributions(new, candidates))
-        recorded.update(c.supersedes for c in contributions if getattr(c, "supersedes", None))
+        recorded.update(
+            i for c in contributions for i in supersedes_ids(getattr(c, "supersedes", None))
+        )
         raw = getattr(judgment, "context_lineage", None)
         stored = record_store.context_lineage_for(scope.id, context_hash(old))
         if stored and raw is not None:
@@ -1557,12 +1585,14 @@ def _condense_first(
             summary_max_words,
             _memory_settings.read(config_path, _memory_settings.CONDENSE_TARGET_RATIO),
         )
+        shown = lines_for(current.context, _context_line_rows(scope.id, current, record_store))
         message = _condense_input(
             old,
             summary_max_words,
             [(i, by_id[i].content) for i in note_ids],
             {e.line: e.sources for e in stored or []},
             target,
+            line_ids=[x.line_id for x in shown if x.text.strip()],
         )
 
         def foreign(note_id: str) -> bool:
@@ -1601,7 +1631,8 @@ def _condense_first(
                 [],
             )
         try:
-            answer = condense(
+            answer = _AnyJudge(scope_manager).condense(
+                context_lines=shown,
                 user_message=message,
                 budget=summary_max_words,
                 required_lines=required,
@@ -1666,7 +1697,9 @@ def _condense_first(
             config_path=config_path,
             record_store=record_store,
         )
-        recorded.update(c.supersedes for c in contributions if getattr(c, "supersedes", None))
+        recorded.update(
+            i for c in contributions for i in supersedes_ids(getattr(c, "supersedes", None))
+        )
         finding = _context_guard.evaluate(
             old,
             parsed.new_context,
@@ -1746,6 +1779,8 @@ def _condense_first(
         dropped=parsed.dropped,
         lineage_warnings=parsed.warnings,
         partial=parsed.partial,
+        plan=answer.get(_PLAN_KEY),
+        removed_reasons=answer.get(_REMOVED_KEY),
         judged=ids,
         fleet=fleet,
         record_store=record_store,
@@ -1791,6 +1826,10 @@ def write_condensed_context(
     summary_max_words: int,
     lineage_warnings: Sequence[str] = (),
     partial: bool = False,
+    plan: list[dict] | None = None,
+    removed_reasons: Mapping[str, str] | None = None,
+    removed_by: str = "condense",
+    fallback: bool = False,
 ) -> ScopeSummary:
     """Write a condensed context as its own summary write (directives untouched), with its
     lineage, drop rows and a record note. Shared by the engine's condense and the operator's
@@ -1805,33 +1844,33 @@ def write_condensed_context(
     )
     assert new_summary.directives == current.directives  # noqa: S101 — directives untouched
     written = summary_store.write(scope.id, new_summary)
-    _record_context_rows(
-        record_store,
-        scope.id,
-        current,
-        written,
-        summary_max_words,
-        condense_dropped=list(dict.fromkeys([*dropped, *mechanical])),
-        lineage_warnings=list(lineage_warnings),
-        partial=partial,
-    )
+    call_id = f"cnd_{secrets.token_hex(8)}"
     try:
-        _record_lineage(
+        rows = _record_lineage(
             scope=scope,
             previous_summary=current,
             written=written,
-            judgment=SimpleNamespace(context_lineage=list(raw_lineage), lineage_offered=True),  # type: ignore[arg-type]
+            judgment=SimpleNamespace(  # type: ignore[arg-type]
+                context_lineage=list(raw_lineage),
+                lineage_offered=True,
+                context_plan=plan,
+                removed_reasons=removed_reasons,
+                new_context_fallback=fallback,
+            ),
             judged_contribution_ids=[],
             fleet=fleet,
             record_store=record_store,
             summary_store=summary_store,
+            removed_by=removed_by,
+            ref=call_id,
         )
+        dropped = _condense_dropped_ids(record_store, scope.id, written, rows, dropped, mechanical)
         record_store.append_condensation_drops(
             scope_id=scope.id,
             summary_version=written.version,
             budget=summary_max_words,
             drops=_condense_drop_rows(
-                list(dict.fromkeys([*dropped, *mechanical])),
+                dropped,
                 candidates=candidates,
                 words_before=old_words,
                 words_after=new_words,
@@ -1842,6 +1881,16 @@ def write_condensed_context(
         )
     except Exception:
         _logger.exception("condense lineage or drop rows failed for scope %r", scope.id)
+    _record_context_rows(
+        record_store,
+        scope.id,
+        current,
+        written,
+        summary_max_words,
+        condense_dropped=dropped,
+        lineage_warnings=list(lineage_warnings),
+        partial=partial,
+    )
     _record_condense_note(
         record_store,
         scope_id=scope.id,
@@ -1849,8 +1898,38 @@ def write_condensed_context(
         new_words=new_words,
         dropped=dropped,
         judged=judged,
+        call_id=call_id,
     )
     return written
+
+
+def _condense_dropped_ids(
+    record_store: RecordStore,
+    scope_id: str,
+    written: ScopeSummary,
+    rows: Sequence[Mapping],
+    listed: Sequence[str],
+    mechanical: Sequence[str],
+) -> list[str]:
+    """The notes a condense dropped. The line rows are the authority: a note on a removed or
+    replaced line and on no line now. Where a removed line's sources were never known the rows
+    cannot tell, so the condenser's list and the verbatim-text check are kept beside them."""
+    standing = {
+        i
+        for line in record_store.context_lines_at(scope_id, written.version)
+        for i in line.rests_on
+    }
+    from_rows = [i for row in rows for i in row["dropped_ids"] if i not in standing]
+    if any(not row["rests_on"] or UNKNOWN_SOURCE in row["rests_on"] for row in rows) or not rows:
+        return list(dict.fromkeys([*from_rows, *listed, *mechanical]))
+    if set(from_rows) != set(listed):
+        _logger.warning(
+            "condense for scope %r: dropped_note_ids %s disagrees with the line rows %s",
+            scope_id,
+            sorted(listed),
+            sorted(set(from_rows)),
+        )
+    return list(dict.fromkeys(from_rows))
 
 
 def _condense_input(
@@ -1859,9 +1938,15 @@ def _condense_input(
     notes: Sequence[tuple[str, str]],
     line_sources: Mapping[int, Sequence[str]],
     target: int | None = None,
+    line_ids: Sequence[str] = (),
 ) -> str:
     return build_condense_message(
-        context=context, budget=budget, notes=notes, line_sources=line_sources, target=target
+        context=context,
+        budget=budget,
+        notes=notes,
+        line_sources=line_sources,
+        target=target,
+        line_ids=line_ids,
     )
 
 
@@ -1873,6 +1958,7 @@ def _record_condense_note(
     new_words: int,
     dropped: Sequence[str],
     judged: Sequence[str],
+    call_id: str,
 ) -> None:
     """The record's own line for a condense: an engine note (renders as ``note``, never pending)."""
     try:
@@ -1880,7 +1966,8 @@ def _record_condense_note(
             scope_id=scope_id,
             content=(
                 f"[Condensed the context from {old_words} to {new_words} words before judging "
-                f"{', '.join(judged)}. Notes dropped: {', '.join(dropped) if dropped else 'none'}.]"
+                f"{', '.join(judged)}. Notes dropped: {', '.join(dropped) if dropped else 'none'}. "
+                f"Call {call_id}.]"
             ),
             proposed_classification="context",
             subject=ENGINE_NOTE_SUBJECT,
@@ -2139,6 +2226,15 @@ def _judge_and_record(
     if isinstance(judgment, ScopeManagerJudgment) and judgment.contribution_id is None:
         judgment = judgment.model_copy(update={"contribution_id": contribution.id})
     _file_removal_proposals(judgment, scope_id=scope.id, record_store=record_store)
+    if isinstance(judgment, ScopeManagerJudgment) and judgment.decision != "decline":
+        list_hit.flag(
+            record_store,
+            scope.id,
+            contribution.id,
+            (judgment.inherited_relation, judgment.directive_relation),
+            held=fleet.effective_automation(scope.id) != "auto",
+            config_path=getattr(scope_manager, "config_path", None),
+        )
 
     # ADR 0018 (#126): a review scope HOLDS a judgment that would change its directives. This is
     # the one seam on the single path: after the judge and every engine guard (the position gate,
@@ -2146,7 +2242,11 @@ def _judge_and_record(
     # a held item. The verdict is recorded verbatim with disposition `held`, and the judge's whole
     # answer rides beside it so an approval can apply exactly those ops later.
     level = fleet.effective_automation(scope.id)
-    if level != "auto" and review_holds(judgment, level):
+    if (level != "auto" and review_holds(judgment, level)) or (
+        judgment.decision != "decline"
+        and level != "auto"
+        and relations.flagged(judgment.inherited_relation, judgment.directive_relation)
+    ):
         record_store.record_judgment(
             contribution_id=contribution.id,
             decision=judgment.decision,
@@ -2364,6 +2464,7 @@ def _judge_and_record(
         # the implicit binding ADR 0011 D3 leaves exactly as it was.
         _write_amendment(
             judgment,
+            removed_by="refresh" if mode == "input_change_refresh" else "judge",
             scope=scope,
             fleet=fleet,
             record_store=record_store,
@@ -2433,6 +2534,7 @@ def _write_amendment(
     withdraw_correcting_after: str | None = None,
     withdraw_corrected_claim_content: str | None = None,
     withdraw_correcting_claim_id: str | None = None,
+    removed_by: str = "judge",
     scope_manager: ScopeManager | None = None,
 ) -> None:
     """Write an accepted amendment's summary and everything that follows from it.
@@ -2552,6 +2654,7 @@ def _write_amendment(
                 fleet=fleet,
                 record_store=record_store,
                 summary_store=summary_store,
+                removed_by=removed_by,
             )
         except Exception:
             _logger.exception("condensation lineage write failed for scope %r", scope.id)
@@ -3018,27 +3121,28 @@ def _emit_context_supersession_self_notices(
 
     for contribution_id in judged_contribution_ids:
         contribution = record_store.get_contribution(contribution_id)
-        target_id = contribution.supersedes if contribution is not None else None
-        if not target_id or target_id in removed_directive_ids:
-            continue
-        target = record_store.get_contribution(target_id)
-        if target is None or target.scope_id != scope.id:
-            continue
-        # A superseded DIRECTIVE is announced by the directive-set diff; only
-        # a claim that lived in context has nothing else speaking for it.
-        target_judgment = record_store.get_judgment(target_id)
-        if target_judgment is not None and target_judgment.decision == "accept_as_directive":
-            continue
-        _emit_self_notice(
-            record_store,
-            change_ids=change_ids,
-            item=target_id,
-            kind="withdrawn",
-            source_scope_id=scope.id,
-            before=target.content,
-            after=None,
-            hop=hop,
-        )
+        named = supersedes_ids(contribution.supersedes if contribution is not None else None)
+        for target_id in named:
+            if not target_id or target_id in removed_directive_ids:
+                continue
+            target = record_store.get_contribution(target_id)
+            if target is None or target.scope_id != scope.id:
+                continue
+            # A superseded DIRECTIVE is announced by the directive-set diff; only
+            # a claim that lived in context has nothing else speaking for it.
+            target_judgment = record_store.get_judgment(target_id)
+            if target_judgment is not None and target_judgment.decision == "accept_as_directive":
+                continue
+            _emit_self_notice(
+                record_store,
+                change_ids=change_ids,
+                item=target_id,
+                kind="withdrawn",
+                source_scope_id=scope.id,
+                before=target.content,
+                after=None,
+                hop=hop,
+            )
 
 
 def _emit_directive_set_change(
@@ -3415,7 +3519,25 @@ def _judge_batch_and_record(
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim
     # with its own ops beside it, and the batch's one amendment is rebuilt without those ops.
     held_ids = _batch_held_member_ids(batch, fleet.effective_automation(scope.id))
+    listed = (
+        _batch_list_held_ids(batch) if fleet.effective_automation(scope.id) != "auto" else set()
+    )
+    held_ids |= listed
     _file_removal_proposals(batch, scope_id=scope.id, record_store=record_store)
+    for verdict in batch.verdicts:
+        if verdict.decision != "decline":
+            list_hit.flag(
+                record_store,
+                scope.id,
+                verdict.contribution_id,
+                tuple(
+                    o
+                    for o in (*batch.inherited_relations, *batch.directive_relations)
+                    if o.get("contribution_id") == verdict.contribution_id
+                ),
+                held=fleet.effective_automation(scope.id) != "auto",
+                config_path=getattr(scope_manager, "config_path", None),
+            )
 
     # One judgment row per verdict, against its own contribution id, in
     # arrival order — the record's shape does not know this was a batch.
@@ -3508,6 +3630,7 @@ def _judge_batch_and_record(
         )
         _write_amendment(
             amend,
+            removed_by="refresh" if mode == "input_change_refresh" else "judge",
             scope=scope,
             fleet=fleet,
             record_store=record_store,
@@ -3581,6 +3704,16 @@ def _batch_held_member_ids(batch: ScopeManagerBatchJudgment, level: str) -> set[
     return held & {v.contribution_id for v in accepted}
 
 
+def _batch_list_held_ids(batch: ScopeManagerBatchJudgment) -> set[str]:
+    """The accepted members a word-list hit holds for the operator (B5 Q1 switch)."""
+    accepted = {v.contribution_id for v in batch.verdicts if v.decision != "decline"}
+    return {
+        o["contribution_id"]
+        for o in (*batch.inherited_relations, *batch.directive_relations)
+        if relations.flagged(o) and o["contribution_id"] in accepted
+    }
+
+
 def _held_member_payload(
     batch: ScopeManagerBatchJudgment, verdict: BatchVerdict, summary_version: int
 ) -> str:
@@ -3597,6 +3730,22 @@ def _held_member_payload(
         directive_ops=ops,
         new_context=None,
         new_summary=batch.new_summary if ops else None,
+        inherited_relation=next(
+            (
+                o
+                for o in batch.inherited_relations
+                if o.get("contribution_id") == verdict.contribution_id
+            ),
+            None,
+        ),
+        directive_relation=next(
+            (
+                o
+                for o in batch.directive_relations
+                if o.get("contribution_id") == verdict.contribution_id
+            ),
+            None,
+        ),
     )
     return encode_held(held.model_dump_json(), summary_version)
 
@@ -3617,6 +3766,17 @@ def _batch_without_held(
     kept_ops = [op for op in batch.directive_ops if (op.contribution_id or first) not in held_ids]
     kept_verdicts = [v for v in batch.verdicts if v.contribution_id not in held_ids]
     update: dict = {"directive_ops": kept_ops, "verdicts": kept_verdicts}
+    if held_ids & _batch_list_held_ids(batch):
+        # the batch's one context was written with the held note in it: rebuild it from the
+        # previous context plus each kept context member's own line
+        by_id = {c.id: c for c in contributions}
+        context = current_summary.context if current_summary is not None else ""
+        for v in kept_verdicts:
+            if v.decision == "accept_as_context":
+                context = append_member_line(context, by_id[v.contribution_id])
+        update["new_context"] = context
+        batch = batch.model_copy(update={"new_context": context, "context_plan": None})
+        update["context_plan"] = None
     if batch.new_summary is not None and any(v.decision != "decline" for v in kept_verdicts):
         update["new_summary"] = _apply_batch_amendment(
             scope=scope,
@@ -4917,7 +5077,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             # a bad supersedes reference is client input error, not a 500.
             raise HTTPException(
                 status_code=422,
-                detail={"error": "supersedes_not_found", "supersedes": body.supersedes},
+                detail={
+                    "error": "supersedes_not_found",
+                    # with several ids, the store's message names exactly the missing ones
+                    "supersedes": str(exc).partition("supersedes not found: ")[2]
+                    or body.supersedes,
+                },
             ) from exc
         except JudgeUnavailable as exc:
             # The contribution and a judgment-attempt-failed event are already

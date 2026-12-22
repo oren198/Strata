@@ -25,6 +25,8 @@ from tests.test_scope_manager import (
     _fake_response,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 TAG = OperatorItem(
     id="op_tag001",
     kind="directive",

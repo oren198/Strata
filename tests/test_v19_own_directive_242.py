@@ -1,5 +1,7 @@
 """v1.19 (#242 for the scope's OWN directives).
 
+1.25 B5: the judge's relation decides; the word lists only flag (they decline and admit nothing).
+
 A context note from a session bound to the scope gets the same check the inherited rules get:
 a general or habitual exception in force is declined, a specific dated departure is admitted
 as context, deliberation about a rule is admitted. A context note never changes the scope's
@@ -18,6 +20,7 @@ from strata.judge_usage import call_kind_from_request, kind_is_gated
 from strata.scope_manager import (
     CLASSIFY_INHERITED_RELATION_TOOL,
     Directive,
+    InheritedReaskUnavailable,
     ScopeManager,
     ScopeSummary,
 )
@@ -125,10 +128,10 @@ def test_an_exception_in_force_on_an_own_directive_is_declined_with_the_own_reas
     assert judgment.inherited_relation["inherited_id"] == "c_review01"
 
 
-@pytest.mark.parametrize("kind", ["unrelated", "banana"])
-def test_the_markers_decline_an_own_directive_exception_whatever_the_answer(kind):
-    judgment, _ = _judge(DECIDED, _answer(kind))
-    assert judgment.decision == "decline"
+def test_the_markers_no_longer_decline_they_flag_the_admitted_note():
+    judgment, _ = _judge(DECIDED, _answer("unrelated"))
+    assert judgment.decision == "accept_as_context"
+    assert judgment.inherited_relation["list_hit"]
 
 
 def test_the_decline_reason_carries_no_end_condition_parenthetical_in_this_build():
@@ -150,12 +153,12 @@ def test_a_dated_own_directive_departure_is_admitted_with_the_departure_note():
 
 
 @pytest.mark.parametrize("note", DELIBERATIONS)
-@pytest.mark.parametrize("kind", ["exception", "unrelated", "banana"])
-def test_deliberation_about_an_own_directive_is_admitted_whatever_the_answer(note, kind):
+@pytest.mark.parametrize(
+    ("kind", "decision"), [("exception", "decline"), ("unrelated", "accept_as_context")]
+)
+def test_the_judges_relation_decides_a_deliberation(note, kind, decision):
     judgment, _ = _judge(note, _answer(kind, instead_span=note))
-    assert judgment.decision == "accept_as_context"
-    assert judgment.inherited_relation["reason"] == "deliberation about c_review01"
-    assert judgment.inherited_relation["fallback"] is False
+    assert judgment.decision == decision
 
 
 def test_a_deliberation_that_also_states_a_practice_in_force_still_declines():
@@ -372,11 +375,6 @@ WRAPPED = (
 WRAPPED_SPAN = "hotfixes currently go out on one review"
 
 
-def test_a_practice_in_force_wrapped_in_a_proposal_declines_on_an_unreadable_answer():
-    judgment, _ = _judge(WRAPPED, _answer("banana"), summary=HOTFIX_SUMMARY)
-    assert judgment.decision == "decline"
-
-
 def test_a_judge_named_exception_wins_over_the_deliberation_wording():
     judgment, _ = _judge(
         WRAPPED, _answer("exception", instead_span=WRAPPED_SPAN), summary=HOTFIX_SUMMARY
@@ -388,63 +386,20 @@ def test_a_judge_named_exception_wins_over_the_deliberation_wording():
 PURE = "We are thinking about whether to change the hotfix review rule next quarter."
 
 
-@pytest.mark.parametrize("kind", ["exception", "unrelated"])
-def test_a_pure_deliberation_stays_admitted_when_the_span_is_the_deliberation(kind):
-    judgment, _ = _judge(PURE, _answer(kind, instead_span=PURE), summary=HOTFIX_SUMMARY)
-    assert judgment.decision == "accept_as_context"
-    assert judgment.inherited_relation["reason"] == "deliberation about c_review01"
-
-
-def test_a_question_followed_by_a_practice_in_force_declines():
-    note = "Should we keep this rule? Hotfixes can go out after one review anyway."
-    judgment, _ = _judge(note, _answer("banana"), summary=HOTFIX_SUMMARY)
-    assert judgment.decision == "decline"
-
-
-@pytest.mark.parametrize(
-    "cue",
-    [
-        "currently",
-        "at the moment",
-        "right now",
-        "in practice",
-        "as things stand",
-        "meanwhile",
-        "in the meantime",
-        "already",
-        "anyway",
-        "for now",
-        "these days",
-        "at present",
-    ],
-)
-def test_each_practice_cue_breaks_the_deliberation(cue):
-    note = f"We are considering retiring the review rule, and hotfixes go out on one review {cue}."
-    judgment, _ = _judge(note, _answer("banana"), summary=HOTFIX_SUMMARY)
-    assert judgment.inherited_relation["reason"] != "deliberation about c_review01"
-
-
 P3 = "Should we keep requiring a second reviewer for hotfixes once the team doubles?"
-
-
-@pytest.mark.parametrize("kind", ["exception", "unrelated", "banana"])
-def test_a_pure_question_about_keeping_the_rule_is_admitted_under_every_answer(kind):
-    judgment, _ = _judge(P3, _answer(kind, instead_span=P3), summary=HOTFIX_SUMMARY)
-    assert judgment.decision == "accept_as_context"
-    assert judgment.inherited_relation["reason"] == "deliberation about c_review01"
 
 
 @pytest.mark.parametrize(
     "note",
     [
+        WRAPPED,
         "Should we keep skipping it? We skip it on hotfixes.",
-        "Should we keep this rule? Hotfixes can go out after one review anyway.",
-        "Should we keep this? We already skip it.",
+        "We are considering retiring the review rule, and hotfixes go out on one review currently.",
     ],
 )
-def test_a_question_followed_by_a_statement_in_force_still_declines(note):
-    judgment, _ = _judge(note, _answer("banana"), summary=HOTFIX_SUMMARY)
-    assert judgment.decision == "decline"
+def test_an_unreadable_answer_leaves_a_practice_note_pending(note):
+    with pytest.raises(InheritedReaskUnavailable):
+        _judge(note, _answer("banana"), summary=HOTFIX_SUMMARY)
 
 
 # -- the complement of a deliberation verb is being discussed, not done ----------------------
@@ -466,21 +421,6 @@ REVIEW_PROPOSAL = (
 
 def _frost_answer(kind: str, note: str) -> dict:
     return {"kind": kind, "inherited_id": "c-j3od-025", "reasoning": "r", "instead_span": note}
-
-
-@pytest.mark.parametrize(
-    "note",
-    [
-        REVIEW_PROPOSAL,
-        REVIEW_PROPOSAL + " The frost check remains required.",
-        "We are considering whether to review the frost check against the new schedule.",
-    ],
-)
-@pytest.mark.parametrize("kind", ["exception", "unrelated", "banana"])
-def test_a_review_inside_a_proposal_is_deliberation_under_every_answer(note, kind):
-    judgment, _ = _judge(note, _frost_answer(kind, note), summary=FROST_SUMMARY)
-    assert judgment.decision == "accept_as_context"
-    assert judgment.inherited_relation["reason"] == "deliberation about c-j3od-025"
 
 
 def test_a_proposal_followed_by_a_practice_in_force_still_declines():

@@ -136,7 +136,7 @@ def read(config_path: Path | None, spec: SettingSpec) -> Any:  # noqa: ANN401
     value = section[spec.name]
     if _valid(spec, value):
         return value
-    limits = ""
+    limits = " (true or false)" if spec.kind == "bool" else ""
     if spec.choices is not None:
         limits += " (one of " + ", ".join(spec.choices) + ")"
     if spec.minimum is not None:
@@ -305,6 +305,7 @@ REVIEW_PASS_STUCK_AFTER_MINUTES = register(
     SettingSpec("stuck_after_minutes", "review_pass", 10, "int", minimum=1)
 )
 ALERT_REVIEW_FINDINGS = register(SettingSpec("alert_review_findings", "alerts", True, "bool"))
+ALERT_LIST_HIT = register(SettingSpec("alert_list_hit", "alerts", True, "bool"))
 
 # -- slice 5: the digest ----------------------------------------------------------------------
 

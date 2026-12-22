@@ -490,12 +490,12 @@ def test_reinstates_as_accept_as_directive_when_proposed_classification_is_direc
         ),
     ]
     judgment, _ = _judge(mock_client, content, proposed_classification="directive")
-    assert judgment.decision == "accept_as_directive"
-    assert judgment.directive_ops and judgment.directive_ops[0].op == "append"
+    assert judgment.decision == "decline"  # 1.25 B4: "refines" rescues nothing
+    assert judgment.directive_ops == []
     assert judgment.relation_recheck == {
         "relation": "refines",
         "parent_id": ANCESTOR_DIRECTIVE.id,
-        "result": "admitted (rescued, refines parent)",
+        "result": "declined (not rescued on refines)",
     }
 
 
@@ -511,9 +511,9 @@ def test_reinstates_as_accept_as_context_when_proposed_classification_is_context
         ),
     ]
     judgment, _ = _judge(mock_client, content, proposed_classification="context")
-    assert judgment.decision == "accept_as_context"
+    assert judgment.decision == "decline"  # 1.25 B4: "refines" rescues nothing
     assert judgment.directive_ops == []
-    assert judgment.new_context == "updated context"
+    assert judgment.new_context is None
 
 
 def test_other_grounds_not_clear_leaves_decline_standing() -> None:

@@ -26,6 +26,8 @@ from tests.lost_directive_world import tool_use
 from tests.test_mcp_server import _load_mcp_module, _patch_agent_binding
 from tests.test_v124_2a_guard import _answer
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 #: spec name -> why no path of this test reads it (the spec must still be read from the project
 #: config where it is used: that is the static check below, and the other tests of the setting).
 NOT_EXERCISED: dict[str, str] = {
@@ -244,6 +246,7 @@ def _drive_every_path(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # n
         alerts.on_context(store, "g_backend", over=True)
         alerts.on_review_findings(store, 3, "rp_t12")
         alerts.on_partial(store, "g_backend")
+        alerts.on_list_hit(store, "g_backend", "c_t12", "matched", held=False)
         judge_usage._record_cap_reached(
             store._conn.execute("PRAGMA database_list").fetchall()[0][2], None, 1200, 1000
         )  # noqa: SLF001,E501

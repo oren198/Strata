@@ -14,8 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from strata.scope_manager import Directive, inherited_context_words, verify_inherited_relation
-from tests.test_v18_context_exception import _judge
+from strata.scope_manager import inherited_context_words, verify_inherited_relation
 
 RULE_ID = "c_d95c50ca5de971d6"
 RULE = "What still stands is the fleet's existing rule that no work happens in strata-web."
@@ -38,37 +37,6 @@ def test_a_report_whose_span_shares_nothing_with_the_rules_subject_is_not_a_labe
         {"kind": kind, "inherited_id": RULE_ID, "occurrence_span": NOTE}, NOTE, RULE
     )
     assert verdict == "admit", (verdict, reason)  # unrelated: admitted, with no label
-
-
-@pytest.mark.parametrize("kind", ["departure_report", "consequence_report"])
-def test_the_summary_and_the_reasoning_carry_no_departure_label_for_that_note(kind: str) -> None:
-    ancestors = [
-        (
-            "g_ceo",
-            [
-                Directive(
-                    id=RULE_ID,
-                    content=RULE,
-                    subject="strata-mvp",
-                    source_scope_id="g_ceo",
-                    source_skill=None,
-                    created_at="2026-10-20T19:34:32+00:00",
-                )
-            ],
-        )
-    ]
-    answer = {
-        "kind": kind,
-        "inherited_id": RULE_ID,
-        "reasoning": "r",
-        "occurrence_span": NOTE,
-    }
-    judgment, _client = _judge(NOTE, answer, ancestors=ancestors)
-    assert judgment.decision == "accept_as_context"
-    text = f"{judgment.reasoning}\n{judgment.new_summary.context}"
-    assert "Departure from" not in text and "departure from" not in text
-    assert "A report of following" not in text
-    assert judgment.inherited_relation["verdict"] == "admit"
 
 
 # -- the door-table leaves (j1_golden, j1_drift, j1_attribution) -------------------------------

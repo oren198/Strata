@@ -193,6 +193,8 @@ def _init_stores() -> None:
     _summary_store = SummaryStore(_summaries_dir)
     # 1.25 A2: each summary write also keeps its rendered text in the record DB, for delta reads.
     _summary_store.attach_snapshots(_record_store.snapshot_sink(None))
+    # 1.25 B3: and the ids of the directives it dropped, for a directive_drops row each.
+    _summary_store.attach_directive_drops(_record_store.directive_drop_sink())
     _session_store = SessionStateStore(_sessions_dir)
     _publish_connect_seam_problem()
 
@@ -2597,8 +2599,9 @@ async def strata_contribute(
             non-binding knowledge.
         subject: Optional short label for this contribution (e.g.
             ``rpc-protocol``), used for supersession matching.
-        supersedes: Optional ID of a prior directive this contribution
-            replaces (supersession pattern).
+        supersedes: Optional ID of a prior directive this contribution replaces (one id,
+            or several separated by commas). Name each
+            rule replaced (supersession pattern).
         acted_on: Optional ID of a prior contribution this one reports the
             OUTCOME of acting on (ADR 0017 P1) — "I acted on that item, and
             here is what happened." It counts as an outcome only if the

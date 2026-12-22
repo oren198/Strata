@@ -12,6 +12,8 @@ import pytest
 
 from tests.v121_126_support import NEW_RULE, TOKENS, World, directive_answer
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 EVIDENCE = "The note says the audit closed on 9 November."
 
 

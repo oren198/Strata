@@ -2836,6 +2836,33 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_operator_clear_end(args: argparse.Namespace) -> int:
+    """``strata operator clear-end`` — remove a directive's end condition; the rule stays."""
+    from strata.operator import operator_clear_end
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+
+    with stores:
+        try:
+            operator_clear_end(
+                args.scope_id,
+                args.id,
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+            )
+        except (ValueError, KeyError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"Cleared the end condition of {args.id} in scope {args.scope_id!r}; the rule stays.")
+    return 0
+
+
 def cmd_operator_retire(args: argparse.Namespace) -> int:
     """``strata operator retire`` — routes by id prefix (ADR 0008 D1 vs. D4).
 
@@ -3273,6 +3300,8 @@ def cmd_operator_review_approve(args: argparse.Namespace) -> int:
             return 1
     outcome = "lapsed (nothing applied)" if act.action == "lapse" else "approved"
     print(f"{args.id} {outcome} (review act {act.id}).")
+    if act.reason and "warning: " in act.reason:
+        print("warning: " + act.reason.split("warning: ", 1)[1])
     return 0
 
 
@@ -3806,6 +3835,7 @@ def _refresh_stores(settings):  # noqa: ANN001, ANN201
     record_store = RecordStore(paths.db_path)
     summary_store = SummaryStore(paths.summaries_dir)
     summary_store.attach_snapshots(record_store.snapshot_sink(None))  # 1.25 A2: delta reads
+    summary_store.attach_directive_drops(record_store.directive_drop_sink())  # 1.25 B3
     manager = ScopeManager(
         client=settings.build_judge_client(),
         model=settings.manager_model,
@@ -6900,6 +6930,13 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_retire.add_argument("id", help="An 'op_...' operator item id or a 'c_...' directive id.")
     p_op_retire.add_argument("--reason", default=None, help="Optional free-text rationale.")
     p_op_retire.set_defaults(func=cmd_operator_retire)
+
+    p_op_clear_end = operator_sub.add_parser(
+        "clear-end", help="Remove a directive's end condition; the directive stays."
+    )
+    p_op_clear_end.add_argument("scope_id")
+    p_op_clear_end.add_argument("id", help="The 'c_...' directive id.")
+    p_op_clear_end.set_defaults(func=cmd_operator_clear_end)
 
     p_op_restore_directive = operator_sub.add_parser(
         "restore-directive",

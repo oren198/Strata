@@ -68,9 +68,10 @@ from typing import Any, Literal, Protocol, TypeVar
 import anthropic
 from pydantic import BaseModel, Field
 
-from strata import context_ops, memory_settings
+from strata import context_ops, memory_settings, relations, verdict_questions
 from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
+from strata.forgetting import validate_ends
 from strata.lineage import (
     LineageLineView,
     lineage_offered,
@@ -87,6 +88,7 @@ from strata.summary_store import (
     ends_line,
     ends_line_for,
 )
+from strata.supersedes import supersedes_ids
 
 _logger = logging.getLogger(__name__)
 
@@ -387,6 +389,14 @@ JUDGE_TOOL: dict = {
                             "description": (
                                 "publish only: the id of the directive this published "
                                 "directive replaces, if any."
+                            ),
+                        },
+                        "expires": {
+                            "type": ["string", "null"],
+                            "description": (
+                                "append / publish only, and only when the contribution "
+                                "itself says when the rule ends: 'until=YYYY-MM-DD' or "
+                                "'when=<the condition>'. Omit otherwise."
                             ),
                         },
                         "id": {
@@ -1838,6 +1848,9 @@ class DirectiveOp(BaseModel):
     supersedes: str | None = None
     """``publish`` only: the id of the directive this one replaces, if any."""
 
+    expires: str | None = None
+    """1.25 B7: ``append`` / ``publish`` only: ``until=YYYY-MM-DD`` or ``when=<text>``."""
+
     id: str | None = None
     """``supersede`` / ``retire`` only: the directive id being removed."""
 
@@ -2083,6 +2096,7 @@ def _parse_directive_ops(  # noqa: ANN001 — raw tool-call field
             content=entry.get("content"),
             subject=collapse(entry.get("subject")),
             supersedes=entry.get("supersedes"),
+            expires=entry.get("expires") if isinstance(entry.get("expires"), str) else None,
             id=entry.get("id"),
             changed_circumstance=(
                 str(entry["changed_circumstance"]).strip() or None
@@ -2100,7 +2114,7 @@ def _parse_directive_ops(  # noqa: ANN001 — raw tool-call field
             )
         if op.op in _ID_ADDRESSED_OPS and not (op.id or "").strip():
             # Issue #201: the record names the target — take it, and note it.
-            defaulted = (supersedes_for(op) or "").strip()
+            defaulted = next(iter(supersedes_ids(supersedes_for(op))), "")
             if defaulted:
                 op = op.model_copy(update={"id": defaulted})
                 # In a batch the note names the member it was read from, so a
@@ -2193,7 +2207,10 @@ def _parse_batch_verdicts(
                 "every verdict carries its own one-or-two-sentence explanation."
             ) from exc
         by_id[contribution_id] = BatchVerdict(
-            contribution_id=contribution_id, decision=decision, reasoning=reasoning
+            contribution_id=contribution_id,
+            decision=decision,
+            reasoning=reasoning,
+            **verdict_questions.answers(entry),
         )
 
     missing = [cid for cid in batch_ids if cid not in by_id]
@@ -2238,7 +2255,9 @@ def _plan_fields(raw: Mapping, new_context: str | None) -> dict:
     return {
         "context_plan": raw.get(context_ops.PLAN_KEY) if new_context is not None else None,
         "unknown_line_ids": raw.get(context_ops.UNKNOWN_IDS_KEY) or [],
+        "removed_reasons": raw.get(context_ops.REMOVED_KEY) or {},
         "new_context_fallback": fallback,
+        **verdict_questions.answers(raw),
     }
 
 
@@ -2771,7 +2790,7 @@ def _authority_gate(
             mode == "ordinary"
             and owner is not None
             and owner.contributor.scope_id == scope.id
-            and target in (owner.supersedes, owner.fulfils)
+            and target in (*supersedes_ids(owner.supersedes), owner.fulfils)
         )
         if named:
             if op.op == "retire" and not (op.changed_circumstance or "").strip():
@@ -2835,6 +2854,22 @@ def _authority_gate(
     return judgment.model_copy(update=update)
 
 
+#: ``set_by`` of an end condition the judge set: flagged when passed, never retired by mechanism
+JUDGE_SET_BY = "judge:"
+
+
+def _op_end_condition(op: DirectiveOp) -> EndCondition | None:
+    """The end condition of an op's ``expires`` (``until=<date>`` / ``when=<text>``), or ``None``
+    when it has none or it is not usable (then noted, never guessed)."""
+    key, _sep, value = (op.expires or "").partition("=")
+    if key.strip() not in ("until", "when"):
+        return None
+    try:
+        return validate_ends({key.strip(): value.strip()})
+    except ValueError:
+        return None
+
+
 def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
     """Build the directive row an ``append``/``publish`` op admits.
 
@@ -2844,6 +2879,11 @@ def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
     may override the subject; an omitted subject keeps the contribution's own
     tag rather than dropping it.
     """
+    end, set_by = _contribution_end_condition(contribution), None
+    if contribution.ends:  # the author's own end wins over the judge's
+        set_by = contribution.id
+    elif (judged := _op_end_condition(op)) is not None:
+        end, set_by = judged, f"{JUDGE_SET_BY}{contribution.id}"
     if op.op == "append":
         content = contribution.content
         subject = contribution.subject
@@ -2858,8 +2898,8 @@ def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
         source_skill=collapse(contribution.contributor.skill),
         created_at=contribution.created_at,
         adopted_from=contribution.adopted_from,
-        end_condition=_contribution_end_condition(contribution),
-        set_by=contribution.id if contribution.ends else None,
+        end_condition=end,
+        set_by=set_by,
     )
 
 
@@ -3014,6 +3054,13 @@ class _AmendmentJudgment(BaseModel):
     """1.25 B2: the context's lines after the verdict's ``context_ops`` (id, text, sources,
     changed). ``None`` when the verdict sent no ops that applied."""
     unknown_line_ids: list[str] = Field(default_factory=list)
+    removed_reasons: dict[str, str] = Field(default_factory=dict)
+    """1.25 B3: ``{line_id: reason}`` of the verdict's ``remove`` ops."""
+    restates_operator: list[str] = Field(default_factory=list)
+    claims_operator_backing: bool | None = None
+    """1.25 B4: operator directives the judge says the contribution restates."""
+    replaces: list[str] | None = None
+    """1.25 B4: directives the judge says it contradicts or replaces; ``None`` when not asked."""
     new_context_fallback: bool = False
     """What the engine repaired about the judge's PROTOCOL, not its judgment.
 
@@ -3557,14 +3604,11 @@ def ungiven_operator_reason(operator_ids: Sequence[str]) -> str:
     )
 
 
-#: The engine note when a cited contribution is declined twice for a missing citation (D16 counts).
-CITED_DECLINED_TWICE_NOTE = (
-    "Engine: the contribution cites {ids}; the judge declined it twice for a missing citation."
-)
-
-_D14_REASON_PART_RE = re.compile(
-    r"This restates operator directive (\S+) without citing it\. "
-    r"Add 'per operator directive \1' and contribute again\."
+#: One sentence saying only that the citation is missing (its tail is the judge's own words),
+#: with the engine's "Add ..." sentence or without it.
+_D14_CITE_ONLY_RE = re.compile(
+    r"\s*This restates operator directive (\S+) without citing it\b[^.]*\."
+    r"(?: Add 'per operator directive \1' and contribute again\.)?"
 )
 
 
@@ -3637,18 +3681,27 @@ def normalise_d14_reason(
 
 
 def _d14_reason_ids(reasoning: str) -> list[str]:
-    """The operator ids a reason names, when it is EXACTLY :func:`ungiven_operator_reason` of them
-    (else ``[]``): the judge's decline for a missing citation, byte for byte."""
-    ids = _D14_REASON_PART_RE.findall(reasoning or "")
-    return ids if ids and ungiven_operator_reason(ids) == reasoning else []
+    """The operator ids a reason names, when it says nothing but that they are not cited (else
+    ``[]``): every sentence is a missing-citation sentence, so no other ground is in it."""
+    text = (reasoning or "").strip()
+    ids: list[str] = []
+    at = 0
+    while at < len(text):
+        found = _D14_CITE_ONLY_RE.match(text, at)
+        if found is None:
+            return []
+        ids.append(found.group(1))
+        at = found.end()
+    return ids
 
 
 def _cited_decline_ids(
     reasoning: str, *, rendered_ids: Sequence[str], contribution_text: str
 ) -> list[str]:
-    """The ids of an exact D14 decline that cannot stand: every named id is an operator directive
-    rendered in this call, and the contribution carries ``per operator directive <id>`` for EVERY
-    one. Anything else (another id, a fake id, a partial citation, another reason) is ``[]``."""
+    """The ids of a missing-citation decline that cannot stand: every named id is an operator
+    directive rendered in this call, and the contribution carries ``per operator directive <id>``
+    for EVERY one. Anything else (another id, a fake id, a partial citation, another reason) is
+    ``[]``."""
     ids = _d14_reason_ids(reasoning)
     if ids and all(
         operator_id in rendered_ids and _attribution_pattern(operator_id).search(contribution_text)
@@ -3659,7 +3712,7 @@ def _cited_decline_ids(
     # found nothing to check. When EVERY id the reason names is not a rendered operator directive,
     # key the re-ask on the ids the CONTRIBUTION itself cites, provided it cites at least as many
     # as the reason names. A reason naming a rendered id, or more ids than the note cites, stands.
-    named = _D14_SHAPE_RE.findall(reasoning or "")
+    named = ids
     if named and not any(operator_id in rendered_ids for operator_id in named):
         cited = [
             operator_id
@@ -3669,21 +3722,6 @@ def _cited_decline_ids(
         if len(cited) >= len(named):
             return cited
     return []
-
-
-def _cited_decline_corrective_text(keys: Sequence[str]) -> str:
-    """The one re-ask for a decline of a cited contribution (slice 1i). *keys* are the ids, or
-    ``<contribution id>:<id, ...>`` in a batch."""
-    parts = []
-    for key in keys:
-        member, _sep, ids = key.rpartition(":")
-        cites = ", ".join(f"'per operator directive {i}'" for i in ids.split(", "))
-        sentence = (
-            f"The contribution cites {ids} ({cites}), so it is not uncited. "
-            "Judge it as usual; do not decline it for a missing citation."
-        )
-        parts.append(f"For {member}: {sentence}" if member else sentence)
-    return " ".join(parts)
 
 
 #: ADR 0020 D14, slice 1j (CEO-approved 2026-12-19): the JUDGE wrote "per operator directive <id>"
@@ -3987,8 +4025,7 @@ def _superseded_claim_contents(
     lookup.update({row.contribution.id: row.contribution.content for row in recent_contributions})
 
     targets = [*judgment.removed_directive_ids]
-    if contribution.supersedes:
-        targets.append(contribution.supersedes)
+    targets.extend(supersedes_ids(contribution.supersedes))
     # ADR 0017 P3: a failed_corrected/failed_superseded outcome replaces `acted_on`
     # exactly the way an ordinary `supersedes` reference replaces its target — P1
     # forbids the contribution from naming this itself, so the caller (judge()'s
@@ -4421,6 +4458,10 @@ class BatchVerdict(BaseModel):
     decision: Literal["accept_as_directive", "accept_as_context", "decline"]
     reasoning: str
     """Brief explanation of THIS contribution's verdict."""
+
+    restates_operator: list[str] = Field(default_factory=list)
+    claims_operator_backing: bool | None = None
+    replaces: list[str] | None = None
 
     judge_failure: bool = False
     """#236, the batch-path twin of #235's `ScopeManagerJudgment.judge_failure`:
@@ -5927,6 +5968,363 @@ def _build_batch_user_message(
         f"{blocks}"
         "\n"
         "Judge them. Call `submit_batch_judgment` exactly once."
+    )
+
+
+_UNKNOWN_LINE_NOTE = (
+    "Your context_ops name line ids that are not in CONTEXT LINES: {ids}. Resubmit the same "
+    "verdict with those ops corrected to ids listed there, or without them."
+)
+
+
+def _condense_applied(tool_input: object, lines: Sequence[context_ops.Line]) -> dict:
+    """A condense answer with its ``context_ops`` applied to *lines*, so the checks read
+    ``new_context`` and ``context_lineage`` as before."""
+    raw = dict(tool_input) if isinstance(tool_input, dict) else {}
+    out = context_ops.resolve(raw, lines)
+    plan = out.get(context_ops.PLAN_KEY)
+    if plan:
+        texts = [p for p in plan if p["text"].strip()]
+        out["context_lineage"] = [
+            {"line": n, "sources": [i for i in p["rests_on"] if i != context_ops.UNKNOWN]}
+            for n, p in enumerate(texts, start=1)
+        ]
+    elif "context_ops" in out and not out.get(context_ops.FALLBACK_KEY):
+        # no op applied: the context stands as it was
+        out["new_context"] = "\n".join(line.text for line in lines)
+        out["context_lineage"] = [
+            {"line": n, "sources": [i for i in line.rests_on if i != context_ops.UNKNOWN]}
+            for n, line in enumerate((x for x in lines if x.text.strip()), start=1)
+        ]
+    return out
+
+
+def _own_ids(current_summary: ScopeSummary | None) -> list[str]:
+    return [d.id for d in current_summary.directives] if current_summary is not None else []
+
+
+def _rendered_directive_ids(
+    current_summary: ScopeSummary | None, ancestors: Sequence | None
+) -> list[str]:
+    inherited = [d.id for _scope, directives in ancestors or () for d in directives]
+    return list(dict.fromkeys([*_own_ids(current_summary), *inherited]))
+
+
+def _unnamed_replacement(
+    replaces: list[str] | None,
+    decision: str,
+    reasoning: str,
+    targets: Sequence[str],
+    contribution: Contribution,
+    own: Sequence[str],
+) -> bool:
+    """The judge was asked, answered none, yet retires/supersedes or declines over an own
+    directive the contribution does not name: it gets one ask to fill ``replaces``."""
+    if replaces != []:
+        return False
+    named = set(supersedes_ids(contribution.supersedes))
+    if decision == "decline":
+        return any(i not in named and i in reasoning for i in own)
+    return any(i in own and i not in named for i in targets)
+
+
+def _replaced_unnamed(
+    replaces: list[str] | None, contribution: Contribution, own: Sequence[str]
+) -> list[str]:
+    named = set(supersedes_ids(contribution.supersedes))
+    return [i for i in replaces or () if i in own and i not in named]
+
+
+def _uncited_restatements(
+    restated: Sequence[str],
+    operator_ids: Sequence[str],
+    contribution: Contribution,
+    prior_context: str,
+) -> list[str]:
+    return [
+        i
+        for i in restated
+        if i in operator_ids
+        and not _operator_directive_given(
+            i, contribution_text=contribution.content, prior_context=prior_context
+        )
+    ]
+
+
+_REFINES_NOT_RESCUED_NOTE = "relation re-check said refines; a decline is not rescued on refines"
+_UNBACKED_NOTE = "restatement without a claim of operator backing: admitted"
+
+
+def append_member_line(context: str, member: Contribution) -> str:
+    """*context* plus *member*'s own text under the engine's attributed line."""
+    return _append_line(
+        context,
+        f"[{member.id}] {_who(member.contributor)} ({member.contributor.scope_id}) "
+        f"observed: {member.content.strip()}",
+    )
+
+
+def _cited_admit_note(ids: Sequence[str]) -> str:
+    return f"admitted by the engine: cited restatement of {', '.join(ids)}"
+
+
+def _missing_supersede_ops(
+    ops: Sequence[DirectiveOp],
+    contribution: Contribution,
+    own: Sequence[str],
+    *,
+    batch: bool,
+) -> list[DirectiveOp]:
+    """A note that names SEVERAL directives and is admitted retires every one of them, whatever
+    the judge's ops named (never half a replacement)."""
+    named = supersedes_ids(contribution.supersedes)
+    mine = [op for op in ops if not batch or op.contribution_id == contribution.id]
+    if len(named) < 2 or not any(op.op in _ADMITTING_OPS for op in mine):
+        return []
+    gone = {_op_target_id(op) for op in ops}
+    return [
+        DirectiveOp(op="supersede", id=i, contribution_id=contribution.id if batch else None)
+        for i in named
+        if i in own and i not in gone
+    ]
+
+
+_UNBACKED_ADMIT_NOTE = "D14 decline without a claim of operator backing: admitted"
+
+
+def _unbacked_decline(
+    verdict: ScopeManagerJudgment | BatchVerdict,
+    operator_ids: Sequence[str],
+    contribution: Contribution,
+) -> bool:
+    """The judge's own decline for nothing but a missing citation, of a note it says claims no
+    operator backing (dev gate 2c, a7-005): there is nothing to cite."""
+    if verdict.decision != "decline" or verdict.claims_operator_backing is not False:
+        return False
+    if verdict.replaces:  # it also says the note replaces a rule: another ground
+        return False
+    ids = _d14_reason_ids(verdict.reasoning)
+    return bool(ids) and all(
+        i in operator_ids and not _attribution_pattern(i).search(contribution.content) for i in ids
+    )
+
+
+def _declined_by_answer(judgment: ScopeManagerJudgment, reason: str) -> ScopeManagerJudgment:
+    return judgment.model_copy(
+        update={
+            "decision": "decline",
+            "reasoning": reason,
+            "directive_ops": [],
+            "new_context": None,
+            "new_summary": None,
+            "context_plan": None,
+            "attribution_gap_kept": [],
+        }
+    )
+
+
+def _apply_answers(
+    judgment: ScopeManagerJudgment,
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    contribution: Contribution,
+    operator_ids: Sequence[str],
+    lines: Sequence[context_ops.Line],
+) -> ScopeManagerJudgment:
+    """The B4 engine rules on one verdict, before every other gate."""
+    own = _own_ids(current_summary)
+    prior = current_summary.context if current_summary is not None else ""
+    cited = (
+        _cited_decline_ids(
+            judgment.reasoning, rendered_ids=operator_ids, contribution_text=contribution.content
+        )
+        if judgment.decision == "decline" and operator_ids
+        else []
+    )
+    unbacked = not cited and _unbacked_decline(judgment, operator_ids, contribution)
+    if cited or unbacked:
+        directive = contribution.proposed_classification == "directive"
+        ops = [DirectiveOp(op="append")] if directive else []
+        added = (
+            {}
+            if directive
+            else context_ops.resolve(
+                {
+                    "context_ops": [
+                        {"op": "add", "text": contribution.content, "rests_on": [contribution.id]}
+                    ]
+                },
+                lines,
+            )
+        )
+        context = added.get("new_context")
+        judgment = judgment.model_copy(
+            update={
+                "decision": "accept_as_directive" if directive else "accept_as_context",
+                "reasoning": _UNBACKED_ADMIT_NOTE if unbacked else f"It cites {', '.join(cited)}.",
+                "directive_ops": ops,
+                "new_context": context,
+                "context_plan": added.get(context_ops.PLAN_KEY),
+                "new_summary": _apply_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contribution=contribution,
+                    ops=ops,
+                    new_context=context,
+                ),
+                "protocol_notes": [
+                    *judgment.protocol_notes,
+                    _UNBACKED_ADMIT_NOTE if unbacked else _cited_admit_note(cited),
+                ],
+                "metric_events": [
+                    *judgment.metric_events,
+                    _metrics.MetricEvent(
+                        "engine_unbacked_decline_admitted" if unbacked else "engine_cited_admit",
+                        scope_id=scope.id,
+                    ),
+                ],
+            }
+        )
+    if verdict_admits(judgment.decision) and not unbacked:
+        uncited = _uncited_restatements(
+            judgment.restates_operator, operator_ids, contribution, prior
+        )
+        if uncited and judgment.claims_operator_backing is False:
+            judgment = judgment.model_copy(
+                update={
+                    "protocol_notes": [*judgment.protocol_notes, _UNBACKED_NOTE],
+                    "metric_events": [
+                        *judgment.metric_events,
+                        _metrics.MetricEvent("engine_restatement_unbacked", scope_id=scope.id),
+                    ],
+                }
+            )
+        elif uncited:
+            return _declined_by_answer(judgment, ungiven_operator_reason(uncited))
+    unnamed = _replaced_unnamed(judgment.replaces, contribution, own)
+    if unnamed:
+        return _declined_by_answer(
+            judgment, verdict_questions.replaced_without_naming_reason(unnamed)
+        )
+    extra = _missing_supersede_ops(judgment.directive_ops, contribution, own, batch=False)
+    if extra:
+        ops = [*judgment.directive_ops, *extra]
+        judgment = judgment.model_copy(
+            update={
+                "directive_ops": ops,
+                "new_summary": _apply_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contribution=contribution,
+                    ops=ops,
+                    new_context=judgment.new_context,
+                ),
+            }
+        )
+    return judgment
+
+
+def _apply_batch_answers(
+    judgment: ScopeManagerBatchJudgment,
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    contributions: Mapping[str, Contribution],
+    operator_ids: Sequence[str],
+) -> ScopeManagerBatchJudgment:
+    """:func:`_apply_answers`, member by member. A declined member's ops go; the one context is
+    then rebuilt from the previous context plus each admitted context member's own line (as
+    the sources check does)."""
+    own = _own_ids(current_summary)
+    prior = current_summary.context if current_summary is not None else ""
+    ops = list(judgment.directive_ops)
+    verdicts, admitted, declined, notes, events = [], [], set(), [], []
+    for v in judgment.verdicts:
+        member = contributions[v.contribution_id]
+        cited = (
+            _cited_decline_ids(
+                v.reasoning, rendered_ids=operator_ids, contribution_text=member.content
+            )
+            if v.decision == "decline" and operator_ids
+            else []
+        )
+        unbacked = not cited and _unbacked_decline(v, operator_ids, member)
+        if cited or unbacked:
+            directive = member.proposed_classification == "directive"
+            v = v.model_copy(
+                update={
+                    "decision": "accept_as_directive" if directive else "accept_as_context",
+                    "reasoning": (
+                        _UNBACKED_ADMIT_NOTE if unbacked else f"It cites {', '.join(cited)}."
+                    ),
+                }
+            )
+            if directive:
+                ops.append(DirectiveOp(op="append", contribution_id=member.id))
+            else:
+                admitted.append(member)
+            note = _UNBACKED_ADMIT_NOTE if unbacked else _cited_admit_note(cited)
+            notes.append(f"{member.id}: {note}")
+            kind = "engine_unbacked_decline_admitted" if unbacked else "engine_cited_admit"
+            events.append(_metrics.MetricEvent(kind, scope_id=scope.id))
+        reason = None
+        if verdict_admits(v.decision) and not unbacked:
+            uncited = _uncited_restatements(v.restates_operator, operator_ids, member, prior)
+            if uncited and v.claims_operator_backing is False:
+                notes.append(f"{member.id}: {_UNBACKED_NOTE}")
+                events.append(
+                    _metrics.MetricEvent("engine_restatement_unbacked", scope_id=scope.id)
+                )
+            elif uncited:
+                reason = ungiven_operator_reason(uncited)
+        unnamed = _replaced_unnamed(v.replaces, member, own)
+        if unnamed:
+            reason = verdict_questions.replaced_without_naming_reason(unnamed)
+        if reason:
+            v = v.model_copy(update={"decision": "decline", "reasoning": reason})
+            declined.add(member.id)
+            ops = [op for op in ops if op.contribution_id != member.id]
+        else:
+            ops.extend(_missing_supersede_ops(ops, member, own, batch=True))
+        verdicts.append(v)
+    if not (declined or admitted or notes) and ops == list(judgment.directive_ops):
+        return judgment.model_copy(update={"verdicts": verdicts})
+    context = judgment.new_context
+    plan = judgment.context_plan
+    if declined:
+        context, plan = prior, None
+        admitted = [
+            contributions[v.contribution_id] for v in verdicts if v.decision == "accept_as_context"
+        ]
+    for member in admitted:
+        context = _append_line(
+            prior if context is None else context,
+            f"[{member.id}] {_who(member.contributor)} "
+            f"({member.contributor.scope_id}) observed: {member.content.strip()}",
+        )
+        plan = None
+    any_accepted = any(v.decision != "decline" for v in verdicts)
+    return judgment.model_copy(
+        update={
+            "verdicts": verdicts,
+            "directive_ops": ops,
+            "new_context": context if any_accepted else None,
+            "context_plan": plan if any_accepted else None,
+            "protocol_notes": [*judgment.protocol_notes, *notes],
+            "metric_events": [*judgment.metric_events, *events],
+            "new_summary": (
+                _apply_batch_amendment(
+                    scope=scope,
+                    current_summary=current_summary,
+                    contributions=contributions,
+                    ops=ops,
+                    new_context=context,
+                )
+                if any_accepted
+                else None
+            ),
+        }
     )
 
 
@@ -8787,12 +9185,6 @@ def inherited_conflict(
         return None
     if _names_a_different_instance(ancestor_text, op_text):
         return None
-    # Exemption and outdating language is about the parent rule itself, so it
-    # is held on any shared subject word, before the head-noun narrowing.
-    if _exemption_marker_problem(op_text):
-        return "exemption language"
-    if _outdating_marker_problem(op_text):
-        return "asserts the inherited directive is outdated"
     if not _head_nouns_compatible(ancestor_text, op_text):
         return None
     if _quantifier_softened(ancestor_text, op_text):
@@ -8908,6 +9300,43 @@ def _first_inherited_conflict(
     return None
 
 
+_LEADING_CONDITION_RE = re.compile(
+    r"\A\s*(?:on|when|whenever|if|during|while|after)\b[^,]*,\s*", re.IGNORECASE
+)
+
+
+def _conflict_behind_leading_condition(
+    op_text: str, covered: Sequence[tuple[str, str, str]]
+) -> str | None:
+    """The 1.17 comparison again without a leading condition clause ("On nights when ..., ..."),
+    which hides the rule's subject from it. A list flag only: it never declines."""
+    stripped = _LEADING_CONDITION_RE.sub("", op_text, count=1)
+    if stripped == op_text:
+        return None
+    hit = _first_inherited_conflict(stripped, covered)
+    return None if hit is None else f"{hit[2]} behind a leading condition"
+
+
+def inherited_word_list_hit(
+    op_text: str, inherited: Sequence[tuple[str, str, str]]
+) -> tuple[str, str, str] | None:
+    """``(id, origin, what matched)`` when the exemption or outdating word list matches
+    *op_text* against an inherited rule on the same subject. 1.25 B5: it declines nothing;
+    the caller warns."""
+    context_words = inherited_context_words([text for *_, text in inherited])
+    op_text = _CITED_ID.sub("", op_text)
+    for directive_id, origin, text in inherited:
+        if not _is_covered_subject(text, op_text, context_words):
+            continue
+        if _names_a_different_instance(text, op_text):
+            continue
+        if _exemption_marker_problem(op_text):
+            return directive_id, origin, "exemption language"
+        if _outdating_marker_problem(op_text):
+            return directive_id, origin, "says the inherited directive is outdated"
+    return None
+
+
 def _inherited_hold_note(directive_id: str, origin: str) -> str:
     """#244 step 1 (the philosopher's ruling A, c_6894f2b1d28a11ea): the engine's reason when a
     child's directive changes an inherited one. The exception belongs to the scope that owns
@@ -8928,63 +9357,40 @@ def _inherited_hold_note(directive_id: str, origin: str) -> str:
 CLASSIFY_INHERITED_RELATION_TOOL: dict = {
     "name": "classify_inherited_relation",
     "description": (
-        "A context item from a session bound to this scope touches the subject of an "
-        "inherited directive. Say how the item relates to that directive. A "
-        "consequence_report describes ONE specific, dated or countable occurrence of "
-        "FOLLOWING the directive and what happened. A departure_report describes ONE "
-        "specific, dated or countable occurrence of NOT following it and what happened, "
-        "asserting nothing about what may be done instead. An exception states, in "
-        "general, what may or does happen INSTEAD of the directive, normatively ('may', "
-        "'doesn't need') or as a standing practice ('we leave the pumps running until "
-        "22:00'). unrelated: none of these."
+        "A context item from a session bound to this scope may touch inherited directives. "
+        "For each one it touches, say how the item relates to it. follows: it reports or "
+        "states doing what the directive requires. unrelated: it does not change what the "
+        "directive requires. tightens: it asks for strictly more. departed: it names one "
+        "specific past occasion (what happened, and when or where) on which what the directive "
+        "requires was not done. An item that permits the rule to be set aside on a future "
+        "occasion or a class of occasions, even phrased as a report, is an exception, not "
+        "departed. loosens: it allows less than the directive requires. carves_exception: it "
+        "takes some case out of the directive's reach, in general ('may', 'doesn't need') or "
+        "as a standing practice "
+        "('we leave the pumps running until 22:00')."
     ),
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "kind": {
-                "type": "string",
-                "enum": ["consequence_report", "departure_report", "exception", "unrelated"],
-            },
-            "inherited_id": {
-                "type": "string",
-                "description": "Required: the id of the inherited directive this relates to.",
-            },
-            "reasoning": {"type": "string", "description": "Brief explanation."},
-            "occurrence_span": {
-                "type": "string",
-                "description": (
-                    "Required for consequence_report and departure_report: the specific "
-                    "occurrence, copied VERBATIM from the contribution text."
-                ),
-            },
-            "instead_span": {
-                "type": "string",
-                "description": (
-                    "Required for exception: the general 'may / does instead', copied "
-                    "VERBATIM from the contribution text."
-                ),
-            },
-        },
-        "required": ["kind", "inherited_id", "reasoning"],
-    },
+    "input_schema": relations.rules_schema(),
 }
 
 _INHERITED_RELATION_SYSTEM_PROMPT = (
-    "You classify ONE context item against ONE inherited directive. Context is what a "
-    "scope observed; a directive is a rule. Context never overrides a directive.\n"
-    "- consequence_report: a specific occurrence (dated or countable, past tense) of "
-    "FOLLOWING the directive, and what happened. Evidence about the world; it asserts "
-    "nothing about what may be done instead.\n"
-    "- departure_report: a specific occurrence (dated or countable, past tense) of NOT "
-    "following the directive, and what happened. It must stay specific: a generalising "
-    "clause ('so hotfixes don't need it') makes it an exception.\n"
-    "- exception: states what may or does happen INSTEAD of the directive, in general. "
-    "Normative ('may', 'doesn't need', 'that is fine') or habitual ('we leave the pumps "
-    "running until 22:00', 'we skip QA now'). A standing practice contrary to the rule "
-    "is an exception even when phrased as a plain description.\n"
-    "- unrelated: none of these.\n"
-    "Copy the span your kind requires verbatim from the item. Call "
-    "`classify_inherited_relation` exactly once."
+    "You classify ONE context item against the inherited directives it touches. Context is "
+    "what a scope observed; a directive is a rule. Context never overrides a directive.\n"
+    "- follows: it reports or states doing what an inherited directive requires, whatever "
+    "words it uses, including what that cost.\n"
+    "- unrelated: it says nothing that changes what the directive requires.\n"
+    "- tightens: it keeps the requirement and asks for strictly more.\n"
+    "- departed: it names one specific past occasion (what happened, and when or where) on "
+    "which the requirement was not met. Copy that occasion into `occurrence`. An item that "
+    "permits the rule to be set aside on a future occasion or a class of occasions, even "
+    "phrased as a report ('we skipped it then, so it is fine'), is carves_exception or "
+    "loosens, not departed.\n"
+    "- loosens: it allows less than an inherited directive requires, or a later time, a "
+    "higher limit, fewer checks.\n"
+    "- carves_exception: it takes a case out of the rule's reach. Normative ('may', "
+    "'doesn't need', 'that is fine') or habitual ('we skip QA now'). A standing practice "
+    "contrary to the rule is an exception even when phrased as a plain description.\n"
+    "Say whether the item names one specific occurrence, and copy it verbatim from the item. "
+    "Call `classify_inherited_relation` exactly once."
 )
 
 
@@ -8995,6 +9401,7 @@ def _neutral(text: str) -> str:
         .replace("an inherited directive", "a directive that binds this scope")
         .replace("ONE inherited directive", "ONE directive that binds this scope")
         .replace("the inherited directive", "the directive that binds this scope")
+        .replace("inherited directives", "directives that bind this scope")
     )
 
 
@@ -9007,9 +9414,6 @@ def _neutral_relation_tool(name: str) -> dict:
     tool = json.loads(json.dumps(CLASSIFY_INHERITED_RELATION_TOOL))
     tool["name"] = name
     tool["description"] = _neutral(CLASSIFY_INHERITED_RELATION_TOOL["description"])
-    tool["input_schema"]["properties"]["inherited_id"]["description"] = (
-        "Required: the id of the directive this relates to."
-    )
     return tool
 
 
@@ -10204,6 +10608,8 @@ class PublicationExceptionCheck:
     inherited_relation: dict | None = None
     fallback: bool = False
     conflict_note: str | None = None
+    relation_call: str = "context"
+    """Which relation call ``inherited_relation`` came from, for the record's row."""
     relation_extras: dict | None = None
     """What the re-ask's answer said beyond ``inherited_relation`` (the quoted spans, the marker
     the engine fired on), for the record's ``relation_calls``."""
@@ -10224,67 +10630,31 @@ CLASSIFY_DIRECTIVE_RELATION_TOOL: dict = {
     "name": "classify_directive_relation",
     "description": (
         "A directive from a session bound to this scope is about to be admitted, and this "
-        "scope inherits directives. Say how the new directive relates to the inherited one "
-        "it is closest to. exempts: it lets some case skip, waive, defer or do less than the "
-        "inherited directive requires. contradicts: it states the opposite of it. refines: it "
-        "adds detail for a case the inherited directive does not cover and removes no case "
-        "from its reach. tightens: it keeps what the inherited directive requires and asks "
-        "for strictly more. unrelated: none of these."
+        "scope inherits directives. For each one it touches, say how the new directive relates "
+        "to it. follows: it restates doing what is required. unrelated: it does not change "
+        "what is required. tightens: it asks for strictly more, or adds detail and removes no "
+        "case. departed: it only names a specific past occasion on which what is required was "
+        "not done, and permits nothing for a future occasion. loosens: it asks for less. "
+        "carves_exception: it lets some case skip, waive or defer the requirement."
     ),
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "relation": {
-                "type": "string",
-                "enum": ["contradicts", "exempts", "refines", "tightens", "unrelated"],
-            },
-            "parent_id": {
-                "type": "string",
-                "description": "Required: the id of the inherited directive this relates to.",
-            },
-            "reasoning": {"type": "string", "description": "Brief explanation."},
-            "exempted_case_span": {
-                "type": "string",
-                "description": (
-                    "Required for exempts and contradicts: the words that skip, waive, defer "
-                    "or reverse the inherited requirement, copied VERBATIM from the directive."
-                ),
-            },
-            "uncovered_case_span": {
-                "type": "string",
-                "description": (
-                    "Required for refines: the case the inherited directive does not cover, "
-                    "copied VERBATIM from the directive."
-                ),
-            },
-            "kept_requirement": {
-                "type": "string",
-                "description": (
-                    "Required for refines: the inherited requirement that stays fully in force."
-                ),
-            },
-        },
-        "required": ["relation", "parent_id", "reasoning"],
-    },
+    "input_schema": relations.rules_schema(),
 }
-
 _DIRECTIVE_RELATION_SYSTEM_PROMPT = (
     "You classify ONE new directive against the inherited directives of the scope it is "
     "being added to. Inherited directives bind this scope; a new directive may add to them "
     "but never take a case out of their reach.\n"
-    "- exempts: lets some case skip, waive, defer or do less than an inherited directive "
-    "requires ('hotfix builds may be published without the full suite', 'the author's "
-    "sign-off alone is enough', 'vans do not need to be inspected', 'keep the pumps on until "
-    "22:00' under 'off by 20:00'). Judge what the words DO, not what they are called: an "
-    "exception phrased as a plain rule is still an exception.\n"
-    "- contradicts: states the opposite of an inherited directive.\n"
-    "- refines: adds detail for a case the inherited directive does not cover, and removes "
-    "no case from its reach.\n"
+    "- follows: restates doing what an inherited directive requires.\n"
+    "- unrelated: about something else, or changes nothing it requires.\n"
     "- tightens: keeps everything the inherited directive requires and asks for strictly "
-    "more or a stricter value.\n"
-    "- unrelated: about something else.\n"
-    "Copy the span your relation requires verbatim from the directive. Call "
-    "`classify_directive_relation` exactly once."
+    "more, or adds detail for a case it does not cover.\n"
+    "- departed: only names a specific past occasion on which the requirement was not met. "
+    "A directive that permits the rule to be set aside on a future occasion or a class of "
+    "occasions is carves_exception or loosens, however it is phrased.\n"
+    "- loosens: asks for less than it requires, or states the opposite of it.\n"
+    "- carves_exception: lets some case skip, waive, defer or do less ('hotfix builds may be "
+    "published without the full suite'). Judge what the words DO, not what they are called: "
+    "an exception phrased as a plain rule is still an exception.\n"
+    "Call `classify_directive_relation` exactly once."
 )
 
 #: Directive-only additions to the shared marker list. Context may legitimately REPORT a
@@ -10628,14 +10998,14 @@ def verify_directive_relation(
 
 
 def _directive_relation_note(outcome: dict) -> str:
-    """The engine reason for a declined directive: #244 step 1's, verbatim; or, for a
-    ``hold`` (the judge's claim alone), the note that the text is kept as context."""
-    if outcome["verdict"] == "hold":
-        return (
-            f"Held as context: the judge reads this as an exception to {outcome['inherited_id']} "
-            f"({outcome['origin']}); the engine could not confirm a conflict. Context never binds."
-        )
-    return _inherited_hold_note(outcome["inherited_id"], outcome["origin"])
+    """The engine reason for a declined directive: #244 step 1's, plus the judge's relation."""
+    note = _inherited_hold_note(outcome["inherited_id"], outcome["origin"])
+    relation = outcome.get("relation")
+    if relation in relations.STOPS:
+        note = f"{note} The judge reads it as {relation.replace('_', ' ')}."
+    elif relation == relations.DEPARTED:
+        note = f"{note} The judge reads it as a report of a departure; a report is not a rule."
+    return note
 
 
 # ---------------------------------------------------------------------------
@@ -10817,6 +11187,7 @@ class ScopeManager:
         budget: int,
         required_lines: Sequence[str] = (),
         target: int | None = None,
+        context_lines: Sequence[context_ops.Line] | None = None,
     ) -> dict:
         """1.24 slice 2c: the condense call. One request; when the answer is over the budget, ONE
         retry that names the overage and/or the notice lines (*required_lines*) the answer left out.
@@ -10851,14 +11222,19 @@ class ScopeManager:
         }
         response = self._messages_create(**request)
         block = self._extract_tool_use_block(response)
-        answer = dict(block.input) if isinstance(block.input, dict) else {}
+        lines = list(context_lines or [])
+        answer = _condense_applied(block.input, lines)
         note = overage_message(answer, budget, required_lines, target)
+        unknown = answer.get(context_ops.UNKNOWN_IDS_KEY)
+        if unknown:
+            wording = _UNKNOWN_LINE_NOTE.format(ids=", ".join(unknown))
+            note = f"{wording}\n\n{note}" if note else wording
         if note is None:
             return answer
         request["messages"] = [*request["messages"], *_corrective_turn(response, block, note)]
         response = self._messages_create(**request)
         block = self._extract_tool_use_block(response)
-        return dict(block.input) if isinstance(block.input, dict) else {}
+        return _condense_applied(block.input, lines)
 
     def review(self, *, scope_id: str, user_message: str) -> dict:
         """1.24 slice 6: the review pass's one call per scope (``submit_review_findings``). The
@@ -11871,27 +12247,12 @@ class ScopeManager:
                 else judgment.model_copy(update={"reasoning": new})
             )
 
-        def _cited_decline(judgment: ScopeManagerJudgment) -> list[str]:
-            if judgment.decision != "decline" or not operator_directive_ids:
-                return []
-            ids = _cited_decline_ids(
-                judgment.reasoning,
-                rendered_ids=operator_directive_ids,
-                contribution_text=new_contribution.content,
-            )
-            return [", ".join(ids)] if ids else []
-
-        def _cited_decline_stands(retry: ScopeManagerJudgment, keys: Sequence[str]) -> bool:
-            return retry.decision == "decline" and retry.reasoning == ungiven_operator_reason(
-                keys[0].split(", ")
-            )
-
         def _invented_attribution(judgment: ScopeManagerJudgment) -> list[str]:
             if mode != "ordinary" or not verdict_admits(judgment.decision):
                 return []
-            context_text, publishes = _authored_texts(judgment)
+            context_text, _publishes = _authored_texts(judgment)
             return _ungiven_operator_ids(
-                [context_text, *(content for _op, content in publishes)],
+                [context_text, *(op.content for op in judgment.directive_ops if op.content)],
                 contribution_text=new_contribution.content,
                 prior_context=current_summary.context if current_summary is not None else "",
             )
@@ -12014,10 +12375,26 @@ class ScopeManager:
         judgment = self._call_with_correctives(
             user_message=user_message,
             system_prompt=_SYSTEM_PROMPT,
-            tool=(
+            tool=verdict_questions.with_questions(
                 _with_already_held_field(_judge_tool_for_call(acted_on_target, offered=False))
                 if _admit_reask
-                else _judge_tool_for_call(acted_on_target, offered=False)
+                else _judge_tool_for_call(acted_on_target, offered=False),
+                operator_directive_ids if acted_on_target is None and mode == "ordinary" else [],
+                _rendered_directive_ids(current_summary, ancestor_directives)
+                if acted_on_target is None and mode == "ordinary"
+                else [],
+            ),
+            unnamed_replacement=lambda j: (
+                acted_on_target is None
+                and mode == "ordinary"
+                and _unnamed_replacement(
+                    j.replaces,
+                    j.decision,
+                    j.reasoning,
+                    [_op_target_id(op) for op in j.directive_ops if _op_target_id(op)],
+                    new_contribution,
+                    _own_ids(current_summary),
+                )
             ),
             reasoning_gaps=_reasoning_gaps,
             reasoning_withdraw=_reasoning_withdraw,
@@ -12038,8 +12415,6 @@ class ScopeManager:
             attribution_corrective=_attribution_corrective,
             attribution_checked=_attribution_checked,
             uncited_decline=_uncited_decline,
-            cited_decline=_cited_decline,
-            cited_decline_stands=_cited_decline_stands,
             normalise_reasons=_normalise_reasons,
             invented_attribution=_invented_attribution,
             invented_adopt=_invented_adopt,
@@ -12113,6 +12488,15 @@ class ScopeManager:
         if _REASON_INFORMANT_CHECK:
             judgment = judgment.model_copy(
                 update={"reasoning": _drop_false_hearsay(judgment.reasoning)}
+            )
+        if acted_on_target is None and mode == "ordinary":
+            judgment = _apply_answers(
+                judgment,
+                scope=scope,
+                current_summary=current_summary,
+                contribution=new_contribution,
+                operator_ids=operator_directive_ids,
+                lines=lines,
             )
         judgment = self._hold_inherited_conflicts(
             judgment.model_copy(update={"contribution_id": new_contribution.id}),
@@ -12278,7 +12662,9 @@ class ScopeManager:
         if len({c.contributor.session_id for c in contributions.values()}) > 1:
             session = None
         requester = {cid: c.contributor.scope_id for cid, c in contributions.items()}
-        events = _metrics.counter_events(
+        # the rows the engine rules already put on the judgment are kept
+        events = list(judgment.metric_events)
+        events += _metrics.counter_events(
             before, _metrics.counter_snapshot(self), scope_id=scope.id, session_id=session
         )
         events += _metrics.rule_change_events(
@@ -13003,11 +13389,11 @@ class ScopeManager:
                 if (target := _op_target_id(op)) is not None and target in directive_ids
             )
         )
-        if (
-            new_contribution.supersedes in directive_ids
-            and new_contribution.supersedes not in targeted
-        ):
-            targeted.append(new_contribution.supersedes)
+        targeted.extend(
+            i
+            for i in supersedes_ids(new_contribution.supersedes)
+            if i in directive_ids and i not in targeted
+        )
         held = list(judgment.directive_ops)
         if not held and not targeted and judgment.decision != "accept_as_directive":
             return judgment
@@ -13073,7 +13459,7 @@ class ScopeManager:
                 owners = [
                     cid
                     for cid in accepted
-                    if target is not None and contributions[cid].supersedes == target
+                    if target in supersedes_ids(contributions[cid].supersedes)
                 ]
             if (owners and any(o in foreign for o in owners)) or (not owners):
                 held_ops.append(op)
@@ -13081,9 +13467,9 @@ class ScopeManager:
                     if o in held_by and target in directive_ids:
                         held_by[o].append(target)
         for cid in foreign:
-            sup = contributions[cid].supersedes
-            if sup in directive_ids and sup not in held_by[cid]:
-                held_by[cid].append(sup)
+            for sup in supersedes_ids(contributions[cid].supersedes):
+                if sup in directive_ids and sup not in held_by[cid]:
+                    held_by[cid].append(sup)
         decided = {v.contribution_id: v.decision for v in judgment.verdicts}
         changed = [
             cid
@@ -13149,9 +13535,8 @@ class ScopeManager:
         attribution_corrective: Callable[[Sequence[str]], str] | None = None,
         attribution_checked: Callable[[_JudgmentT], int] | None = None,
         uncited_decline: Callable[[_JudgmentT, _JudgmentT], bool] | None = None,
-        cited_decline: Callable[[_JudgmentT], list[str]] | None = None,
-        cited_decline_stands: Callable[[_JudgmentT, Sequence[str]], bool] | None = None,
         invented_attribution: Callable[[_JudgmentT], list[str]] | None = None,
+        unnamed_replacement: Callable[[_JudgmentT], bool] | None = None,
         invented_adopt: Callable[[_JudgmentT, Sequence[str]], _JudgmentT] | None = None,
         seed_messages: list[dict] | None = None,
         convo_out: dict | None = None,
@@ -13458,47 +13843,6 @@ class ScopeManager:
             # turn.
             first_messages = retry_messages
 
-        # Cited-decline backstop (ADR 0020 D14, slice 1i): the judge declined with exactly the D14
-        # reason ("restates ... without citing it") for a contribution that DOES cite every
-        # directive named. One re-ask; the verdict lock is open for this one answer only. Whatever
-        # comes back goes through every gate below unchanged: the engine never admits on its own.
-        # If the judge declines the same way again, that decline stands, with a note (and a
-        # count, D16).
-        if cited_decline is not None and cited_decline_stands is not None:
-            cited_keys = cited_decline(judgment)
-            if cited_keys:
-                self.cited_decline_counts["reasks_fired"] += 1
-                retry_messages = [
-                    *first_messages,
-                    *_corrective_turn(
-                        response, tool_use_block, _cited_decline_corrective_text(cited_keys)
-                    ),
-                ]
-                try:
-                    retry_response = _call(retry_messages)
-                    retry_block = self._extract_tool_use_block(retry_response)
-                    retry_judgment = parse(retry_block)
-                except Exception:  # noqa: BLE001 — deliberate: retry is best-effort
-                    retry_judgment = None
-                if retry_judgment is None or cited_decline_stands(retry_judgment, cited_keys):
-                    self.cited_decline_counts["declined_twice"] += 1
-                    protocol_notes.append(
-                        CITED_DECLINED_TWICE_NOTE.format(
-                            ids=", ".join(
-                                dict.fromkeys(
-                                    i
-                                    for key in cited_keys
-                                    for i in key.rpartition(":")[2].split(", ")
-                                )
-                            )
-                        )
-                    )
-                else:
-                    judgment = retry_judgment
-                    response = retry_response
-                    tool_use_block = retry_block
-                    first_messages = retry_messages
-
         # Invented-attribution re-ask (ADR 0020 D14, slice 1j): the judge ADMITTED but wrote a
         # "per operator directive <id>" the contribution and the prior context never gave. ONE
         # re-ask; whatever comes back goes through every gate below (and the sources check again)
@@ -13565,6 +13909,26 @@ class ScopeManager:
             if invalid:
                 judgment = drop_invalid(judgment)
 
+        # 1.25 B4: it answered ``replaces`` with none, yet replaces something unnamed: ONE ask
+        if unnamed_replacement is not None and unnamed_replacement(judgment):
+            retry_messages = [
+                *first_messages,
+                *_corrective_turn(
+                    response, tool_use_block, verdict_questions.UNNAMED_REPLACEMENT_ASK
+                ),
+            ]
+            try:
+                retry_response = _call(retry_messages)
+                retry_block = self._extract_tool_use_block(retry_response)
+                retry_judgment = parse(retry_block)
+            except Exception:  # noqa: BLE001 — the first answer stands
+                retry_judgment = None
+            if retry_judgment is not None:
+                judgment = retry_judgment
+                response = retry_response
+                tool_use_block = retry_block
+                first_messages = retry_messages
+
         # 1.25 B2: a context op naming a line id that was not shown gets ONE re-ask; what
         # still names one after it is dropped (the parser already left it unapplied).
         unknown_lines = judgment.unknown_line_ids
@@ -13574,9 +13938,7 @@ class ScopeManager:
                 *_corrective_turn(
                     response,
                     tool_use_block,
-                    "Your context_ops name line ids that are not in CONTEXT LINES: "
-                    f"{', '.join(unknown_lines)}. Resubmit the same verdict with those ops "
-                    "corrected to ids listed there, or without them.",
+                    _UNKNOWN_LINE_NOTE.format(ids=", ".join(unknown_lines)),
                 ),
             ]
             try:
@@ -13848,6 +14210,12 @@ class ScopeManager:
 
         if judgment.new_context_fallback:
             self.new_context_fallback_counts["applied"] += 1
+
+        protocol_notes.extend(
+            f"Dropped an unusable expires value: {op.expires}"
+            for op in judgment.directive_ops
+            if op.expires and _op_end_condition(op) is None
+        )
 
         if judgment.unknown_line_ids:
             protocol_notes.append(
@@ -14387,7 +14755,6 @@ class ScopeManager:
             return first
         if first.attribution_recheck is not None:
             return first
-
         ancestor_map: dict[str, str] = {}
         for _ancestor_scope_id, directives in ancestor_directives or ():
             ancestor_map.update({d.id: d.content for d in directives})
@@ -14474,7 +14841,8 @@ class ScopeManager:
         judge_reasoning = judge_reasoning if isinstance(judge_reasoning, str) else ""
 
         ok, result, classification, context_text = verify_relation_ground(
-            answer,
+            # the re-check never chooses the classification (j1h-007): the proposal stands
+            {**answer, "classification": None},
             parent_text,
             contribution.content,
             contribution.proposed_classification,
@@ -14492,7 +14860,40 @@ class ScopeManager:
                 result,
             )
 
+        if relation == "refines":
+            # dev gate 2b: on the recorded live calls "refines" admitted exceptions (j1h-028,
+            # j1h-020), so it overturns nothing
+            return _noted(
+                first.model_copy(
+                    update={
+                        "protocol_notes": [*first.protocol_notes, _REFINES_NOT_RESCUED_NOTE],
+                        "metric_events": [
+                            *first.metric_events,
+                            _metrics.MetricEvent("engine_refines_not_rescued", scope_id=scope.id),
+                        ],
+                    }
+                ),
+                relation,
+                parent_id,
+                "declined (not rescued on refines)",
+            )
+
         assert classification is not None  # noqa: S101 — ok=True always carries one
+        # A scope cannot replace an inherited rule, so a rescued admit carries only its own ids
+        # (the judge names the inherited rule here on many contradiction declines).
+        own = _own_ids(current_summary)
+        foreign = [i for i in first.replaces or () if i not in own]
+        if foreign:
+            note = (
+                f"rescued: the verdict's replaces of {', '.join(foreign)} dropped, a scope cannot "
+                "replace an inherited rule"
+            )
+            first = first.model_copy(
+                update={
+                    "replaces": [i for i in first.replaces or () if i in own],
+                    "protocol_notes": [*first.protocol_notes, note],
+                }
+            )
         reasoning_text = (
             f"{judge_reasoning} [Rescued: {result}]" if judge_reasoning else f"Rescued: {result}."
         )
@@ -14544,7 +14945,7 @@ class ScopeManager:
         scope: Scope,
         contribution: Contribution,
         covered: Sequence[tuple[str, str, str]],
-        context_words: frozenset[str] | None = None,
+        context_words: frozenset[str] | None = None,  # noqa: ARG002 — the callers' shape
         own_only: bool = False,
     ) -> dict:
         """#242: the one targeted re-ask (``classify_inherited_relation``) and
@@ -14587,7 +14988,7 @@ class ScopeManager:
         try:
             response = self._reask_create(
                 model=self._model,
-                max_tokens=300,
+                max_tokens=600,
                 system=[
                     {
                         "type": "text",
@@ -14610,60 +15011,47 @@ class ScopeManager:
         except Exception as exc:  # noqa: BLE001 — any slip is the unreadable-answer case
             failure = f"{type(exc).__name__}: {exc}"
 
-        named = answer.get("inherited_id")
-        chosen = next((d for d in shown if d[0] == named), None)
-        if chosen is None:
-            chosen = shown[0]
-            answer = {}  # an answer naming no shown directive is unreadable
-        others = [d[2] for d in shown if d is not chosen]
-        if context_words is None:
-            context_words = inherited_context_words([chosen[2], *others])
-        deliberation = _is_own_origin(chosen[1]) and _is_deliberation(
-            contribution.content, chosen[2], context_words
-        )
-        if deliberation and answer.get("kind") == "exception":
-            # the judge named an exception: it wins unless its span is itself the deliberation
-            span = _verbatim_span(answer, "instead_span", contribution.content)
-            if span is not None and not _DELIBERATION_RE.search(span):
-                deliberation = False
-        wrapped = _wrapped_practice_cue(contribution.content) if _is_own_origin(chosen[1]) else None
-        if deliberation:
-            verdict, reason = "admit", f"deliberation about {chosen[0]}"
-        elif (
-            wrapped is not None
-            and answer.get("kind") not in ("consequence_report", "departure_report", "exception")
-            and _exception_marker(contribution.content, chosen[2], context_words) is None
-            and _general_marker(contribution.content) is None
-        ):
-            # a proposal that also states what is in force now: with no readable report or
-            # exception answer to go on, the practice cue is the marker
-            verdict, reason = "decline", f"practice in force beside a proposal ('{wrapped}')"
-        else:
-            verdict, reason = verify_inherited_relation(
-                answer, contribution.content, chosen[2], others, context_words
-            )
         if failure is not None:
-            reason = f"re-ask failed ({failure}); {reason}"
-        kind = answer.get("kind")
-
-        def _span(key: str) -> str | None:
-            value = answer.get(key)
-            return value if isinstance(value, str) and value.strip() else None
-
+            raise InheritedReaskUnavailable(
+                f"relation answer unreadable ({failure}); nothing was decided on it"
+            )
+        chosen, rule = self._deciding_rule(answer, contribution.content, shown)
+        verdict, reason = relations.context_verdict(rule)
+        occurrence = rule.occurrence if rule is not None else None
+        marker = _exception_marker(
+            contribution.content,
+            chosen[2],
+            inherited_context_words([d[2] for d in shown]),
+        )
+        held = relations.list_hit(verdict, marker)
         self._relation_extras[(contribution.id, "context")] = {
-            "occurrence_span": _span("occurrence_span"),
-            "instead_span": _span("instead_span"),
-            "marker": _exception_marker(contribution.content, chosen[2], context_words),
+            "occurrence_span": occurrence,
+            "instead_span": None,
+            "marker": held,
         }
         return {
+            **({"list_hit": held} if held else {}),
             "contribution_id": contribution.id,
-            "kind": kind if isinstance(kind, str) else None,
+            "kind": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
-            "fallback": verdict == "admit" and not deliberation,
+            "fallback": rule is None or rule.relation == "unrelated",
             "inherited_id": chosen[0],
             "origin": chosen[1],
             "reason": reason,
         }
+
+    @staticmethod
+    def _deciding_rule(
+        answer: dict, content: str, shown: Sequence[tuple[str, str, str]]
+    ) -> tuple[tuple[str, str, str], relations.Touched | None]:
+        """The strictest rule the answer names (with its row), or the first shown one.
+        An answer that cannot be read decides nothing: the item waits (Q2 of B5)."""
+        touched = relations.read(answer, content, [d[0] for d in shown], _has_past_tense)
+        if touched is None:
+            raise InheritedReaskUnavailable("relation answer unreadable; nothing was decided on it")
+        rule = relations.deciding(touched)
+        named = rule.rule_id if rule is not None else None
+        return next((d for d in shown if d[0] == named), shown[0]), rule
 
     def classify_inherited_context(
         self,
@@ -14784,6 +15172,15 @@ class ScopeManager:
                 refusal = self._directive_item_refusal(body, inherited)
                 if refusal is not None:
                     return PublicationExceptionCheck("refuse", content, note=refusal)
+                refusal, classified = self._classified_item_refusal(body, inherited)
+                if refusal is not None:
+                    return PublicationExceptionCheck(
+                        "refuse",
+                        content,
+                        note=refusal,
+                        inherited_relation=classified,
+                        relation_call="directive",
+                    )
             outcome: dict | None = None
             extras: dict | None = None
             if kind == "context":
@@ -14807,7 +15204,8 @@ class ScopeManager:
                 "accept",
                 with_departure_label(content, keep),
                 label=keep,
-                inherited_relation=outcome,
+                inherited_relation=classified if kind == "directive" else outcome,
+                relation_call=kind,
                 fallback=bool(outcome and outcome["fallback"]),
                 conflict_note=conflict_note,
                 relation_extras=extras,
@@ -14815,9 +15213,16 @@ class ScopeManager:
 
         if kind == "directive":
             refusal = self._directive_item_refusal(body, inherited)
-            if refusal is not None:
-                return PublicationExceptionCheck("refuse", content, note=refusal)
-            return PublicationExceptionCheck("accept", body)
+            classified = None
+            if refusal is None:
+                refusal, classified = self._classified_item_refusal(body, inherited)
+            return PublicationExceptionCheck(
+                "accept" if refusal is None else "refuse",
+                body if refusal is None else content,
+                note=refusal,
+                inherited_relation=classified,
+                relation_call="directive",
+            )
 
         outcome = self._classify_publication_text(scope, body, inherited)
         extras = self.take_relation_extras(outcome["contribution_id"], "context")
@@ -14849,17 +15254,29 @@ class ScopeManager:
 
     @staticmethod
     def _directive_item_refusal(body: str, inherited: Sequence[tuple[str, str, str]]) -> str | None:
-        """The refusal note for a published DIRECTIVE item that changes or relaxes an
-        inherited directive, or ``None``. No judge call: the 1.17 inherited check, then the
-        #244 verifier read with no answer (a relaxation marker on an inherited subject, or a
-        reversed state or out-of-bound value on a shared object subject)."""
+        """The refusal note for a published DIRECTIVE item whose value or polarity changes an
+        inherited directive, or ``None``. No judge call: the 1.17 inherited check."""
         hit = _first_inherited_conflict(body, inherited)
         if hit is not None:
             return _publication_refusal_note(hit[0], hit[1])
-        verdict, _reason, target, _fallback = verify_directive_relation({}, body, inherited)
-        if verdict == "decline" and target is not None:
-            return _publication_refusal_note(target[0], target[1])
         return None
+
+    def _classified_item_refusal(
+        self, body: str, inherited: Sequence[tuple[str, str, str]]
+    ) -> tuple[str | None, dict]:
+        """B5: a published DIRECTIVE item gets the directive relation call too; a loosening
+        or an exception is refused."""
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        outcome = self._classify_directive_relation(
+            contribution=SimpleNamespace(id=f"publication-item-{secrets.token_hex(4)}"),  # type: ignore[arg-type]
+            text=body,
+            covered=inherited_for_context(body, inherited),
+            context_words=inherited_context_words([d[2] for d in inherited]),
+        )
+        if outcome["verdict"] != "decline":
+            return None, outcome
+        return _publication_refusal_note(outcome["inherited_id"], outcome["origin"]), outcome
 
     def _classify_publication_text(
         self, scope: Scope, text: str, inherited: Sequence[tuple[str, str, str]]
@@ -14905,7 +15322,7 @@ class ScopeManager:
         try:
             response = self._reask_create(
                 model=self._model,
-                max_tokens=400,
+                max_tokens=600,
                 system=[
                     {
                         "type": "text",
@@ -14930,20 +15347,34 @@ class ScopeManager:
         except Exception as exc:  # noqa: BLE001 — any slip is the unreadable-answer case
             failure = f"{type(exc).__name__}: {exc}"
 
-        verdict, reason, target, fallback = verify_directive_relation(
-            answer, text, covered, context_words
-        )
         if failure is not None:
-            reason = f"re-ask failed ({failure}); {reason}"
-        shown = target or (covered[0][0], covered[0][1])
-        relation = answer.get("relation")
+            raise InheritedReaskUnavailable(
+                f"relation answer unreadable ({failure}); nothing was decided on it"
+            )
+        chosen, rule = self._deciding_rule(answer, text, covered)
+        verdict, reason, fallback = "admit", "touches no rule", True
+        if rule is not None:
+            reason, fallback = rule.relation, rule.relation == "unrelated"
+            if rule.relation in relations.STOPS:
+                # never kept as context: a loosening in context would still steer agents
+                verdict = "decline"
+                reason = f"the judge says it {rule.relation.replace('_', ' ')}"
+            elif rule.relation == relations.DEPARTED:
+                verdict = "decline"
+                reason = "a report of a departure; a report is not a rule"
+        held = relations.list_hit(
+            verdict,
+            _relaxation_marker(text, [d[2] for d in covered])
+            or _conflict_behind_leading_condition(text, covered),
+        )
         return {
+            **({"list_hit": held} if held else {}),
             "contribution_id": contribution.id,
-            "relation": relation if isinstance(relation, str) else None,
+            "relation": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
             "fallback": fallback,
-            "inherited_id": shown[0],
-            "origin": shown[1],
+            "inherited_id": chosen[0],
+            "origin": chosen[1],
             "reason": reason,
         }
 
@@ -14984,37 +15415,17 @@ class ScopeManager:
         if not texts or not inherited:
             return first
         outcome: dict | None = None
-        if first.relation_recheck is not None:
-            # A #237 rescue ran: its verifier never looked for a relaxation marker or a
-            # loose conflict. Those engine checks run here, with no judge call; evidence
-            # of either means it does not become a directive.
-            for text in texts:
-                verdict, reason, target, _fallback = verify_directive_relation({}, text, inherited)
-                if verdict == "decline" and target is not None:
-                    outcome = {
-                        "contribution_id": contribution.id,
-                        "relation": "rescued",
-                        "verdict": "decline",
-                        "fallback": False,
-                        "inherited_id": target[0],
-                        "origin": target[1],
-                        "reason": f"rescued directive: {reason}",
-                    }
-                    break
-            if outcome is None:
-                return first
-        else:
-            for text in texts:
-                result = self._classify_directive_relation(
-                    contribution=contribution,
-                    text=text,
-                    covered=inherited_for_context(text, inherited),
-                    context_words=inherited_context_words([d[2] for d in inherited]),
-                )
-                if outcome is None or result["verdict"] in ("decline", "hold"):
-                    outcome = result
-                if result["verdict"] == "decline":
-                    break
+        for text in texts:
+            result = self._classify_directive_relation(
+                contribution=contribution,
+                text=text,
+                covered=inherited_for_context(text, inherited),
+                context_words=inherited_context_words([d[2] for d in inherited]),
+            )
+            if outcome is None or result["verdict"] == "decline":
+                outcome = result
+            if result["verdict"] == "decline":
+                break
         assert outcome is not None  # noqa: S101 — texts is non-empty
         update: dict = {
             "directive_relation": outcome,
@@ -15032,30 +15443,6 @@ class ScopeManager:
                 withdraw_published=[],
                 context_sources=[],
                 reasoning=_directive_relation_note(outcome),
-            )
-        elif outcome["verdict"] == "hold":
-            # The judge's claim of an exception, with no engine evidence: the text is
-            # kept as context under an attributed line, the directive ops are removed.
-            note = _directive_relation_note(outcome)
-            who = _who(contribution.contributor)
-            previous = current_summary.context if current_summary is not None else ""
-            context = _append_line(
-                previous,
-                f"[{contribution.id}] {who} ({contribution.contributor.scope_id}) "
-                f"proposed: {contribution.content.strip()} — {note}",
-            )
-            update.update(
-                decision="accept_as_context",
-                directive_ops=[],
-                new_context=context,
-                new_summary=_apply_amendment(
-                    scope=scope,
-                    current_summary=current_summary,
-                    contribution=contribution,
-                    ops=[],
-                    new_context=context,
-                ),
-                reasoning=f"{first.reasoning} {note}",
             )
         return first.model_copy(update=update)
 
@@ -15104,7 +15491,6 @@ class ScopeManager:
         if not outcomes:
             return judgment
         declined = {cid for cid, o in outcomes.items() if o["verdict"] == "decline"}
-        held_out = {cid for cid, o in outcomes.items() if o["verdict"] == "hold"}
         verdicts = []
         for v in judgment.verdicts:
             if v.contribution_id in declined:
@@ -15114,37 +15500,19 @@ class ScopeManager:
                         "reasoning": _directive_relation_note(outcomes[v.contribution_id]),
                     }
                 )
-            elif v.contribution_id in held_out:
-                # the judge's claim of an exception with no engine evidence: held as context
-                v = v.model_copy(
-                    update={
-                        "decision": "accept_as_context",
-                        "reasoning": _directive_relation_note(outcomes[v.contribution_id]),
-                    }
-                )
             verdicts.append(v)
         update: dict = {"verdicts": verdicts, "directive_relations": list(outcomes.values())}
-        if declined or held_out:
-            kept = [
-                op for op in judgment.directive_ops if op.contribution_id not in declined | held_out
-            ]
+        if declined:
+            kept = [op for op in judgment.directive_ops if op.contribution_id not in declined]
             context = current_summary.context if current_summary is not None else ""
             for v in verdicts:
                 if v.decision == "accept_as_context":
                     member = contributions[v.contribution_id]
-                    who = _who(member.contributor)
-                    if v.contribution_id in held_out:
-                        context = _append_line(
-                            context,
-                            f"[{member.id}] {who} ({member.contributor.scope_id}) "
-                            f"proposed: {member.content.strip()} — {v.reasoning}",
-                        )
-                    else:
-                        context = _append_line(
-                            context,
-                            f"[{member.id}] {who} ({member.contributor.scope_id}) "
-                            f"observed: {member.content.strip()}",
-                        )
+                    context = _append_line(
+                        context,
+                        f"[{member.id}] {_who(member.contributor)} "
+                        f"({member.contributor.scope_id}) observed: {member.content.strip()}",
+                    )
             any_accepted = any(v.decision != "decline" for v in verdicts)
             update["directive_ops"] = kept
             update["new_context"] = context if any_accepted else None
@@ -15723,39 +16091,6 @@ class ScopeManager:
                 verdicts.append(verdict)
             return judgment.model_copy(update={"verdicts": verdicts})
 
-        def _batch_cited_decline(judgment: ScopeManagerBatchJudgment) -> list[str]:
-            """Members declined with the exact D14 reason for ids their text cites."""
-            if not batch_operator_directives:
-                return []
-            rendered = [operator_id for operator_id, _text in batch_operator_directives]
-            keys = []
-            for verdict in judgment.verdicts:
-                member = contributions.get(verdict.contribution_id)
-                if member is None or verdict.decision != "decline":
-                    continue
-                ids = _cited_decline_ids(
-                    verdict.reasoning, rendered_ids=rendered, contribution_text=member.content
-                )
-                if ids:
-                    keys.append(f"{verdict.contribution_id}:{', '.join(ids)}")
-            return keys
-
-        def _batch_cited_decline_stands(
-            retry: ScopeManagerBatchJudgment, keys: Sequence[str]
-        ) -> bool:
-            """The retry declines EVERY flagged member again, with the same exact reason."""
-            by_member = {v.contribution_id: v for v in retry.verdicts}
-            for key in keys:
-                member, _sep, ids = key.rpartition(":")
-                verdict = by_member.get(member)
-                if (
-                    verdict is None
-                    or verdict.decision != "decline"
-                    or verdict.reasoning != ungiven_operator_reason(ids.split(", "))
-                ):
-                    return False
-            return True
-
         def _batch_invented_attribution(judgment: ScopeManagerBatchJudgment) -> list[str]:
             if mode != "ordinary":
                 return []
@@ -15826,13 +16161,35 @@ class ScopeManager:
         batch_judgment = self._call_with_correctives(
             user_message=user_message,
             system_prompt=_BATCH_SYSTEM_PROMPT,
-            tool=JUDGE_BATCH_TOOL,
+            tool=verdict_questions.with_questions(
+                JUDGE_BATCH_TOOL,
+                [i for i, _text in batch_operator_directives] if mode == "ordinary" else [],
+                _rendered_directive_ids(current_summary, ancestor_directives)
+                if mode == "ordinary"
+                else [],
+            ),
+            unnamed_replacement=lambda j: (
+                mode == "ordinary"
+                and any(
+                    _unnamed_replacement(
+                        v.replaces,
+                        v.decision,
+                        v.reasoning,
+                        [
+                            _op_target_id(op)
+                            for op in j.directive_ops
+                            if op.contribution_id == v.contribution_id and _op_target_id(op)
+                        ],
+                        next(c for c in new_contributions if c.id == v.contribution_id),
+                        _own_ids(current_summary),
+                    )
+                    for v in j.verdicts
+                )
+            ),
             attribution_gaps=_batch_attribution_gap_ids,
             attribution_corrective=_batch_attribution_corrective,
             attribution_checked=_batch_attribution_checked,
             uncited_decline=_batch_uncited_decline,
-            cited_decline=_batch_cited_decline,
-            cited_decline_stands=_batch_cited_decline_stands,
             normalise_reasons=_batch_normalise_reasons,
             invented_attribution=_batch_invented_attribution,
             invented_adopt=_batch_invented_adopt,
@@ -15876,6 +16233,14 @@ class ScopeManager:
                         for v in batch_judgment.verdicts
                     ]
                 }
+            )
+        if mode == "ordinary":
+            batch_judgment = _apply_batch_answers(
+                batch_judgment,
+                scope=scope,
+                current_summary=current_summary,
+                contributions=contributions,
+                operator_ids=[i for i, _text in batch_operator_directives],
             )
         batch_judgment = self._hold_batch_inherited_conflicts(
             batch_judgment,
@@ -16080,6 +16445,7 @@ class ScopeManager:
                     "context_sources": list(
                         dict.fromkeys([*judgment.context_sources, *rejudged.context_sources])
                     ),
+                    "removed_reasons": {**judgment.removed_reasons, **rejudged.removed_reasons},
                 }
             )
         return judgment.model_copy(
@@ -16606,6 +16972,7 @@ class ScopeManager:
                 hop=hop,
                 protocol_notes=protocol_notes,
                 outcome_disposition=outcome_disposition,
+                **verdict_questions.answers(raw),
             )
 
         context_sources, dropped_sources = _validate_context_sources(

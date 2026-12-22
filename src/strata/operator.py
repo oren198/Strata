@@ -67,6 +67,7 @@ from strata.forgetting import validate_ends
 from strata.locks import scope_lock
 from strata.publication import propagate_directive_removals
 from strata.record_store import (
+    ENGINE_NOTE_SUBJECT,
     ContributorRef,
     FleetStructureAct,
     OperatorAct,
@@ -1144,6 +1145,63 @@ def operator_retire(
             by_operator=True,
         )
         return retirement
+
+
+def operator_clear_end(
+    scope_id: str,
+    directive_id: str,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> str:
+    """Remove the end condition of one directive, in person; the rule itself stays. Records an
+    operator note and returns its contribution id.
+
+    Raises:
+        KeyError: no such scope or directive.
+        ValueError: the directive has no end condition.
+    """
+    if fleet.get_scope(scope_id) is None:
+        raise KeyError(f"Scope {scope_id!r} not found.")
+    with scope_lock(scope_id):
+        summary = summary_store.read(scope_id)
+        directives = list(summary.directives) if summary is not None else []
+        target = next((d for d in directives if d.id == directive_id), None)
+        if target is None:
+            raise KeyError(f"Directive {directive_id!r} not found in scope {scope_id!r}.")
+        end = target.end_condition
+        if end is None:
+            raise ValueError(f"Directive {directive_id!r} has no end condition.")
+        cleared = target.model_copy(update={"end_condition": None, "set_by": None})
+        ts = datetime.now(tz=UTC).isoformat()
+        note = record_store.append_contribution(
+            scope_id=scope_id,
+            content=(
+                f"[Operator cleared the end condition of {directive_id} "
+                f"({end.until or end.condition}, set by {target.set_by or 'unknown'}).]"
+            ),
+            proposed_classification="context",
+            subject=ENGINE_NOTE_SUBJECT,
+            supersedes=None,
+            contributor=ContributorRef(
+                scope_id=_OPERATOR_PROVENANCE_SCOPE,
+                skill=_OPERATOR_PROVENANCE_SKILL,
+                session_id="operator",
+                ts=ts,
+            ),
+        )
+        written = summary_store.write(
+            scope_id,
+            summary.model_copy(
+                update={
+                    "directives": [cleared if d.id == directive_id else d for d in directives],
+                    "updated_at": ts,
+                }
+            ),
+        )
+        _check_size(record_store, scope_id, written)
+    return note.id
 
 
 def _check_size(record_store: RecordStore, scope_id: str, written: ScopeSummary) -> None:

@@ -15,6 +15,8 @@ from strata.scope_manager import ADMIT_NOTHING_STORED_REASON, BATCH_NOTHING_STOR
 from .lost_directive_world import OLD_TEXT, UNKNOWN, World
 from .v121_126_support import World as FleetWorld
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 
 

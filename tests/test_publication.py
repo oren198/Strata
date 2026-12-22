@@ -55,6 +55,8 @@ from strata.scope_manager import (
 )
 from strata.summary_store import Directive, ScopeSummary, SummaryStore
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 # ---------------------------------------------------------------------------
 # Fixture fleet — g_exec (L0) <- g_func (L1) <- g_team (L2)
 # ---------------------------------------------------------------------------

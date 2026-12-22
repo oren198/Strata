@@ -312,7 +312,7 @@ def test_the_real_manager_keeps_the_quoted_span_and_the_marker() -> None:
     )
     cid = NEW_CONTRIBUTION.id
     extras = manager.take_relation_extras(cid, "context")
-    assert extras["instead_span"] == "may stay running until 22:00"
-    assert extras["occurrence_span"] is None and "normative marker" in extras["marker"]
+    # 1.25 B5: the relation answer quotes no "instead" text; a marker is kept only on a flag
+    assert extras == {"occurrence_span": None, "instead_span": None, "marker": None}
     assert manager.take_relation_extras(cid, "context") == {}  # taken once
     assert "instead_span" not in judgment.inherited_relation  # the outcome dict is unchanged

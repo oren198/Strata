@@ -39,6 +39,8 @@ from strata.record_store import ContributorRef, RecordStore
 from strata.scope_manager import PublicationJudgment, ScopeManagerJudgment
 from strata.summary_store import Directive, ScopeSummary, SummaryStore
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 ROOT_DIRECTIVE_ID = "c_root_rule"
 
 

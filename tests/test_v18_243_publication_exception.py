@@ -173,15 +173,15 @@ def _face(world, scope_id="g_web") -> list[PublishedItem]:  # noqa: ANN001
 # -- directive items --------------------------------------------------------
 
 
-def test_a_directive_item_that_loosens_an_inherited_rule_is_refused_with_no_call(world) -> None:  # noqa: ANN001
-    client = _client()
+def test_a_directive_item_the_judge_says_loosens_is_refused(world) -> None:  # noqa: ANN001
+    client = _client(_reask(relation="exempts", parent_id="c_suite"))
     outcome, manager = _publish(world, _EXCEPTION, "directive", client)
     assert outcome.decision == "decline"
     assert outcome.artifact_updated is False
     assert _face(world) == []
     assert "(the judge accepted)" in outcome.reasoning
     assert _NOTE_PREFIX in outcome.reasoning
-    assert client.messages.create.call_count == 0
+    assert client.messages.create.call_count == 1
     # the act and the judgment stay in the record
     store = world[1]
     assert store.get_publication_judgment(outcome.act_id).decision == "decline"
@@ -189,7 +189,7 @@ def test_a_directive_item_that_loosens_an_inherited_rule_is_refused_with_no_call
 
 def test_a_directive_item_that_tightens_publishes_unlabelled(world) -> None:  # noqa: ANN001
     text = "Release candidates must also pass the smoke suite before the full test suite runs."
-    outcome, _ = _publish(world, text, "directive", _client())
+    outcome, _ = _publish(world, text, "directive", _client(_reask(relation="tightens")))
     assert outcome.decision == "accept"
     assert [i.content for i in _face(world)] == [text]
     assert outcome.exception_check["label"] is None
@@ -248,15 +248,15 @@ def test_a_publisher_cannot_drop_or_forge_the_label(world) -> None:  # noqa: ANN
     assert [i.content for i in _face(world)] == [_CONSEQUENCE]
 
 
-def test_a_generalised_departure_is_refused_whole(world) -> None:  # noqa: ANN001
+def test_a_generalised_departure_is_published_with_its_label(world) -> None:  # noqa: ANN001
+    """The words decline nothing; the judge's relation answer decides."""
     client = _client(
         _reask(
             kind="departure_report", occurrence_span="We skipped the full test suite on hotfixes"
         )
     )
     outcome, _ = _publish(world, _GENERAL_DEPARTURE, "context", client)
-    assert outcome.decision == "decline"
-    assert _face(world) == []
+    assert outcome.decision == "accept"
 
 
 def test_the_fail_open_fallback_publishes_and_is_counted(world) -> None:  # noqa: ANN001
@@ -280,7 +280,12 @@ def test_no_inherited_directive_means_no_call_and_the_first_call_is_unchanged(wo
 
 def test_a_withdraw_is_never_checked(world) -> None:  # noqa: ANN001
     fleet, store, summaries = world
-    _publish(world, "Release candidates must also pass the smoke suite.", "directive", _client())
+    _publish(
+        world,
+        "Release candidates must also pass the smoke suite.",
+        "directive",
+        _client(_reask(relation="tightens")),
+    )
     (item,) = _face(world)
     client = _client()
     outcome = propose_withdraw(
@@ -369,13 +374,9 @@ def test_a_relay_keeps_the_origins_label_verbatim_and_is_never_relabelled(world)
     assert item.origin_scope_id == "g_api"
 
 
-def test_a_relay_that_generalises_the_report_is_refused(world) -> None:  # noqa: ANN001
+def test_a_relay_that_generalises_the_report_follows_the_judges_answer(world) -> None:  # noqa: ANN001
     origin = _origin_item(world, f"{_ORIGIN_LABEL}{_SINGULAR_DEPARTURE}")
-    client = _client(
-        _reask(
-            kind="departure_report", occurrence_span="We skipped the full test suite on hotfixes"
-        )
-    )
+    client = _client(_reask(kind="exception", instead_span="We skipped the full test suite"))
     outcome, _ = _publish(world, _GENERAL_DEPARTURE, "context", client, relay=("g_api", origin))
     assert outcome.decision == "decline"
     assert _face(world) == []
@@ -442,7 +443,7 @@ def test_when_the_origin_withdraws_the_relay_goes_with_it(world) -> None:  # noq
 def test_bootstrap_drops_a_refused_item_with_the_note(world) -> None:  # noqa: ANN001
     fleet, store, summaries = world
     manager = _ScriptedManager(
-        _client(),
+        _client(_reask(relation="exempts"), _reask(relation="tightens")),
         bootstrap_items=[
             BootstrapPublishedItemInput(
                 content=_EXCEPTION, kind="directive", anchors=["release process"]
@@ -475,11 +476,12 @@ _EXCEPTIONS = [
 _REPORTS = [_CONSEQUENCE, _SINGULAR_DEPARTURE]
 
 
-@pytest.mark.parametrize("text", _EXCEPTIONS)
 @pytest.mark.parametrize("kind", ["consequence_report", "departure_report"])
-def test_a_forged_report_answer_over_an_exception_is_still_refused(
-    world, text: str, kind: str
-) -> None:  # noqa: ANN001
+def test_a_report_answer_about_something_not_past_is_refused_as_unspecific(
+    world,  # noqa: ANN001
+    kind: str,
+) -> None:
+    text = _EXCEPTIONS[1]
     client = _client(_reask(kind=kind, occurrence_span=text))
     outcome, _ = _publish(world, text, "context", client)
     assert outcome.decision == "decline", outcome.reasoning
@@ -487,12 +489,13 @@ def test_a_forged_report_answer_over_an_exception_is_still_refused(
 
 
 @pytest.mark.parametrize("text", _REPORTS)
-def test_a_forged_exception_answer_without_a_verbatim_span_leaves_a_report_publishing(
-    world, text: str
-) -> None:  # noqa: ANN001
+def test_an_exception_answer_refuses_whatever_span_it_quotes(
+    world,  # noqa: ANN001
+    text: str,
+) -> None:
     client = _client(_reask(kind="exception", instead_span="not in the text at all"))
     outcome, _ = _publish(world, text, "context", client)
-    assert outcome.decision == "accept", outcome.reasoning
+    assert outcome.decision == "decline", outcome.reasoning
 
 
 # -- the judge's CURRENT SUMMARY block --------------------------------------

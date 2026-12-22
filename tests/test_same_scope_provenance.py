@@ -52,6 +52,8 @@ from tests.test_scope_manager import (
     _judge_batch,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 PARENT = "g_prov_par"
 CHILD = "g_prov_kid"
 
@@ -410,9 +412,9 @@ _PROMPT_LINE = (
 _OLD_SYSTEM_PROMPT_SHA = "4a272636f6e426d4bd6ad0fae75f584c166d8b2524d5d5bacc923b5aecc9a7c2"
 _OLD_BATCH_SYSTEM_PROMPT_SHA = "386ada6374ff51d3d23af6198d98c38d46d1f60c17e77d1e8166cc4c72a9ea9e"
 _SINGLE_MESSAGES_SHA = "101d13a7143d3f89bc2e80538ddc28875ac5d2b32c155cdd1fde9d3a15658145"
-_SINGLE_TOOLS_SHA = "e5cac7b06f0cf505e383cf32b8a7aec36d1968bd70bb4834c9136cf9d8b3e2e2"
+_SINGLE_TOOLS_SHA = "da7fc3b8860335d2beecf12c529e0bd56d3570e8c09c123deb5458eac6358ca4"
 _BATCH_MESSAGES_SHA = "824ec10350a32cc7de85c48538c9027ab2d580fbd62fdb753dc759124aa76f94"
-_BATCH_TOOLS_SHA = "7126dc0cbc25dc058135ea7f13b1f8e7027e12a459404dda8e06aa8d7ec6b77c"
+_BATCH_TOOLS_SHA = "18cdd6dd27d581c995751b9d3c7988feecac97f9285651f7d596a67447825443"
 
 
 def _sha(text: str) -> str:

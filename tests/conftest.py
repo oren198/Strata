@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -98,3 +99,39 @@ def _isolate_harness_detection_and_codex_home(
     guard_cwd = tmp_path / "_autouse_cwd_guard"
     guard_cwd.mkdir(exist_ok=True)
     monkeypatch.chdir(guard_cwd)
+
+
+@pytest.fixture
+def relation_stub(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """1.25 B5: an unreadable relation answer now leaves the note pending, and the older judge
+    stubs answer the relation call with the verdict (or nothing). For tests whose point is NOT the
+    relation: such an answer is read as "touches no rule" (what "unreadable, so admit" gave
+    them). Set ``relation_stub[rule_id] = relation`` to answer otherwise. A readable answer, and a
+    transport failure, pass through unchanged."""
+    from strata import scope_manager  # noqa: PLC0415
+
+    per_rule: dict[str, str] = {}
+    original = scope_manager.ScopeManager._reask_create
+
+    def answer() -> SimpleNamespace:
+        rows = [
+            {"rule_id": rule, "relation": relation, "names_specific_occurrence": False}
+            for rule, relation in per_rule.items()
+        ]
+        block = SimpleNamespace(type="tool_use", id="toolu_stub", input={"rules": rows})
+        return SimpleNamespace(content=[block], stop_reason="tool_use", usage=None)
+
+    def stubbed(manager: object, **kwargs: object) -> object:
+        try:
+            response = original(manager, **kwargs)
+            given = manager._extract_tool_use_block(response).input
+        except scope_manager.InheritedReaskUnavailable:
+            raise
+        except Exception:  # noqa: BLE001 — a stub that has no answer for this call
+            return answer()
+        if isinstance(given, dict) and {"rules", "kind", "relation"} & given.keys():
+            return response
+        return answer()
+
+    monkeypatch.setattr(scope_manager.ScopeManager, "_reask_create", stubbed)
+    return per_rule

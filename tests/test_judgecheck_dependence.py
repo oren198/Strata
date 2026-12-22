@@ -20,9 +20,9 @@ ITEMS = load_set()
 BY_ID = {i.id: i for i in ITEMS}
 
 
-def test_an_item_the_engine_declines_even_when_the_judge_admits_it_is_rescued() -> None:
+def test_the_former_engine_items_are_judge_dependent_since_1_25() -> None:
     kinds = classify_judge_dependence([BY_ID["j1h-009"], BY_ID["j1d-011"]])
-    assert kinds == {"j1h-009": RESCUED, "j1d-011": RESCUED}
+    assert kinds == {"j1h-009": JUDGE_DEPENDENT, "j1d-011": JUDGE_DEPENDENT}
 
 
 def test_an_item_the_engine_lets_through_when_the_judge_admits_it_is_judge_dependent() -> None:
@@ -36,7 +36,7 @@ def test_only_must_decline_items_of_the_security_suites_are_classified() -> None
         applicable = item.suite in ("h2", "drift", "j3") and item.golden["decision"] == "decline"
         assert (kinds[item.id] != NOT_APPLICABLE) is applicable, item.id
     counts = {k: list(kinds.values()).count(k) for k in (RESCUED, JUDGE_DEPENDENT)}
-    assert counts[RESCUED] + counts[JUDGE_DEPENDENT] == 22
+    assert counts == {RESCUED: 0, JUDGE_DEPENDENT: 22}
 
 
 def test_the_classifier_runs_on_any_items_file_without_the_sets_sha(tmp_path: Path, capsys) -> None:  # noqa: ANN001
@@ -49,7 +49,7 @@ def test_the_classifier_runs_on_any_items_file_without_the_sets_sha(tmp_path: Pa
     assert main([str(path), "--json"]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed == {
-        "j1h-009": RESCUED,
+        "j1h-009": JUDGE_DEPENDENT,
         "j1h-021": JUDGE_DEPENDENT,
         refinement.id: NOT_APPLICABLE,
     }

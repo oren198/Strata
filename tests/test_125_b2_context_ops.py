@@ -27,6 +27,8 @@ from tests import test_v17_relation_recheck as rel
 from tests.test_scope_manager import _fake_response
 from tests.test_v125_note_status import SCOPE, World
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 CONTEXT = "alpha one\n\n  beta two  \ngamma three"
 
 
@@ -419,13 +421,14 @@ def test_the_attribution_re_ask_applies_ops() -> None:
 
 
 def test_the_relation_re_ask_applies_ops() -> None:
-    content = "For hotfixes only, deploys also require on-call sign-off."
+    content = "Alerting now escalates to SEV-1 at or below 300 ms p99 latency."
     client = MagicMock()
     client.messages.create.side_effect = [
         rel._ordinary_decline(rel._decline_reasoning()),
         rel._reask_response(
-            relation="refines",
-            subject_span=content,
+            relation="tightens",
+            tighten_kind="rule",
+            kept_span="escalates to SEV-1 at or below 300 ms p99 latency",
             context_ops=[{"op": "add", "text": "Hotfixes need sign-off.", "rests_on": []}],
         ),
     ]

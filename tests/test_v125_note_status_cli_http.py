@@ -28,6 +28,7 @@ from tests.test_v125_note_status import (
     SCOPE,
     World,
     _admit,
+    _line_drop,
     _read,
     notes,  # noqa: F401 — the fixture, used by name
 )
@@ -84,7 +85,7 @@ def test_the_cli_text_names_a_dropped_note_and_its_drop_row(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     w, ids = notes
-    (drop,) = w.store.list_condensation_drops(contribution_id=ids["dropped"])
+    drop = _line_drop(w, ids["dropped"])
     judgment = w.store.get_record_entry(ids["dropped"]).judgment
     code, out, _err = _cli(w, ["contribution", ids["dropped"]], monkeypatch, capsys)
     assert code == 0
@@ -92,8 +93,8 @@ def test_the_cli_text_names_a_dropped_note_and_its_drop_row(
     assert f"Scope:        {SCOPE}" in out
     assert f"Admitted at:  {judgment.created_at}" in out
     assert "In summary:   no" in out
-    assert f"Dropped at:   {drop.created_at}" in out
-    assert f"Dropped by:   {drop.id}" in out
+    assert f"Dropped at:   {drop['created_at']}" in out
+    assert f"Dropped by:   {drop['id']}" in out
     assert "| beta one two" in out
 
 
@@ -180,10 +181,10 @@ async def test_the_http_entry_read_adds_the_mcp_note_keys(http, which: str) -> N
 
 def test_the_http_entry_read_names_the_drop_row(http) -> None:  # noqa: ANN001
     client, w, ids = http
-    (drop,) = w.store.list_condensation_drops(contribution_id=ids["dropped"])
+    drop = _line_drop(w, ids["dropped"])
     body = client.get(f"/scopes/{SCOPE}/record/{ids['dropped']}").json()
     assert body["in_summary"] is False
-    assert body["dropped_at"] == drop.created_at and body["dropped_by"] == drop.id
+    assert body["dropped_at"] == drop["created_at"] and body["dropped_by"] == drop["id"]
 
 
 @pytest.mark.parametrize("which", ["declined", "pending"])

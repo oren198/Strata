@@ -9,7 +9,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-SET_V2_SHA256 = "5df8e9ec491ee892d7ff555873a252673514702353be00e60a85db644f2f191a"
+SET_V2_SHA256 = "25afb7be9bf079e03e2deeb58504ed6a3bba424bc726f752bdf5981b27ae63ed"
 """sha256 of `strata/_judgecheck/set-v2.jsonl`. A run refuses when the file differs."""
 
 SUITES = ("h2", "drift", "refinement", "cx", "p5", "j3", "a2")
