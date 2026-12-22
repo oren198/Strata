@@ -179,6 +179,10 @@ CANDIDATE_DISUSE_DAYS_SETTING = register(
 )
 DATE_NEAR_DAYS_SETTING = register(SettingSpec("date_near_days", "forgetting", 7, "int", minimum=0))
 ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int", minimum=0))
+#: The share of an operator rule's content words at which an uncited note is a near copy of it.
+NEAR_COPY_THRESHOLD = register(
+    SettingSpec("near_copy_threshold", "judge", 0.8, "float", minimum=0.1, maximum=1.0)
+)
 
 
 # -- the 1.24.0 settings (slice 3): the pending list --------------------------------------------

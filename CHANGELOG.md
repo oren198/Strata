@@ -48,6 +48,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   `strata_rejudge`); it is never admitted on a failed or malformed answer.
 - Known limit: a note that states your own procedure for meeting an operator rule, without citing
   it, may still be declined for the missing citation when the judge declines it itself.
+- A note that repeats an operator rule's words (by default 0.8 of its content words, setting
+  `near_copy_threshold`) without citing the rule is declined, even when the judge admits it. A
+  note about a short rule can reach that share without restating it; citing the rule admits it.
+- Known limit: a reworded echo of an operator rule that the judge admits, answering that it claims
+  no operator backing, rests on the judge alone.
 - Known limit: a note loosening an operator rule is declined; the operator changes their own
   rule.
 - Known behaviour: a note that reports departing from the scope's OWN rule and is proposed as a

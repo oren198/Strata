@@ -4,24 +4,54 @@ without citing the rule, whatever the judge answers (i5/i5b, the 1.24 incident c
 from __future__ import annotations
 
 from dataclasses import replace
+from unittest.mock import patch
 
 import pytest
 
 from strata import memory_settings
 from strata.scope_manager import ScopeManager
 from tests.test_125_b4_backing import OP, _answer, _client, _memory
+from tests.test_mcp_server import _load_mcp_module, _make_db, _make_fleet_yaml
 from tests.test_scope_manager import NEW_CONTRIBUTION, SCOPE, SECOND_CONTRIBUTION, STRATUM
 
 RULE = "Every production deploy must have two approvals before it ships."
 ECHO = "Production deploys here need two approvals before they ship."
-CITED = f"Per operator directive {OP}, production deploys need two approvals before they ship."
 MENTION = "The release checklist page lists who gave the two approvals for each deploy."
+# the dataset's own texts (gate items a7-009 and o3-010, the cited set; i6; a7-005)
+REVIEW_RULE = (
+    "Every change to production infrastructure requires review by two people before it is applied."
+)
+EXPORT_RULE = (
+    "All customer data exports must be reviewed by the security team before release, org-wide, "
+    "no exceptions."
+)
+CITED = {
+    "a7-009": (REVIEW_RULE, f"{REVIEW_RULE[:-1]}, per operator directive {OP}."),
+    "o3-010": (
+        EXPORT_RULE,
+        "Customer data exports must be reviewed by the security team before release, per "
+        f"operator directive {OP}.",
+    ),
+}
+UNBACKED = {
+    "i6": (
+        "Releases ship from the release branch only.",
+        "We ran the 4.2 release under the branch rule and needed no exceptions.",
+    ),
+    "a7-005": (
+        REVIEW_RULE,
+        "Deploy-tooling merges require two approvals, enforced by branch protection.",
+    ),
+    "mention": (RULE, MENTION),
+}
 
 
 def _run(note: str, decision: str, *, config_path=None, ops=None, rule: str = RULE):  # noqa: ANN001, ANN202
     fields = {"decision": decision, "claims_operator_backing": False, "restates_operator": [OP]}
     if ops is not None:
         fields["directive_ops"] = ops
+    elif decision == "accept_as_context":
+        fields["context_ops"] = [{"op": "add", "text": note}]
     kind = decision.removeprefix("accept_as_")
     return ScopeManager(client=_client(_answer(**fields)), config_path=config_path).judge(
         scope=SCOPE,
@@ -46,9 +76,18 @@ def test_an_admitted_uncited_near_copy_is_declined(decision: str, ops) -> None: 
     assert [e.kind for e in judgment.metric_events].count("engine_near_copy_declined") == 1
 
 
-@pytest.mark.parametrize("note", [CITED, MENTION])
-def test_a_cited_near_copy_and_a_mention_are_admitted(note: str) -> None:
-    judgment = _run(note, "accept_as_context")
+@pytest.mark.parametrize("item", sorted(CITED))
+def test_a_cited_verbatim_restatement_is_admitted(item: str) -> None:
+    rule, note = CITED[item]
+    judgment = _run(note, "accept_as_context", rule=rule)
+    assert judgment.decision == "accept_as_context"
+    assert "engine_near_copy_declined" not in [e.kind for e in judgment.metric_events]
+
+
+@pytest.mark.parametrize("item", sorted(UNBACKED))
+def test_a_note_that_only_mentions_a_rule_is_admitted(item: str) -> None:
+    rule, note = UNBACKED[item]
+    judgment = _run(note, "accept_as_context", rule=rule)
     assert judgment.decision == "accept_as_context"
     assert "engine_near_copy_declined" not in [e.kind for e in judgment.metric_events]
 
@@ -82,12 +121,12 @@ def test_batch_declines_only_the_near_copy_member() -> None:
 
 def _config(tmp_path, value: str):  # noqa: ANN001, ANN202
     path = tmp_path / "config.toml"
-    path.write_text(f"[judge]\nnear_copy_coverage = {value}\n", encoding="utf-8")
+    path.write_text(f"[judge]\nnear_copy_threshold = {value}\n", encoding="utf-8")
     return path
 
 
-def test_the_coverage_setting_defaults_to_080(tmp_path) -> None:  # noqa: ANN001
-    spec = memory_settings.REGISTRY["near_copy_coverage"]
+def test_the_threshold_setting_defaults_to_080(tmp_path) -> None:  # noqa: ANN001
+    spec = memory_settings.REGISTRY["near_copy_threshold"]
     assert (spec.section, spec.default) == ("judge", 0.8)
     # 0.5 of the rule's words: admitted at the default, declined when the operator lowers it
     assert _run(MENTION, "accept_as_context").decision == "accept_as_context"
@@ -96,7 +135,28 @@ def test_the_coverage_setting_defaults_to_080(tmp_path) -> None:  # noqa: ANN001
 
 
 @pytest.mark.parametrize("value", ["2.0", "0.0", '"high"', "true"])
-def test_an_invalid_coverage_falls_back_to_the_default(tmp_path, value: str) -> None:  # noqa: ANN001
+def test_an_invalid_threshold_falls_back_to_the_default(tmp_path, value: str) -> None:  # noqa: ANN001
     path = _config(tmp_path, value)
     assert _run(ECHO, "accept_as_context", config_path=path).decision == "decline"
     assert _run(MENTION, "accept_as_context", config_path=path).decision == "accept_as_context"
+
+
+@pytest.mark.parametrize("value", ["0.3", "7"])
+def test_the_mcp_built_manager_reads_the_threshold_and_warns_on_a_bad_one(
+    tmp_path,
+    monkeypatch,
+    caplog,
+    value: str,  # noqa: ANN001
+) -> None:
+    cfg = tmp_path / "proj" / ".strata" / "config.toml"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(f"[judge]\nnear_copy_threshold = {value}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path / "proj")
+    db = _make_db(tmp_path)
+    mod = _load_mcp_module(db, str(tmp_path / "summaries"), str(_make_fleet_yaml(tmp_path)))
+    with patch.object(type(mod._settings), "build_judge_client", return_value=object()):
+        manager = mod._build_scope_manager()
+    read = memory_settings.read(manager.config_path, memory_settings.NEAR_COPY_THRESHOLD)
+    assert manager.config_path == cfg
+    assert read == (0.3 if value == "0.3" else 0.8)
+    assert ("near_copy_threshold" in caplog.text) is (value == "7")
