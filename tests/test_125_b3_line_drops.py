@@ -8,13 +8,16 @@ from pathlib import Path
 
 import pytest
 
+from strata import review
 from strata.app import _condense_first, _judge_and_record
 from strata.note_status import note_status
 from strata.operator import operator_retire
 from strata.record_store import ContributorRef
 from tests.test_125_b2_context_ops import Judge, _admit, _seed, _text
 from tests.test_125_b2_context_ops import world as world  # noqa: PLC0414 — the fixture
+from tests.test_v124_2c_held import _hold, _kw
 from tests.test_v125_note_status import SCOPE, World
+from tests.v124_2c_support import CondenseWorld
 
 
 def _drops(world: World) -> list[dict]:
@@ -313,3 +316,13 @@ def test_a_condenser_without_context_lines_is_called_as_before(world: World) -> 
     )
     assert len(old.sent) == 1
     assert world.summaries.read(SCOPE).context == "alpha alpha alpha alpha"
+
+
+def test_an_approved_held_condense_is_recorded_as_operator(tmp_path: Path) -> None:
+    w = CondenseWorld(tmp_path / "w")
+    w.seed()
+    row = _hold(w)[0]
+    review.approve_held_condense(row.id, **_kw(w))
+    drops = w.rs.list_context_line_drops(scope_id=row.scope_id)
+    assert drops and {d["removed_by"] for d in drops} == {"operator"}
+    w.close()
