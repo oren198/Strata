@@ -12,7 +12,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   retires every directive it names. Migration 0044.
 - A note that replaces a binding rule must name it: otherwise it is declined with the ids to put
   in `supersedes`. The judge now answers `restates_operator` and `replaces`; the 1.24 cited-decline
-  and invented-attribution re-asks are gone.
+  re-ask is gone.
 - A directive the judge gives an end (`expires`) is flagged when the date passes, never retired by
   itself. New: `strata operator clear-end <scope> <directive>`.
 - A context line that leaves now writes a drop row (who removed it, the contribution or condense

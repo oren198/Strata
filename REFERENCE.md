@@ -1577,7 +1577,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `candidate_age_days` | `[forgetting]` | 90 | 1 | A directive older than this opens an `age` retirement candidate. |
 | `candidate_disuse_days` | `[forgetting]` | 60 | 1 | A directive not acted on for this long opens a `disuse` retirement candidate. |
 | `date_near_days` | `[forgetting]` | 7 | 0 | A directive whose end date is within this many days opens a `date_near` candidate. |
-| `attribution_reask` | `[judge]` | 1 | 0 | No effect since 1.25 (the re-ask it counted is gone). Still accepted, so an existing config keeps loading; a non-default value logs one warning. |
+| `attribution_reask` | `[judge]` | 1 | 0 | Re-asks when the judge writes an operator attribution nobody gave, before the engine keeps the contribution verbatim. 0 goes straight to keeping it verbatim. |
 | `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
 | `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |
 | `pending_escalate_days` | `[pending]` | 7 | 0 | An item still open after this many days escalates. 0 never escalates by days. |

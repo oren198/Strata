@@ -135,12 +135,6 @@ def read(config_path: Path | None, spec: SettingSpec) -> Any:  # noqa: ANN401
         return spec.default
     value = section[spec.name]
     if _valid(spec, value):
-        if spec is ATTRIBUTION_REASK and value != spec.default:
-            _warn_once(
-                str(config_path),
-                spec.name,
-                f"[{spec.section}] {spec.name} in {config_path} has no effect since 1.25.",
-            )
         return value
     limits = ""
     if spec.choices is not None:
@@ -184,7 +178,6 @@ CANDIDATE_DISUSE_DAYS_SETTING = register(
     SettingSpec("candidate_disuse_days", "forgetting", 60, "int", minimum=1)
 )
 DATE_NEAR_DAYS_SETTING = register(SettingSpec("date_near_days", "forgetting", 7, "int", minimum=0))
-#: retired in 1.25 (the re-ask it counted is gone): still accepted, so no config breaks
 ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int", minimum=0))
 
 

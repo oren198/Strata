@@ -3697,12 +3697,25 @@ def _cited_decline_ids(
     return []
 
 
+#: ADR 0020 D14, slice 1j (CEO-approved 2026-12-19): the JUDGE wrote "per operator directive <id>"
+#: into its own answer for an id the contribution never gave. The engine re-asks once instead of
+#: blaming the contributor; the judge still decides restatement (decline) vs mention (return it
+#: without the phrase).
+INVENTED_ATTRIBUTION_REASK = (
+    "You attributed this to {ids}, but the contribution doesn't cite {ids}. If it restates {ids} "
+    "as binding or claims operator backing, decline with 'cite the operator directive <id>'. "
+    "Otherwise return it without the attribution."
+)
 #: The note when the re-ask still carries an ungiven operator attribution: kept verbatim.
 INVENTED_ATTRIBUTION_NOTE = (
     "Engine: the judge attributed this to {ids} twice without a citation in the contribution; "
     "kept the contribution verbatim."
 )
 _INVENTED_NOTE_PREFIX = "Engine: the judge attributed this to "
+
+
+def _invented_reask_text(ids: Sequence[str]) -> str:
+    return INVENTED_ATTRIBUTION_REASK.replace("{ids}", ", ".join(ids))
 
 
 def _carries_invented_note(notes: Sequence[str]) -> bool:
@@ -12172,9 +12185,9 @@ class ScopeManager:
         def _invented_attribution(judgment: ScopeManagerJudgment) -> list[str]:
             if mode != "ordinary" or not verdict_admits(judgment.decision):
                 return []
-            context_text, publishes = _authored_texts(judgment)
+            context_text, _publishes = _authored_texts(judgment)
             return _ungiven_operator_ids(
-                [context_text, *(content for _op, content in publishes)],
+                [context_text, *(op.content for op in judgment.directive_ops if op.content)],
                 contribution_text=new_contribution.content,
                 prior_context=current_summary.context if current_summary is not None else "",
             )
@@ -13527,9 +13540,6 @@ class ScopeManager:
         ]
         tool_name = tool["name"]
 
-        # a retired setting is still read, so a config that sets it is warned once
-        memory_settings.read(self.config_path, memory_settings.ATTRIBUTION_REASK)
-
         def _call(messages: list[dict]):
             try:
                 return self._messages_create(
@@ -13765,6 +13775,41 @@ class ScopeManager:
             # must build on the retry's conversation, not the discarded first
             # turn.
             first_messages = retry_messages
+
+        # Invented-attribution re-ask (ADR 0020 D14, slice 1j): the judge ADMITTED but wrote a
+        # "per operator directive <id>" the contribution and the prior context never gave. ONE
+        # re-ask; whatever comes back goes through every gate below (and the sources check again)
+        # unchanged. A second invention is marked so the check keeps the contribution verbatim.
+        if invented_attribution is not None and invented_adopt is not None:
+            invented_ids = invented_attribution(judgment)
+            # `[judge] attribution_reask = 0`: no re-ask, straight to the verbatim fallback.
+            reask_allowed = (
+                memory_settings.read(self.config_path, memory_settings.ATTRIBUTION_REASK) > 0
+            )
+            if invented_ids and not reask_allowed:
+                judgment = invented_adopt(judgment, invented_ids)
+                if _carries_invented_note(judgment.protocol_notes):
+                    self.invented_attribution_counts["kept_verbatim"] += 1
+            elif invented_ids:
+                self.invented_attribution_counts["reasks_fired"] += 1
+                retry_messages = [
+                    *first_messages,
+                    *_corrective_turn(response, tool_use_block, _invented_reask_text(invented_ids)),
+                ]
+                try:
+                    retry_response = _call(retry_messages)
+                    retry_block = self._extract_tool_use_block(retry_response)
+                    retry_judgment = parse(retry_block)
+                except Exception:  # noqa: BLE001 — deliberate: retry is best-effort
+                    retry_judgment = None
+                if retry_judgment is not None:
+                    # (an unusable re-ask leaves the first answer: the sources check declines it)
+                    judgment = invented_adopt(retry_judgment, invented_ids)
+                    response = retry_response
+                    tool_use_block = retry_block
+                    first_messages = retry_messages
+                if _carries_invented_note(judgment.protocol_notes):
+                    self.invented_attribution_counts["kept_verbatim"] += 1
 
         # Invalid-id corrective (ADR 0011 D1): an op naming a directive id
         # that is not in the current summary — or, in a batch, a contribution

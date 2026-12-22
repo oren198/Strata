@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from strata import memory_settings, review_pass, verdict_questions
+from strata import review_pass, verdict_questions
 from strata.app import run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager, ungiven_operator_reason
@@ -425,10 +425,18 @@ def test_the_questions_are_required_and_nullable(world: World) -> None:
     assert schema["properties"]["replaces"]["type"] == ["array", "null"]
 
 
-def test_the_retired_setting_warns_once_when_set(tmp_path: Path, caplog) -> None:  # noqa: ANN001
-    path = tmp_path / "config.toml"
-    path.write_text("[judge]\nattribution_reask = 0\n", encoding="utf-8")
-    for _ in range(2):
-        assert memory_settings.read(path, memory_settings.ATTRIBUTION_REASK) == 0
-    warned = [r for r in caplog.records if "no effect since 1.25" in r.message]
-    assert len(warned) == 1
+def test_an_attribution_the_judge_invents_in_a_context_op_is_re_asked_then_kept_verbatim() -> None:
+    written = f"Releases are tagged, per operator directive {TAG.id}."
+    op = {"op": "add", "text": written, "rests_on": [NEW_CONTRIBUTION.id]}
+    answer = {
+        "decision": "accept_as_context",
+        "reasoning": "Fine.",
+        "directive_ops": [],
+        "context_ops": [op],
+        "restates_operator": [],
+    }
+    judgment, client = _judge(answer, content="The tag job ran.")
+    asked = [str(c.kwargs["messages"]) for c in client.messages.create.call_args_list]
+    assert any("You attributed this to " in m for m in asked)
+    assert written not in judgment.new_summary.context
+    assert "The tag job ran." in judgment.new_summary.context

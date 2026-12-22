@@ -44,6 +44,13 @@
               ],
               "description": "publish only: the id of the directive this published directive replaces, if any."
             },
+            "expires": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "append / publish only, and only when the contribution itself says when the rule ends: 'until=YYYY-MM-DD' or 'when=<the condition>'. Omit otherwise."
+            },
             "id": {
               "type": [
                 "string",

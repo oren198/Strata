@@ -24,7 +24,7 @@ from tests.test_scope_manager import (
     STRATUM,
     _fake_response,
 )
-from tests.test_v19_138_attribution import EMPTY, TAG, UNRELATED, _accept, _judge, _judge_calls
+from tests.test_v19_138_attribution import EMPTY, TAG, UNRELATED, _judge, _judge_calls
 from tests.test_v124_cited_not_uncited import CITED, MEMORY, _batch, _decline, _verdicts
 
 UNCITED = "Releases are tagged before they are published."
@@ -59,12 +59,9 @@ def test_r4_a_typo_in_the_add_slot_only_is_rewritten_with_the_first_slot_id_rule
     assert row["original_ids"] == [TAG.id]
 
 
-def test_r1_a_typo_in_the_first_slot_with_a_correct_add_slot_is_rule_b_and_the_1i_reask_fires() -> (
-    None
-):
-    judgment, client = _judge(_decline(_reason("op_tag00", TAG.id)), _accept(CITED), content=CITED)
-    calls = _judge_calls(client)
-    assert len(calls) == 2 and judgment.decision == "accept_as_context"
+def test_r1_a_typo_in_the_first_slot_with_a_correct_add_slot_is_rule_b_and_is_admitted() -> None:
+    judgment, client = _judge(_decline(_reason("op_tag00", TAG.id)), content=CITED)
+    assert len(_judge_calls(client)) == 1 and judgment.decision == "accept_as_context"
     (row,) = _rows(judgment, "d14_reason_normalised")
     assert row["rules"] == ["b"] and row["chosen_ids"] == [TAG.id]
 
@@ -129,27 +126,6 @@ def test_the_batch_member_is_rewritten_the_same_way() -> None:
     verdict = {v.contribution_id: v for v in judgment.verdicts}[echoing.id]
     assert verdict.decision == "decline" and verdict.reasoning == EXACT
     assert [e.kind for e in judgment.metric_events].count("d14_reason_normalised") == 1
-
-
-def test_the_retry_is_normalised_before_the_stands_check() -> None:
-    client = MagicMock()
-    client.messages.create.side_effect = [
-        _fake_response(_decline(_reason("op_tag00", TAG.id))),  # normalised: 1i re-ask fires
-        _fake_response(_decline(_reason(TAG.id, "op_tag00"))),  # the retry's own typo
-    ]
-    manager = ScopeManager(client=client)
-    judgment = manager.judge(
-        scope=SCOPE,
-        stratum=STRATUM,
-        current_summary=EMPTY,
-        recent_contributions=[],
-        new_contribution=replace(
-            NEW_CONTRIBUTION, content=CITED, proposed_classification="context"
-        ),
-        operator_memory=MEMORY,
-    )
-    assert judgment.decision == "decline" and judgment.reasoning == EXACT
-    assert manager.cited_decline_counts == {"reasks_fired": 1, "declined_twice": 1}
 
 
 # -- the setting -------------------------------------------------------------------------------
