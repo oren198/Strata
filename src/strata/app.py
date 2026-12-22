@@ -770,6 +770,21 @@ def _takes_kwarg(method: object, name: str) -> bool:
     return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 
+def _call_optional(method: Callable, optional: Mapping[str, Any], /, **kwargs: Any) -> Any:
+    """``method(**kwargs)``, plus the *optional* keywords the judge object takes (1.25 B2).
+
+    A judge object may be a stand-in or a user's wrapper with an older signature: it is then
+    called exactly as before. A wrapper that takes ``**kwargs`` and forwards them to an older
+    judge says so only by raising, so that one call is repeated without them."""
+    extra = {k: v for k, v in optional.items() if _takes_kwarg(method, k)}
+    try:
+        return method(**kwargs, **extra)
+    except TypeError as exc:
+        if not any(f"unexpected keyword argument '{k}'" in str(exc) for k in extra):
+            raise
+        return method(**kwargs)
+
+
 def _context_item_facts(
     contribution_id: str,
     *,
@@ -2010,8 +2025,7 @@ def _judge_and_record(
     if examined_context:
         judge_kwargs["examined_context"] = examined_context
     rows = _context_line_rows(scope.id, inputs.current_summary, record_store)
-    if rows and _takes_kwarg(scope_manager.judge, "context_lines"):
-        judge_kwargs["context_lines"] = rows
+    line_kwargs = {"context_lines": rows} if rows else {}
     # v1.20: the stored lineage of the current context, shown only on a call that is offered the
     # lineage block (context near its budget). The kwarg appears only then.
     if inputs.current_summary is not None and lineage_offered(
@@ -2039,7 +2053,9 @@ def _judge_and_record(
     try:
         if condense_failure is not None:
             raise condense_failure
-        judgment: ScopeManagerJudgment = scope_manager.judge(
+        judgment: ScopeManagerJudgment = _call_optional(
+            scope_manager.judge,
+            line_kwargs,
             scope=scope,
             stratum=stratum,
             ancestor_directives=inputs.ancestor_directives,
@@ -3302,8 +3318,7 @@ def _judge_batch_and_record(
     if examined_context:
         batch_judge_kwargs["examined_context"] = examined_context
     rows = _context_line_rows(scope.id, inputs.current_summary, record_store)
-    if rows and _takes_kwarg(scope_manager.judge_batch, "context_lines"):
-        batch_judge_kwargs["context_lines"] = rows
+    line_kwargs = {"context_lines": rows} if rows else {}
     if inputs.current_summary is not None and lineage_offered(
         inputs.current_summary.context, summary_max_words, mode=mode
     ):
@@ -3331,7 +3346,9 @@ def _judge_batch_and_record(
     try:
         if condense_failure is not None:
             raise condense_failure
-        batch: ScopeManagerBatchJudgment = scope_manager.judge_batch(
+        batch: ScopeManagerBatchJudgment = _call_optional(
+            scope_manager.judge_batch,
+            line_kwargs,
             scope=scope,
             stratum=stratum,
             ancestor_directives=inputs.ancestor_directives,
