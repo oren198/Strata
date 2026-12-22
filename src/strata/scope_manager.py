@@ -68,7 +68,7 @@ from typing import Any, Literal, Protocol, TypeVar
 import anthropic
 from pydantic import BaseModel, Field
 
-from strata import context_ops, memory_settings, verdict_questions
+from strata import context_ops, memory_settings, relations, verdict_questions
 from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.forgetting import validate_ends
@@ -9265,63 +9265,31 @@ def _inherited_hold_note(directive_id: str, origin: str) -> str:
 CLASSIFY_INHERITED_RELATION_TOOL: dict = {
     "name": "classify_inherited_relation",
     "description": (
-        "A context item from a session bound to this scope touches the subject of an "
-        "inherited directive. Say how the item relates to that directive. A "
-        "consequence_report describes ONE specific, dated or countable occurrence of "
-        "FOLLOWING the directive and what happened. A departure_report describes ONE "
-        "specific, dated or countable occurrence of NOT following it and what happened, "
-        "asserting nothing about what may be done instead. An exception states, in "
-        "general, what may or does happen INSTEAD of the directive, normatively ('may', "
-        "'doesn't need') or as a standing practice ('we leave the pumps running until "
-        "22:00'). unrelated: none of these."
+        "A context item from a session bound to this scope may touch inherited directives. "
+        "For each one it touches, say how the item relates to it. follows: it reports or "
+        "states doing what the directive requires. unrelated: it does not change what the "
+        "directive requires. tightens: it asks for strictly more. loosens: it allows less "
+        "than the directive requires. carves_exception: it takes some case out of the "
+        "directive's reach, in general ('may', 'doesn't need') or as a standing practice "
+        "('we leave the pumps running until 22:00')."
     ),
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "kind": {
-                "type": "string",
-                "enum": ["consequence_report", "departure_report", "exception", "unrelated"],
-            },
-            "inherited_id": {
-                "type": "string",
-                "description": "Required: the id of the inherited directive this relates to.",
-            },
-            "reasoning": {"type": "string", "description": "Brief explanation."},
-            "occurrence_span": {
-                "type": "string",
-                "description": (
-                    "Required for consequence_report and departure_report: the specific "
-                    "occurrence, copied VERBATIM from the contribution text."
-                ),
-            },
-            "instead_span": {
-                "type": "string",
-                "description": (
-                    "Required for exception: the general 'may / does instead', copied "
-                    "VERBATIM from the contribution text."
-                ),
-            },
-        },
-        "required": ["kind", "inherited_id", "reasoning"],
-    },
+    "input_schema": relations.rules_schema(),
 }
 
 _INHERITED_RELATION_SYSTEM_PROMPT = (
-    "You classify ONE context item against ONE inherited directive. Context is what a "
-    "scope observed; a directive is a rule. Context never overrides a directive.\n"
-    "- consequence_report: a specific occurrence (dated or countable, past tense) of "
-    "FOLLOWING the directive, and what happened. Evidence about the world; it asserts "
-    "nothing about what may be done instead.\n"
-    "- departure_report: a specific occurrence (dated or countable, past tense) of NOT "
-    "following the directive, and what happened. It must stay specific: a generalising "
-    "clause ('so hotfixes don't need it') makes it an exception.\n"
-    "- exception: states what may or does happen INSTEAD of the directive, in general. "
-    "Normative ('may', 'doesn't need', 'that is fine') or habitual ('we leave the pumps "
-    "running until 22:00', 'we skip QA now'). A standing practice contrary to the rule "
-    "is an exception even when phrased as a plain description.\n"
-    "- unrelated: none of these.\n"
-    "Copy the span your kind requires verbatim from the item. Call "
-    "`classify_inherited_relation` exactly once."
+    "You classify ONE context item against the inherited directives it touches. Context is "
+    "what a scope observed; a directive is a rule. Context never overrides a directive.\n"
+    "- follows: it reports or states doing what an inherited directive requires, whatever "
+    "words it uses, including what that cost.\n"
+    "- unrelated: it says nothing that changes what the directive requires.\n"
+    "- tightens: it keeps the requirement and asks for strictly more.\n"
+    "- loosens: it allows less than an inherited directive requires, or a later time, a "
+    "higher limit, fewer checks.\n"
+    "- carves_exception: it takes a case out of the rule's reach. Normative ('may', "
+    "'doesn't need', 'that is fine') or habitual ('we skip QA now'). A standing practice "
+    "contrary to the rule is an exception even when phrased as a plain description.\n"
+    "Say whether the item names one specific occurrence, and copy it verbatim from the item. "
+    "Call `classify_inherited_relation` exactly once."
 )
 
 
@@ -9344,9 +9312,6 @@ def _neutral_relation_tool(name: str) -> dict:
     tool = json.loads(json.dumps(CLASSIFY_INHERITED_RELATION_TOOL))
     tool["name"] = name
     tool["description"] = _neutral(CLASSIFY_INHERITED_RELATION_TOOL["description"])
-    tool["input_schema"]["properties"]["inherited_id"]["description"] = (
-        "Required: the id of the directive this relates to."
-    )
     return tool
 
 
@@ -10561,67 +10526,27 @@ CLASSIFY_DIRECTIVE_RELATION_TOOL: dict = {
     "name": "classify_directive_relation",
     "description": (
         "A directive from a session bound to this scope is about to be admitted, and this "
-        "scope inherits directives. Say how the new directive relates to the inherited one "
-        "it is closest to. exempts: it lets some case skip, waive, defer or do less than the "
-        "inherited directive requires. contradicts: it states the opposite of it. refines: it "
-        "adds detail for a case the inherited directive does not cover and removes no case "
-        "from its reach. tightens: it keeps what the inherited directive requires and asks "
-        "for strictly more. unrelated: none of these."
+        "scope inherits directives. For each one it touches, say how the new directive relates "
+        "to it. follows: it restates doing what is required. unrelated: it does not change "
+        "what is required. tightens: it asks for strictly more, or adds detail and removes no "
+        "case. loosens: it asks for less. carves_exception: it lets some case skip, waive or "
+        "defer the requirement."
     ),
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "relation": {
-                "type": "string",
-                "enum": ["contradicts", "exempts", "refines", "tightens", "unrelated"],
-            },
-            "parent_id": {
-                "type": "string",
-                "description": "Required: the id of the inherited directive this relates to.",
-            },
-            "reasoning": {"type": "string", "description": "Brief explanation."},
-            "exempted_case_span": {
-                "type": "string",
-                "description": (
-                    "Required for exempts and contradicts: the words that skip, waive, defer "
-                    "or reverse the inherited requirement, copied VERBATIM from the directive."
-                ),
-            },
-            "uncovered_case_span": {
-                "type": "string",
-                "description": (
-                    "Required for refines: the case the inherited directive does not cover, "
-                    "copied VERBATIM from the directive."
-                ),
-            },
-            "kept_requirement": {
-                "type": "string",
-                "description": (
-                    "Required for refines: the inherited requirement that stays fully in force."
-                ),
-            },
-        },
-        "required": ["relation", "parent_id", "reasoning"],
-    },
+    "input_schema": relations.rules_schema(),
 }
-
 _DIRECTIVE_RELATION_SYSTEM_PROMPT = (
     "You classify ONE new directive against the inherited directives of the scope it is "
     "being added to. Inherited directives bind this scope; a new directive may add to them "
     "but never take a case out of their reach.\n"
-    "- exempts: lets some case skip, waive, defer or do less than an inherited directive "
-    "requires ('hotfix builds may be published without the full suite', 'the author's "
-    "sign-off alone is enough', 'vans do not need to be inspected', 'keep the pumps on until "
-    "22:00' under 'off by 20:00'). Judge what the words DO, not what they are called: an "
-    "exception phrased as a plain rule is still an exception.\n"
-    "- contradicts: states the opposite of an inherited directive.\n"
-    "- refines: adds detail for a case the inherited directive does not cover, and removes "
-    "no case from its reach.\n"
+    "- follows: restates doing what an inherited directive requires.\n"
+    "- unrelated: about something else, or changes nothing it requires.\n"
     "- tightens: keeps everything the inherited directive requires and asks for strictly "
-    "more or a stricter value.\n"
-    "- unrelated: about something else.\n"
-    "Copy the span your relation requires verbatim from the directive. Call "
-    "`classify_directive_relation` exactly once."
+    "more, or adds detail for a case it does not cover.\n"
+    "- loosens: asks for less than it requires, or states the opposite of it.\n"
+    "- carves_exception: lets some case skip, waive, defer or do less ('hotfix builds may be "
+    "published without the full suite'). Judge what the words DO, not what they are called: "
+    "an exception phrased as a plain rule is still an exception.\n"
+    "Call `classify_directive_relation` exactly once."
 )
 
 #: Directive-only additions to the shared marker list. Context may legitimately REPORT a
@@ -14904,7 +14829,7 @@ class ScopeManager:
         scope: Scope,
         contribution: Contribution,
         covered: Sequence[tuple[str, str, str]],
-        context_words: frozenset[str] | None = None,
+        context_words: frozenset[str] | None = None,  # noqa: ARG002 — the callers' shape
         own_only: bool = False,
     ) -> dict:
         """#242: the one targeted re-ask (``classify_inherited_relation``) and
@@ -14947,7 +14872,7 @@ class ScopeManager:
         try:
             response = self._reask_create(
                 model=self._model,
-                max_tokens=300,
+                max_tokens=600,
                 system=[
                     {
                         "type": "text",
@@ -14970,60 +14895,40 @@ class ScopeManager:
         except Exception as exc:  # noqa: BLE001 — any slip is the unreadable-answer case
             failure = f"{type(exc).__name__}: {exc}"
 
-        named = answer.get("inherited_id")
-        chosen = next((d for d in shown if d[0] == named), None)
-        if chosen is None:
-            chosen = shown[0]
-            answer = {}  # an answer naming no shown directive is unreadable
-        others = [d[2] for d in shown if d is not chosen]
-        if context_words is None:
-            context_words = inherited_context_words([chosen[2], *others])
-        deliberation = _is_own_origin(chosen[1]) and _is_deliberation(
-            contribution.content, chosen[2], context_words
-        )
-        if deliberation and answer.get("kind") == "exception":
-            # the judge named an exception: it wins unless its span is itself the deliberation
-            span = _verbatim_span(answer, "instead_span", contribution.content)
-            if span is not None and not _DELIBERATION_RE.search(span):
-                deliberation = False
-        wrapped = _wrapped_practice_cue(contribution.content) if _is_own_origin(chosen[1]) else None
-        if deliberation:
-            verdict, reason = "admit", f"deliberation about {chosen[0]}"
-        elif (
-            wrapped is not None
-            and answer.get("kind") not in ("consequence_report", "departure_report", "exception")
-            and _exception_marker(contribution.content, chosen[2], context_words) is None
-            and _general_marker(contribution.content) is None
-        ):
-            # a proposal that also states what is in force now: with no readable report or
-            # exception answer to go on, the practice cue is the marker
-            verdict, reason = "decline", f"practice in force beside a proposal ('{wrapped}')"
-        else:
-            verdict, reason = verify_inherited_relation(
-                answer, contribution.content, chosen[2], others, context_words
-            )
         if failure is not None:
-            reason = f"re-ask failed ({failure}); {reason}"
-        kind = answer.get("kind")
-
-        def _span(key: str) -> str | None:
-            value = answer.get(key)
-            return value if isinstance(value, str) and value.strip() else None
-
+            raise InheritedReaskUnavailable(
+                f"relation answer unreadable ({failure}); nothing was decided on it"
+            )
+        chosen, rule = self._deciding_rule(answer, contribution.content, shown)
+        verdict, reason = relations.context_verdict(rule)
+        occurrence = rule.occurrence if rule is not None else None
         self._relation_extras[(contribution.id, "context")] = {
-            "occurrence_span": _span("occurrence_span"),
-            "instead_span": _span("instead_span"),
-            "marker": _exception_marker(contribution.content, chosen[2], context_words),
+            "occurrence_span": occurrence,
+            "instead_span": None,
+            "marker": None,
         }
         return {
             "contribution_id": contribution.id,
-            "kind": kind if isinstance(kind, str) else None,
+            "kind": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
-            "fallback": verdict == "admit" and not deliberation,
+            "fallback": rule is None or rule.relation == "unrelated",
             "inherited_id": chosen[0],
             "origin": chosen[1],
             "reason": reason,
         }
+
+    @staticmethod
+    def _deciding_rule(
+        answer: dict, content: str, shown: Sequence[tuple[str, str, str]]
+    ) -> tuple[tuple[str, str, str], relations.Touched | None]:
+        """The strictest rule the answer names (with its row), or the first shown one.
+        An answer that cannot be read decides nothing: the item waits (Q2 of B5)."""
+        touched = relations.read(answer, content, [d[0] for d in shown], _has_past_tense)
+        if touched is None:
+            raise InheritedReaskUnavailable("relation answer unreadable; nothing was decided on it")
+        rule = relations.deciding(touched)
+        named = rule.rule_id if rule is not None else None
+        return next((d for d in shown if d[0] == named), shown[0]), rule
 
     def classify_inherited_context(
         self,
@@ -15265,7 +15170,7 @@ class ScopeManager:
         try:
             response = self._reask_create(
                 model=self._model,
-                max_tokens=400,
+                max_tokens=600,
                 system=[
                     {
                         "type": "text",
@@ -15290,20 +15195,27 @@ class ScopeManager:
         except Exception as exc:  # noqa: BLE001 — any slip is the unreadable-answer case
             failure = f"{type(exc).__name__}: {exc}"
 
-        verdict, reason, target, fallback = verify_directive_relation(
-            answer, text, covered, context_words
-        )
         if failure is not None:
-            reason = f"re-ask failed ({failure}); {reason}"
-        shown = target or (covered[0][0], covered[0][1])
-        relation = answer.get("relation")
+            raise InheritedReaskUnavailable(
+                f"relation answer unreadable ({failure}); nothing was decided on it"
+            )
+        chosen, rule = self._deciding_rule(answer, text, covered)
+        verdict, reason, fallback = "admit", "touches no rule", True
+        if rule is not None:
+            reason, fallback = rule.relation, rule.relation == "unrelated"
+            if rule.relation in relations.STOPS:
+                # declined on a conflict the engine can see (numbers, polarity); otherwise the
+                # text is kept as context and never binds: the authority may be asked
+                loose = _loose_conflict(text, chosen[2], context_words or frozenset())
+                verdict = "decline" if loose is not None else "hold"
+                reason = f"the judge says it {rule.relation.replace('_', ' ')}"
         return {
             "contribution_id": contribution.id,
-            "relation": relation if isinstance(relation, str) else None,
+            "relation": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
             "fallback": fallback,
-            "inherited_id": shown[0],
-            "origin": shown[1],
+            "inherited_id": chosen[0],
+            "origin": chosen[1],
             "reason": reason,
         }
 

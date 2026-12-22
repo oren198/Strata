@@ -159,7 +159,7 @@ def _directive(relation: str):  # noqa: ANN202
         recent_contributions=[],
         new_contribution=replace(
             NEW_CONTRIBUTION,
-            content="Log every pump switch-off in the harbour book.",
+            content="Keep the harbour book in the fuel office.",
             proposed_classification="directive",
         ),
         ancestor_directives=ANCESTORS,
