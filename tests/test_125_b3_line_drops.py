@@ -352,3 +352,28 @@ def test_an_emptied_context_leaves_no_old_line_current(world: World) -> None:
     assert [r for r in world.store.current_context_lines(SCOPE) if r.text.strip()] == []
     Judge(world, _admit({"op": "add", "text": "e", "rests_on": []})).contribute("e")
     assert len(_drops(world)) == 1
+
+
+def test_a_note_dropped_before_the_upgrade_still_names_its_old_row(world: World) -> None:
+    """History from before 1.25: a ``cd_`` condensation row and no line row."""
+    _, b = _words_world(world)
+    gone = _line(world, "beta beta beta beta")
+    _condense(
+        world,
+        lambda _t: _condensed({"op": "remove", "line_id": gone, "reason": "x"}, dropped=[b]),
+    )
+    (old,) = world.store.list_condensation_drops(scope_id=SCOPE)
+    world.store._conn.execute("DELETE FROM context_line_drops")  # as an upgraded store has it
+    status = note_status(
+        b,
+        SCOPE,
+        next(
+            s
+            for s in world.store.list_contribution_states(scope_id=SCOPE)
+            if s.contribution_id == b
+        ),
+        world.store.get_judgment(b),
+        record_store=world.store,
+        summary_store=world.summaries,
+    )
+    assert old.id.startswith("cd_") and status["dropped_by"] == old.id
