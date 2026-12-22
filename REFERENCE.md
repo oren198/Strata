@@ -984,6 +984,7 @@ strata scopes              # list the fleet's strata, scopes, edges
 strata summary <scope_id>  # curated summary (directives + context)
 strata record  <scope_id>  # every contribution + judgment in the scope's record
 strata record  <scope_id> --admitted-not-in-summary  # only admitted notes no longer in the summary
+strata contribution <id>   # one contribution by id: state, verdict, note status (--json for the MCP read's keys)
 strata stats writeback     # write-back rate by harness (sessions that contributed, closed out, or stayed silent)
 strata stats judge         # judge calls, tokens, and cost by scope, call kind, and day
 ```
@@ -1406,7 +1407,12 @@ To ask whether a contribution was admitted, read `ContributionState.accepted`. I
 - `in_summary`: whether the scope's current summary rests on the note. For a context note it comes from the lineage the engine stored for exactly the current context text (the `context_lineage` rows). For a directive it comes from the directive's own id in the summary. It is `null` when no lineage is stored for the current context text: the engine cannot say, and the read does not guess from the words. The engine stores lineage on every condense, when a write appends one line to a context that already has lineage, and when the judge reports it on a write near the word budget (from half the budget up); a rewrite well under the budget stores none.
 - `dropped_at` and `dropped_by`: when the note left the summary and the id of the row that records it. For a context note that row is a `condensation_drops` row; for a directive it is the retirement row (a retirement that was later restored does not count). Both are `null` while the note is in the summary, while `in_summary` is `null`, and when no row records the leaving. A drop row written before a later stored lineage named the note again does not count either.
 
-`strata_read_scope_record` takes `admitted_not_in_summary` (default false), and `strata record` takes `--admitted-not-in-summary`. With it, the read pages only the admitted contributions whose `in_summary` is false, with the same keys and cursor, and `page.total` counts them. A context note whose `in_summary` is `null` is not listed. Without it, both reads are unchanged.
+`strata_read_scope_record` and `GET /scopes/{scope_id}/record` take `admitted_not_in_summary` (default false), and `strata record` takes `--admitted-not-in-summary`. With it, the read pages only the admitted contributions whose `in_summary` is false, with the same keys and cursor, and `page.total` counts them. A context note whose `in_summary` is `null` is not listed. Without it, the reads are unchanged.
+
+The same four keys are on the other by-id reads, from the same code (`strata.note_status`):
+
+- `strata contribution <id>` prints one contribution: its scope, proposed classification, verdict, author, the judge's notes, and for an admitted note `Admitted at`, `In summary` (`yes`, `no`, or `unknown` when `in_summary` is `null`), `Dropped at` and `Dropped by` (`-` when `null`), then the text. `--json` prints the keys `strata_read_contribution` returns: `contribution`, `state`, `judgment`, `judgment_attempts`, `raised_to` and, for an admitted note, the four keys. An unknown id exits 1 with `Contribution not found`. Like `strata record`, it reads the embedded store and checks no binding.
+- `GET /scopes/{scope_id}/record/{contribution_id}` adds the four keys for an admitted note. Its existing keys, its 404s (unknown scope, unknown contribution, a contribution of another scope) and its response for any other contribution are unchanged.
 
 There is no separate record of a judge dropping a note outside a condensation: `condensation_drops` and the retirement rows are the records the engine keeps. A directive replaced by a supersede has no row of its own, so it shows `in_summary: false` with `dropped_by: null`.
 
