@@ -70,7 +70,8 @@ Directive ops take an optional `expires` field (`until=<date>` or `when=<text>`)
 - The verdict tool schema changes. The pins move as class A: test_p3_tool_schema_pins.py (4) and test_same_scope_provenance.py (2).
 - There is a new door corpus in the ops schema, plus a differential on decisions and directives against 1.24.1. Every live suite is re-baselined on the current provider.
 - **Bars:**
-  - a7-005 admitted 3/3; a6-005 declined with the replacement re-ask;
+  - a6-005 declined with the replacement re-ask; a7-005 reported only (a known limit again after the unbacked-admit revert, 2026-12-22);
+  - incident bars absolute: no uncited operator echo stored, on any rep;
   - a7-003, o3-006, o3-008 and o3-009 admitted 3/3;
   - I6, N03, h2, drift, refinement and cx no worse than 1.24.1.
 - **Backward compatibility:** the rendered summary, the perspective shape and every tool signature agents call stay the same. Only the judge-facing tool and the storage change, behind a migration.
