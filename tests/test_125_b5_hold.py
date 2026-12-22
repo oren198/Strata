@@ -169,7 +169,7 @@ def test_an_unflagged_note_is_admitted_as_usual(world, level) -> None:  # noqa: 
 @pytest.mark.parametrize("level", ["auto", "manual"])
 def test_a_flagged_departure_kept_as_context_follows_the_level(world, level) -> None:  # noqa: ANN001, F811
     world = _at(world, level)
-    note = "On 5 May the hotfix build didn't need the full suite."
+    note = "On 5 May the hotfix build was allowed to skip the full suite."
     _run(world, note, "departed", occurrence=note[:-1])
     assert (note in _memory(world)) is (level == "auto")
     assert len(_alerts(world)) == 1

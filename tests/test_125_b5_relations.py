@@ -199,7 +199,7 @@ def test_a_published_directive_item_is_classified(relation: str, outcome: str) -
     assert client.messages.create.call_count == 1
 
 
-def test_the_tools_offer_the_five_relations() -> None:
+def test_the_tools_offer_the_six_relations() -> None:
     from strata import scope_manager as sm  # noqa: PLC0415
 
     for tool in (sm.CLASSIFY_INHERITED_RELATION_TOOL, sm.CLASSIFY_DIRECTIVE_RELATION_TOOL):
@@ -208,6 +208,7 @@ def test_the_tools_offer_the_five_relations() -> None:
             "follows",
             "unrelated",
             "tightens",
+            "departed",
             "loosens",
             "carves_exception",
         ]

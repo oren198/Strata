@@ -1,7 +1,8 @@
 """1.25 B5 Q4 (Oren): ``departed`` — a report of a past occasion where a rule was not followed.
 
 With a verbatim occurrence it is admitted as context only and the rule stands; without one it is
-declined; a proposed directive is declined. The report is never evidence of authority later."""
+declined; a proposed directive is declined. It gives no permission for later (it stays evidence
+for the issuing authority)."""
 
 from __future__ import annotations
 
@@ -66,6 +67,25 @@ def test_a_departure_without_its_occurrence_is_declined(occurrence: str | None) 
         current_summary=NO_OWN_DIRECTIVE,
     )
     assert judgment.decision == "decline"
+
+
+def test_a_report_that_also_licenses_the_next_time_is_an_exception() -> None:
+    note = (
+        "We left the dock pumps running through the night on 5 October, so with trawlers in "
+        "that is fine."
+    )
+    answer = {
+        "rules": [
+            *_rows("departed", "We left the dock pumps running through the night on 5 October")[
+                "rules"
+            ],
+            *_rows("carves_exception")["rules"],
+        ]
+    }
+    judgment, client = _judge(note, answer, current_summary=NO_OWN_DIRECTIVE)
+    assert judgment.decision == "decline"
+    system = client.messages.create.call_args_list[1].kwargs["system"][0]["text"]
+    assert "a future occasion or a class of occasions" in system
 
 
 def test_a_proposed_directive_judged_departed_is_declined() -> None:
