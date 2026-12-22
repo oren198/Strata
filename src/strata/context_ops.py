@@ -235,7 +235,8 @@ class Conflict:
     """ADR 0021 D6: two batch ops name one line. *earlier* keeps its op; *later*'s op on that
     line is withheld and *later* is re-judged alone. With no *earlier* (an op on the line names no
     member), every op on it is withheld and the line stays as it was; with no *later* either,
-    nobody is re-judged."""
+    nobody is re-judged. An *earlier* with no *later* is one member naming the line twice: its
+    first op stands and the second is dropped."""
 
     line_id: str
     earlier: str | None
@@ -283,6 +284,7 @@ def split_conflicts(
             on_line.setdefault(line_id, []).append(owner)
     kept: list[dict] = []
     conflicts: list[Conflict] = []
+    taken: set[str] = set()  # lines whose standing op is already kept
     for op, owner, line_id in owned:
         owners = on_line.get(line_id, [])
         if len(owners) > 1 and None in owners:  # withhold every op on the line
@@ -298,6 +300,13 @@ def split_conflicts(
             if conflict not in conflicts:
                 conflicts.append(conflict)
             continue
+        if owner is not None and line_id in taken:
+            conflict = Conflict(line_id, owner, None)
+            if conflict not in conflicts:
+                conflicts.append(conflict)
+            continue
+        if line_id:
+            taken.add(line_id)
         kept.append(op)
     if not conflicts:
         return dict(raw), []

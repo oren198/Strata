@@ -16666,6 +16666,12 @@ class ScopeManager:
                     "it names no member (ADR 0021 D6)"
                     for line_id in dict.fromkeys(c.line_id for c in conflicts if c.earlier is None)
                 ),
+                *(
+                    f"Engine: {c.earlier} named {c.line_id} twice: its first op stands, the second "
+                    "was not applied (ADR 0021 D6)"
+                    for c in conflicts
+                    if c.earlier is not None and c.later is None
+                ),
             ],
             context_conflicts=conflicts,
         )
