@@ -21,6 +21,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   or is unrelated to a rule, a `supervised` or `manual` scope holds it for you; at `auto` it is
   admitted, with a `list_hit` alert (setting `alert_list_hit`) and a review item. A flagged
   publication is admitted, alerted and reviewed at every level (publications have no held queue).
+- Known change: under `auto`, the cases the word lists used to decline now rest on the judge and
+  are flagged for your review; `supervised` and `manual` scopes hold them.
+- `strata operator review approve` no longer refuses a held directive for a word-list match against
+  a rule inherited since it was held: it approves, warns, and raises a `list_hit` alert.
+- One judge-check item's security label (`j1h-009`) moved from `engine` to `judge`. Security-split
+  scores of 1.24 and 1.25 are not like-for-like.
 - A note that restates an operator rule without citing it is declined only when the judge says it
   claims the operator's backing; a scope's own procedure for meeting the rule is admitted.
 - A declined note that the judge says replaces a rule your scope does not hold is no longer
