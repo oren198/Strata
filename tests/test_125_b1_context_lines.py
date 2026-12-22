@@ -188,3 +188,34 @@ def test_every_engine_and_operator_write_path_goes_through_a_sink() -> None:
         ("freshness.py", 1),
     ):  # fmt: skip
         assert len(re.findall(r"attach_snapshots\(", (src / name).read_text())) >= builders, name
+
+
+def test_sync_inside_an_open_transaction_writes_and_leaves_it_usable(tmp_path: Path) -> None:
+    e = Env(tmp_path, sink=False)
+    conn = e.store._conn  # noqa: SLF001
+    conn.execute(
+        "INSERT INTO summary_snapshots (scope_id, version, rendered) VALUES ('g_x', 1, 'r')"
+    )
+    assert conn.in_transaction
+    e.store.sync_context_lines(SCOPE, 2, "a\nc", keep=3)
+    assert conn.in_transaction  # the caller's transaction is still its own to commit
+    conn.commit()
+    other = RecordStore(e.db)
+    assert [r.text for r in other.context_lines_at(SCOPE, 2)] == ["a", "c"]
+    assert other.get_summary_snapshot("g_x", 1) == "r"
+    other.close()
+    e.store.close()
+
+
+def test_a_failing_mirror_never_fails_the_read(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    v = env.write("alpha")
+    note = env.note("n", v)
+    env.store.store_context_lineage(SCOPE, context_hash("alpha"), [(1, [note])], v)
+
+    def boom(*_a: object, **_k: object) -> None:
+        raise RuntimeError("no mirror")
+
+    monkeypatch.setattr(env.store, "sync_context_lines", boom)
+    assert env.in_summary(note) is True  # answered from the rows already there
+    env.write("something else")  # the rows now describe an older version
+    assert env.in_summary(note) is None  # unsure: never a guess
