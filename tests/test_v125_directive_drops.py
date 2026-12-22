@@ -315,9 +315,8 @@ def test_note_status_reads_the_leaving_from_the_drop_row(w: World) -> None:
     )
     _lose_c_tokens_with_no_act(w)
     (row,) = _drops(w)
-    state = next(
-        s for s in w.store.list_contribution_states(scope_id="g_org") if s.contribution_id == "c_tokens"
-    )
+    states = w.store.list_contribution_states(scope_id="g_org")
+    state = next(s for s in states if s.contribution_id == "c_tokens")
 
     status = note_status(
         "c_tokens", "g_org", state, judgment, record_store=w.store, summary_store=w.summaries
@@ -326,7 +325,7 @@ def test_note_status_reads_the_leaving_from_the_drop_row(w: World) -> None:
     assert (status["dropped_at"], status["dropped_by"]) == (row.created_at, row.id)
 
 
-# -- the one write point is wired wherever a store is built ------------------------------------------
+# -- the one write point is wired wherever a store is built --------------------------------------
 
 
 def test_every_store_that_keeps_snapshots_also_reports_directive_drops() -> None:

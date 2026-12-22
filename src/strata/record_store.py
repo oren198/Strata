@@ -4631,7 +4631,8 @@ class RecordStore:
         *directive_id* and *path*."""
         clauses: list[str] = []
         params: list[str] = []
-        for column, value in (("scope_id", scope_id), ("directive_id", directive_id), ("path", path)):
+        filters = (("scope_id", scope_id), ("directive_id", directive_id), ("path", path))
+        for column, value in filters:
             if value is not None:
                 clauses.append(f"{column} = ?")
                 params.append(value)
