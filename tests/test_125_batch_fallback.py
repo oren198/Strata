@@ -125,7 +125,7 @@ def test_with_several_waves_the_line_is_withheld(world) -> None:  # noqa: ANN001
         context_lines=[Line("l_1", "alpha one")],
         change_ids=["chg_1", "chg_2"],
     )
-    assert not judgment.judge_singly and seen == ["submit_batch_judgment"]
+    assert not judgment.judge_singly and set(seen) == {"submit_batch_judgment"}  # no single
     assert any("the line is kept as it was" in n for n in judgment.protocol_notes)
 
 

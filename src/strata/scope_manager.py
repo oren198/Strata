@@ -4572,6 +4572,12 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
     ops applied (see :func:`_batch_provenance`). Rendered as the last suffix of
     that member's :meth:`record_notes_for`."""
 
+    judge_singly: bool = False
+    """ADR 0021 D6: a contested line has an op naming no member. This answer is not to be
+    written; the members are judged one at a time."""
+    rejudge_alone: list[str] = Field(default_factory=list)
+    """Members declined here only for an unnamed replacement: judged alone before the decline
+    is recorded (a11-004)."""
     context_conflicts: list[context_ops.Conflict] = Field(default_factory=list)
     """ADR 0021 D6: lines two members' ``context_ops`` both named. The earlier member's op was
     applied; the later member's op on that line was withheld, and
@@ -6359,6 +6365,7 @@ def _apply_batch_answers(
     operator_ids = [operator_id for operator_id, _text in operator_rules]
     ops = list(judgment.directive_ops)
     verdicts, admitted, declined, notes, events = [], [], set(), [], []
+    rejudge_alone: list[str] = []
     for v in judgment.verdicts:
         member = contributions[v.contribution_id]
         cited = (
@@ -6401,9 +6408,13 @@ def _apply_batch_answers(
                 )
             elif uncited:
                 reason = ungiven_operator_reason(uncited)
+        reason_without_naming = reason
         unnamed = _replaced_unnamed(v.replaces, member, own)
         if unnamed:
             reason = verdict_questions.replaced_without_naming_reason(unnamed)
+        if unnamed and verdict_admits(v.decision) and reason_without_naming is None:
+            # a11-004: only the name rule declines it, so the engine judges it alone first
+            rejudge_alone.append(member.id)
         if reason:
             v = v.model_copy(update={"decision": "decline", "reasoning": reason})
             declined.add(member.id)
@@ -6431,6 +6442,7 @@ def _apply_batch_answers(
     return judgment.model_copy(
         update={
             "verdicts": verdicts,
+            "rejudge_alone": rejudge_alone,
             "directive_ops": ops,
             "new_context": context if any_accepted else None,
             "context_plan": plan if any_accepted else None,
@@ -16472,6 +16484,11 @@ class ScopeManager:
             scope=scope,
             contributions=contributions,
         )
+        unowned = any(c.earlier is None for c in settled.context_conflicts)
+        if unowned and len(wave_ids) <= 1:
+            # who edited the line first is unknown: the caller drops this answer and judges the
+            # members one by one (the single path carries one change id, hence the wave limit)
+            return settled.model_copy(update={"judge_singly": True})
         return self._rejudge_context_conflicts(
             settled,
             contributions=contributions,
