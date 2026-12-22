@@ -13763,16 +13763,6 @@ class ScopeManager:
             # turn.
             first_messages = retry_messages
 
-        # ADR 0020 D14: a "per operator directive <id>" the judge wrote that the contribution
-        # never gave is marked, so the sources check keeps the contribution verbatim (1.25 B4:
-        # no re-ask; ``restates_operator`` asks the question).
-        if invented_attribution is not None and invented_adopt is not None:
-            invented_ids = invented_attribution(judgment)
-            if invented_ids:
-                judgment = invented_adopt(judgment, invented_ids)
-                if _carries_invented_note(judgment.protocol_notes):
-                    self.invented_attribution_counts["kept_verbatim"] += 1
-
         # Invalid-id corrective (ADR 0011 D1): an op naming a directive id
         # that is not in the current summary — or, in a batch, a contribution
         # id that is not in the batch (D3) — gets exactly ONE corrective

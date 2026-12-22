@@ -125,6 +125,7 @@ def test_full_chain_drops_fleet_tables_and_preserves_record(tmp_path: Path) -> N
         "0041_context_lines.sql",
         "0042_directive_drops.sql",
         "0043_context_line_drops.sql",
+        "0044_contribution_supersedes.sql",
     ]
 
     # Fleet tables gone.
@@ -416,6 +417,7 @@ def test_idempotent_reapply(tmp_path: Path) -> None:
         "0041_context_lines.sql",
         "0042_directive_drops.sql",
         "0043_context_line_drops.sql",
+        "0044_contribution_supersedes.sql",
     ]
 
     second = run_migrations(db_path, migrations_dir=migrations_dir)
@@ -655,6 +657,7 @@ def test_crash_at_tracking_insert_rolls_back_script_too(
         "0041_context_lines.sql",
         "0042_directive_drops.sql",
         "0043_context_line_drops.sql",
+        "0044_contribution_supersedes.sql",
     ]
 
 
@@ -1053,6 +1056,7 @@ def test_0011_preserves_change_events_written_before_it(tmp_path: Path) -> None:
         "0041_context_lines.sql",
         "0042_directive_drops.sql",
         "0043_context_line_drops.sql",
+        "0044_contribution_supersedes.sql",
     ]
 
     conn = sqlite3.connect(db_path)

@@ -467,7 +467,9 @@ class ContributeRequest(BaseModel):
     content: str
     proposed_classification: Literal["directive", "context"]
     subject: str | None = None
-    supersedes: str | None = None
+    supersedes: str | None = Field(
+        default=None, description="One id, or several separated by commas."
+    )
     acted_on: str | None = None
     """ADR 0017 P1: the id of a prior contribution this one reports the outcome of
     acting on. Mutually exclusive with ``supersedes``; validated the same way and with
