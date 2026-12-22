@@ -1,6 +1,8 @@
-"""1.25 B4 (ADR 0021 D4): two questions the judge answers, as enums of the ids it was shown.
+"""1.25 B4 (ADR 0021 D4): the questions the judge answers, mostly as enums of the ids it was shown.
 
-``restates_operator``: the operator directives the note restates. ``replaces``: the directives the
+``restates_operator``: the operator directives the note restates, with
+``claims_operator_backing``: whether it presents that as the operator's requirement.
+``replaces``: the directives the
 note contradicts or replaces. The engine applies the rules; an answer without a field (an older or
 stand-in judge) behaves as before."""
 
@@ -40,6 +42,14 @@ def with_questions(tool: dict, operator_ids: Sequence[str], directive_ids: Seque
             "The operator directives this contribution restates as binding, or claims the "
             "backing of. Empty if none.",
         )
+        fields["claims_operator_backing"] = {
+            "type": ["boolean", "null"],
+            "description": (
+                "The note presents its content as the operator's requirement, or as binding "
+                "because the operator says so (e.g. 'as the operator requires'), rather than "
+                "as this scope's own observation or practice."
+            ),
+        }
     if directive_ids:
         fields["replaces"] = _field(
             directive_ids,
@@ -66,6 +76,12 @@ def answers(raw: Mapping) -> dict:
 
     return {
         "restates_operator": ids(raw.get("restates_operator")),
+        # None: not answered (an older judge); only an explicit False admits
+        "claims_operator_backing": (
+            raw["claims_operator_backing"]
+            if isinstance(raw.get("claims_operator_backing"), bool)
+            else None
+        ),
         # a null is an answer ("none"); only a missing key is an older judge
         "replaces": ids(raw["replaces"]) if "replaces" in raw else None,
     }

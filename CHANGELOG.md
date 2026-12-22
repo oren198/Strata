@@ -8,6 +8,10 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Changed
+- A note that restates an operator rule without citing it is declined only when the judge says it
+  claims the operator's backing; a scope's own procedure for meeting the rule is admitted.
+- A declined note that the judge says replaces a rule your scope does not hold is no longer
+  rescued by the relation re-check.
 - `supersedes` (MCP and HTTP) takes one id, or several separated by commas. An admitted note
   retires every directive it names. Migration 0044.
 - A note that replaces a binding rule must name it: otherwise it is declined with the ids to put
