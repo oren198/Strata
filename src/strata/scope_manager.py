@@ -2213,6 +2213,21 @@ def _call_lines(
     return context_ops.lines_for(current_summary.context if current_summary else None)
 
 
+def _rejudge_lines(
+    judgment: _AmendmentJudgment, *, frozen: Collection[str]
+) -> list[context_ops.Line] | None:
+    """The lines a batch conflict's re-judge is shown (ADR 0021 D6): the batch's planned lines,
+    the *frozen* ones marked. ``None`` when the plan is not the context the batch will write."""
+    plan = judgment.context_plan
+    summary = judgment.new_summary
+    if not plan or summary is None or "\n".join(p["text"] for p in plan) != summary.context:
+        return None
+    return [
+        context_ops.Line(p["line_id"], p["text"], tuple(p["rests_on"]), p["line_id"] in frozen)
+        for p in plan
+    ]
+
+
 def _plan_fields(raw: Mapping, new_context: str | None) -> dict:
     """The judgment fields :func:`context_ops.resolve` produced."""
     fallback = bool(raw.get(context_ops.FALLBACK_KEY)) and new_context is not None
@@ -4489,6 +4504,11 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
     """The engine's same-scope provenance line keyed by the bound member whose own
     ops applied (see :func:`_batch_provenance`). Rendered as the last suffix of
     that member's :meth:`record_notes_for`."""
+
+    context_conflicts: list[context_ops.Conflict] = Field(default_factory=list)
+    """ADR 0021 D6: lines two members' ``context_ops`` both named. The earlier member's op was
+    applied; the later member's op on that line was withheld, and
+    :meth:`ScopeManager.judge_batch` re-judges that member alone."""
 
     @property
     def accepted_verdicts(self) -> list[BatchVerdict]:
@@ -15947,7 +15967,7 @@ class ScopeManager:
             current_summary,
             summary_max_words,
         )
-        return self._with_metric_events(
+        settled = self._with_metric_events(
             self._settle_batch_admits_nothing_stored(
                 final,
                 current_summary=current_summary,
@@ -15957,6 +15977,113 @@ class ScopeManager:
             before=_metrics_before,
             scope=scope,
             contributions=contributions,
+        )
+        return self._rejudge_context_conflicts(
+            settled,
+            contributions=contributions,
+            adopted_proposals=adopted_proposals,
+            single={
+                "scope": scope,
+                "stratum": stratum,
+                "ancestor_directives": ancestor_directives,
+                "recent_contributions": recent_contributions,
+                "summary_max_words": summary_max_words,
+                "entitlement": entitlement,
+                "operator_memory": operator_memory,
+                "current_publication": current_publication,
+                "peer_publications": peer_publications,
+                "parent_publication": parent_publication,
+                "mode": mode,
+                "input_changes": input_changes,
+                "window_verbatim_tail": window_verbatim_tail,
+                "change_id": wave_ids[0] if len(wave_ids) == 1 else None,
+                "hop": hop,
+                "examined_context": examined_context,
+            },
+        )
+
+    def _rejudge_context_conflicts(
+        self,
+        judgment: ScopeManagerBatchJudgment,
+        *,
+        contributions: Mapping[str, Contribution],
+        adopted_proposals: Mapping[str, Contribution] | None,
+        single: Mapping[str, Any],
+    ) -> ScopeManagerBatchJudgment:
+        """ADR 0021 D6, the split: re-judge each LATER member of a batch conflict alone.
+
+        The batch's amendment already holds the earlier member's op and every conflict-free op
+        (:func:`context_ops.split_conflicts`). Each later member, in contribution order, gets ONE
+        single judgment (:meth:`judge`) against that updated context; its ``context_ops``
+        replace the member's withheld ones. The lines that changed under it are shown frozen, so
+        an op that names one again is dropped and noted, never asked again: at most one
+        re-judge per member per batch, and no loop. The member's batch verdict stays its
+        recorded verdict; the re-judge's verdict is noted on the same row."""
+        if not judgment.context_conflicts:
+            return judgment
+        later: dict[str, list[context_ops.Conflict]] = {}
+        for conflict in judgment.context_conflicts:
+            later.setdefault(conflict.later, []).append(conflict)
+        notes = {cid: list(n) for cid, n in judgment.engine_notes_by_contribution.items()}
+        events = list(judgment.metric_events)
+        for member_id in (cid for cid in contributions if cid in later):  # one pass: one each
+            conflicts = later[member_id]
+            line_ids = list(dict.fromkeys(c.line_id for c in conflicts))
+            earlier = ", ".join(dict.fromkeys(c.earlier for c in conflicts))
+            opening = (
+                f"Engine: batch conflict on {', '.join(line_ids)}: {earlier}'s change stands "
+                "(ADR 0021 D6)"
+            )
+            member_notes = notes.setdefault(member_id, [])
+            admitted = any(
+                v.contribution_id == member_id and verdict_admits(v.decision)
+                for v in judgment.verdicts
+            )
+            lines = _rejudge_lines(judgment, frozen=line_ids)
+            if not admitted or lines is None:
+                member_notes.append(f"{opening}; this contribution's op on it was not applied")
+                continue
+            try:
+                rejudged = self.judge(
+                    **single,
+                    current_summary=judgment.new_summary,
+                    new_contribution=contributions[member_id],
+                    adopted_proposal=(adopted_proposals or {}).get(member_id),
+                    context_lines=lines,
+                )
+            except Exception as exc:  # noqa: BLE001 — the batch stands; the withheld op drops
+                member_notes.append(
+                    f"{opening}; the re-judge failed ({type(exc).__name__}), so this "
+                    "contribution's op on it was not applied"
+                )
+                continue
+            events.extend(rejudged.metric_events)
+            member_notes.append(
+                f"{opening}; re-judged alone against the updated context: "
+                f"{rejudged.decision}: {rejudged.reasoning}"
+            )
+            member_notes.extend(rejudged.protocol_notes)
+            if not verdict_admits(rejudged.decision) or rejudged.new_context is None:
+                continue
+            changed = {p["line_id"] for p in judgment.context_plan or () if p["changed"]}
+            judgment = judgment.model_copy(
+                update={
+                    "new_context": rejudged.new_context,
+                    "new_summary": judgment.new_summary.model_copy(
+                        update={"context": rejudged.new_context}
+                    ),
+                    "context_plan": [
+                        {**p, "changed": p["changed"] or p["line_id"] in changed}
+                        for p in rejudged.context_plan or ()
+                    ]
+                    or None,
+                    "context_sources": list(
+                        dict.fromkeys([*judgment.context_sources, *rejudged.context_sources])
+                    ),
+                }
+            )
+        return judgment.model_copy(
+            update={"engine_notes_by_contribution": notes, "metric_events": events}
         )
 
     @staticmethod
@@ -15990,12 +16117,12 @@ class ScopeManager:
                 on a batch that declined everything.
         """
         _check_mode(mode)
-        raw: dict = context_ops.resolve(
-            tool_use_block.input,
-            _call_lines(lines, current_summary),
-            rendered_item_ids,
-        )
         batch_ids = list(contributions)
+        call_lines = _call_lines(lines, current_summary)
+        # ADR 0021 D6: a later member's op on a line an earlier member's op names is withheld
+        # here; judge_batch re-judges that member alone once the batch is settled
+        answer, conflicts = context_ops.split_conflicts(tool_use_block.input, call_lines, batch_ids)
+        raw: dict = context_ops.resolve(answer, call_lines, rendered_item_ids)
 
         verdicts = _parse_batch_verdicts(
             raw.get("verdicts"), batch_ids=batch_ids, require_reasoning=require_reasoning
@@ -16128,6 +16255,7 @@ class ScopeManager:
             context_lineage=_raw_context_lineage(raw),
             **_plan_fields(raw, new_context),
             protocol_notes=protocol_notes,
+            context_conflicts=conflicts,
         )
 
     @staticmethod
@@ -16440,6 +16568,10 @@ class ScopeManager:
         new_context = _parse_new_context(raw.get("new_context"))
         if raw.get(context_ops.BOTH_KEY):
             protocol_notes.append("Dropped new_context: context_ops was also sent")
+        # ADR 0021 D6: only a batch conflict's re-judge shows frozen lines
+        protocol_notes.extend(
+            context_ops.frozen_note(i) for i in raw.get(context_ops.FROZEN_IDS_KEY) or ()
+        )
 
         # ADR 0007 D3/D5: published item ids this amendment invalidates. Parsed
         # regardless of decision (though only meaningful on accept, since a
