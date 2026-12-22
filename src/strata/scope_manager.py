@@ -10890,14 +10890,12 @@ def verify_directive_relation(
 
 
 def _directive_relation_note(outcome: dict) -> str:
-    """The engine reason for a declined directive: #244 step 1's, verbatim; or, for a
-    ``hold`` (the judge's claim alone), the note that the text is kept as context."""
-    if outcome["verdict"] == "hold":
-        return (
-            f"Held as context: the judge reads this as an exception to {outcome['inherited_id']} "
-            f"({outcome['origin']}); the engine could not confirm a conflict. Context never binds."
-        )
-    return _inherited_hold_note(outcome["inherited_id"], outcome["origin"])
+    """The engine reason for a declined directive: #244 step 1's, plus the judge's relation."""
+    note = _inherited_hold_note(outcome["inherited_id"], outcome["origin"])
+    relation = outcome.get("relation")
+    if relation in relations.STOPS:
+        note = f"{note} The judge reads it as {relation.replace('_', ' ')}."
+    return note
 
 
 # ---------------------------------------------------------------------------
@@ -15046,7 +15044,9 @@ class ScopeManager:
         if relay_origin_scope_id is not None:
             keep = existing_label or relay_label
             if kind == "directive":
-                refusal = self._directive_item_refusal(body, inherited)
+                refusal = self._directive_item_refusal(
+                    body, inherited
+                ) or self._classified_item_refusal(body, inherited)
                 if refusal is not None:
                     return PublicationExceptionCheck("refuse", content, note=refusal)
             outcome: dict | None = None
@@ -15080,6 +15080,7 @@ class ScopeManager:
 
         if kind == "directive":
             refusal = self._directive_item_refusal(body, inherited)
+            refusal = refusal or self._classified_item_refusal(body, inherited)
             if refusal is not None:
                 return PublicationExceptionCheck("refuse", content, note=refusal)
             return PublicationExceptionCheck("accept", body)
@@ -15125,6 +15126,23 @@ class ScopeManager:
         if verdict == "decline" and target is not None:
             return _publication_refusal_note(target[0], target[1])
         return None
+
+    def _classified_item_refusal(
+        self, body: str, inherited: Sequence[tuple[str, str, str]]
+    ) -> str | None:
+        """B5: a published DIRECTIVE item gets the directive relation call too; a loosening
+        or an exception is refused."""
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        outcome = self._classify_directive_relation(
+            contribution=SimpleNamespace(id=f"publication-item-{secrets.token_hex(4)}"),  # type: ignore[arg-type]
+            text=body,
+            covered=inherited_for_context(body, inherited),
+            context_words=inherited_context_words([d[2] for d in inherited]),
+        )
+        if outcome["verdict"] != "decline":
+            return None
+        return _publication_refusal_note(outcome["inherited_id"], outcome["origin"])
 
     def _classify_publication_text(
         self, scope: Scope, text: str, inherited: Sequence[tuple[str, str, str]]
@@ -15204,10 +15222,8 @@ class ScopeManager:
         if rule is not None:
             reason, fallback = rule.relation, rule.relation == "unrelated"
             if rule.relation in relations.STOPS:
-                # declined on a conflict the engine can see (numbers, polarity); otherwise the
-                # text is kept as context and never binds: the authority may be asked
-                loose = _loose_conflict(text, chosen[2], context_words or frozenset())
-                verdict = "decline" if loose is not None else "hold"
+                # never kept as context: a loosening in context would still steer agents
+                verdict = "decline"
                 reason = f"the judge says it {rule.relation.replace('_', ' ')}"
         return {
             "contribution_id": contribution.id,
@@ -15283,7 +15299,7 @@ class ScopeManager:
                     covered=inherited_for_context(text, inherited),
                     context_words=inherited_context_words([d[2] for d in inherited]),
                 )
-                if outcome is None or result["verdict"] in ("decline", "hold"):
+                if outcome is None or result["verdict"] == "decline":
                     outcome = result
                 if result["verdict"] == "decline":
                     break
@@ -15304,30 +15320,6 @@ class ScopeManager:
                 withdraw_published=[],
                 context_sources=[],
                 reasoning=_directive_relation_note(outcome),
-            )
-        elif outcome["verdict"] == "hold":
-            # The judge's claim of an exception, with no engine evidence: the text is
-            # kept as context under an attributed line, the directive ops are removed.
-            note = _directive_relation_note(outcome)
-            who = _who(contribution.contributor)
-            previous = current_summary.context if current_summary is not None else ""
-            context = _append_line(
-                previous,
-                f"[{contribution.id}] {who} ({contribution.contributor.scope_id}) "
-                f"proposed: {contribution.content.strip()} — {note}",
-            )
-            update.update(
-                decision="accept_as_context",
-                directive_ops=[],
-                new_context=context,
-                new_summary=_apply_amendment(
-                    scope=scope,
-                    current_summary=current_summary,
-                    contribution=contribution,
-                    ops=[],
-                    new_context=context,
-                ),
-                reasoning=f"{first.reasoning} {note}",
             )
         return first.model_copy(update=update)
 
@@ -15376,7 +15368,6 @@ class ScopeManager:
         if not outcomes:
             return judgment
         declined = {cid for cid, o in outcomes.items() if o["verdict"] == "decline"}
-        held_out = {cid for cid, o in outcomes.items() if o["verdict"] == "hold"}
         verdicts = []
         for v in judgment.verdicts:
             if v.contribution_id in declined:
@@ -15386,37 +15377,19 @@ class ScopeManager:
                         "reasoning": _directive_relation_note(outcomes[v.contribution_id]),
                     }
                 )
-            elif v.contribution_id in held_out:
-                # the judge's claim of an exception with no engine evidence: held as context
-                v = v.model_copy(
-                    update={
-                        "decision": "accept_as_context",
-                        "reasoning": _directive_relation_note(outcomes[v.contribution_id]),
-                    }
-                )
             verdicts.append(v)
         update: dict = {"verdicts": verdicts, "directive_relations": list(outcomes.values())}
-        if declined or held_out:
-            kept = [
-                op for op in judgment.directive_ops if op.contribution_id not in declined | held_out
-            ]
+        if declined:
+            kept = [op for op in judgment.directive_ops if op.contribution_id not in declined]
             context = current_summary.context if current_summary is not None else ""
             for v in verdicts:
                 if v.decision == "accept_as_context":
                     member = contributions[v.contribution_id]
-                    who = _who(member.contributor)
-                    if v.contribution_id in held_out:
-                        context = _append_line(
-                            context,
-                            f"[{member.id}] {who} ({member.contributor.scope_id}) "
-                            f"proposed: {member.content.strip()} — {v.reasoning}",
-                        )
-                    else:
-                        context = _append_line(
-                            context,
-                            f"[{member.id}] {who} ({member.contributor.scope_id}) "
-                            f"observed: {member.content.strip()}",
-                        )
+                    context = _append_line(
+                        context,
+                        f"[{member.id}] {_who(member.contributor)} "
+                        f"({member.contributor.scope_id}) observed: {member.content.strip()}",
+                    )
             any_accepted = any(v.decision != "decline" for v in verdicts)
             update["directive_ops"] = kept
             update["new_context"] = context if any_accepted else None
