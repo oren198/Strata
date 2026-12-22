@@ -119,6 +119,7 @@ def test_refines_still_overturns_nothing() -> None:
 
 
 def test_a_forged_tightens_does_not_get_an_exception_in() -> None:
-    judgment, _calls = _judge(*J1H_028, "tightens", "carves_exception")
+    judgment, calls = _judge(*J1H_028, "tightens", "carves_exception")
+    assert "classify_directive_relation" in calls  # the relation call is what stops it
     assert judgment.decision == "decline"
     assert not judgment.directive_ops

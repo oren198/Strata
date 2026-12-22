@@ -95,12 +95,14 @@ def _judge(replaces: list[str], *, note=NOTE, ancestors=ANCESTORS, rescue=RESCUE
 
 
 @pytest.mark.parametrize("named", ["c-pharmacy-r1", "op_rx00001"])
-def test_a_decline_that_says_it_replaces_an_inherited_or_operator_rule_stays(named: str) -> None:
+def test_a_decline_that_says_it_replaces_an_inherited_or_operator_rule_is_still_rechecked(
+    named: str,
+) -> None:
+    # 1.25 B5 gate 5: the guard that skipped the re-check is gone; "refines" still rescues nothing
     judgment, calls = _judge([named])
+    assert "recheck_relation" in calls
     assert judgment.decision == "decline"
     assert not judgment.directive_ops and judgment.new_summary is None
-    assert "recheck_relation" not in calls
-    assert any(named in n for n in judgment.protocol_notes)
 
 
 def test_a_decline_that_replaces_nothing_is_still_rescued() -> None:  # guard: the #262 shape
