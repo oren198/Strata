@@ -110,22 +110,11 @@ def test_a_persistent_transport_error_on_the_context_reask_admits_nothing(error)
     assert isinstance(raised.value.__cause__, type(error))
 
 
-@pytest.mark.parametrize("error", [_status_error(400), ValueError("boom")])
-def test_any_other_failure_keeps_the_unreadable_answer_path(error) -> None:  # noqa: ANN001
-    manager, client, kwargs = _context_flow([error])
-    judgment = manager.judge(**kwargs)
-    assert client.messages.create.call_count == 2
-    assert judgment.decision == "accept_as_context"
-    assert judgment.inherited_relation["fallback"] is True
-    assert judgment.inherited_relation["reason"].startswith("re-ask failed (")
-
-
-def test_an_unreadable_http_200_answer_keeps_the_documented_fallback() -> None:
+def test_an_unreadable_http_200_answer_leaves_the_note_pending() -> None:
     manager, client, kwargs = _context_flow([_fake_response(t242._answer("banana"))])  # noqa: SLF001
-    judgment = manager.judge(**kwargs)
+    with pytest.raises(InheritedReaskUnavailable):
+        manager.judge(**kwargs)
     assert client.messages.create.call_count == 2
-    assert judgment.decision == "accept_as_context"
-    assert judgment.inherited_relation["fallback"] is True
 
 
 # -- #243 publication path --------------------------------------------------
@@ -161,11 +150,10 @@ def test_a_persistent_429_on_the_publication_reask_publishes_nothing_and_is_reco
     assert attempt.outcome == "judge_failed"
 
 
-def test_a_non_transport_failure_on_the_publication_reask_keeps_the_fallback(world) -> None:  # noqa: ANN001
+def test_a_non_transport_failure_on_the_publication_reask_publishes_nothing(world) -> None:  # noqa: ANN001
     client = t243._client(ValueError("boom"))  # noqa: SLF001
-    outcome, _ = t243._publish(world, t243._CONSEQUENCE, "context", client)  # noqa: SLF001
-    assert outcome.decision == "accept"
-    assert outcome.exception_check["fallback"] is True
+    with pytest.raises(InheritedReaskUnavailable):
+        t243._publish(world, t243._CONSEQUENCE, "context", client)  # noqa: SLF001
 
 
 # -- #244 directive path ----------------------------------------------------
@@ -190,9 +178,9 @@ def test_a_persistent_429_on_the_directive_reask_admits_nothing() -> None:
     assert "RateLimitError" in str(raised.value)
 
 
-def test_a_non_transport_failure_on_the_directive_reask_keeps_the_marker_path() -> None:
-    judgment, _ = _directive_flow(t244._CONTRIBUTION.content, [ValueError("boom")])  # noqa: SLF001
-    assert judgment.directive_relation["reason"].startswith("re-ask failed (")
+def test_a_non_transport_failure_on_the_directive_reask_leaves_it_pending() -> None:
+    with pytest.raises(InheritedReaskUnavailable):
+        _directive_flow(t244._CONTRIBUTION.content, [ValueError("boom")])  # noqa: SLF001
 
 
 def _directive_flow(content, steps):  # noqa: ANN001, ANN202
