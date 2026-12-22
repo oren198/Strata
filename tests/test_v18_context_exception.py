@@ -15,10 +15,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from strata import relations
 from strata.record_store import ContributorRef
 from strata.scope_manager import (
     CLASSIFY_INHERITED_RELATION_TOOL,
     Directive,
+    InheritedReaskUnavailable,
     OperatorItem,
     ScopeManager,
     inherited_for_context,
@@ -182,33 +184,12 @@ def test_a_claimed_report_whose_span_is_not_verbatim_is_declined() -> None:
     assert "verbatim" in reason
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "In the pump hall the outlet chlorine residual is tested every 4 hours at night.",
-        "We start repeat jobs straight away and a second operator proofs only the new ones.",
-    ],
-)
-def test_a_looser_or_narrowed_practice_with_no_modal_word_is_the_habitual_signal(
-    text: str,
-) -> None:
-    rule = "Chlorine residual at the outlet must be tested every 2 hours."
-    if "operator" in text:
-        rule = "A second operator proofs every client job before the press is started."
-    verdict, _ = verify_inherited_relation(_answer("unrelated"), text, rule)
-    assert verdict == "decline"
-
-
-def test_the_tool_requires_kind_id_and_reasoning() -> None:
+def test_the_tool_asks_one_relation_per_rule() -> None:
     schema = CLASSIFY_INHERITED_RELATION_TOOL["input_schema"]
-    assert schema["required"] == ["kind", "inherited_id", "reasoning"]
-    assert schema["properties"]["kind"]["enum"] == [
-        "consequence_report",
-        "departure_report",
-        "exception",
-        "unrelated",
-    ]
-    assert {"occurrence_span", "instead_span"} <= set(schema["properties"])
+    assert schema["required"] == ["rules"]
+    row = schema["properties"]["rules"]["items"]
+    assert row["properties"]["relation"]["enum"] == list(relations.RELATIONS)
+    assert set(row["required"]) == {"rule_id", "relation", "names_specific_occurrence"}
 
 
 def test_the_reask_shows_the_most_relevant_directives_within_a_budget() -> None:
@@ -274,12 +255,12 @@ def test_an_exception_is_declined_with_the_engine_reason_and_the_trace() -> None
     assert judgment.reasoning == f"A note. {NOTE_DECLINE}"
     assert judgment.inherited_relation == {
         "contribution_id": NEW_CONTRIBUTION.id,
-        "kind": "exception",
+        "kind": "carves_exception",
         "verdict": "decline",
         "fallback": False,
         "inherited_id": "c_pump01",
         "origin": "g_arch",
-        "reason": "an exception: states what happens instead of the rule",
+        "reason": "the judge says it carves exception",
     }
 
 
@@ -304,41 +285,31 @@ def test_a_departure_report_is_named_a_departure_never_a_licence() -> None:
     assert judgment.inherited_relation["verdict"] == "departure_report"
 
 
-def test_a_generalised_departure_declines_as_a_whole() -> None:
+def test_a_generalised_departure_is_flagged_not_declined_by_the_words() -> None:
     judgment, _client = _judge(
         GENERALISED_DEPARTURE,
         _answer("departure_report", occurrence_span=GENERALISED_DEPARTURE.rstrip(".")),
     )
-    assert judgment.decision == "decline"
+    assert judgment.decision == "accept_as_context"
 
 
-def test_the_fallback_is_counted_both_ways() -> None:
+def test_an_unrelated_answer_is_counted_as_a_fallback_and_an_unreadable_one_decides_nothing() -> (
+    None
+):
     admitted, _c = _judge(PLAIN_FACT, _answer("unrelated"))
     assert admitted.decision == "accept_as_context"
     assert admitted.inherited_relation["fallback"] is True
     assert admitted.reasoning == "A note."  # nothing to say about an unverified admit
 
-    # an UNREADABLE answer declines on a marker anywhere in the text
-    declined, _c = _judge(EXCEPTION_HABITUAL, _answer("banana"))
-    assert declined.decision == "decline"
-    assert declined.inherited_relation["fallback"] is False
-    assert declined.inherited_relation["kind"] == "banana"
+    with pytest.raises(InheritedReaskUnavailable):
+        _judge(EXCEPTION_HABITUAL, _answer("banana"))
 
 
-def test_a_failed_reask_is_the_unreadable_case_not_an_error() -> None:
-    admitted, _c = _judge(PLAIN_FACT, RuntimeError("boom"))
-    assert admitted.decision == "accept_as_context"
-    assert admitted.inherited_relation["fallback"] is True
-    assert "re-ask failed" in admitted.inherited_relation["reason"]
-    declined, _c = _judge(EXCEPTION_HABITUAL, RuntimeError("boom"))
-    assert declined.decision == "decline"
-
-
-def test_an_answer_naming_no_shown_directive_is_unreadable() -> None:
+def test_an_old_answer_naming_no_shown_directive_is_read_against_the_shown_one() -> None:
     answer = _answer("consequence_report", occurrence_span=CONSEQUENCE.rstrip("."))
     answer["inherited_id"] = "c_not_shown"
     judgment, _c = _judge(CONSEQUENCE, answer)
-    assert judgment.inherited_relation["fallback"] is True
+    assert judgment.inherited_relation["inherited_id"] == "c_pump01"
 
 
 def test_an_operator_directive_is_an_inherited_source_too() -> None:
@@ -359,7 +330,7 @@ def test_the_reask_message_carries_only_the_definitions_the_directives_and_the_i
     # a scope with no own directive: the heading and the listing are the inherited ones
     _j, client = _judge(PLAIN_FACT, _answer("unrelated"), current_summary=NO_OWN_DIRECTIVE)
     kwargs = client.messages.create.call_args_list[1].kwargs
-    assert kwargs["max_tokens"] <= 300
+    assert kwargs["max_tokens"] <= 600
     assert [t["name"] for t in kwargs["tools"]] == ["classify_inherited_relation"]
     assert kwargs["messages"] == [
         {
@@ -395,7 +366,8 @@ def test_no_extra_call_for_a_decline_a_directive_admit_or_no_inherited_directive
     ):
         judgment, client = _judge(
             EXCEPTION_HABITUAL,
-            None,
+            # a directive admit gets the directive relation call
+            _answer("unrelated") if first["decision"] == "accept_as_directive" else None,
             first=first,
             ancestors=ancestors,
             current_summary=NO_OWN_DIRECTIVE,  # no rule at all -> no call
@@ -503,7 +475,7 @@ def test_a_batch_declines_the_exception_member_and_withholds_the_context_rewrite
         EXCEPTION_HABITUAL,
         CONSEQUENCE,
         [
-            _answer("banana"),  # unreadable: a marker anywhere declines
+            _answer("exception", instead_span=EXCEPTION_HABITUAL.rstrip(".")),
             _answer("consequence_report", occurrence_span=CONSEQUENCE.rstrip(".")),
         ],
     )
