@@ -2230,6 +2230,32 @@ def _call_lines(
     return context_ops.lines_for(current_summary.context if current_summary else None)
 
 
+def _now_stored(judgment: ScopeManagerBatchJudgment, member_id: str) -> ScopeManagerBatchJudgment:
+    """The batch settled before a conflict's re-judge (ADR 0021 D6): when the re-judge then
+    stored *member_id*'s change, take it off the "admitted with nothing stored" note and notice."""
+    if member_id not in judgment.not_stored:
+        return judgment
+    opening, closing = BATCH_NOTHING_STORED_NOTE.split("{ids}")
+    notes: list[str] = []
+    for note in judgment.protocol_notes:
+        if not (note.startswith(opening) and note.endswith(closing)):
+            notes.append(note)
+            continue
+        others = [i for i in note[len(opening) : -len(closing)].split(", ") if i != member_id]
+        if others:
+            notes.append(BATCH_NOTHING_STORED_NOTE.format(ids=", ".join(others)))
+    updated = judgment.model_copy(update={"protocol_notes": notes})
+    return updated.model_copy(
+        update={
+            "not_stored": {
+                cid: updated.record_notes_for(cid)
+                for cid in judgment.not_stored
+                if cid != member_id
+            }
+        }
+    )
+
+
 def _rejudge_lines(
     judgment: _AmendmentJudgment, *, frozen: Collection[str]
 ) -> list[context_ops.Line] | None:
@@ -16397,6 +16423,7 @@ class ScopeManager:
         withheld = {c.line_id for c in judgment.context_conflicts if c.earlier is None}
         notes = {cid: list(n) for cid, n in judgment.engine_notes_by_contribution.items()}
         events = list(judgment.metric_events)
+        stored: list[str] = []
         for member_id in (cid for cid in contributions if cid in later):  # one pass: one each
             conflicts = later[member_id]
             line_ids = list(dict.fromkeys(c.line_id for c in conflicts))
@@ -16456,9 +16483,13 @@ class ScopeManager:
                     ),
                 }
             )
-        return judgment.model_copy(
+            stored.append(member_id)
+        judgment = judgment.model_copy(
             update={"engine_notes_by_contribution": notes, "metric_events": events}
         )
+        for member_id in stored:  # after the notes, which each notice quotes
+            judgment = _now_stored(judgment, member_id)
+        return judgment
 
     @staticmethod
     def _parse_batch_judgment(
