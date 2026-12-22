@@ -246,6 +246,7 @@ def _drive_every_path(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # n
         alerts.on_context(store, "g_backend", over=True)
         alerts.on_review_findings(store, 3, "rp_t12")
         alerts.on_partial(store, "g_backend")
+        alerts.on_list_hit(store, "g_backend", "c_t12", "matched", held=False)
         judge_usage._record_cap_reached(
             store._conn.execute("PRAGMA database_list").fetchall()[0][2], None, 1200, 1000
         )  # noqa: SLF001,E501

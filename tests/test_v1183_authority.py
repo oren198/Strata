@@ -220,11 +220,8 @@ def test_the_decline_for_a_licence_names_both_routes_and_the_issuing_scope():
     note = "On 18 October the lead approved that the pumps run until 22:00."
     judgment, _ = _judge(note, _answer("exception", instead_span="approved that the pumps run"))
     assert judgment.decision == "decline"
-    assert judgment.reasoning.endswith(
-        "[Declined: c_pump01 (g_arch). A report of an approval, or of a practice, is not a "
-        "report of one specific act. Report the specific act (with acted_on), or ask g_arch to "
-        "record the exception itself.]"
-    )
+    assert "contrary to inherited directive c_pump01 (g_arch)" in judgment.reasoning
+    assert "propose the exception to g_arch" in judgment.reasoning
     assert RULE and ANCESTORS
 
 

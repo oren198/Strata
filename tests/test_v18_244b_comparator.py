@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from strata.scope_manager import inherited_conflict, verify_directive_relation  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 # ---------------------------------------------------------------------------
 # A: the same bound in another form
 # ---------------------------------------------------------------------------
@@ -528,7 +530,7 @@ def test_a_rescued_clean_refinement_is_still_a_directive() -> None:
     assert judgment.decision == "decline"  # 1.25 B4: "refines" rescues nothing
 
 
-def test_the_judges_exception_claim_alone_is_held_as_context_never_a_directive() -> None:
+def test_the_judges_exception_claim_alone_is_declined_never_a_directive() -> None:
     parent = _parent("c_suite", "Run the full test suite before publishing a release.")
     text = "Release candidates are tagged in git before the suite runs."
     judgment, _client = _flow_with(
@@ -544,12 +546,8 @@ def test_the_judges_exception_claim_alone_is_held_as_context_never_a_directive()
         text,
         [parent],
     )
-    assert judgment.decision == "accept_as_context"
+    assert judgment.decision == "decline"  # 1.25 B5: the judge's relation decides
     assert judgment.directive_ops == []
-    assert judgment.new_summary.directives == []
-    assert text in judgment.new_context
-    assert "Held as context" in judgment.reasoning
-    assert "Context never binds." in judgment.reasoning
 
 
 @pytest.mark.parametrize("relation", ["exempts", "contradicts"])

@@ -36,10 +36,9 @@ def test_a_declined_publication_has_its_relation_row_under_its_act_id(world) -> 
     # the act exists in the record although nothing was published
     assert store.get_publication_act(outcome.act_id) is not None
     (row,) = store.get_publication_relation_calls(outcome.act_id)
-    assert row["call"] == "context" and row["answer_kind"] == "exception"
+    assert row["call"] == "context" and row["answer_kind"] == "carves_exception"
     assert row["verdict"] == "decline" and row["inherited_id"] == "c_suite"
-    assert row["instead_span"] == "don't need the full suite"
-    assert row["marker"] and "normative marker" in row["marker"]
+    assert row["instead_span"] is None and row["marker"] is None
     assert store.get_publication_judgment(outcome.act_id).decision == "decline"
 
 
@@ -57,21 +56,18 @@ def test_an_accepted_publication_has_its_relation_row_under_its_act_id(world) ->
     assert row["fallback"] is False and row["requirement_span"] is None
 
 
-def test_the_unreadable_answer_fallback_is_recorded_as_a_fallback(world) -> None:  # noqa: ANN001, F811
-    outcome, _ = t243._publish(  # noqa: SLF001
-        world,
-        t243._CONSEQUENCE,
-        "context",
-        t243._client(ValueError("boom")),  # noqa: SLF001
-    )
-    (row,) = world[1].get_publication_relation_calls(outcome.act_id)
-    assert row["fallback"] is True and row["answer_kind"] is None
+def test_an_unreadable_answer_writes_no_row_and_no_publication(world) -> None:  # noqa: ANN001, F811
+    client = t243._client(ValueError("boom"))  # noqa: SLF001
+    with pytest.raises(InheritedReaskUnavailable):
+        t243._publish(world, t243._CONSEQUENCE, "context", client)  # noqa: SLF001
 
 
-def test_a_directive_item_refused_without_a_re_ask_writes_no_row(world) -> None:  # noqa: ANN001, F811
-    outcome, _ = t243._publish(world, t243._EXCEPTION, "directive", t243._client())  # noqa: SLF001
+def test_a_refused_directive_item_has_its_relation_row(world) -> None:  # noqa: ANN001, F811
+    client = t243._client(t243._reask(relation="exempts", parent_id="c_suite"))  # noqa: SLF001
+    outcome, _ = t243._publish(world, t243._EXCEPTION, "directive", client)  # noqa: SLF001
     assert outcome.decision == "decline"
-    assert world[1].get_publication_relation_calls(outcome.act_id) == []
+    (row,) = world[1].get_publication_relation_calls(outcome.act_id)
+    assert row["call"] == "directive" and row["verdict"] == "decline"
 
 
 def test_a_re_ask_that_fails_closed_writes_no_row_and_no_publication(world) -> None:  # noqa: ANN001, F811
