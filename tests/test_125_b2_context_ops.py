@@ -5,13 +5,23 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
-from strata.app import run_contribution
+from strata import context_ops
+from strata.app import _judge_batch_and_record, run_contribution
 from strata.record_store import ContributorRef
-from strata.scope_manager import JUDGE_BATCH_TOOL, JUDGE_TOOL, ScopeManager
+from strata.scope_manager import (
+    ATTRIBUTION_RECHECK_TOOL,
+    JUDGE_BATCH_TOOL,
+    JUDGE_TOOL,
+    RELATION_RECHECK_TOOL,
+    ScopeManager,
+)
+from tests import test_v17_attribution_recheck as attr
+from tests import test_v17_relation_recheck as rel
 from tests.test_scope_manager import _fake_response
 from tests.test_v125_note_status import SCOPE, World
 
@@ -251,3 +261,201 @@ def test_the_output_cap_does_not_depend_on_the_context(tmp_path: Path) -> None:
         caps.append(judge.calls[0]["max_tokens"])
         w.store.close()
     assert caps[0] == caps[1]
+
+
+def test_a_batch_applies_one_op_list(world: World) -> None:
+    ids = _seed(world)
+    note = _newest(world)
+    batch = {
+        "verdicts": [{"contribution_id": note, "decision": "accept_as_context", "reasoning": "r"}],
+        "directive_ops": [],
+        "context_ops": [{"op": "remove", "line_id": ids["alpha one"], "reason": "x"}],
+    }
+    summary = world.summaries.read(SCOPE)
+    lines = context_ops.lines_for(summary.context, world.store.current_context_lines(SCOPE))
+    block = SimpleNamespace(input=batch)
+    judgment = ScopeManager._parse_batch_judgment(  # noqa: SLF001
+        scope=world.fleet.get_scope(SCOPE),
+        tool_use_block=block,
+        current_summary=summary,
+        contributions={note: world.store.get_contribution(note)},
+        lines=lines,
+    )
+    assert "alpha one" not in judgment.new_summary.context
+    assert [p["line_id"] for p in judgment.context_plan if p["text"] == "gamma three"] == [
+        ids["gamma three"]
+    ]
+
+
+def test_a_refresh_on_additions_drops_the_ops(world: World) -> None:
+    ids = _seed(world)
+    summary = world.summaries.read(SCOPE)
+    judgment = ScopeManager._parse_judgment(  # noqa: SLF001
+        scope=world.fleet.get_scope(SCOPE),
+        tool_use_block=SimpleNamespace(
+            input=_admit({"op": "remove", "line_id": ids["alpha one"], "reason": "x"})
+        ),
+        current_summary=summary,
+        new_contribution=world.store.get_contribution(_newest(world)),
+        mode="input_change_refresh",
+        context_locked=True,
+        lines=context_ops.lines_for(summary.context, world.store.current_context_lines(SCOPE)),
+    )
+    assert judgment.new_context is None and judgment.context_plan is None
+    assert judgment.new_summary.context == summary.context
+
+
+def test_a_recheck_answer_resolves_its_ops_into_the_context() -> None:
+    lines = context_ops.lines_for("alpha\nbeta")
+    answer = context_ops.resolve(
+        {"context_ops": [{"op": "add", "text": "gamma", "rests_on": ["c_1"]}]}, lines
+    )
+    assert answer["new_context"] == "alpha\nbeta\ngamma"
+    assert [p["line_id"] for p in answer[context_ops.PLAN_KEY][:2]] == [x.line_id for x in lines]
+
+
+def _newest(world: World) -> str:
+    return world.store.page_record(scope_id=SCOPE, limit=1).contributions[0].id
+
+
+def test_removing_the_first_line_trims_the_blank_after_it_and_loses_no_line_id(
+    world: World,
+) -> None:
+    ids = _seed(world)
+    Judge(world, _admit({"op": "remove", "line_id": ids["alpha one"], "reason": "x"})).contribute(
+        "d"
+    )
+    # the blank after the removed line goes, and so does the new first line's indent (the
+    # summary file trims its context)
+    assert _context(world) == "beta two  \ngamma three"
+    rows = _rows(world)
+    assert rows["beta two  "].line_id == ids["  beta two  "]
+    assert rows["gamma three"].line_id == ids["gamma three"]
+
+
+def test_removing_the_last_line_trims_only_the_trailing_side(world: World) -> None:
+    ids = _seed(world)
+    Judge(world, _admit({"op": "remove", "line_id": ids["gamma three"], "reason": "x"})).contribute(
+        "d"
+    )
+    assert _context(world) == "alpha one\n\n  beta two"
+    assert _rows(world)["  beta two"].line_id == ids["  beta two  "]
+
+
+def test_a_rests_on_id_not_shown_to_the_judge_is_dropped_and_noted(world: World) -> None:
+    _seed(world)
+    judge = Judge(
+        world,
+        lambda _t, new: _admit({"op": "add", "text": "delta", "rests_on": [new, "c_elsewhere"]}),
+    )
+    note = judge.contribute("d")
+    assert _rows(world)["delta"].rests_on == [note]
+    assert "[Dropped rests_on ids not shown in this message: c_elsewhere]" in _notes(world, note)
+    assert "dropped and noted in the record" in judge.calls[0]["system"][0]["text"]
+
+
+def test_a_batch_runs_end_to_end(world: World) -> None:
+    ids = _seed(world)
+
+    def answer(**kwargs: object) -> MagicMock:
+        members = [c.id for c in world.store.page_record(scope_id=SCOPE, limit=2).contributions]
+        return _fake_response(
+            {
+                "verdicts": [
+                    {"contribution_id": m, "decision": "accept_as_context", "reasoning": "r"}
+                    for m in members
+                ],
+                "directive_ops": [],
+                "context_ops": [
+                    {"op": "add", "text": "delta", "rests_on": members},
+                    {"op": "remove", "line_id": ids["gamma three"], "reason": "x"},
+                ],
+            }
+        )
+
+    client = MagicMock()
+    client.messages.create.side_effect = answer
+    members = [_pending(world, "one"), _pending(world, "two")]
+    _judge_batch_and_record(
+        scope=world.fleet.get_scope(SCOPE),
+        stratum=world.fleet.strata[0],
+        contributions=[world.store.get_contribution(m) for m in members],
+        fleet=world.fleet,
+        record_store=world.store,
+        summary_store=world.summaries,
+        scope_manager=ScopeManager(client=client),
+        summary_max_words=500,
+    )
+    assert _context(world) == "alpha one\n\n  beta two  \ndelta"
+    rows = _rows(world)
+    assert sorted(rows["delta"].rests_on) == sorted(members)
+    assert rows["alpha one"].line_id == ids["alpha one"]
+
+
+@pytest.mark.parametrize("tool", [ATTRIBUTION_RECHECK_TOOL, RELATION_RECHECK_TOOL])
+def test_the_recheck_tools_take_ops(tool: dict) -> None:
+    properties = tool["input_schema"]["properties"]
+    assert "new_context" not in properties and "context_ops" in properties
+
+
+def test_the_attribution_re_ask_applies_ops() -> None:
+    content = "we decided to only escalate to SEV-1 if error rate exceeds 5%."
+    client = MagicMock()
+    client.messages.create.side_effect = [
+        attr._ordinary_decline("Manufactured attribution: no one spoke, no publication."),
+        attr._reask_response(
+            ground_kind="first_hand_own",
+            span=content,
+            context_ops=[{"op": "add", "text": "Escalate above 5%.", "rests_on": []}],
+        ),
+    ]
+    judgment, _ = attr._judge(client, content, "x")
+    assert judgment.decision == "accept_as_context"
+    assert judgment.new_context == attr.CURRENT_SUMMARY.context + "\nEscalate above 5%."
+    assert judgment.context_plan[-1]["changed"] is True
+    assert "CONTEXT LINES" in str(client.messages.create.call_args_list[1].kwargs["messages"])
+
+
+def test_the_relation_re_ask_applies_ops() -> None:
+    content = "For hotfixes only, deploys also require on-call sign-off."
+    client = MagicMock()
+    client.messages.create.side_effect = [
+        rel._ordinary_decline(rel._decline_reasoning()),
+        rel._reask_response(
+            relation="refines",
+            subject_span=content,
+            context_ops=[{"op": "add", "text": "Hotfixes need sign-off.", "rests_on": []}],
+        ),
+    ]
+    judgment, _ = rel._judge(client, content, proposed_classification="context")
+    assert judgment.decision == "accept_as_context"
+    assert judgment.new_context == rel.CURRENT_SUMMARY.context + "\nHotfixes need sign-off."
+
+
+def test_a_refresh_with_ops_applies_them(world: World) -> None:
+    ids = _seed(world)
+    summary = world.summaries.read(SCOPE)
+    judgment = ScopeManager._parse_judgment(  # noqa: SLF001
+        scope=world.fleet.get_scope(SCOPE),
+        tool_use_block=SimpleNamespace(
+            input=_admit({"op": "remove", "line_id": ids["gamma three"], "reason": "x"})
+        ),
+        current_summary=summary,
+        new_contribution=world.store.get_contribution(_newest(world)),
+        mode="input_change_refresh",
+        lines=context_ops.lines_for(summary.context, world.store.current_context_lines(SCOPE)),
+    )
+    assert judgment.new_summary.context == "alpha one\n\n  beta two"
+
+
+def _pending(world: World, content: str) -> str:
+    return world.store.append_contribution(
+        scope_id=SCOPE,
+        content=content,
+        proposed_classification="context",
+        subject=None,
+        supersedes=None,
+        contributor=ContributorRef(
+            scope_id=SCOPE, skill=None, session_id="s1", ts="2026-12-22T00:00:00Z"
+        ),
+    ).id

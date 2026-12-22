@@ -1456,7 +1456,8 @@ face, cited where you use it and never absorbed as your own.
 items rendered in this message, list their ids there. It is RECORD, not
 trigger — it changes no verdict and wakes no scope; it lets an operator see
 what you actually used, and lets your declaration be checked against what you
-were shown. Name only ids that appear in this message.
+were shown. Name only ids that appear in this message; anything else is
+dropped and noted in the record.
 
 When a BUDGET is given in the user message:
 - The budget counts the context words only, as the summary stands AFTER your
@@ -2224,6 +2225,24 @@ def _plan_fields(raw: Mapping, new_context: str | None) -> dict:
         "unknown_line_ids": raw.get(context_ops.UNKNOWN_IDS_KEY) or [],
         "new_context_fallback": fallback,
     }
+
+
+def _drop_unshown_sources(plan: list[dict] | None, user_message: str) -> list[str]:
+    """Remove from the changed lines of *plan* every ``rests_on`` id the message never showed,
+    and return those ids."""
+    unshown: dict[str, None] = {}
+    for line in plan or []:
+        if not line["changed"]:
+            continue
+        missing = [
+            i for i in line["rests_on"] if i != context_ops.UNKNOWN and i not in user_message
+        ]
+        if missing:
+            unshown.update(dict.fromkeys(missing))
+            line["rests_on"] = [i for i in line["rests_on"] if i not in missing] or [
+                context_ops.UNKNOWN
+            ]
+    return list(unshown)
 
 
 def _parse_new_context(raw_context) -> str | None:  # noqa: ANN001 — raw tool-call field
@@ -13800,6 +13819,12 @@ class ScopeManager:
                     first_messages = second_messages
                     response = second_response
                     tool_use_block = second_block
+
+        unshown = _drop_unshown_sources(judgment.context_plan, user_message)
+        if unshown:
+            protocol_notes.append(
+                f"Dropped rests_on ids not shown in this message: {', '.join(unshown)}"
+            )
 
         if judgment.new_context_fallback:
             self.new_context_fallback_counts["applied"] += 1

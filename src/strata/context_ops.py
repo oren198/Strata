@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 UNKNOWN = "unknown"
@@ -126,6 +126,18 @@ def _op_list(raw: object) -> list[dict]:
     return [dict(o) for o in raw]
 
 
+def _trim(plan: list[PlanLine]) -> None:
+    """Trim the planned context as the summary file will (leading and trailing blank lines, the
+    first line's indent, the last line's trailing space), so plan and stored text match."""
+    while plan and not plan[0].text.strip():
+        del plan[0]
+    while plan and not plan[-1].text.strip():
+        del plan[-1]
+    if plan:
+        plan[0] = replace(plan[0], text=plan[0].text.lstrip())
+        plan[-1] = replace(plan[-1], text=plan[-1].text.rstrip())
+
+
 def resolve(raw: Mapping[str, Any], lines: Sequence[Line], rendered: Sequence[str] = ()) -> dict:
     """The raw answer with its ``context_ops`` applied to *lines*: ``new_context`` holds the
     result (``None`` when no op applies) and ``context_sources`` the published items among
@@ -172,6 +184,8 @@ def resolve(raw: Mapping[str, Any], lines: Sequence[Line], rendered: Sequence[st
     for op in adds:
         written(op, None)
     applied = bool(edits or adds)
+    if applied:
+        _trim(plan)
     out["new_context"] = "\n".join(p.text for p in plan) if applied else None
     out[PLAN_KEY] = [asdict(p) for p in plan] if applied else None
     out[UNKNOWN_IDS_KEY] = list(dict.fromkeys(unknown))
