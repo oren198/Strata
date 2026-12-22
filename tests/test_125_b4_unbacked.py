@@ -66,10 +66,10 @@ def test_a_decline_on_another_ground_or_an_unshown_id_stands(reason: str) -> Non
     assert judgment.decision == "decline"
 
 
-def test_a_replacement_that_names_nothing_is_still_refused() -> None:
+def test_a_decline_that_also_says_the_note_replaces_a_rule_stands() -> None:
     judgment = _run(TWO_PEOPLE, A7_005, claims_operator_backing=False, replaces=[OP])
     assert judgment.decision == "decline"
-    assert UNBACKED in judgment.protocol_notes
+    assert UNBACKED not in judgment.protocol_notes
 
 
 @pytest.mark.parametrize(

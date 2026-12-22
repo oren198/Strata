@@ -8,6 +8,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Changed
+- A note that claims no operator backing is admitted even when the judge itself declines it only
+  for a missing citation.
 - The relation re-check no longer overturns a decline on the answer "refines", which admitted
   exceptions to inherited rules. Known limit: a genuine refinement the judge declined at first
   stays declined (seen on about 1 in 12 judgments of one evaluation item).
