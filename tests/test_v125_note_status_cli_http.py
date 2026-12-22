@@ -18,6 +18,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from strata.app import create_app
@@ -279,3 +280,26 @@ def test_the_http_record_filter_keeps_the_scope_check(http) -> None:  # noqa: AN
     client, _w, _ids = http
     response = client.get("/scopes/g_nope/record", params={"admitted_not_in_summary": "true"})
     assert response.status_code == 404
+
+
+def test_the_http_entry_read_refuses_a_contribution_of_another_valid_scope(notes) -> None:  # noqa: ANN001, F811
+    # Review follow-up: a REAL second scope in the fleet asks for this scope's contribution by
+    # id. The by-id read must 404 (the contribution belongs to another scope), never return it
+    # or its note-status keys.
+    w, ids = notes
+    fleet = yaml.safe_load(w.fleet_path.read_text(encoding="utf-8"))
+    fleet["scopes"].append({"id": "g_other", "name": "Other", "stratum_id": "L0"})
+    w.fleet_path.write_text(yaml.dump(fleet), encoding="utf-8")
+    settings = Settings(
+        db_path=w.db_path,
+        summaries_dir=w.summaries_dir,
+        fleet_yaml_path=str(w.fleet_path),
+        manager_model="claude-haiku-4-5",
+        anthropic_api_key="test-key",
+    )
+    with TestClient(create_app(settings=settings)) as client:
+        assert client.get(f"/scopes/{SCOPE}/record/{ids['dropped']}").status_code == 200
+        for which in ("kept", "dropped", "declined"):
+            response = client.get(f"/scopes/g_other/record/{ids[which]}")
+            assert response.status_code == 404
+            assert "in_summary" not in response.text
