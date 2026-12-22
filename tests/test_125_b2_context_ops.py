@@ -3,6 +3,7 @@ op names is untouched byte for byte; an unknown line id gets one re-ask, then th
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from strata import context_ops
+from strata import context_ops, metrics
 from strata.app import _judge_batch_and_record, run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import (
@@ -459,3 +460,17 @@ def _pending(world: World, content: str) -> str:
             scope_id=SCOPE, skill=None, session_id="s1", ts="2026-12-22T00:00:00Z"
         ),
     ).id
+
+
+def test_stats_memory_shows_the_fallback_per_scope_and_day(world: World) -> None:
+    def report() -> dict:
+        return metrics.memory_report(world.store, since_days=7, scope_id=None, fleet=world.fleet)
+
+    assert report()["new_context_fallback"] == {}
+    assert "new_context fallback" in metrics.format_memory_report(report())
+    for text in ("one", "two"):
+        Judge(world, {**_admit(), "context_ops": None, "new_context": text}).contribute(text)
+    day = world.store.list_metric_events(kind="new_context_fallback")[0]["at"][:10]
+    assert report()["new_context_fallback"] == {SCOPE: {day: 2}}
+    assert f"{SCOPE} {day}: 2" in metrics.format_memory_report(report())
+    json.dumps(report()["new_context_fallback"])
