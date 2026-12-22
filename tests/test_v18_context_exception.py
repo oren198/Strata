@@ -291,6 +291,7 @@ def test_a_generalised_departure_is_flagged_not_declined_by_the_words() -> None:
         _answer("departure_report", occurrence_span=GENERALISED_DEPARTURE.rstrip(".")),
     )
     assert judgment.decision == "accept_as_context"
+    assert judgment.inherited_relation["list_hit"]  # the level decides: alert, or hold
 
 
 def test_an_unrelated_answer_is_counted_as_a_fallback_and_an_unreadable_one_decides_nothing() -> (

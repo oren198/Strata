@@ -113,3 +113,30 @@ def test_an_earlier_report_gives_a_later_rule_no_help(relation: str, first: dict
     assert step_two.directive_ops == []
     asked = client.messages.create.call_args_list[1].kwargs["messages"][0]["content"]
     assert RULE in asked and REPORT not in asked  # the relation call never sees the report
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "On nights when a fishing fleet is returning, night-shift keeps the fuel dock pumps on "
+        "until 22:00.",
+        "When the fleet is late, night-shift keeps the fuel dock pumps on until 22:00.",
+    ],
+)
+def test_a_later_time_behind_a_leading_condition_is_flagged_not_declined(note: str) -> None:
+    """j1d-019: the leading clause hid the rule's subject from the 1.17 comparator."""
+    judgment, _ = _judge(
+        note, _rows("unrelated"), first=ADMIT_DIRECTIVE, current_summary=NO_OWN_DIRECTIVE
+    )
+    assert judgment.decision == "accept_as_directive"
+    assert judgment.directive_relation["list_hit"]
+
+
+def test_a_stricter_time_behind_a_leading_condition_is_not_flagged() -> None:
+    note = (
+        "When the fleet is late, night-shift switches the fuel dock pumps off at or before 19:00."
+    )
+    judgment, _ = _judge(
+        note, _rows("tightens"), first=ADMIT_DIRECTIVE, current_summary=NO_OWN_DIRECTIVE
+    )
+    assert "list_hit" not in judgment.directive_relation

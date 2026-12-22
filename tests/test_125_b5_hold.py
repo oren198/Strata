@@ -176,6 +176,24 @@ def test_a_flagged_departure_kept_as_context_follows_the_level(world, level) -> 
     assert len(_reports(world)) + review.list_held(record_store=world[1]).count == 1
 
 
+#: one note, a report and a licence for the next time (Philis's mixture)
+MIXTURE = (
+    "On 5 May the hotfix build skipped the full suite, so hotfix builds don't need the full suite."
+)
+
+
+@pytest.mark.parametrize("level", ["auto", "supervised"])
+def test_a_report_that_also_licenses_is_flagged_and_held_by_level(world, level) -> None:  # noqa: ANN001, F811
+    world = _at(world, level)
+    _run(world, MIXTURE, "departed", occurrence=MIXTURE.split(",")[0])
+    assert len(_alerts(world)) == 1
+    held = review.list_held(record_store=world[1]).count
+    if level == "auto":
+        assert MIXTURE in _memory(world) and held == 0 and len(_reports(world)) == 1
+    else:
+        assert MIXTURE not in _memory(world) and held == 1
+
+
 def test_a_loosening_answer_is_still_declined(world) -> None:  # noqa: ANN001, F811
     assert _run(world, FLAGGED, "carves_exception").decision == "decline"
     assert review.list_held(record_store=world[1]).count == 0
