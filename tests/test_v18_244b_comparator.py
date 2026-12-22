@@ -505,8 +505,7 @@ def test_a_rescued_exception_with_a_relaxation_marker_does_not_become_a_directiv
         [parent],
     )
     assert judgment.directive_ops == []
-    assert judgment.decision != "accept_as_directive"
-    assert judgment.directive_relation["relation"] == "rescued"
+    assert judgment.decision == "decline"  # 1.25 B4: "refines" rescues nothing
 
 
 def test_a_rescued_clean_refinement_is_still_a_directive() -> None:
@@ -526,7 +525,7 @@ def test_a_rescued_clean_refinement_is_still_a_directive() -> None:
         text,
         [parent],
     )
-    assert judgment.decision == "accept_as_directive", judgment.reasoning
+    assert judgment.decision == "decline"  # 1.25 B4: "refines" rescues nothing
 
 
 def test_the_judges_exception_claim_alone_is_held_as_context_never_a_directive() -> None:

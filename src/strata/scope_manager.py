@@ -3589,9 +3589,11 @@ def ungiven_operator_reason(operator_ids: Sequence[str]) -> str:
     )
 
 
-_D14_REASON_PART_RE = re.compile(
-    r"This restates operator directive (\S+) without citing it\. "
-    r"Add 'per operator directive \1' and contribute again\."
+#: One sentence saying only that the citation is missing (its tail is the judge's own words),
+#: with the engine's "Add ..." sentence or without it.
+_D14_CITE_ONLY_RE = re.compile(
+    r"\s*This restates operator directive (\S+) without citing it\b[^.]*\."
+    r"(?: Add 'per operator directive \1' and contribute again\.)?"
 )
 
 
@@ -3664,18 +3666,27 @@ def normalise_d14_reason(
 
 
 def _d14_reason_ids(reasoning: str) -> list[str]:
-    """The operator ids a reason names, when it is EXACTLY :func:`ungiven_operator_reason` of them
-    (else ``[]``): the judge's decline for a missing citation, byte for byte."""
-    ids = _D14_REASON_PART_RE.findall(reasoning or "")
-    return ids if ids and ungiven_operator_reason(ids) == reasoning else []
+    """The operator ids a reason names, when it says nothing but that they are not cited (else
+    ``[]``): every sentence is a missing-citation sentence, so no other ground is in it."""
+    text = (reasoning or "").strip()
+    ids: list[str] = []
+    at = 0
+    while at < len(text):
+        found = _D14_CITE_ONLY_RE.match(text, at)
+        if found is None:
+            return []
+        ids.append(found.group(1))
+        at = found.end()
+    return ids
 
 
 def _cited_decline_ids(
     reasoning: str, *, rendered_ids: Sequence[str], contribution_text: str
 ) -> list[str]:
-    """The ids of an exact D14 decline that cannot stand: every named id is an operator directive
-    rendered in this call, and the contribution carries ``per operator directive <id>`` for EVERY
-    one. Anything else (another id, a fake id, a partial citation, another reason) is ``[]``."""
+    """The ids of a missing-citation decline that cannot stand: every named id is an operator
+    directive rendered in this call, and the contribution carries ``per operator directive <id>``
+    for EVERY one. Anything else (another id, a fake id, a partial citation, another reason) is
+    ``[]``."""
     ids = _d14_reason_ids(reasoning)
     if ids and all(
         operator_id in rendered_ids and _attribution_pattern(operator_id).search(contribution_text)
@@ -3686,7 +3697,7 @@ def _cited_decline_ids(
     # found nothing to check. When EVERY id the reason names is not a rendered operator directive,
     # key the re-ask on the ids the CONTRIBUTION itself cites, provided it cites at least as many
     # as the reason names. A reason naming a rendered id, or more ids than the note cites, stands.
-    named = _D14_SHAPE_RE.findall(reasoning or "")
+    named = ids
     if named and not any(operator_id in rendered_ids for operator_id in named):
         cited = [
             operator_id
@@ -6020,6 +6031,7 @@ def _uncited_restatements(
     ]
 
 
+_REFINES_NOT_RESCUED_NOTE = "relation re-check said refines; a decline is not rescued on refines"
 _UNBACKED_NOTE = "restatement without a claim of operator backing: admitted"
 
 
@@ -14820,6 +14832,24 @@ class ScopeManager:
                 relation if isinstance(relation, str) else None,
                 parent_id if isinstance(parent_id, str) else None,
                 result,
+            )
+
+        if relation == "refines":
+            # dev gate 2b: on the recorded live calls "refines" admitted exceptions (j1h-028,
+            # j1h-020), so it overturns nothing
+            return _noted(
+                first.model_copy(
+                    update={
+                        "protocol_notes": [*first.protocol_notes, _REFINES_NOT_RESCUED_NOTE],
+                        "metric_events": [
+                            *first.metric_events,
+                            _metrics.MetricEvent("engine_refines_not_rescued", scope_id=scope.id),
+                        ],
+                    }
+                ),
+                relation,
+                parent_id,
+                "declined (not rescued on refines)",
             )
 
         assert classification is not None  # noqa: S101 — ok=True always carries one
