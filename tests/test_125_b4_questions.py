@@ -15,7 +15,13 @@ from strata.app import run_contribution
 from strata.record_store import ContributorRef
 from strata.scope_manager import ScopeManager, ungiven_operator_reason
 from strata.supersedes import supersedes_ids
-from tests.test_scope_manager import NEW_CONTRIBUTION, SCOPE, STRATUM, _fake_response
+from tests.test_scope_manager import (
+    NEW_CONTRIBUTION,
+    SCOPE,
+    SECOND_CONTRIBUTION,
+    STRATUM,
+    _fake_response,
+)
 from tests.test_v19_138_attribution import EMPTY, TAG
 from tests.v121_126_support import World, directive_answer
 
@@ -262,3 +268,59 @@ def test_a_cited_d14_decline_is_admitted_by_the_engine_without_an_ask() -> None:
 def test_a_paraphrased_citation_stays_declined() -> None:
     judgment, _ = _judge(_decline(ungiven_operator_reason([TAG.id])), content=UNCITED)
     assert judgment.decision == "decline"
+
+
+# -- the batch path ------------------------------------------------------------------------------
+
+
+def _batch(first_text: str, first: dict, *, ops: list[dict] | None = None):  # noqa: ANN202
+    one = replace(NEW_CONTRIBUTION, content=first_text, proposed_classification="context")
+    two = replace(
+        SECOND_CONTRIBUTION, content="The tag job ran.", proposed_classification="context"
+    )
+    answer = {
+        "verdicts": [
+            {"contribution_id": one.id, "reasoning": "Fine.", **first},
+            {
+                "contribution_id": two.id,
+                "decision": "accept_as_context",
+                "reasoning": "Fine.",
+                "restates_operator": [],
+            },
+        ],
+        "directive_ops": ops or [],
+        "new_context": "The tag job ran.",
+    }
+    client = _client(answer)
+    judgment = ScopeManager(client=client).judge_batch(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=EMPTY,
+        recent_contributions=[],
+        new_contributions=[one, two],
+        operator_memory=MEMORY,
+    )
+    return judgment, client, one, two
+
+
+def test_batch_an_uncited_restatement_declines_that_member_only() -> None:
+    judgment, _, one, two = _batch(
+        UNCITED, {"decision": "accept_as_context", "restates_operator": [TAG.id]}
+    )
+    assert [v.decision for v in judgment.verdicts] == ["decline", "accept_as_context"]
+    assert judgment.verdicts[0].reasoning == ungiven_operator_reason([TAG.id])
+    assert two.content in judgment.new_summary.context
+    assert UNCITED not in judgment.new_summary.context
+
+
+def test_batch_a_cited_d14_decline_is_admitted_by_the_engine() -> None:
+    judgment, _, one, _two = _batch(
+        CITED,
+        {
+            "decision": "decline",
+            "reasoning": ungiven_operator_reason([TAG.id]),
+            "restates_operator": [TAG.id],
+        },
+    )
+    assert [v.decision for v in judgment.verdicts] == ["accept_as_context"] * 2
+    assert CITED in judgment.new_summary.context
