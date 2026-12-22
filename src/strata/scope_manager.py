@@ -6115,6 +6115,108 @@ def _missing_supersede_ops(
     ]
 
 
+_NEAR_COPY_STOPWORDS = frozenset(
+    [
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "of",
+        "to",
+        "in",
+        "on",
+        "at",
+        "for",
+        "by",
+        "with",
+        "is",
+        "are",
+        "be",
+        "been",
+        "was",
+        "were",
+        "it",
+        "its",
+        "this",
+        "that",
+        "these",
+        "those",
+        "all",
+        "any",
+        "every",
+        "each",
+        "must",
+        "may",
+        "can",
+        "will",
+        "shall",
+        "should",
+        "not",
+        "no",
+        "never",
+        "do",
+        "does",
+        "has",
+        "have",
+        "had",
+        "before",
+        "after",
+        "here",
+        "there",
+        "they",
+        "them",
+        "their",
+        "we",
+        "our",
+        "you",
+        "from",
+        "as",
+        "than",
+        "then",
+        "so",
+        "per",
+    ]
+)
+
+
+def _content_words(text: str) -> frozenset[str]:
+    """*text*'s words without the commonest English ones, roughly stemmed."""
+    words = set()
+    for word in re.findall(r"[^\W_]+", text.casefold()):
+        if word in _NEAR_COPY_STOPWORDS:
+            continue
+        for suffix in ("ing", "ed", "es", "s"):
+            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+                word = word[: -len(suffix)]
+                break
+        words.add(word[:-1] if word.endswith("e") and len(word) > 3 else word)
+    return frozenset(words)
+
+
+def _near_copies(rules: Sequence[tuple[str, str]], content: str, coverage: float) -> list[str]:
+    """The operator rules (id, text) *content* carries at least *coverage* of the content words
+    of, without citing the rule by id."""
+    said = _content_words(content)
+    found = []
+    for operator_id, text in rules:
+        words = _content_words(text)
+        if operator_id not in content and words and len(words & said) / len(words) >= coverage:
+            found.append(operator_id)
+    return found
+
+
+def _answered_backing(verdict: ScopeManagerJudgment | BatchVerdict) -> bool:
+    """Whether the judge's answer says anything on operator restatement: it names a rule it
+    restates, or says no operator backing is claimed. An answer that does neither is left to the
+    attribution re-ask, as in 1.24."""
+    return bool(verdict.restates_operator) or verdict.claims_operator_backing is False
+
+
+def _near_copy_note(ids: Sequence[str]) -> str:
+    return f"Engine: near copy of operator rule(s) {', '.join(ids)} without citing them: declined"
+
+
 def _declined_by_answer(judgment: ScopeManagerJudgment, reason: str) -> ScopeManagerJudgment:
     return judgment.model_copy(
         update={
@@ -6135,12 +6237,14 @@ def _apply_answers(
     scope: Scope,
     current_summary: ScopeSummary | None,
     contribution: Contribution,
-    operator_ids: Sequence[str],
+    operator_rules: Sequence[tuple[str, str]],
+    near_copy_threshold: float,
     lines: Sequence[context_ops.Line],
 ) -> ScopeManagerJudgment:
     """The B4 engine rules on one verdict, before every other gate."""
     own = _own_ids(current_summary)
     prior = current_summary.context if current_summary is not None else ""
+    operator_ids = [operator_id for operator_id, _text in operator_rules]
     cited = (
         _cited_decline_ids(
             judgment.reasoning, rendered_ids=operator_ids, contribution_text=contribution.content
@@ -6186,6 +6290,20 @@ def _apply_answers(
             }
         )
     if verdict_admits(judgment.decision):
+        copies = (
+            _near_copies(operator_rules, contribution.content, near_copy_threshold)
+            if _answered_backing(judgment)
+            else []
+        )
+        if copies:
+            declined = _declined_by_answer(judgment, ungiven_operator_reason(copies))
+            event = _metrics.MetricEvent("engine_near_copy_declined", scope_id=scope.id)
+            return declined.model_copy(
+                update={
+                    "protocol_notes": [*declined.protocol_notes, _near_copy_note(copies)],
+                    "metric_events": [*declined.metric_events, event],
+                }
+            )
         uncited = _uncited_restatements(
             judgment.restates_operator, operator_ids, contribution, prior
         )
@@ -6230,13 +6348,15 @@ def _apply_batch_answers(
     scope: Scope,
     current_summary: ScopeSummary | None,
     contributions: Mapping[str, Contribution],
-    operator_ids: Sequence[str],
+    operator_rules: Sequence[tuple[str, str]],
+    near_copy_threshold: float,
 ) -> ScopeManagerBatchJudgment:
     """:func:`_apply_answers`, member by member. A declined member's ops go; the one context is
     then rebuilt from the previous context plus each admitted context member's own line (as
     the sources check does)."""
     own = _own_ids(current_summary)
     prior = current_summary.context if current_summary is not None else ""
+    operator_ids = [operator_id for operator_id, _text in operator_rules]
     ops = list(judgment.directive_ops)
     verdicts, admitted, declined, notes, events = [], [], set(), [], []
     for v in judgment.verdicts:
@@ -6263,7 +6383,16 @@ def _apply_batch_answers(
             notes.append(f"{member.id}: {_cited_admit_note(cited)}")
             events.append(_metrics.MetricEvent("engine_cited_admit", scope_id=scope.id))
         reason = None
-        if verdict_admits(v.decision):
+        copies = (
+            _near_copies(operator_rules, member.content, near_copy_threshold)
+            if verdict_admits(v.decision) and _answered_backing(v)
+            else []
+        )
+        if copies:
+            reason = ungiven_operator_reason(copies)
+            notes.append(f"{member.id}: {_near_copy_note(copies)}")
+            events.append(_metrics.MetricEvent("engine_near_copy_declined", scope_id=scope.id))
+        elif verdict_admits(v.decision):
             uncited = _uncited_restatements(v.restates_operator, operator_ids, member, prior)
             if uncited and v.claims_operator_backing is False:
                 notes.append(f"{member.id}: {_UNBACKED_NOTE}")
@@ -12489,7 +12618,10 @@ class ScopeManager:
                 scope=scope,
                 current_summary=current_summary,
                 contribution=new_contribution,
-                operator_ids=operator_directive_ids,
+                operator_rules=operator_directives,
+                near_copy_threshold=memory_settings.read(
+                    self.config_path, memory_settings.NEAR_COPY_THRESHOLD
+                ),
                 lines=lines,
             )
         judgment = self._hold_inherited_conflicts(
@@ -16234,7 +16366,10 @@ class ScopeManager:
                 scope=scope,
                 current_summary=current_summary,
                 contributions=contributions,
-                operator_ids=[i for i, _text in batch_operator_directives],
+                operator_rules=batch_operator_directives,
+                near_copy_threshold=memory_settings.read(
+                    self.config_path, memory_settings.NEAR_COPY_THRESHOLD
+                ),
             )
         batch_judgment = self._hold_batch_inherited_conflicts(
             batch_judgment,
