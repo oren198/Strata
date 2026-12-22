@@ -110,10 +110,15 @@ def test_a_loosening_answer_is_still_declined(world, hold_on) -> None:  # noqa: 
 
 
 @pytest.mark.parametrize("value", [None, "false", '"yes"'])
-def test_off_by_default_and_on_an_invalid_value(world, tmp_path, value) -> None:  # noqa: ANN001, F811
+def test_off_by_default_and_on_an_invalid_value(world, tmp_path, caplog, value) -> None:  # noqa: ANN001, F811
     config = None if value is None else _config(tmp_path, value)
     assert _run(world, FLAGGED, "unrelated", config=config).summary_updated
     assert FLAGGED in _memory(world)
+    warned = [r.getMessage() for r in caplog.records if "hold_on_list_hit" in r.getMessage()]
+    if value == '"yes"':
+        assert len(warned) == 1 and "true or false" in warned[0]
+    else:
+        assert warned == []
 
 
 def test_in_a_batch_only_the_flagged_member_is_held(world, hold_on) -> None:  # noqa: ANN001, F811
