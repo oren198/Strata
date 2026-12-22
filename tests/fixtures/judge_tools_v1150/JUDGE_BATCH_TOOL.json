@@ -69,12 +69,59 @@
           ]
         }
       },
-      "new_context": {
+      "context_ops": {
         "type": [
-          "string",
+          "array",
           "null"
         ],
-        "description": "ADR 0011 D1: the rewritten context section only \u2014 the whole digest, condensed. Null leaves the context exactly as it stands; must be null when declining."
+        "description": "Changes to the context, line by line. A line no op names is kept byte for byte. add puts a new line at the end; replace rewrites one line; remove drops one. Empty or null leaves the context as it stands; must be empty or null when declining.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "add",
+                "replace",
+                "remove"
+              ]
+            },
+            "line_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "replace, remove: the line's id exactly as in CONTEXT LINES."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "add, replace: ONE line."
+            },
+            "rests_on": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "add, replace: the ids of the notes or published items the line rests on, exactly as rendered to you."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "remove: why it goes."
+            }
+          },
+          "required": [
+            "op"
+          ]
+        }
       },
       "withdraw_published": {
         "type": [
@@ -107,16 +154,6 @@
           ]
         },
         "description": "ADR 0020 D1: ids of this scope's directives that the change you are judging undercuts, each with the reason. Flagging removes nothing: the owner of the directive decides. Omit or null when none."
-      },
-      "context_sources": {
-        "type": [
-          "array",
-          "null"
-        ],
-        "items": {
-          "type": "string"
-        },
-        "description": "ADR 0014 D3: list the published item ids your new_context rests on \u2014 ids exactly as rendered in THIS SCOPE'S PUBLICATION, REFERENCED PEER PUBLICATIONS or PARENT PUBLICATION. Record only: it changes nothing about your verdict and triggers nothing, it says what you actually used. Omit or null when the context rests on no published item."
       },
       "verdicts": {
         "type": "array",
@@ -152,7 +189,7 @@
     "required": [
       "verdicts",
       "directive_ops",
-      "new_context"
+      "context_ops"
     ]
   }
 }
