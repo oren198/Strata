@@ -93,6 +93,7 @@ def _notes(world: World, contribution_id: str) -> str:
 @pytest.fixture
 def world(tmp_path: Path):  # noqa: ANN201
     w = World(tmp_path)
+    w.summaries.attach_snapshots(w.store.snapshot_sink(None))
     yield w
     w.store.close()
 
@@ -140,7 +141,7 @@ def test_replace_keeps_the_line_id_and_remove_drops_the_line(world: World) -> No
         ),
     )
     note = judge.contribute("beta changed")
-    assert _context(world) == "\nbeta 2\ngamma three"
+    assert _context(world) == "beta 2\ngamma three"  # the file trims the leading blank
     rows = _rows(world)
     assert rows["beta 2"].line_id == ids["  beta two  "] and rows["beta 2"].rests_on == [note]
     assert rows["gamma three"].line_id == ids["gamma three"]
@@ -206,8 +207,8 @@ def test_a_decline_with_ops_changes_nothing(world: World) -> None:
     _seed(world)
     ops = [{"op": "add", "text": "delta", "rests_on": []}]
     judge = Judge(world, {**_admit(*ops), "decision": "decline"})
-    with pytest.raises(ValueError):
-        judge.contribute("d")
+    note = judge.contribute("d")
+    assert world.store.get_judgment(note).decision == "decline"
     assert _context(world) == CONTEXT
 
 

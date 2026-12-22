@@ -2293,6 +2293,27 @@ class RecordStore:
 
         return sink
 
+    def apply_context_plan(self, scope_id: str, version: int, plan: Sequence[Mapping]) -> None:
+        """1.25 B2: give the rows of *version* that a verdict's ops added or replaced their
+        sources, and a replaced line its old id. Unchanged lines already kept both (the sync
+        matches them by text); a row the plan does not name (an engine-added line) stays."""
+        rows = self.context_lines_at(scope_id, version)
+        free: dict[str, list[ContextLine]] = {}
+        # rows that are new at this version first: they are what the ops wrote
+        for row in sorted(rows, key=lambda r: r.since_version != version):
+            free.setdefault(row.text, []).append(row)
+        with self._own_or_nested_transaction():
+            for line in plan:
+                if not line["changed"] or not free.get(line["text"]):
+                    continue
+                row = free[line["text"]].pop(0)
+                line_id = row.line_id if line["line_id"].startswith("l_new") else line["line_id"]
+                self._conn.execute(
+                    "UPDATE context_lines SET line_id = ?, rests_on = ? WHERE scope_id = ? "
+                    "AND version = ? AND position = ?",
+                    (line_id, json.dumps(line["rests_on"]), scope_id, version, row.position),
+                )
+
     def admitted_versions(self, scope_id: str) -> dict[str, int | None]:
         """``{contribution_id: summary version its verdict produced}`` for the scope."""
         return dict(

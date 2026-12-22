@@ -68,13 +68,12 @@ from typing import Any, Literal, Protocol, TypeVar
 import anthropic
 from pydantic import BaseModel, Field
 
-from strata import memory_settings
+from strata import context_ops, memory_settings
 from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.lineage import (
     LineageLineView,
     lineage_offered,
-    render_lineage_block,
 )
 from strata.operator import OperatorItem
 from strata.record_store import Contribution, ContributorRef, RecentContribution, verdict_admits
@@ -415,14 +414,7 @@ JUDGE_TOOL: dict = {
                     "required": ["op"],
                 },
             },
-            "new_context": {
-                "type": ["string", "null"],
-                "description": (
-                    "ADR 0011 D1: the rewritten context section only — the whole digest, "
-                    "condensed. Null leaves the context exactly as it stands; must be null "
-                    "when declining."
-                ),
-            },
+            "context_ops": context_ops.OPS_PROPERTY,
             "withdraw_published": {
                 "type": ["array", "null"],
                 "items": {"type": "string"},
@@ -448,20 +440,8 @@ JUDGE_TOOL: dict = {
                     "owner of the directive decides. Omit or null when none."
                 ),
             },
-            "context_sources": {
-                "type": ["array", "null"],
-                "items": {"type": "string"},
-                "description": (
-                    "ADR 0014 D3: list the published item ids your new_context rests on "
-                    "— ids exactly as rendered in THIS SCOPE'S PUBLICATION, REFERENCED "
-                    "PEER PUBLICATIONS or PARENT PUBLICATION. Record only: it changes "
-                    "nothing about your verdict and triggers nothing, it says what you "
-                    "actually used. Omit or null when the context rests on no published "
-                    "item."
-                ),
-            },
         },
-        "required": ["decision", "reasoning", "directive_ops", "new_context"],
+        "required": ["decision", "reasoning", "directive_ops", "context_ops"],
     },
 }
 
@@ -543,17 +523,21 @@ def _with_lineage_block(
     *,
     mode: JudgeMode,
     acted_on: bool = False,
+    lines: Sequence[context_ops.Line] | None = None,
 ) -> str:
-    """*message* with the CONTEXT LINES block ahead of the CURRENT SUMMARY, when this call is
-    offered the lineage field; otherwise *message* unchanged, byte for byte.
+    """*message* with the CONTEXT LINES block (1.25 B2: every line with its id) ahead of the
+    CURRENT SUMMARY; unchanged, byte for byte, when there is no context.
 
     Spliced in after the message is built rather than by the builders, whose source is pinned
     (`test_judge_message_builders_are_byte_identical`)."""
-    if current_summary is None or not lineage_offered(
-        current_summary.context, summary_max_words, mode=mode, acted_on=acted_on
-    ):
+    if current_summary is None or not current_summary.context.strip():
         return message
-    block = render_lineage_block(view, current_summary.context)
+    near = lineage_offered(current_summary.context, summary_max_words, mode=mode, acted_on=acted_on)
+    block = context_ops.render_block(
+        _call_lines(lines, current_summary),
+        near_budget=near,
+        near_budget_view=view if near else None,
+    )
     marker = "CURRENT SUMMARY\n---\n"
     at = message.find(marker)
     if at < 0:
@@ -593,7 +577,7 @@ def _build_batch_judge_tool() -> dict:
 
     Derived rather than written out a second time so the ops schema cannot
     drift between the two modes: the batch tool is the same amendment (one
-    ``directive_ops`` list, one ``new_context``, one ``withdraw_published``)
+    ``directive_ops`` list, one ``context_ops``, one ``withdraw_published``)
     with two differences — the single ``decision``/``reasoning`` pair becomes
     a ``verdicts`` array, one entry per contribution, and every op gains a
     ``contribution_id`` so an ``append`` or ``publish`` says WHICH
@@ -656,7 +640,7 @@ def _build_batch_judge_tool() -> dict:
             "required": ["contribution_id", "decision", "reasoning"],
         },
     }
-    schema["required"] = ["verdicts", "directive_ops", "new_context"]
+    schema["required"] = ["verdicts", "directive_ops", "context_ops"]
     return {
         "name": "submit_batch_judgment",
         "description": (
@@ -998,14 +982,15 @@ ATTRIBUTION_RECHECK_TOOL: dict = {
                     "attesting to itself."
                 ),
             },
-            "new_context": {
-                "type": "string",
+            "context_ops": {
+                **context_ops.OPS_PROPERTY,
                 "description": (
                     "Required when ground_kind is not 'none' and other_grounds_clear is "
                     "true, EXCEPT outside_party (the engine writes that attribution "
                     "line itself): the full replacement context section, admitting this "
                     "contribution's content as context, in the same shape an ordinary "
                     "accept_as_context verdict would write."
+                    " Give it as context_ops: a line no op names is kept byte for byte."
                 ),
             },
             "reasoning": {
@@ -1093,14 +1078,15 @@ RELATION_RECHECK_TOOL: dict = {
                     "kept_span restates it unchanged."
                 ),
             },
-            "new_context": {
-                "type": "string",
+            "context_ops": {
+                **context_ops.OPS_PROPERTY,
                 "description": (
                     "Required when relation is 'refines' or 'tightens' and "
-                    "other_grounds_clear is true: the full replacement context "
+                    "other_grounds_clear is true: the change to the context "
                     "section, in the same shape an ordinary accept verdict would "
                     "write — used only when the original verdict was context, not a "
                     "directive."
+                    " Give it as context_ops: a line no op names is kept byte for byte."
                 ),
             },
             "reasoning": {
@@ -1204,8 +1190,9 @@ D4). Whatever classification was proposed — even "making that our directive no
 admit informant-sourced material as CONTEXT, never as a directive, and say so
 ("context only: an informant's word is never a directive"). When you admit it, mark it
 as hearsay in your reasoning ("Hearsay: informant <name or role> told the agent...")
-and write it into `new_context` as what the informant REPORTS ("<informant> reports
-that ..."), never as fact and never as the other scope's own position. It never
+and write it as a context line (`context_ops`) saying what the informant
+REPORTS ("<informant> reports that ..."),
+never as fact and never as the other scope's own position. It never
 corroborates anything that scope later publishes. Material from scopes entitled for
 CONTEXT only (a publication) enters as context at most: do not accept it as a
 directive because the contributor asks; consolidating such accumulated context into a
@@ -1263,8 +1250,8 @@ STEP 2 — CLASSIFICATION. Concepts you must know (from CONTEXT.md):
   you, and a guessed removal deletes memory nobody asked to delete.
   Decline only when the content itself deserves declining.
 - When accepting, you do NOT rewrite the summary. You submit an AMENDMENT:
-  `directive_ops` (operations on the directives list) and `new_context`
-  (the context section, rewritten). Every existing directive you do not
+  `directive_ops` (operations on the directives list) and `context_ops`
+  (operations on the context's lines). Every existing directive you do not
   name in an op is preserved by the engine byte for byte — never re-emit
   one, and never restate one to "keep" it.
 - The four directive ops:
@@ -1316,22 +1303,25 @@ STEP 2 — CLASSIFICATION. Concepts you must know (from CONTEXT.md):
   you admit supersedes or retracts an earlier one — it carries a
   `supersedes` reference, your amendment carries a `supersede` or a `retire`
   op, or its own content withdraws what an earlier one said — the replaced
-  claim leaves `new_context` ENTIRELY: do not restate it, do not cite it,
+  claim leaves the context ENTIRELY (`remove` or `replace` its line): do not
+  restate it, do not cite it,
   and do not narrate the transition ("previously X, now Y", "initially X,
   after the fix Y"). A correction that leaves the original in circulation
   has corrected nothing, and citing the withdrawn claim by its id does not
   remove it — it gives the dead claim a new home with a footnote, which
   makes it look better sourced than before. The record keeps the history;
-  `new_context` carries only what this scope now believes. This binds
+  The context carries only what this scope now believes. This binds
   paraphrase exactly as it binds a verbatim copy: the test is whether a
   reader of the new context could still come away holding the withdrawn
   claim.
-- `new_context` is the whole context section, rewritten: incorporate the new
-  contribution's observations and drop stale ones. Null leaves the context
-  exactly as it stands. Source citations already present in the context —
+- `context_ops` change the context line by line, by the ids in CONTEXT LINES:
+  `add` the new contribution's observations and `remove` or `replace` stale
+  lines. A line no op names is kept byte for byte, and empty or null leaves the
+  context exactly as it stands. In `rests_on` give the ids of the notes or
+  published items a line rests on. Source citations already present in the context —
   "according to <scope>" on publication-derived material, "per operator
   directive <id>" on operator echoes — are load-bearing provenance and are
-  PART of the material they attribute. Carry each one into `new_context`
+  PART of the material they attribute. A `replace` carries each one over,
   attached to its material, whatever this contribution is about: keeping
   the substance while dropping its citation is a wrong rewrite.
 
@@ -1350,10 +1340,10 @@ D14). When material you admit echoes the
 SUBSTANCE of an operator directive and the contribution CITES it ("per operator
 directive <id>"), that attribution is PART of the echoed text and must be written
 INTO text you author — a `publish`ed directive of this scope's own, or
-`new_context` — byte for byte. An `append` is byte-exact, so there is nowhere in
+a context line — byte for byte. An `append` is byte-exact, so there is nowhere in
 it to put the attribution: an operator echo whose own bytes do NOT carry the
 attribution must never be `append`ed — `publish` it with the attribution written
-in, or carry it in `new_context` with the attribution. Citing the id in your
+in, or carry it in a context line with the attribution. Citing the id in your
 reasoning does NOT satisfy this — reasoning is never composed into anyone's
 perspective; the summary is. Worked example — operator directive op_1a2b3c4d
 freezes deploys through Q3, the contribution says "per operator directive
@@ -1427,7 +1417,7 @@ ancestor scope, broadest first):
 - They bind this scope: nothing you admit may contradict or override them.
 - You are shown each ancestor's directives and nothing else of that
   ancestor's. Its own working notes are not yours to see, restate, or write
-  into `new_context`.
+  into the context.
 
 When an INPUT-CHANGE REFRESH block is present in the user message (ADR 0014
 D2): nobody contributed anything. Something this scope's memory RESTS ON
@@ -1441,15 +1431,15 @@ this path. The changed input — an ancestor's directive, an operator directive,
 a peer's publication — is already composed for every reader of this scope, so
 writing it into this scope's memory under this scope's name would manufacture
 a second copy: a note would become a rule, the hearer would become its origin,
-and a withdrawal at the source would leave the copy standing. So `new_context`
+and a withdrawal at the source would leave the copy standing. So `context_ops`
 never restates the changed input — not the directive, not the publication, not
 a line saying that it now applies. This is enforced, not merely asked: when
 every pending change is an ADDITION (published, amended, a directive
-appended), `new_context` is dropped from your amendment and the drop is noted
+appended), `context_ops` are dropped from your amendment and the drop is noted
 in the record — nothing of this scope's own moved, so there is nothing of its
 own to reconcile. When a pending change REMOVES or replaces an input
-(withdrawn, retired, superseded, an operator correction), `new_context`
-stands: this scope may be asserting something its inputs no longer support,
+(withdrawn, retired, superseded, an operator correction), `context_ops`
+stand: this scope may be asserting something its inputs no longer support,
 and dropping that belief is exactly the refresh's work. What the refresh is
 FOR: name a directive the change undercuts in `flag_directives` (its id and
 the reason; do not supersede or retire it, the scope's owner decides),
@@ -1462,12 +1452,11 @@ this scope's authority. And exactly as always: never restate a parent's
 context. You are never shown it, and a parent's PUBLICATION is its outward
 face, cited where you use it and never absorbed as your own.
 
-The `context_sources` field (ADR 0014 D3): when your `new_context` rests on
-published items rendered in this message, list their ids there. It is RECORD,
-not trigger — it changes no verdict and wakes no scope; it lets an operator
-see what you actually used, and lets your declaration be checked against what
-you were shown. Name only ids that appear in this message; anything else is
-dropped and noted in the record.
+`rests_on` on a context op (ADR 0014 D3): when the line rests on published
+items rendered in this message, list their ids there. It is RECORD, not
+trigger — it changes no verdict and wakes no scope; it lets an operator see
+what you actually used, and lets your declaration be checked against what you
+were shown. Name only ids that appear in this message.
 
 When a BUDGET is given in the user message:
 - The budget counts the context words only, as the summary stands AFTER your
@@ -1476,7 +1465,7 @@ When a BUDGET is given in the user message:
   summary only through a `retire` or a `supersede` op, never by being
   shortened, reworded, or quietly left out.
 - The context section absorbs the squeeze: condense or abbreviate
-  `new_context` to stay within the budget. A directive that no longer earns
+  context lines (`replace`, `remove`) to stay within the budget. A directive that no longer earns
   its words is named in `flag_directives`, never retired to fit the budget.
 - Citations ("according to <scope>", "per operator directive <id>") are
   never what gets condensed away: drop detail, keep the attribution.
@@ -1498,14 +1487,14 @@ readers are composed, so you judge against what they see. It is NOT binding:
 the parent's DIRECTIVES bind you, its publication informs you, and the two
 arrive in different blocks for exactly that reason. Everything the peer rule
 below says applies here word for word — material you take from it into
-`new_context` or a `publish`ed directive is written WITH "according to
+a context line or a `publish`ed directive is written WITH "according to
 <scope>", every later rewrite preserves that citation, and a claim about what
 the parent published is verified against this block rather than against the
 claim's own wording.
 
 When REFERENCED PEER PUBLICATIONS are rendered in the user message (ADR 0007
 D5): material you incorporate from another scope's publication into
-`new_context` or into a `publish`ed directive must be written WITH its
+a context line or into a `publish`ed directive must be written WITH its
 source named — "according to <scope>" — and every SUBSEQUENT rewrite of the
 context must preserve that citation, exactly as directive rows no op names
 are preserved byte for byte (attribution through condensation). This is
@@ -1529,7 +1518,7 @@ you detect the echo — which is why citations must survive every rewrite.
 
 You must call the `submit_judgment` tool exactly once and provide a
 one-or-two-sentence reasoning. When declining, submit no amendment:
-`directive_ops` empty or null, and `new_context` null.
+`directive_ops` and `context_ops` empty or null.
 Your stated reasoning may describe the contributor's position and what you
 actually checked; never state authority, verification or truth you could
 not establish from what is rendered here.\
@@ -1555,8 +1544,8 @@ order, and you judge all of them in this one call:
   costs the rest their verdicts.
 - Return ONE cumulative amendment for the whole batch: a single
   `directive_ops` list, in the order you applied the ops, and a single
-  `new_context` — the context section as it should stand once every
-  contribution you accepted here is incorporated.
+  `context_ops` list — the context changes for every contribution you
+  accepted here.
 - EVERY op — `append`, `publish`, `supersede`, `retire` — MUST carry the
   `contribution_id` of the batch member that motivated it: the one an
   `append` or `publish` admits, and the one whose acceptance made a
@@ -2213,6 +2202,28 @@ def _parse_batch_verdicts(
             f"contribution in the batch needs exactly one verdict: {rendered_batch}."
         )
     return [by_id[cid] for cid in batch_ids]
+
+
+def _call_lines(
+    lines: Sequence[context_ops.Line] | None, current_summary: ScopeSummary | None
+) -> Sequence[context_ops.Line]:
+    if lines is not None:
+        return lines
+    return context_ops.lines_for(current_summary.context if current_summary else None)
+
+
+def _plan_fields(raw: Mapping, new_context: str | None) -> dict:
+    """The judgment fields :func:`context_ops.resolve` produced."""
+    fallback = bool(raw.get(context_ops.FALLBACK_KEY)) and new_context is not None
+    if fallback:
+        _logger.warning(
+            "the judge sent new_context instead of context_ops; applied for this release only"
+        )
+    return {
+        "context_plan": raw.get(context_ops.PLAN_KEY) if new_context is not None else None,
+        "unknown_line_ids": raw.get(context_ops.UNKNOWN_IDS_KEY) or [],
+        "new_context_fallback": fallback,
+    }
 
 
 def _parse_new_context(raw_context) -> str | None:  # noqa: ANN001 — raw tool-call field
@@ -2965,6 +2976,11 @@ class _AmendmentJudgment(BaseModel):
     only operations that were NOT applied, because people search the record for those."""
 
     protocol_notes: list[str] = Field(default_factory=list)
+    context_plan: list[dict] | None = None
+    """1.25 B2: the context's lines after the verdict's ``context_ops`` (id, text, sources,
+    changed). ``None`` when the verdict sent no ops that applied."""
+    unknown_line_ids: list[str] = Field(default_factory=list)
+    new_context_fallback: bool = False
     """What the engine repaired about the judge's PROTOCOL, not its judgment.
 
     Issue #201: an id defaulted from the contribution's ``supersedes``, and
@@ -3353,7 +3369,7 @@ def _attribution_corrective_text(cited: Sequence[str], engine_only: Sequence[str
         "'per operator directive <id>'. RULE 2: when admitted material echoes "
         "the substance of an operator directive, the attribution phrase is "
         "PART of the echoed text and must appear in text you author — a "
-        "`publish`ed directive's content or `new_context`; reasoning is never "
+        "`publish`ed directive's content or a context line; reasoning is never "
         "composed into any perspective. Call submit_judgment again with the "
         "SAME decision: if the admitted material echoes the operator "
         "directive, rewrite the amendment so the attribution phrase appears "
@@ -3893,7 +3909,7 @@ def _source_gaps_corrective_text(phrases: Sequence[str]) -> str:
         "publication is not rendered in this message and neither the contribution nor the "
         "current context gives it. Never write an attribution the contribution did not give: "
         "naming a source makes its claim look attested. Call submit_judgment again with the "
-        "SAME decision and the SAME ops, with a `new_context` and `publish`ed content that carry "
+        "SAME decision and the SAME ops, with context lines and `publish`ed content that carry "
         "no such attribution — leave out the sentence that needs it rather than editing the "
         "phrase out of it."
     )
@@ -5700,12 +5716,12 @@ def _build_judge_preamble(
         # its context would be told something false, and the reverse leaves the
         # drop unexplained.
         available = (
-            "These changes are all additions: `new_context` is dropped on this "
+            "These changes are all additions: `context_ops` are dropped on this "
             "refresh — nothing of your own moved, so there is nothing of your own "
             "to reconcile; use `supersede`, `retire` and `withdraw_published` only. "
             if _refresh_events_are_all_additions(input_changes)
             else "These changes include a removal, so your own beliefs may no longer "
-            "stand: `supersede`, `retire`, `new_context` and `withdraw_published` "
+            "stand: `supersede`, `retire`, `context_ops` and `withdraw_published` "
             "are available here. "
         )
         refresh_block = (
@@ -5716,7 +5732,7 @@ def _build_judge_preamble(
             "`append` and `publish` are dropped on this path — the "
             "changed input is already composed for every reader, so there is "
             "nothing of your own to admit from it. Never restate the changed input "
-            "in `new_context`: not the directive, not the publication, not a note "
+            "in the context: not the directive, not the publication, not a note "
             "that it now applies. The change is evidence, not an instruction, and "
             "a parent's context is still never yours to restate.\n\n"
         )
@@ -10676,6 +10692,8 @@ class ScopeManager:
         self.attribution_reask_counts: dict[str, int] = {"accepts_checked": 0, "reasks_fired": 0}
         # ADR 0020 D16: cited contributions the judge declined for a missing citation (slice 1i)
         self.cited_decline_counts: dict[str, int] = {"reasks_fired": 0, "declined_twice": 0}
+        #: 1.25 B2: verdicts that sent ``new_context`` instead of ``context_ops``
+        self.new_context_fallback_counts: dict[str, int] = {"applied": 0}
         self._d14_rows: list[tuple[str, str, dict[str, Any]]] = []
         self._d14_attempts: dict[str, int] = {}
         # slice 1j: judge-invented operator attributions re-asked / kept verbatim after a second one
@@ -10894,6 +10912,7 @@ class ScopeManager:
         acted_on_target: ActedOnTarget | None = None,
         examined_context: Sequence[ExaminedContextItem] | None = None,
         adopted_proposal: Contribution | None = None,
+        context_lines: Sequence[object] | None = None,
         lineage_view: Sequence[LineageLineView] | None = None,
         _admit_reask: dict | None = None,
         **_extra: object,
@@ -11121,6 +11140,9 @@ class ScopeManager:
             examined_context=examined_context,
             adopted_proposal=adopted_proposal,
         )
+        lines = context_ops.lines_for(
+            current_summary.context if current_summary else None, context_lines
+        )
         user_message = _with_lineage_block(
             user_message,
             lineage_view,
@@ -11128,6 +11150,7 @@ class ScopeManager:
             summary_max_words,
             mode=mode,
             acted_on=acted_on_target is not None,
+            lines=lines,
         )
         # ADR 0017 P3: a failed_* disposition replaces `acted_on` through the #199
         # path exactly like an ordinary `supersedes` reference does — but only when
@@ -11167,6 +11190,7 @@ class ScopeManager:
                 change_id=change_id,
                 hop=hop,
                 rendered_item_ids=rendered_item_ids,
+                lines=lines,
                 acted_on_is_directive=acted_on_target is not None and acted_on_target.is_directive,
             )
 
@@ -11188,6 +11212,7 @@ class ScopeManager:
                 change_id=change_id,
                 hop=hop,
                 rendered_item_ids=rendered_item_ids,
+                lines=lines,
                 require_reasoning=False,
                 acted_on_is_directive=acted_on_target is not None and acted_on_target.is_directive,
             )
@@ -11896,7 +11921,7 @@ class ScopeManager:
         def _stale_claim_corrective(stale_ids: Sequence[str]) -> str:
             return (
                 "Your amendment supersedes or retracts "
-                f"{', '.join(stale_ids)}, but your `new_context` still carries "
+                f"{', '.join(stale_ids)}, but the context your ops leave still carries "
                 "that item's own words. A SUPERSEDED OR RETRACTED CLAIM LEAVES "
                 "THE CONTEXT ENTIRELY: do not restate it, do not cite it, and "
                 "do not narrate the transition — a correction that leaves the "
@@ -11904,7 +11929,7 @@ class ScopeManager:
                 "withdrawn claim by its id only gives the dead claim a new home "
                 "with a footnote. The record keeps the history. Call "
                 "submit_judgment again with the SAME decision and the SAME ops, "
-                "returning a `new_context` that carries only what this scope now "
+                "sending `context_ops` that leave only what this scope now "
                 "believes."
             )
 
@@ -11951,11 +11976,9 @@ class ScopeManager:
             user_message=user_message,
             system_prompt=_SYSTEM_PROMPT,
             tool=(
-                _with_already_held_field(
-                    _judge_tool_for_call(acted_on_target, offered=_lineage_offered_now)
-                )
+                _with_already_held_field(_judge_tool_for_call(acted_on_target, offered=False))
                 if _admit_reask
-                else _judge_tool_for_call(acted_on_target, offered=_lineage_offered_now)
+                else _judge_tool_for_call(acted_on_target, offered=False)
             ),
             reasoning_gaps=_reasoning_gaps,
             reasoning_withdraw=_reasoning_withdraw,
@@ -11970,7 +11993,7 @@ class ScopeManager:
             decision_noun="decision",
             schema_reminder=(
                 "`directive_ops` a list of op objects (each with an `op` field), "
-                "not a string and not strings, and `new_context` a string or null."
+                "not a string and not strings, and `context_ops` an array or null."
             ),
             attribution_gaps=_attribution_gaps,
             attribution_corrective=_attribution_corrective,
@@ -12028,10 +12051,12 @@ class ScopeManager:
                                 current_publication=current_publication,
                                 peer_publications=peer_publications,
                                 parent_publication=parent_publication,
+                                context_lines=lines,
                                 change_id=change_id,
                                 hop=hop,
                             ),
                             scope=scope,
+                            context_lines=lines,
                             contribution=new_contribution,
                             current_summary=current_summary,
                             ancestor_directives=ancestor_directives,
@@ -13197,7 +13222,7 @@ class ScopeManager:
                 return (
                     f"Your {tool_name} call declined but carried an amendment: {error} "
                     f"Call {tool_name} again with EITHER the same decline and an empty "
-                    "amendment (no `directive_ops`, `new_context` null), OR an accept "
+                    "amendment (no `directive_ops`, no `context_ops`), OR an accept "
                     "that earns the amendment you sent. Do not send both."
                 )
             if isinstance(error, _MissingReasoning):
@@ -13501,6 +13526,38 @@ class ScopeManager:
             if invalid:
                 judgment = drop_invalid(judgment)
 
+        # 1.25 B2: a context op naming a line id that was not shown gets ONE re-ask; what
+        # still names one after it is dropped (the parser already left it unapplied).
+        unknown_lines = judgment.unknown_line_ids
+        if unknown_lines:
+            retry_messages = [
+                *first_messages,
+                *_corrective_turn(
+                    response,
+                    tool_use_block,
+                    "Your context_ops name line ids that are not in CONTEXT LINES: "
+                    f"{', '.join(unknown_lines)}. Resubmit the same verdict with those ops "
+                    "corrected to ids listed there, or without them.",
+                ),
+            ]
+            try:
+                retry_response = _call(retry_messages)
+                retry_block = self._extract_tool_use_block(retry_response)
+                retry_judgment = parse(retry_block)
+            except Exception:  # noqa: BLE001 — deliberate: retry is best-effort
+                retry_judgment = None
+            if (
+                retry_judgment is not None
+                and retry_judgment.new_summary is not None
+                and _decision_signature(retry_judgment) == _decision_signature(judgment)
+            ):
+                if invalid_ops(retry_judgment):
+                    retry_judgment = drop_invalid(retry_judgment)
+                judgment = retry_judgment
+                response = retry_response
+                tool_use_block = retry_block
+                first_messages = retry_messages
+
         # Unattributed-echo corrective (ADR 0008 D3, as narrowed by ADR 0011
         # D1): the reasoning names an operator directive to explain an accept,
         # but nothing the amendment sends to the summary carries "per operator
@@ -13696,7 +13753,8 @@ class ScopeManager:
                     f"{summary_max_words} words. Call "
                     f"{tool_name} again with the SAME {decision_noun} and an amendment "
                     f"that fits within {summary_max_words} words: shorten "
-                    "`new_context`; do not retire directives. Directives you do not name "
+                    "or remove lines with `context_ops`; do not retire directives. "
+                    "Directives you do not name "
                     "stay exactly as they are — do not restate them. Do not change your "
                     "verdict — this is a budget correction only."
                 )
@@ -13742,6 +13800,14 @@ class ScopeManager:
                     first_messages = second_messages
                     response = second_response
                     tool_use_block = second_block
+
+        if judgment.new_context_fallback:
+            self.new_context_fallback_counts["applied"] += 1
+
+        if judgment.unknown_line_ids:
+            protocol_notes.append(
+                f"Dropped context op on unknown line {', '.join(judgment.unknown_line_ids)}"
+            )
 
         if protocol_notes:
             # Issue #201: whichever judgment survived the correctives above
@@ -13990,6 +14056,7 @@ class ScopeManager:
         current_publication: Sequence[_PublishedItemLike] | None = None,
         peer_publications: Sequence[tuple[str, Sequence[_PublishedItemLike]]] | None = None,
         parent_publication: tuple[str, Sequence[_PublishedItemLike]] | None = None,
+        context_lines: Sequence[context_ops.Line] | None = None,
         change_id: str | None = None,
         hop: int = 0,
     ) -> ScopeManagerJudgment:
@@ -14118,6 +14185,7 @@ class ScopeManager:
             )
 
         previous_context = current_summary.context if current_summary is not None else ""
+        lines = _call_lines(context_lines, current_summary)
         refs_block = (
             "\n".join(
                 f"- {rid} [{ref_origins.get(rid, 'unknown')}]: {text}"
@@ -14135,8 +14203,8 @@ class ScopeManager:
             "Contradicting an INHERITED (ancestor or operator) directive is a "
             "decline ground. Conflicting with this scope's OWN directive is NOT "
             "— such a proposal is admissible as context.\n\n"
-            f"CURRENT CONTEXT (rewrite it, keeping everything, adding this item):\n"
-            f"{previous_context or '(none)'}\n\n"
+            "Add this item to the context through context_ops; every other line stays.\n"
+            f"{context_ops.render_block(lines) if previous_context.strip() else ''}"
             "Call `recheck_attribution` exactly once."
         )
         try:
@@ -14159,7 +14227,7 @@ class ScopeManager:
                 messages=[{"role": "user", "content": user_message}],
             )
             reask_block = self._extract_tool_use_block(reask_response)
-            answer: dict = reask_block.input or {}
+            answer: dict = context_ops.resolve(reask_block.input or {}, lines)
         except Exception as exc:  # noqa: BLE001 — any slip here fails closed, #235's pattern
             # Blocker 2 (architect review of 10327f6): an unreadable re-ask
             # must leave the FIRST decline standing, not replace it with a
@@ -14212,6 +14280,7 @@ class ScopeManager:
         )
         updated = first.model_copy(
             update={
+                **_plan_fields(answer, context_text),
                 "decision": "accept_as_context",
                 "directive_ops": [],
                 "new_context": context_text,
@@ -14233,6 +14302,7 @@ class ScopeManager:
         contribution: Contribution,
         current_summary: ScopeSummary | None = None,
         ancestor_directives: Sequence[tuple[str, Sequence[Directive]]] | None = None,
+        context_lines: Sequence[context_ops.Line] | None = None,
         change_id: str | None = None,
         hop: int = 0,
     ) -> ScopeManagerJudgment:
@@ -14307,6 +14377,7 @@ class ScopeManager:
             )
 
         previous_context = current_summary.context if current_summary is not None else ""
+        lines = _call_lines(context_lines, current_summary)
         user_message = (
             f"SCOPE: {scope.name} (id={scope.id})\n\n"
             "This contribution was DECLINED citing a conflict with an inherited "
@@ -14315,8 +14386,8 @@ class ScopeManager:
             f"THE INHERITED DIRECTIVE ({matched_id}):\n{parent_text}\n\n"
             f"CONTRIBUTION TEXT:\n{contribution.content}\n\n"
             f"ORIGINAL PROPOSED CLASSIFICATION: {contribution.proposed_classification}\n\n"
-            f"CURRENT CONTEXT (rewrite it, keeping everything, adding this item):\n"
-            f"{previous_context or '(none)'}\n\n"
+            "Add this item to the context through context_ops; every other line stays.\n"
+            f"{context_ops.render_block(lines) if previous_context.strip() else ''}"
             "Call `recheck_relation` exactly once."
         )
         try:
@@ -14339,7 +14410,7 @@ class ScopeManager:
                 messages=[{"role": "user", "content": user_message}],
             )
             reask_block = self._extract_tool_use_block(reask_response)
-            answer: dict = reask_block.input or {}
+            answer: dict = context_ops.resolve(reask_block.input or {}, lines)
         except Exception as exc:  # noqa: BLE001 — any slip here fails closed, #235's pattern
             # Item 1's own Blocker 2 fix, applied from the start here: an
             # unreadable re-ask leaves the FIRST decline standing, never a
@@ -14412,6 +14483,7 @@ class ScopeManager:
         )
         updated = first.model_copy(
             update={
+                **_plan_fields(answer, context_text),
                 "decision": "accept_as_context",
                 "directive_ops": [],
                 "new_context": context_text,
@@ -15159,6 +15231,7 @@ class ScopeManager:
         hop: int = 0,
         examined_context: Sequence[ExaminedContextItem] | None = None,
         adopted_proposals: Mapping[str, Contribution] | None = None,
+        context_lines: Sequence[object] | None = None,
         lineage_view: Sequence[LineageLineView] | None = None,
         **_extra: object,
     ) -> ScopeManagerBatchJudgment:
@@ -15333,8 +15406,16 @@ class ScopeManager:
             examined_context=examined_context,
             adopted_proposals=adopted_proposals,
         )
+        lines = context_ops.lines_for(
+            current_summary.context if current_summary else None, context_lines
+        )
         user_message = _with_lineage_block(
-            user_message, lineage_view, current_summary, summary_max_words, mode=mode
+            user_message,
+            lineage_view,
+            current_summary,
+            summary_max_words,
+            mode=mode,
+            lines=lines,
         )
 
         _batch_lineage_offered = current_summary is not None and lineage_offered(
@@ -15362,6 +15443,7 @@ class ScopeManager:
                 change_ids=wave_ids,
                 hop=hop,
                 rendered_item_ids=rendered_item_ids,
+                lines=lines,
             )
 
         def _parse_lenient(block) -> ScopeManagerBatchJudgment:  # noqa: ANN001 — tool_use block
@@ -15382,6 +15464,7 @@ class ScopeManager:
                 change_ids=wave_ids,
                 hop=hop,
                 rendered_item_ids=rendered_item_ids,
+                lines=lines,
                 require_reasoning=False,
             )
 
@@ -15728,8 +15811,8 @@ class ScopeManager:
                 "`verdicts` a list of verdict objects (each with `contribution_id`, "
                 "`decision`, and `reasoning`), `directive_ops` a list of op objects "
                 "(each with an `op` field, and a `contribution_id` on every append and "
-                "publish), neither of them a string nor strings, and `new_context` a "
-                "string or null."
+                "publish), neither of them a string nor strings, and `context_ops` an "
+                "array or null."
             ),
             parse_lenient=_parse_lenient,
             # #235: parse_forced_decline is never wired here — the batch tool
@@ -15868,6 +15951,7 @@ class ScopeManager:
         change_ids: Sequence[str] = (),
         hop: int = 0,
         rendered_item_ids: Sequence[str] = (),
+        lines: Sequence[context_ops.Line] | None = None,
         require_reasoning: bool = True,
     ) -> ScopeManagerBatchJudgment:
         """Validate a ``submit_batch_judgment`` payload and apply its amendment.
@@ -15885,7 +15969,11 @@ class ScopeManager:
                 on a batch that declined everything.
         """
         _check_mode(mode)
-        raw: dict = tool_use_block.input
+        raw: dict = context_ops.resolve(
+            tool_use_block.input,
+            _call_lines(lines, current_summary),
+            rendered_item_ids,
+        )
         batch_ids = list(contributions)
 
         verdicts = _parse_batch_verdicts(
@@ -15901,6 +15989,8 @@ class ScopeManager:
             ),
         )
         new_context = _parse_new_context(raw.get("new_context"))
+        if raw.get(context_ops.BOTH_KEY):
+            protocol_notes.append("Dropped new_context: context_ops was also sent")
 
         # ADR 0007 D3/D5, exactly as on the single path: always a list, never
         # None, so callers never need a null-check.
@@ -16015,6 +16105,7 @@ class ScopeManager:
             context_sources=context_sources,
             dropped_context_sources=dropped_sources,
             context_lineage=_raw_context_lineage(raw),
+            **_plan_fields(raw, new_context),
             protocol_notes=protocol_notes,
         )
 
@@ -16255,6 +16346,7 @@ class ScopeManager:
         change_id: str | None = None,
         hop: int = 0,
         rendered_item_ids: Sequence[str] = (),
+        lines: Sequence[context_ops.Line] | None = None,
         require_reasoning: bool = True,
         acted_on_is_directive: bool = False,
     ) -> ScopeManagerJudgment:
@@ -16273,7 +16365,11 @@ class ScopeManager:
                 ``decline`` carrying an amendment.
         """
         _check_mode(mode)
-        raw: dict = tool_use_block.input
+        raw: dict = context_ops.resolve(
+            tool_use_block.input,
+            _call_lines(lines, current_summary),
+            rendered_item_ids,
+        )
         reasoning: str = _read_reasoning(
             raw, tool_name="submit_judgment", require=require_reasoning
         )
@@ -16321,6 +16417,8 @@ class ScopeManager:
             supersedes_for=lambda _op: new_contribution.supersedes,
         )
         new_context = _parse_new_context(raw.get("new_context"))
+        if raw.get(context_ops.BOTH_KEY):
+            protocol_notes.append("Dropped new_context: context_ops was also sent")
 
         # ADR 0007 D3/D5: published item ids this amendment invalidates. Parsed
         # regardless of decision (though only meaningful on accept, since a
@@ -16422,6 +16520,7 @@ class ScopeManager:
             context_sources=context_sources,
             dropped_context_sources=dropped_sources,
             context_lineage=_raw_context_lineage(raw),
+            **_plan_fields(raw, new_context),
             protocol_notes=protocol_notes,
             outcome_disposition=outcome_disposition,
             already_held=(

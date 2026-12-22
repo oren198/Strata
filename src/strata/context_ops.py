@@ -1,0 +1,182 @@
+"""1.25 B2 (ADR 0021 D1): the judge changes the context line by line, never by rewriting it.
+
+A verdict's ``context_ops`` (add / replace / remove, lines named by id) is applied here to the
+lines the call was shown. A line no op names is kept byte for byte. The result is put back on the
+raw answer as ``new_context``, so every check downstream reads the context as it always did; the
+per-line ids and sources travel beside it as the *plan* (:data:`PLAN_KEY`)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
+from typing import Any
+
+UNKNOWN = "unknown"
+#: keys :func:`resolve` adds to the raw answer
+PLAN_KEY = "_context_plan"
+UNKNOWN_IDS_KEY = "_unknown_line_ids"
+BOTH_KEY = "_new_context_beside_ops"
+FALLBACK_KEY = "_new_context_fallback"
+
+OPS_PROPERTY: dict = {
+    "type": ["array", "null"],
+    "description": (
+        "Changes to the context, line by line. A line no op names is kept byte for byte. add "
+        "puts a new line at the end; replace rewrites one line; remove drops one. Empty or null "
+        "leaves the context as it stands; must be empty or null when declining."
+    ),
+    "items": {
+        "type": "object",
+        "properties": {
+            "op": {"type": "string", "enum": ["add", "replace", "remove"]},
+            "line_id": {
+                "type": ["string", "null"],
+                "description": "replace, remove: the line's id exactly as in CONTEXT LINES.",
+            },
+            "text": {"type": ["string", "null"], "description": "add, replace: ONE line."},
+            "rests_on": {
+                "type": ["array", "null"],
+                "items": {"type": "string"},
+                "description": (
+                    "add, replace: the ids of the notes or published items the line rests on, "
+                    "exactly as rendered to you."
+                ),
+            },
+            "reason": {"type": ["string", "null"], "description": "remove: why it goes."},
+        },
+        "required": ["op"],
+    },
+}
+
+
+@dataclass(frozen=True)
+class Line:
+    """One line of the context as a judge call is shown it."""
+
+    line_id: str
+    text: str
+    rests_on: tuple[str, ...] = (UNKNOWN,)
+
+
+@dataclass(frozen=True)
+class PlanLine:
+    """One line of the context after the ops. ``changed`` marks an added or replaced line."""
+
+    line_id: str
+    text: str
+    rests_on: list[str]
+    changed: bool = False
+
+
+def lines_for(context: str | None, rows: Sequence[Any] | None = None) -> list[Line]:
+    """The lines of *context*: the stored *rows* when they join to exactly this text, else lines
+    with ids derived from the position and text (a call made without a store)."""
+    if not context:
+        return []
+    if rows and "\n".join(r.text for r in rows) == context:
+        return [Line(r.line_id, r.text, tuple(r.rests_on)) for r in rows]
+    return [
+        Line(f"l_{hashlib.sha256(f'{n}:{text}'.encode()).hexdigest()[:16]}", text)
+        for n, text in enumerate(context.split("\n"))
+    ]
+
+
+def render_block(lines: Sequence[Line], *, near_budget_view: Sequence[Any] | None = None,
+                 near_budget: bool = False) -> str:  # fmt: skip
+    """The CONTEXT LINES block. Near the budget it also carries the drop-order rule and, where
+    the engine has them, each source's admission date and state."""
+    out = ["CONTEXT LINES — change the context only through context_ops, by these ids."]
+    if near_budget:
+        out.append("This context is near its budget, so a condensation is likely.")
+        out.append(
+            "Under budget pressure drop, in order: context superseded by newer context; then "
+            "unexamined context, oldest first; then examined context, oldest first."
+        )
+    facts = {i: f" ({d}, {s})" for v in near_budget_view or () for i, d, s in v.items}
+    for line in lines:
+        if not line.text.strip():
+            continue
+        row = f"[{line.line_id}] {line.text}"
+        sources = [i for i in line.rests_on if i != UNKNOWN]
+        if sources:
+            shown = ", ".join(f"{i}{facts.get(i, '')}" for i in sources[:3])
+            more = f" +{len(sources) - 3}" if len(sources) > 3 else ""
+            row += f"  (rests on {shown}{more})"
+        out.append(row)
+    return "\n".join(out) + "\n\n"
+
+
+def _op_list(raw: object) -> list[dict]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raise ValueError("context_ops must be an array of op objects") from None
+    if not isinstance(raw, list) or not all(isinstance(o, Mapping) for o in raw):
+        raise ValueError("context_ops must be an array of op objects")
+    for op in raw:
+        if op.get("op") not in ("add", "replace", "remove"):
+            raise ValueError("each context op needs op = add, replace or remove")
+        if op["op"] != "remove" and not (isinstance(op.get("text"), str) and op["text"].strip()):
+            raise ValueError(f"a context {op['op']} op needs non-empty text")
+    return [dict(o) for o in raw]
+
+
+def resolve(raw: Mapping[str, Any], lines: Sequence[Line], rendered: Sequence[str] = ()) -> dict:
+    """The raw answer with its ``context_ops`` applied to *lines*: ``new_context`` holds the
+    result (``None`` when no op applies) and ``context_sources`` the published items among
+    *rendered* that the ops rest on. An answer
+    with no ``context_ops`` keeps its ``new_context`` (the one-release fallback)."""
+    out = dict(raw)
+    for key in (PLAN_KEY, UNKNOWN_IDS_KEY, BOTH_KEY, FALLBACK_KEY):
+        out.pop(key, None)
+    if "context_ops" not in out or (out.get("context_ops") is None and out.get("new_context")):
+        out[FALLBACK_KEY] = out.get("new_context") is not None
+        return out
+    ops = _op_list(out.get("context_ops"))
+    out[BOTH_KEY] = out.get("new_context") is not None
+    known = {line.line_id for line in lines if line.text.strip()}
+    edits: dict[str, dict] = {}
+    adds: list[dict] = []
+    unknown: list[str] = []
+    for op in ops:
+        if op["op"] == "add":
+            adds.append(op)
+            continue
+        line_id = str(op.get("line_id") or "")
+        if line_id in known:
+            edits[line_id] = op  # a second op on one line replaces the first
+        else:
+            unknown.append(line_id or "(none)")
+    plan: list[PlanLine] = []
+    sources: list[str] = []
+
+    def written(op: dict, line_id: str | None) -> None:
+        rests_on = [str(i) for i in op.get("rests_on") or [] if i]
+        sources.extend(rests_on)
+        for text in (t for t in op["text"].split("\n") if t.strip()):
+            fresh = f"l_new{len(plan)}"  # the store gives a new line its id
+            plan.append(PlanLine(line_id or fresh, text, rests_on or [UNKNOWN], True))
+            line_id = None
+
+    for line in lines:
+        op = edits.get(line.line_id)
+        if op is None:
+            plan.append(PlanLine(line.line_id, line.text, list(line.rests_on)))
+        elif op["op"] == "replace":
+            written(op, line.line_id)
+    for op in adds:
+        written(op, None)
+    applied = bool(edits or adds)
+    out["new_context"] = "\n".join(p.text for p in plan) if applied else None
+    out[PLAN_KEY] = [asdict(p) for p in plan] if applied else None
+    out[UNKNOWN_IDS_KEY] = list(dict.fromkeys(unknown))
+    published = [i for i in sources if i in set(rendered)]
+    if published:
+        declared = [*(out.get("context_sources") or []), *published]
+        out["context_sources"] = list(dict.fromkeys(declared))
+    return out
