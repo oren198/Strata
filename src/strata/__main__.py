@@ -3806,6 +3806,7 @@ def _refresh_stores(settings):  # noqa: ANN001, ANN201
     record_store = RecordStore(paths.db_path)
     summary_store = SummaryStore(paths.summaries_dir)
     summary_store.attach_snapshots(record_store.snapshot_sink(None))  # 1.25 A2: delta reads
+    summary_store.attach_directive_drops(record_store.directive_drop_sink())  # 1.25 B3
     manager = ScopeManager(
         client=settings.build_judge_client(),
         model=settings.manager_model,

@@ -11,9 +11,10 @@ For an ADMITTED note (:attr:`ContributionState.accepted`) a read adds four keys:
   - a directive: its own id among the summary's directives (a directive keeps its
     contribution id in the summary).
 - ``dropped_at`` / ``dropped_by``: when the note left the summary and the id of the row that
-  records it, a `condensation_drops` row for a context note or a `retirements` row for a
-  directive (a retirement that was restored does not count). Both are ``None`` while the note
-  is in the summary, while ``in_summary`` is ``None``, and when no row records the leaving.
+  records it, a `condensation_drops` row for a context note; for a directive, its newest
+  `directive_drops` row (1.25 B3) when one exists, else its `retirements` row (a retirement that
+  was restored does not count). Both are ``None`` while the note is in the summary, while
+  ``in_summary`` is ``None``, and when no row records the leaving.
 
 A context note's drop row counts only if no lineage stored at a LATER summary version still
 names the note: a row from before the note came back (or from a reword the lineage kept) does
@@ -143,6 +144,9 @@ def _leaving_row(
 ) -> tuple[str, str] | None:
     """``(created_at, id)`` of the newest row recording the note's leaving, or ``None``."""
     if decision == "accept_as_directive":
+        drops = record_store.list_directive_drops(scope_id=scope_id, directive_id=contribution_id)
+        if drops:  # 1.25 B3: the write that dropped it recorded it, by whatever path
+            return drops[-1].created_at, drops[-1].id  # oldest first: the newest is its leaving
         retirement = record_store.retirement_for_directive(contribution_id, scope_id=scope_id)
         if retirement is None or record_store.restoration_of(retirement.id) is not None:
             return None  # never retired, or retired and restored: not what took it out

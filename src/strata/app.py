@@ -289,6 +289,7 @@ def get_summary_store(
     snapshot in the record DB too (1.25 A2: delta reads)."""
     store = SummaryStore(paths.summaries_dir)
     store.attach_snapshots(RecordStore.db_snapshot_sink(paths.db_path))
+    store.attach_directive_drops(RecordStore.db_directive_drop_sink(paths.db_path))  # 1.25 B3
     return store
 
 

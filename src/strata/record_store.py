@@ -148,6 +148,10 @@ def _new_condensation_drop_id() -> str:
     return f"cd_{secrets.token_hex(8)}"
 
 
+def _new_directive_drop_id() -> str:
+    return f"dd_{secrets.token_hex(8)}"
+
+
 def _new_claim_carrier_check_id() -> str:
     return f"ccc_{secrets.token_hex(8)}"
 
@@ -839,6 +843,30 @@ class CondensationDrop:
     words_before: int
     words_after: int
     budget: int
+    created_at: str
+
+
+#: The ``directive_drops.path`` values (migration 0042, 1.25 B3): the act that removed a directive
+#: from a summary, or ``unexplained`` when no act explains it.
+DirectiveDropPath = Literal["retire", "supersede", "fulfils", "lapse", "operator", "unexplained"]
+
+
+@dataclass(frozen=True)
+class DirectiveDrop:
+    """One directive that left a scope's summary (migration 0042, 1.25 B3, ADR 0021 D3).
+
+    Written by the one summary write point (:meth:`strata.summary_store.SummaryStore.write`,
+    through :meth:`RecordStore.directive_drop_sink`) for each directive id present before the write
+    and absent after it. ``summary_version`` is the version where the directive is first absent;
+    ``path`` and ``cause_id`` come from the act that removed it
+    (:func:`strata.directive_drops.drop_path`). Append-only."""
+
+    id: str
+    scope_id: str
+    directive_id: str
+    summary_version: int
+    path: DirectiveDropPath
+    cause_id: str | None
     created_at: str
 
 
@@ -3959,6 +3987,37 @@ class RecordStore:
         ).fetchone()
         return None if row is None else AmendmentIntent(**dict(row))
 
+    def pending_intent_at(self, scope_id: str, expected_version: int) -> AmendmentIntent | None:
+        """The newest PENDING amendment intent of *scope_id* that expects *expected_version*:
+        the act whose summary write is in progress (written before the file, marked done after)."""
+        row = self._conn.execute(
+            "SELECT * FROM amendment_intents WHERE scope_id = ? AND expected_version = ? "
+            "AND state = 'pending' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (scope_id, expected_version),
+        ).fetchone()
+        return None if row is None else AmendmentIntent(**dict(row))
+
+    def operator_removal_of(self, scope_id: str, directive_id: str) -> str | None:
+        """The id of the operator's own act that removes *directive_id* from *scope_id*'s summary,
+        written before that summary write: its unrestored ``retirements`` row (an operator retire,
+        which goes through no amendment intent), else its correcting contribution (an operator
+        supersede). ``None`` when the operator made neither."""
+        row = self._conn.execute(
+            "SELECT id FROM retirements WHERE scope_id = ? AND directive_id = ? "
+            "AND retired_by = 'operator' AND intent_id IS NULL AND restored_at IS NULL "
+            "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (scope_id, directive_id),
+        ).fetchone()
+        if row is not None:
+            return row["id"]
+        row = self._conn.execute(
+            "SELECT c.id FROM contributions c JOIN judgments j ON j.contribution_id = c.id "
+            "WHERE c.scope_id = ? AND c.supersedes = ? AND j.judged_by = 'operator' "
+            "ORDER BY c.created_at DESC, c.rowid DESC LIMIT 1",
+            (scope_id, directive_id),
+        ).fetchone()
+        return None if row is None else row["id"]
+
     def fulfils_evidence_ids(self, *, directive_id: str, outside_scope_id: str | None) -> list[str]:
         """Ids of ADMITTED contributions in other scopes' records that carry ``fulfils`` for
         *directive_id* (migration 0026) — evidence for a candidate, never a retirement."""
@@ -4527,6 +4586,85 @@ class RecordStore:
             params,
         ).fetchall()
         return [CondensationDrop(**dict(row)) for row in rows]
+
+    def append_directive_drops(
+        self,
+        *,
+        scope_id: str,
+        summary_version: int,
+        drops: Sequence[tuple[str, DirectiveDropPath, str | None]],
+    ) -> list[DirectiveDrop]:
+        """Append one row per directive that left *scope_id*'s summary at *summary_version*
+        (migration 0042, 1.25 B3).
+
+        *drops* is ``[(directive_id, path, cause_id), ...]``, already derived by the caller
+        (:func:`strata.directive_drops.record_drops`); this call derives nothing. A no-op when
+        *drops* is empty. The rows of one call share one SQLite transaction."""
+        if not drops:
+            return []
+        ids: list[str] = []
+        with self._conn:
+            for directive_id, path, cause_id in drops:
+                drop_id = _new_directive_drop_id()
+                self._conn.execute(
+                    "INSERT INTO directive_drops "
+                    "(id, scope_id, directive_id, summary_version, path, cause_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (drop_id, scope_id, directive_id, summary_version, path, cause_id),
+                )
+                ids.append(drop_id)
+        marks = ", ".join("?" for _ in ids)
+        rows = self._conn.execute(
+            f"SELECT * FROM directive_drops WHERE id IN ({marks}) ORDER BY rowid",  # noqa: S608
+            ids,
+        ).fetchall()
+        return [DirectiveDrop(**dict(row)) for row in rows]
+
+    def list_directive_drops(
+        self,
+        *,
+        scope_id: str | None = None,
+        directive_id: str | None = None,
+        path: DirectiveDropPath | None = None,
+    ) -> list[DirectiveDrop]:
+        """Directive-drop rows, oldest first (migration 0042), filtered by any of *scope_id*,
+        *directive_id* and *path*."""
+        clauses: list[str] = []
+        params: list[str] = []
+        filters = (("scope_id", scope_id), ("directive_id", directive_id), ("path", path))
+        for column, value in filters:
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                params.append(value)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"SELECT * FROM directive_drops {where} ORDER BY created_at ASC, rowid ASC",  # noqa: S608
+            params,
+        ).fetchall()
+        return [DirectiveDrop(**dict(row)) for row in rows]
+
+    def directive_drop_sink(self):  # noqa: ANN201
+        """The callable a :class:`SummaryStore` hands each write's dropped directive ids to (see
+        ``attach_directive_drops``): it writes their ``directive_drops`` rows."""
+
+        def sink(scope_id: str, version: int, dropped_ids: Sequence[str]) -> None:
+            from strata.directive_drops import record_drops  # noqa: PLC0415
+
+            record_drops(self, scope_id, version, dropped_ids)
+
+        return sink
+
+    @staticmethod
+    def db_directive_drop_sink(db_path: str):  # noqa: ANN205
+        """:meth:`directive_drop_sink` on its own short-lived connection to *db_path* (for a
+        SummaryStore built where no record store is at hand, like a per-request Console
+        dependency)."""
+
+        def sink(scope_id: str, version: int, dropped_ids: Sequence[str]) -> None:
+            with RecordStore(db_path) as store:
+                store.directive_drop_sink()(scope_id, version, dropped_ids)
+
+        return sink
 
     def append_claim_carrier_checks(
         self,

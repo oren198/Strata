@@ -1405,7 +1405,7 @@ To ask whether a contribution was admitted, read `ContributionState.accepted`. I
 
 - `admitted_at`: the judgment's `created_at`.
 - `in_summary`: whether the scope's current summary rests on the note. For a context note it comes from the lineage the engine stored for exactly the current context text (the `context_lineage` rows). For a directive it comes from the directive's own id in the summary. It is `null` when no lineage is stored for the current context text: the engine cannot say, and the read does not guess from the words. The engine stores lineage on every condense, when a write appends one line to a context that already has lineage, and when the judge reports it on a write near the word budget (from half the budget up); a rewrite well under the budget stores none.
-- `dropped_at` and `dropped_by`: when the note left the summary and the id of the row that records it. For a context note that row is a `condensation_drops` row; for a directive it is the retirement row (a retirement that was later restored does not count). Both are `null` while the note is in the summary, while `in_summary` is `null`, and when no row records the leaving. A drop row written before a later stored lineage named the note again does not count either.
+- `dropped_at` and `dropped_by`: when the note left the summary and the id of the row that records it. For a context note that row is a `condensation_drops` row. For a directive it is its newest `directive_drops` row when one exists (1.25, see below), else its retirement row (a retirement that was later restored does not count). Both are `null` while the note is in the summary, while `in_summary` is `null`, and when no row records the leaving. A drop row written before a later stored lineage named the note again does not count either.
 
 `strata_read_scope_record` and `GET /scopes/{scope_id}/record` take `admitted_not_in_summary` (default false), and `strata record` takes `--admitted-not-in-summary`. With it, the read pages only the admitted contributions whose `in_summary` is false, with the same keys and cursor, and `page.total` counts them. A context note whose `in_summary` is `null` is not listed. Without it, the reads are unchanged.
 
@@ -1414,7 +1414,36 @@ The same four keys are on the other by-id reads, from the same code (`strata.not
 - `strata contribution <id>` prints one contribution: its scope, proposed classification, verdict, author, the judge's notes, and for an admitted note `Admitted at`, `In summary` (`yes`, `no`, or `unknown` when `in_summary` is `null`), `Dropped at` and `Dropped by` (`-` when `null`), then the text. `--json` prints the keys `strata_read_contribution` returns: `contribution`, `state`, `judgment`, `judgment_attempts`, `raised_to` and, for an admitted note, the four keys. An unknown id exits 1 with `Contribution not found`. Like `strata record`, it reads the embedded store and checks no binding.
 - `GET /scopes/{scope_id}/record/{contribution_id}` adds the four keys for an admitted note. Its existing keys, its 404s (unknown scope, unknown contribution, a contribution of another scope) and its response for any other contribution are unchanged.
 
-There is no separate record of a judge dropping a note outside a condensation: `condensation_drops` and the retirement rows are the records the engine keeps. A directive replaced by a supersede has no row of its own, so it shows `in_summary: false` with `dropped_by: null`.
+There is no separate record of a judge dropping a context note outside a condensation: `condensation_drops` is the record the engine keeps for context. A directive that left a summary before 1.25 B3 has only its retirement row, if any; one replaced by a supersede then has no row of its own, so it shows `in_summary: false` with `dropped_by: null`.
+
+### Directive drops (`directive_drops`, 1.25)
+
+Every summary write compares the directive ids before and after it, and writes one `directive_drops` row (migration 0042) for each directive that left, whatever made the write: a judge or batch verdict, a refresh, a condense, a restore, an operator or Console edit, or a date lapse. A directive that stays writes nothing. The rows are written by the one summary write point (`SummaryStore.write`), beside the summary file and best effort: a failure is logged and never fails the write. Rows are never changed or removed.
+
+| Column | Meaning |
+|---|---|
+| `id` | `dd_` and 16 hex characters. |
+| `scope_id` | The scope whose summary the directive left. |
+| `directive_id` | The directive's id (its contribution id). |
+| `summary_version` | The summary version where the directive is first absent. |
+| `path` | The act that removed it (below). |
+| `cause_id` | The act's cause when known (below); `null` for `unexplained`. |
+| `created_at` | When the row was written. |
+
+The path is read at the write from the act's own record, written before the summary file:
+
+| `path` | The act | `cause_id` |
+|---|---|---|
+| `retire` | A `retire` op in a verdict (single or batch), or a bound session's retire act (`strata_retire`, or the operator's approval of a held request). | The contribution that owns the op; for a retire act, the act's amendment intent id (its `retirements` row carries the same `intent_id`). |
+| `supersede` | A `supersede` op in a verdict, or a `publish` op naming `supersedes`. | The contribution that owns the op. |
+| `fulfils` | A `retire` op that confirms a judged end condition (a `fulfils` note). | The evidence contribution. |
+| `lapse` | The date-lapse sweep. | The act's amendment intent id. |
+| `operator` | The operator's retire or supersede, from the CLI or the Console. | The operator's `retirements` row, or the operator's correcting contribution. |
+| `unexplained` | No act explains it: the write lost the directive with no act behind it. | `null` |
+
+A verdict or a retire act is read from its pending amendment intent for that summary version; the operator's acts, which use no intent, from the row they write before the summary write. The legacy cleanup of pre-1.11 copied directives (a refresh) has no act of its own and is recorded as `unexplained`; those rows are copies of other scopes' directives, so no note status or review finding reads them.
+
+The review pass's `lost_rule` finding adds `unexplained_drop_ids` when a directive it names left with an `unexplained` row: the newest such row id of each, in `item_ids` order. Without such a row the finding is unchanged. Note status reads a directive's `dropped_at` and `dropped_by` from these rows (above).
 
 ## Human review
 

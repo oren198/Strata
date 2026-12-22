@@ -422,6 +422,7 @@ def test_migration_0022_applies_on_a_populated_0021_database(tmp_path: Path) -> 
         "0039_summary_snapshots.sql",
         "0040_restore_requests.sql",
         "0041_context_lines.sql",
+        "0042_directive_drops.sql",
     ]
 
     conn = sqlite3.connect(db_path)
