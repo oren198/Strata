@@ -3,11 +3,14 @@ without citing the rule, whatever the judge answers (i5/i5b, the 1.24 incident c
 
 from __future__ import annotations
 
+import ast
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+import strata
 from strata import memory_settings
 from strata.scope_manager import ScopeManager
 from tests.test_125_b4_backing import OP, _answer, _client, _memory
@@ -160,3 +163,15 @@ def test_the_mcp_built_manager_reads_the_threshold_and_warns_on_a_bad_one(
     assert manager.config_path == cfg
     assert read == (0.3 if value == "0.3" else 0.8)
     assert ("near_copy_threshold" in caplog.text) is (value == "7")
+
+
+def test_every_entry_path_builds_its_manager_with_the_project_config() -> None:
+    """CLI, backend, freshness and MCP: a construction without ``config_path`` reads defaults."""
+    built = 0
+    for source in Path(strata.__file__).parent.rglob("*.py"):
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or getattr(node.func, "id", "") != "ScopeManager":
+                continue
+            built += 1
+            assert "config_path" in {k.arg for k in node.keywords}, f"{source}:{node.lineno}"
+    assert built >= 6
