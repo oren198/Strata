@@ -157,8 +157,9 @@ def test_a_judgment_with_nothing_to_count_carries_no_events(tmp_path):
         classification="context",
         content="More.",
     )
+    # the scripted judge answers new_context, so the 1.25 fallback row is the only one
     assert [
-        r
+        r["kind"]
         for r in _rows(w)
         if r["kind"]
         not in {
@@ -169,7 +170,7 @@ def test_a_judgment_with_nothing_to_count_carries_no_events(tmp_path):
             metrics.KIND_DAILY_CAP,
             metrics.KIND_MEMORY_HEALTH_DISMISSED,
         }
-    ] == []
+    ] == ["new_context_fallback"]
     w.close()
 
 

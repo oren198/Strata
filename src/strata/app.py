@@ -150,6 +150,7 @@ from strata.lineage import (
     TIER_LABELS,
     LineageLineView,
     context_hash,
+    context_lines,
     lineage_offered,
     record_context_write,
 )
@@ -180,6 +181,7 @@ from strata.record_store import (
     ENGINE_NOTE_SUBJECT,
     JUDGE_FAILED,
     RECENCY_WINDOW_SIZE,
+    UNKNOWN_SOURCE,
     ChangeEvent,
     ClaimEventInput,
     Contribution,
@@ -768,6 +770,35 @@ def _takes_kwarg(method: object, name: str) -> bool:
     return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 
+class _AnyJudge:
+    """The judge object, calling it without ``context_lines`` when it can't take it (1.25 B2).
+
+    A judge object may be a stand-in or a user's wrapper with an older signature: it is then
+    called exactly as before. A wrapper that takes ``**kwargs`` and forwards them to an older
+    judge says so only by raising, so that one call is repeated without it."""
+
+    def __init__(self, judge: object) -> None:
+        self._judge = judge
+
+    def judge(self, **kwargs: Any) -> Any:
+        return self._call("judge", kwargs)
+
+    def judge_batch(self, **kwargs: Any) -> Any:
+        return self._call("judge_batch", kwargs)
+
+    def _call(self, name: str, kwargs: dict) -> Any:
+        method = getattr(self._judge, name)
+        if "context_lines" in kwargs and not _takes_kwarg(method, "context_lines"):
+            del kwargs["context_lines"]
+        try:
+            return method(**kwargs)
+        except TypeError as exc:
+            if "context_lines" not in kwargs or "'context_lines'" not in str(exc):
+                raise
+            del kwargs["context_lines"]
+            return method(**kwargs)
+
+
 def _context_item_facts(
     contribution_id: str,
     *,
@@ -840,13 +871,40 @@ def _record_lineage(
         other = record_store.get_contribution(note_id)
         return other is not None and other.scope_id != scope.id
 
+    raw_lineage = getattr(judgment, "context_lineage", None)
+    offered = bool(getattr(judgment, "lineage_offered", False))
+    plan = getattr(judgment, "context_plan", None)
+    events = []
+    if getattr(judgment, "new_context_fallback", False):
+        events.append(_MetricEvent("new_context_fallback", scope_id=scope.id))
+    if plan:
+        # 1.25 B2: each written line says what it rests on; only this scope's notes (and the
+        # published items the verdict declared) count, anything else is unknown
+        known = allowed | set(getattr(judgment, "context_sources", None) or [])
+        unsourced = 0
+        for line in plan:
+            if not line["changed"]:
+                continue
+            line["rests_on"] = [i for i in line["rests_on"] if i in known] or [UNKNOWN_SOURCE]
+            unsourced += line["rests_on"] == [UNKNOWN_SOURCE]
+        if unsourced:
+            events.append(_MetricEvent("context_op_no_sources", scope_id=scope.id, value=unsourced))
+        by_text = {line["text"]: line["rests_on"] for line in plan}
+        raw_lineage = [
+            {
+                "line": number,
+                "sources": [i for i in by_text.get(text, judged_contribution_ids) if i in allowed],
+            }
+            for number, text in enumerate(context_lines(written.context), start=1)
+        ]
+        offered = True
     record_context_write(
         scope_id=scope.id,
         previous_context=previous_summary.context if previous_summary else None,
         new_context=written.context,
         summary_version=written.version,
-        raw_lineage=getattr(judgment, "context_lineage", None),
-        offered=bool(getattr(judgment, "lineage_offered", False)),
+        raw_lineage=raw_lineage,
+        offered=offered,
         judged_ids=list(judged_contribution_ids),
         allowed_ids=allowed,
         foreign=foreign,
@@ -855,6 +913,24 @@ def _record_lineage(
         ),
         record_store=record_store,
     )
+    if plan:
+        record_store.sync_context_lines(scope.id, written.version, written.context)
+        record_store.apply_context_plan(scope.id, written.version, plan)
+    if events:
+        record_store.record_metric_events(events, retention_days=_retention_days())
+
+
+def _context_line_rows(
+    scope_id: str, summary: ScopeSummary | None, record_store: RecordStore
+) -> list | None:
+    """The stored line rows of *summary*'s context, or ``None`` when they can't be had."""
+    if summary is None or not summary.context.strip():
+        return None
+    try:
+        return record_store.sync_context_lines(scope_id, summary.version, summary.context)
+    except Exception:  # noqa: BLE001 — the judge is then shown derived ids
+        _logger.warning("context lines of %s not synced", scope_id, exc_info=True)
+        return None
 
 
 def _resolve_examined_context(
@@ -1962,6 +2038,9 @@ def _judge_and_record(
     )
     if examined_context:
         judge_kwargs["examined_context"] = examined_context
+    rows = _context_line_rows(scope.id, inputs.current_summary, record_store)
+    if rows:
+        judge_kwargs["context_lines"] = rows
     # v1.20: the stored lineage of the current context, shown only on a call that is offered the
     # lineage block (context near its budget). The kwarg appears only then.
     if inputs.current_summary is not None and lineage_offered(
@@ -1989,7 +2068,7 @@ def _judge_and_record(
     try:
         if condense_failure is not None:
             raise condense_failure
-        judgment: ScopeManagerJudgment = scope_manager.judge(
+        judgment: ScopeManagerJudgment = _AnyJudge(scope_manager).judge(
             scope=scope,
             stratum=stratum,
             ancestor_directives=inputs.ancestor_directives,
@@ -3251,6 +3330,9 @@ def _judge_batch_and_record(
     )
     if examined_context:
         batch_judge_kwargs["examined_context"] = examined_context
+    rows = _context_line_rows(scope.id, inputs.current_summary, record_store)
+    if rows:
+        batch_judge_kwargs["context_lines"] = rows
     if inputs.current_summary is not None and lineage_offered(
         inputs.current_summary.context, summary_max_words, mode=mode
     ):
@@ -3278,7 +3360,7 @@ def _judge_batch_and_record(
     try:
         if condense_failure is not None:
             raise condense_failure
-        batch: ScopeManagerBatchJudgment = scope_manager.judge_batch(
+        batch: ScopeManagerBatchJudgment = _AnyJudge(scope_manager).judge_batch(
             scope=scope,
             stratum=stratum,
             ancestor_directives=inputs.ancestor_directives,

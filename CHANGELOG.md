@@ -7,6 +7,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Changed
+- **The judge changes context line by line (1.25 B2).** A verdict now sends `context_ops` (add, replace, remove, by line id) instead of rewriting the whole context; a line no op names is kept byte for byte, and the only exception is the summary file's own trim: removing the first or last line also removes the blank lines next to it, the new first line's indent and the new last line's trailing spaces (line ids are kept). An unknown line id is asked once, then that op is dropped and noted. A judge that still sends `new_context` is accepted for this release, with a warning and the `new_context_fallback` metric (shown per scope and day by `strata stats memory`); an added line with no known source is stored as unknown (`context_op_no_sources`).
+
 ### Added
 - **Context lines have ids (1.25 B1).** Each line of a scope's context is recorded with a stable id and the notes it rests on (`["unknown"]` when not known; migration 0041, `context_lines`), kept for the newest `delta_history_versions` versions. A store from before is seeded on first use. A note's `in_summary` is now decided from these rows: it is null only for a note that a line of unknown sources could rest on.
 - Note status on read (1.25 A1). `strata_read_contribution` adds `admitted_at`, `in_summary`, `dropped_at` and `dropped_by` for an admitted contribution; `in_summary` comes from the stored context lineage (or a directive's id in the summary), never from the text, and is `null` when no lineage is stored for the current context. `strata_read_scope_record` takes `admitted_not_in_summary` and `strata record` takes `--admitted-not-in-summary`. Existing keys and the default reads are unchanged; no migration.
