@@ -31,6 +31,7 @@ _logger = logging.getLogger(__name__)
 INHERITED_DIRECTIVE_WORDS = "inherited_directive_words"
 ECHO_DECLINE = "echo_decline"
 RESTORE_REFUSED_NEEDS_OPERATOR = "restore_refused_needs_operator"
+DELTA_READ_SERVED = "delta_read_served"  # 1.25 A2: metrics only, never read to decide a send
 D14_REASON_NORMALISED = "d14_reason_normalised"
 D14_REASON_UNRESOLVED = "d14_reason_unresolved"
 JUDGE_PROPOSAL = "judge_proposal"
@@ -284,7 +285,7 @@ def memory_report(
     from strata.pending import pending_report  # noqa: PLC0415 — pending imports this module
 
     now = now or datetime.now(UTC)
-    in_fleet = health.fleet_scope_ids()
+    in_fleet = health.fleet_scope_ids(fleet)
 
     alerts = record_store.list_open_size_alerts()
     if scope_id is not None:
@@ -307,12 +308,12 @@ def memory_report(
             record_store, since_days=since_days, scope_id=scope_id
         ),
         "scopes": {
-            owner: health.scope_stats(record_store, owner, now=now)
+            owner: health.scope_stats(record_store, owner, now=now, fleet=fleet)
             for owner in health.scopes_with_outcomes(record_store, scope_id=scope_id)
             if in_fleet is None or owner in in_fleet
         },
         "refresh_queue": _refresh_queue(record_store, scope_id=scope_id, in_fleet=in_fleet),
-        "pending_ages": health.pending_ages(record_store, scope_id=scope_id, now=now),
+        "pending_ages": health.pending_ages(record_store, scope_id=scope_id, now=now, fleet=fleet),
         "notices": _notices.delivery_stats(record_store, since_days=since_days, scope_id=scope_id),
         "derived": _derived.build(
             record_store,

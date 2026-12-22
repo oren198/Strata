@@ -16,8 +16,10 @@ Vocabulary follows ``CONTEXT.md`` verbatim: *scope*, *scope summary*,
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -340,6 +342,11 @@ def _render_summary(summary: ScopeSummary) -> str:
     return "\n".join(lines)
 
 
+def parse_rendered(text: str) -> ScopeSummary:
+    """Parse a summary's canonical markdown (a stored snapshot) back to a :class:`ScopeSummary`."""
+    return _parse_summary(text)
+
+
 def _parse_summary(text: str) -> ScopeSummary:
     """Parse a scope summary from its canonical markdown representation."""
     # Split frontmatter from body
@@ -530,6 +537,14 @@ class SummaryStore:
     def __init__(self, summaries_dir: str) -> None:
         self._dir = Path(summaries_dir)
         self._dir.mkdir(parents=True, exist_ok=True)
+        #: 1.25 A2: ``(scope_id, version, rendered)`` called after each write, so the record DB can
+        #: keep the version history a delta read needs. Best effort; see :meth:`attach_snapshots`.
+        self._snapshot_sink: Callable[[str, int, str], None] | None = None
+
+    def attach_snapshots(self, sink: Callable[[str, int, str], None] | None) -> None:
+        """Have every :meth:`write` also hand its rendered text to *sink* (the record DB's
+        ``summary_snapshots``). A sink that raises is logged and never fails the write."""
+        self._snapshot_sink = sink
 
     # ------------------------------------------------------------------
     # Path helpers
@@ -615,6 +630,16 @@ class SummaryStore:
             os.fsync(handle.fileno())
         os.replace(tmp, final)
         _fsync_directory(final.parent)
+        if self._snapshot_sink is not None:
+            try:
+                self._snapshot_sink(scope_id, to_write.version, _render_summary(to_write))
+            except Exception:  # noqa: BLE001 — a missing snapshot only means a full read later
+                logging.getLogger(__name__).warning(
+                    "summary snapshot for %s v%s not recorded",
+                    scope_id,
+                    to_write.version,
+                    exc_info=True,
+                )
         return to_write
 
     def delete(self, scope_id: str) -> bool:

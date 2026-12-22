@@ -3703,6 +3703,7 @@ def _refresh_stores(settings):  # noqa: ANN001, ANN201
     fleet_config = FleetConfig.load(Path(paths.fleet_yaml_path))
     record_store = RecordStore(paths.db_path)
     summary_store = SummaryStore(paths.summaries_dir)
+    summary_store.attach_snapshots(record_store.snapshot_sink(None))  # 1.25 A2: delta reads
     manager = ScopeManager(
         client=settings.build_judge_client(),
         model=settings.manager_model,

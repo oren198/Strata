@@ -174,7 +174,9 @@ def _drive_every_path(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # n
     scope_p, skill_p, session_p = _patch_agent_binding(
         mod, scope="g_backend", session_id="sess_t12"
     )
+    mod._init_stores()  # noqa: SLF001 — the real wiring, incl. the snapshot sink (1.25 A2)
     with scope_p, skill_p, session_p, patch.object(mod, "_load_fleet", return_value=fleet):
+        client.script = [_answer("Pumps are checked daily.")]  # a REAL summary write on this path
         asyncio.run(mod.strata_contribute("g_backend", "Pumps are checked daily.", "context"))
         asyncio.run(mod.strata_rejudge(pending.id))
         asyncio.run(mod.strata_read_perspective())

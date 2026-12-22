@@ -9,6 +9,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Added
 - Note status on read (1.25 A1). `strata_read_contribution` adds `admitted_at`, `in_summary`, `dropped_at` and `dropped_by` for an admitted contribution; `in_summary` comes from the stored context lineage (or a directive's id in the summary), never from the text, and is `null` when no lineage is stored for the current context. `strata_read_scope_record` takes `admitted_not_in_summary` and `strata record` takes `--admitted-not-in-summary`. Existing keys and the default reads are unchanged; no migration.
+- **Delta reads.** `strata_read_perspective(since_version=N)` returns only what changed in the scope's own layer since summary version N (`delta: true`, `delta_layers: ["self"]`, `base_version`, `version`, and a `summary_delta` of directives added / changed / retired and context lines added / removed). Ancestor and publication layers and the pending items come back in full. An unknown, future or too-old N, or a session's first read, returns the full view with `delta: false` and a reason. Versions are kept in the record DB (migration 0039, `summary_snapshots`), `[memory] delta_history_versions` (default 20, minimum 1). Without `since_version` nothing changes.
+
+### Fixed
+
+- `strata stats memory` read `fleet.yaml` a second time; it now uses the fleet the caller loaded.
 
 ## 1.24.1 (2026-12-20)
 

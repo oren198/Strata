@@ -91,6 +91,7 @@ def open_embedded_stores() -> EmbeddedStores:
     configure_lock_dir(Path(paths.db_path).parent / ".locks")
     record_store = RecordStore(paths.db_path)
     summary_store = SummaryStore(paths.summaries_dir)
+    summary_store.attach_snapshots(record_store.snapshot_sink(None))  # 1.25 A2: delta reads
     return EmbeddedStores(
         fleet_config=fleet_config,
         record_store=record_store,

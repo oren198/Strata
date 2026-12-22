@@ -91,6 +91,7 @@ from strata.operator import read_operator_layer
 from strata.perspective import (
     change_event_dict,
     compose_perspective,
+    delta_view,
     perspective_changed_since,
     perspective_watermark,
 )
@@ -190,6 +191,8 @@ def _init_stores() -> None:
     configure_lock_dir(Path(_db_path).parent / ".locks")
     _record_store = RecordStore(_db_path)
     _summary_store = SummaryStore(_summaries_dir)
+    # 1.25 A2: each summary write also keeps its rendered text in the record DB, for delta reads.
+    _summary_store.attach_snapshots(_record_store.snapshot_sink(None))
     _session_store = SessionStateStore(_sessions_dir)
     _publish_connect_seam_problem()
 
@@ -3648,9 +3651,57 @@ async def strata_read_scope_summary(scope_id: str | None = None) -> dict:
 # ---------------------------------------------------------------------------
 
 
+#: 1.25 A2: the (session, scope) pairs this process has served a FULL perspective to. A delta is
+#: only offered to a session that already holds one: the session-start read is always full.
+_FULL_READ_SERVED: set[tuple[str, str]] = set()
+
+
+def _delta_or_full(full: dict, scope_id: str, since_version: int | None) -> dict:
+    """Serve *full* as asked: untouched without ``since_version``; a delta when the session holds a
+    full view and a snapshot of that version exists; else the full view with ``delta: false``."""
+    key = (_AGENT_SESSION_ID, scope_id)
+    if since_version is None:
+        _FULL_READ_SERVED.add(key)
+        return full
+    if key not in _FULL_READ_SERVED:
+        _FULL_READ_SERVED.add(key)
+        return {
+            **full,
+            "delta": False,
+            "delta_reason": "the first read of a session is always the full view",
+        }
+    served = delta_view(
+        full,
+        scope_id=scope_id,
+        since_version=since_version,
+        snapshot=_record_store.get_summary_snapshot,
+    )
+    if served.get("delta"):
+        # Metrics only: how often a delta was served. Never read to decide what to send.
+        try:
+            _record_store.record_metric_events(
+                [
+                    _metrics.MetricEvent(
+                        _metrics.DELTA_READ_SERVED,
+                        scope_id=scope_id,
+                        session_id=_AGENT_SESSION_ID,
+                        detail={"base_version": since_version, "version": served["version"]},
+                    )
+                ],
+                retention_days=_memory_settings.read(
+                    _memory_settings.project_config_path(), _memory_settings.METRICS_RETENTION_DAYS
+                ),
+            )
+        except Exception:  # noqa: BLE001 — a metric never changes a read
+            _logger.warning("delta_read_served not recorded", exc_info=True)
+    return served
+
+
 @mcp.tool()
 @_with_read_signal
-async def strata_read_perspective(scope_id: str | None = None) -> dict:
+async def strata_read_perspective(
+    scope_id: str | None = None, since_version: int | None = None
+) -> dict:
     """Return this agent's perspective on the fleet's long-term memory.
 
     A perspective is a composed, provenance-preserving view of: the scope's
@@ -3694,6 +3745,17 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
             scope or one of its inter-stratum ancestors — this is the
             perspective *target*, which stays chain-only: you compose a
             perspective for your own chain, not for a peer's.
+        since_version: Optional (1.25). The scope's summary version you already hold. When
+            given, the answer carries ``delta: true``, ``delta_layers: ["self"]``,
+            ``base_version`` and ``version``, and the SELF layer holds a ``summary_delta``
+            (directives added / changed / retired by id, a stored change only; context lines
+            added / removed; ``annotations``: the current conflict text of own directives, always
+            in full) in
+            place of ``summary``. The ancestor and publication layers, ``input_changes`` and
+            the other blocks come back in full, as today. When no delta can be answered (an
+            unknown, future or too-old version, or this session has not yet read a full view)
+            the full view comes back with ``delta: false`` and ``delta_reason``. Omitted: the
+            full view, exactly as before.
 
     Before composing, this brings the scope up to date: any pending input
     change — an upstream publication withdrawn, amended or added to, an
@@ -3864,7 +3926,7 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
         reports = _review_pass.reports_block(_record_store, scope_id, deliver=True)
         if reports is not None:
             result = {**result, "review_reports": reports}
-    return result
+    return _delta_or_full(result, scope_id, since_version)
 
 
 # ---------------------------------------------------------------------------

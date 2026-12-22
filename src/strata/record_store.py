@@ -2217,6 +2217,58 @@ class RecordStore:
             lapsed += int(self.set_held_condense_disposition(held.id, "lapsed", note=note))
         return lapsed
 
+    def record_summary_snapshot(
+        self, scope_id: str, version: int, rendered: str, *, keep: int
+    ) -> None:
+        """1.25 A2: keep the rendered summary of *version*, and only the newest *keep* per scope."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO summary_snapshots (scope_id, version, rendered) "
+                "VALUES (?, ?, ?)",
+                (scope_id, version, rendered),
+            )
+            self._conn.execute(
+                "DELETE FROM summary_snapshots WHERE scope_id = ? AND version NOT IN "
+                "(SELECT version FROM summary_snapshots WHERE scope_id = ? "
+                "ORDER BY version DESC LIMIT ?)",
+                (scope_id, scope_id, max(1, keep)),
+            )
+
+    def get_summary_snapshot(self, scope_id: str, version: int) -> str | None:
+        row = self._conn.execute(
+            "SELECT rendered FROM summary_snapshots WHERE scope_id = ? AND version = ?",
+            (scope_id, version),
+        ).fetchone()
+        return None if row is None else row[0]
+
+    def oldest_summary_snapshot(self, scope_id: str) -> int | None:
+        row = self._conn.execute(
+            "SELECT MIN(version) FROM summary_snapshots WHERE scope_id = ?", (scope_id,)
+        ).fetchone()
+        return None if row is None else row[0]
+
+    @staticmethod
+    def db_snapshot_sink(db_path: str, config_path: Path | None = None):  # noqa: ANN205
+        """A sink that opens its own short-lived connection to *db_path* (for a SummaryStore built
+        where no record store is at hand, like a per-request Console dependency)."""
+
+        def sink(scope_id: str, version: int, rendered: str) -> None:
+            with RecordStore(db_path) as store:
+                store.snapshot_sink(config_path)(scope_id, version, rendered)
+
+        return sink
+
+    def snapshot_sink(self, config_path: Path | None):  # noqa: ANN201
+        """The callable a :class:`SummaryStore` hands each write to (see ``attach_snapshots``)."""
+        from strata import memory_settings  # noqa: PLC0415
+
+        def sink(scope_id: str, version: int, rendered: str) -> None:
+            path = config_path if config_path is not None else memory_settings.project_config_path()
+            keep = memory_settings.read(path, memory_settings.DELTA_HISTORY_VERSIONS)
+            self.record_summary_snapshot(scope_id, version, rendered, keep=keep)
+
+        return sink
+
     def append_retirement_request(
         self,
         *,

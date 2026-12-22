@@ -194,6 +194,9 @@ PENDING_ESCALATE_DAYS = register(
 
 # -- the 1.24.0 settings (slice 2a): judge output truncation and the context-loss guard ----------
 
+DELTA_HISTORY_VERSIONS = register(
+    SettingSpec("delta_history_versions", "memory", 20, "int", minimum=1)
+)
 JUDGE_MAX_TOKENS = register(SettingSpec("judge_max_tokens", "judge", 4096, "int", minimum=256))
 JUDGE_RETRY_MAX_TOKENS = register(
     SettingSpec("judge_retry_max_tokens", "judge", 8192, "int", minimum=0)
