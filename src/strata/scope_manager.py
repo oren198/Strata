@@ -60,7 +60,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, TypeVar
@@ -16347,6 +16347,8 @@ class ScopeManager:
             settled,
             contributions=contributions,
             adopted_proposals=adopted_proposals,
+            current_summary=current_summary,
+            call_lines=_call_lines(lines, current_summary),
             single={
                 "scope": scope,
                 "stratum": stratum,
@@ -16373,6 +16375,8 @@ class ScopeManager:
         *,
         contributions: Mapping[str, Contribution],
         adopted_proposals: Mapping[str, Contribution] | None,
+        current_summary: ScopeSummary | None,
+        call_lines: Sequence[context_ops.Line],
         single: Mapping[str, Any],
     ) -> ScopeManagerBatchJudgment:
         """ADR 0021 D6, the split: re-judge each LATER member of a batch conflict alone.
@@ -16388,30 +16392,34 @@ class ScopeManager:
             return judgment
         later: dict[str, list[context_ops.Conflict]] = {}
         for conflict in judgment.context_conflicts:
-            later.setdefault(conflict.later, []).append(conflict)
+            if conflict.later is not None:
+                later.setdefault(conflict.later, []).append(conflict)
+        withheld = {c.line_id for c in judgment.context_conflicts if c.earlier is None}
         notes = {cid: list(n) for cid, n in judgment.engine_notes_by_contribution.items()}
         events = list(judgment.metric_events)
         for member_id in (cid for cid in contributions if cid in later):  # one pass: one each
             conflicts = later[member_id]
             line_ids = list(dict.fromkeys(c.line_id for c in conflicts))
-            earlier = ", ".join(dict.fromkeys(c.earlier for c in conflicts))
-            opening = (
-                f"Engine: batch conflict on {', '.join(line_ids)}: {earlier}'s change stands "
-                "(ADR 0021 D6)"
-            )
+            earlier = ", ".join(dict.fromkeys(c.earlier for c in conflicts if c.earlier))
+            stands = f"{earlier}'s change stands" if earlier else "the line is kept as it was"
+            opening = f"Engine: batch conflict on {', '.join(line_ids)}: {stands} (ADR 0021 D6)"
             member_notes = notes.setdefault(member_id, [])
             admitted = any(
                 v.contribution_id == member_id and verdict_admits(v.decision)
                 for v in judgment.verdicts
             )
-            lines = _rejudge_lines(judgment, frozen=line_ids)
+            frozen = {*line_ids, *withheld}
+            lines = _rejudge_lines(judgment, frozen=frozen)
+            if lines is None and judgment.new_context is None:
+                # every op was withheld: the context to judge against is the one shown
+                lines = [replace(line, frozen=line.line_id in frozen) for line in call_lines]
             if not admitted or lines is None:
                 member_notes.append(f"{opening}; this contribution's op on it was not applied")
                 continue
             try:
                 rejudged = self.judge(
                     **single,
-                    current_summary=judgment.new_summary,
+                    current_summary=judgment.new_summary or current_summary,
                     new_contribution=contributions[member_id],
                     adopted_proposal=(adopted_proposals or {}).get(member_id),
                     context_lines=lines,
@@ -16434,9 +16442,10 @@ class ScopeManager:
             judgment = judgment.model_copy(
                 update={
                     "new_context": rejudged.new_context,
-                    "new_summary": judgment.new_summary.model_copy(
+                    "new_summary": (judgment.new_summary or current_summary).model_copy(
                         update={"context": rejudged.new_context}
                     ),
+                    "removed_reasons": {**judgment.removed_reasons, **rejudged.removed_reasons},
                     "context_plan": [
                         {**p, "changed": p["changed"] or p["line_id"] in changed}
                         for p in rejudged.context_plan or ()
@@ -16619,7 +16628,14 @@ class ScopeManager:
             dropped_context_sources=dropped_sources,
             context_lineage=_raw_context_lineage(raw),
             **_plan_fields(raw, new_context),
-            protocol_notes=protocol_notes,
+            protocol_notes=[
+                *protocol_notes,
+                *(
+                    f"Engine: batch conflict on {line_id}: the line is kept as it was, an op on "
+                    "it names no member (ADR 0021 D6)"
+                    for line_id in dict.fromkeys(c.line_id for c in conflicts if c.earlier is None)
+                ),
+            ],
             context_conflicts=conflicts,
         )
 

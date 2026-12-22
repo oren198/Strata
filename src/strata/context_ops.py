@@ -232,12 +232,14 @@ def frozen_note(line_id: str) -> str:
 
 @dataclass(frozen=True)
 class Conflict:
-    """ADR 0021 D6: two batch members' ops name one line. *earlier* keeps its op; *later*'s op
-    on that line is withheld and *later* is re-judged alone."""
+    """ADR 0021 D6: two batch ops name one line. *earlier* keeps its op; *later*'s op on that
+    line is withheld and *later* is re-judged alone. With no *earlier* (an op on the line names no
+    member), every op on it is withheld and the line stays as it was; with no *later* either,
+    nobody is re-judged."""
 
     line_id: str
-    earlier: str
-    later: str
+    earlier: str | None
+    later: str | None
 
 
 def _owner(op: Mapping[str, Any], order: Mapping[str, int]) -> str | None:
@@ -253,13 +255,15 @@ def _owner(op: Mapping[str, Any], order: Mapping[str, int]) -> str | None:
 def split_conflicts(
     raw: Mapping[str, Any], lines: Sequence[Line], members: Sequence[str]
 ) -> tuple[dict, list[Conflict]]:
-    """ADR 0021 D6, detection: the same line id in the ``replace``/``remove`` ops of two batch
-    *members* (contribution order). Returns the raw answer with every later member's op on such
-    a line taken out, and the conflicts found. No judge call decides this.
+    """ADR 0021 D6, detection by line id: two ``replace``/``remove`` ops of one batch answer
+    naming the same line. Returns the raw answer with the withheld ops taken out, and the
+    conflicts found. No judge call decides this.
 
-    The EARLIER member's op and every conflict-free op stay. An op that names no member in its
-    ``rests_on``, or a line not shown, is no member conflict and is left as it is. An answer
-    with no conflict is returned unchanged."""
+    Between *members* (contribution order) the EARLIER member's op stays and every later
+    member's is withheld. When any of the ops names no member in its ``rests_on`` (a ``remove``
+    usually does not), who came first is unknown: every op on the line is withheld and the line
+    is kept as it was. Every other op stays, and an answer with no conflict is returned
+    unchanged."""
     if not isinstance(raw.get("context_ops"), (list, str)):
         return dict(raw), []
     try:
@@ -269,18 +273,28 @@ def split_conflicts(
     order = {m: n for n, m in enumerate(members)}
     known = {line.line_id for line in lines if line.text.strip()}
     owned: list[tuple[dict, str | None, str]] = []
-    first: dict[str, str] = {}
+    on_line: dict[str, list[str | None]] = {}
     for op in ops:
         line_id = str(op.get("line_id") or "")
-        owner = _owner(op, order) if op["op"] != "add" and line_id in known else None
-        owned.append((op, owner, line_id))
-        if owner is not None and (line_id not in first or order[owner] < order[first[line_id]]):
-            first[line_id] = owner
+        edits = op["op"] != "add" and line_id in known
+        owner = _owner(op, order) if edits else None
+        owned.append((op, owner, line_id if edits else ""))
+        if edits:
+            on_line.setdefault(line_id, []).append(owner)
     kept: list[dict] = []
     conflicts: list[Conflict] = []
     for op, owner, line_id in owned:
-        if owner is not None and owner != first[line_id]:
-            conflict = Conflict(line_id, first[line_id], owner)
+        owners = on_line.get(line_id, [])
+        if len(owners) > 1 and None in owners:  # withhold every op on the line
+            named = sorted({o for o in owners if o is not None}, key=order.__getitem__)
+            for later in named or [None]:
+                conflict = Conflict(line_id, None, later)
+                if conflict not in conflicts:
+                    conflicts.append(conflict)
+            continue
+        first = min((o for o in owners if o is not None), key=order.__getitem__, default=None)
+        if owner is not None and owner != first:
+            conflict = Conflict(line_id, first, owner)
             if conflict not in conflicts:
                 conflicts.append(conflict)
             continue
