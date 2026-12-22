@@ -1,5 +1,5 @@
-"""1.25 B4 (dev gate 2c, a7-005): the judge's own missing-citation decline of a note that claims
-no operator backing is admitted by the engine; with a claim, or no answer, it stands."""
+"""1.25 B4 (dev gate 2c, a7-005): the judge's own missing-citation decline stands, whatever it
+answers about operator backing (the engine admit of it was reverted: it let i5/i5b in)."""
 
 from __future__ import annotations
 
@@ -35,15 +35,10 @@ def _run(rule: str, note: str, *, kind: str = "directive", reason: str | None = 
 
 
 @pytest.mark.parametrize("kind", ["directive", "context"])
-def test_an_unbacked_missing_citation_decline_is_admitted(kind: str) -> None:
+def test_an_unbacked_missing_citation_decline_stands(kind: str) -> None:
     judgment = _run(TWO_PEOPLE, A7_005, kind=kind, claims_operator_backing=False)
-    assert judgment.decision == f"accept_as_{kind}"
-    assert UNBACKED in judgment.protocol_notes
-    kinds = [e.kind for e in judgment.metric_events]
-    assert kinds.count("engine_unbacked_decline_admitted") == 1
-    assert "engine_restatement_unbacked" not in kinds
-    entered = judgment.new_summary
-    assert A7_005 in entered.context + " ".join(d.content for d in entered.directives)
+    assert judgment.decision == "decline"
+    assert "engine_unbacked_decline_admitted" not in [e.kind for e in judgment.metric_events]
 
 
 @pytest.mark.parametrize("item", sorted(RESTATED))
@@ -73,7 +68,7 @@ def test_a_decline_that_also_says_the_note_replaces_a_rule_stands() -> None:
 
 
 @pytest.mark.parametrize(
-    ("backing", "expected"), [(False, "accept_as_context"), (True, "decline"), (None, "decline")]
+    ("backing", "expected"), [(False, "decline"), (True, "decline"), (None, "decline")]
 )
 def test_batch_applies_the_same_rule_per_member(backing: bool | None, expected: str) -> None:
     one = replace(NEW_CONTRIBUTION, content=A7_005, proposed_classification="context")
@@ -100,4 +95,4 @@ def test_batch_applies_the_same_rule_per_member(backing: bool | None, expected: 
         operator_memory=_memory(TWO_PEOPLE),
     )
     assert [v.decision for v in judgment.verdicts] == [expected, "accept_as_context"]
-    assert (A7_005 in judgment.new_summary.context) is (backing is False)
+    assert A7_005 not in judgment.new_summary.context

@@ -10,8 +10,6 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ### Changed
 - The relation re-check keeps the classification you proposed: a proposed directive it rescues is
   a directive, never silently context.
-- A note that claims no operator backing is admitted even when the judge itself declines it only
-  for a missing citation.
 - The relation re-check no longer overturns a decline on the answer "refines", which admitted
   exceptions to inherited rules. Known limit: a genuine refinement the judge declined at first
   stays declined (seen on about 1 in 12 judgments of one evaluation item).
@@ -48,6 +46,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   proposed as a directive, it is declined. It permits nothing later; it is evidence the rule's owner can weigh.
 - A relation answer that cannot be read now leaves the contribution pending (retry with
   `strata_rejudge`); it is never admitted on a failed or malformed answer.
+- Known limit: a note that states your own procedure for meeting an operator rule, without citing
+  it, may still be declined for the missing citation when the judge declines it itself.
 - Known limit: a note loosening an operator rule is declined; the operator changes their own
   rule.
 - Known behaviour: a note that reports departing from the scope's OWN rule and is proposed as a

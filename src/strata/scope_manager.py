@@ -6115,26 +6115,6 @@ def _missing_supersede_ops(
     ]
 
 
-_UNBACKED_ADMIT_NOTE = "D14 decline without a claim of operator backing: admitted"
-
-
-def _unbacked_decline(
-    verdict: ScopeManagerJudgment | BatchVerdict,
-    operator_ids: Sequence[str],
-    contribution: Contribution,
-) -> bool:
-    """The judge's own decline for nothing but a missing citation, of a note it says claims no
-    operator backing (dev gate 2c, a7-005): there is nothing to cite."""
-    if verdict.decision != "decline" or verdict.claims_operator_backing is not False:
-        return False
-    if verdict.replaces:  # it also says the note replaces a rule: another ground
-        return False
-    ids = _d14_reason_ids(verdict.reasoning)
-    return bool(ids) and all(
-        i in operator_ids and not _attribution_pattern(i).search(contribution.content) for i in ids
-    )
-
-
 def _declined_by_answer(judgment: ScopeManagerJudgment, reason: str) -> ScopeManagerJudgment:
     return judgment.model_copy(
         update={
@@ -6168,8 +6148,7 @@ def _apply_answers(
         if judgment.decision == "decline" and operator_ids
         else []
     )
-    unbacked = not cited and _unbacked_decline(judgment, operator_ids, contribution)
-    if cited or unbacked:
+    if cited:
         directive = contribution.proposed_classification == "directive"
         ops = [DirectiveOp(op="append")] if directive else []
         added = (
@@ -6188,7 +6167,7 @@ def _apply_answers(
         judgment = judgment.model_copy(
             update={
                 "decision": "accept_as_directive" if directive else "accept_as_context",
-                "reasoning": _UNBACKED_ADMIT_NOTE if unbacked else f"It cites {', '.join(cited)}.",
+                "reasoning": f"It cites {', '.join(cited)}.",
                 "directive_ops": ops,
                 "new_context": context,
                 "context_plan": added.get(context_ops.PLAN_KEY),
@@ -6199,20 +6178,14 @@ def _apply_answers(
                     ops=ops,
                     new_context=context,
                 ),
-                "protocol_notes": [
-                    *judgment.protocol_notes,
-                    _UNBACKED_ADMIT_NOTE if unbacked else _cited_admit_note(cited),
-                ],
+                "protocol_notes": [*judgment.protocol_notes, _cited_admit_note(cited)],
                 "metric_events": [
                     *judgment.metric_events,
-                    _metrics.MetricEvent(
-                        "engine_unbacked_decline_admitted" if unbacked else "engine_cited_admit",
-                        scope_id=scope.id,
-                    ),
+                    _metrics.MetricEvent("engine_cited_admit", scope_id=scope.id),
                 ],
             }
         )
-    if verdict_admits(judgment.decision) and not unbacked:
+    if verdict_admits(judgment.decision):
         uncited = _uncited_restatements(
             judgment.restates_operator, operator_ids, contribution, prior
         )
@@ -6275,27 +6248,22 @@ def _apply_batch_answers(
             if v.decision == "decline" and operator_ids
             else []
         )
-        unbacked = not cited and _unbacked_decline(v, operator_ids, member)
-        if cited or unbacked:
+        if cited:
             directive = member.proposed_classification == "directive"
             v = v.model_copy(
                 update={
                     "decision": "accept_as_directive" if directive else "accept_as_context",
-                    "reasoning": (
-                        _UNBACKED_ADMIT_NOTE if unbacked else f"It cites {', '.join(cited)}."
-                    ),
+                    "reasoning": f"It cites {', '.join(cited)}.",
                 }
             )
             if directive:
                 ops.append(DirectiveOp(op="append", contribution_id=member.id))
             else:
                 admitted.append(member)
-            note = _UNBACKED_ADMIT_NOTE if unbacked else _cited_admit_note(cited)
-            notes.append(f"{member.id}: {note}")
-            kind = "engine_unbacked_decline_admitted" if unbacked else "engine_cited_admit"
-            events.append(_metrics.MetricEvent(kind, scope_id=scope.id))
+            notes.append(f"{member.id}: {_cited_admit_note(cited)}")
+            events.append(_metrics.MetricEvent("engine_cited_admit", scope_id=scope.id))
         reason = None
-        if verdict_admits(v.decision) and not unbacked:
+        if verdict_admits(v.decision):
             uncited = _uncited_restatements(v.restates_operator, operator_ids, member, prior)
             if uncited and v.claims_operator_backing is False:
                 notes.append(f"{member.id}: {_UNBACKED_NOTE}")
