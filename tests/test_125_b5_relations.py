@@ -211,3 +211,11 @@ def test_the_tools_offer_the_five_relations() -> None:
             "loosens",
             "carves_exception",
         ]
+
+
+@pytest.mark.parametrize(("relation", "outcome"), [("unrelated", "accept"), ("loosens", "refuse")])
+def test_a_published_directive_item_records_its_relation_row(relation: str, outcome: str) -> None:
+    check, _ = _publication({"rules": [_rule(relation)]})
+    assert check.decision == outcome and check.relation_call == "directive"
+    assert check.inherited_relation["relation"] == relation
+    assert check.inherited_relation["inherited_id"] == PUMPS

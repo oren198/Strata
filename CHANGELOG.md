@@ -19,6 +19,14 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   claims the operator's backing; a scope's own procedure for meeting the rule is admitted.
 - A declined note that the judge says replaces a rule your scope does not hold is no longer
   rescued by the relation re-check.
+- The judge now says how a note relates to each inherited or operator rule it touches (follows,
+  unrelated, tightens, loosens, carves an exception). A note that FOLLOWED a rule is no longer
+  declined as contrary to it (#262). A loosening or an exception is declined, including for a
+  directive, which is no longer kept as context. Published directive items get the same check.
+- A relation answer that cannot be read now leaves the contribution pending (retry with
+  `strata_rejudge`); it is never admitted on a failed or malformed answer.
+- Known limit: a note loosening an operator rule is declined; the operator changes their own
+  rule.
 - `supersedes` (MCP and HTTP) takes one id, or several separated by commas. An admitted note
   retires every directive it names. Migration 0044.
 - A note that replaces a binding rule must name it: otherwise it is declined with the ids to put

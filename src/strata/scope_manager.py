@@ -10506,6 +10506,8 @@ class PublicationExceptionCheck:
     inherited_relation: dict | None = None
     fallback: bool = False
     conflict_note: str | None = None
+    relation_call: str = "context"
+    """Which relation call ``inherited_relation`` came from, for the record's row."""
     relation_extras: dict | None = None
     """What the re-ask's answer said beyond ``inherited_relation`` (the quoted spans, the marker
     the engine fired on), for the record's ``relation_calls``."""
@@ -15044,11 +15046,18 @@ class ScopeManager:
         if relay_origin_scope_id is not None:
             keep = existing_label or relay_label
             if kind == "directive":
-                refusal = self._directive_item_refusal(
-                    body, inherited
-                ) or self._classified_item_refusal(body, inherited)
+                refusal = self._directive_item_refusal(body, inherited)
                 if refusal is not None:
                     return PublicationExceptionCheck("refuse", content, note=refusal)
+                refusal, classified = self._classified_item_refusal(body, inherited)
+                if refusal is not None:
+                    return PublicationExceptionCheck(
+                        "refuse",
+                        content,
+                        note=refusal,
+                        inherited_relation=classified,
+                        relation_call="directive",
+                    )
             outcome: dict | None = None
             extras: dict | None = None
             if kind == "context":
@@ -15072,7 +15081,8 @@ class ScopeManager:
                 "accept",
                 with_departure_label(content, keep),
                 label=keep,
-                inherited_relation=outcome,
+                inherited_relation=classified if kind == "directive" else outcome,
+                relation_call=kind,
                 fallback=bool(outcome and outcome["fallback"]),
                 conflict_note=conflict_note,
                 relation_extras=extras,
@@ -15080,10 +15090,16 @@ class ScopeManager:
 
         if kind == "directive":
             refusal = self._directive_item_refusal(body, inherited)
-            refusal = refusal or self._classified_item_refusal(body, inherited)
-            if refusal is not None:
-                return PublicationExceptionCheck("refuse", content, note=refusal)
-            return PublicationExceptionCheck("accept", body)
+            classified = None
+            if refusal is None:
+                refusal, classified = self._classified_item_refusal(body, inherited)
+            return PublicationExceptionCheck(
+                "accept" if refusal is None else "refuse",
+                body if refusal is None else content,
+                note=refusal,
+                inherited_relation=classified,
+                relation_call="directive",
+            )
 
         outcome = self._classify_publication_text(scope, body, inherited)
         extras = self.take_relation_extras(outcome["contribution_id"], "context")
@@ -15129,7 +15145,7 @@ class ScopeManager:
 
     def _classified_item_refusal(
         self, body: str, inherited: Sequence[tuple[str, str, str]]
-    ) -> str | None:
+    ) -> tuple[str | None, dict]:
         """B5: a published DIRECTIVE item gets the directive relation call too; a loosening
         or an exception is refused."""
         from types import SimpleNamespace  # noqa: PLC0415
@@ -15141,8 +15157,8 @@ class ScopeManager:
             context_words=inherited_context_words([d[2] for d in inherited]),
         )
         if outcome["verdict"] != "decline":
-            return None
-        return _publication_refusal_note(outcome["inherited_id"], outcome["origin"])
+            return None, outcome
+        return _publication_refusal_note(outcome["inherited_id"], outcome["origin"]), outcome
 
     def _classify_publication_text(
         self, scope: Scope, text: str, inherited: Sequence[tuple[str, str, str]]

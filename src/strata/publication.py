@@ -588,10 +588,12 @@ def _exception_check_dict(check) -> dict | None:  # noqa: ANN001
 
 def _relation_rows(check) -> list[dict]:  # noqa: ANN001
     """The #243 check's relation re-ask outcome as ``relation_calls`` input (none when the
-    check ran no re-ask: no inherited directive, a directive item, or a refusal without one)."""
+    check ran no re-ask: no inherited directive, or a refusal without one)."""
     if check is None or not check.inherited_relation:
         return []
-    return [{**check.inherited_relation, **(check.relation_extras or {}), "call": "context"}]
+    return [
+        {**check.inherited_relation, **(check.relation_extras or {}), "call": check.relation_call}
+    ]
 
 
 def _origin_label(
