@@ -208,18 +208,24 @@ async def test_a_note_still_in_the_summary(notes) -> None:  # noqa: ANN001
     assert result["dropped_at"] is None and result["dropped_by"] is None
 
 
+def _line_drop(w, note_id: str) -> dict:  # noqa: ANN001
+    """The newest context-line drop row that names *note_id* (1.25 B3)."""
+    rows = w.store.list_context_line_drops(scope_id=SCOPE)
+    return [r for r in rows if note_id in r["dropped_ids"]][-1]
+
+
 # -- (b) admitted, then condensed out --------------------------------------------------------
 
 
 async def test_a_note_condensed_out_names_its_drop_row(notes) -> None:  # noqa: ANN001
     w, ids = notes
     result = await _read(w, ids["dropped"])
-    (drop,) = w.store.list_condensation_drops(contribution_id=ids["dropped"])
+    drop = _line_drop(w, ids["dropped"])
     judgment = w.store.get_record_entry(ids["dropped"]).judgment
     assert result["admitted_at"] == judgment.created_at
     assert result["in_summary"] is False
-    assert result["dropped_at"] == drop.created_at
-    assert result["dropped_by"] == drop.id
+    assert result["dropped_at"] == drop["created_at"]
+    assert result["dropped_by"] == drop["id"]
 
 
 # -- (c) declined, and pending: none of the keys ---------------------------------------------
@@ -317,7 +323,9 @@ async def test_a_drop_row_from_before_the_note_came_back_is_not_its_leaving(
     assert w.store.context_lineage_versions_naming(SCOPE, b)[-1] > old_drop.summary_version
     result = await _read(w, b)
     assert result["in_summary"] is False
-    assert result["dropped_at"] is None and result["dropped_by"] is None
+    newest = _line_drop(w, b)  # the second leaving, not the v3 row
+    assert newest["version"] > old_drop.summary_version
+    assert result["dropped_by"] == newest["id"] and result["dropped_at"] == newest["created_at"]
 
 
 # -- a directive: in the summary by its own id, out by its retirement row ---------------------

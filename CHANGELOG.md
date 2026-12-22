@@ -8,6 +8,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Changed
+- A context line that leaves now writes a drop row (who removed it, the contribution or condense
+  call, the reason), and so does a replaced line that stops carrying a note. A note's
+  `dropped_by` names that row. Condensing changes the context line by line (`context_ops`), so
+  lines it does not name stay byte for byte; a condense answer that rewrites the whole text is
+  still accepted for one release. Migration 0043.
 - **The judge changes context line by line (1.25 B2).** A verdict now sends `context_ops` (add, replace, remove, by line id) instead of rewriting the whole context; a line no op names is kept byte for byte, and the only exception is the summary file's own trim: removing the first or last line also removes the blank lines next to it, the new first line's indent and the new last line's trailing spaces (line ids are kept). An unknown line id is asked once, then that op is dropped and noted. A judge that still sends `new_context` is accepted for this release, with a warning and the `new_context_fallback` metric (shown per scope and day by `strata stats memory`); an added line with no known source is stored as unknown (`context_op_no_sources`).
 
 ### Added

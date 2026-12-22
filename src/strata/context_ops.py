@@ -19,6 +19,7 @@ PLAN_KEY = "_context_plan"
 UNKNOWN_IDS_KEY = "_unknown_line_ids"
 BOTH_KEY = "_new_context_beside_ops"
 FALLBACK_KEY = "_new_context_fallback"
+REMOVED_KEY = "_removed_reasons"
 
 OPS_PROPERTY: dict = {
     "type": ["array", "null"],
@@ -146,7 +147,7 @@ def resolve(raw: Mapping[str, Any], lines: Sequence[Line], rendered: Sequence[st
     *rendered* that the ops rest on. An answer
     with no ``context_ops`` keeps its ``new_context`` (the one-release fallback)."""
     out = dict(raw)
-    for key in (PLAN_KEY, UNKNOWN_IDS_KEY, BOTH_KEY, FALLBACK_KEY):
+    for key in (PLAN_KEY, UNKNOWN_IDS_KEY, BOTH_KEY, FALLBACK_KEY, REMOVED_KEY):
         out.pop(key, None)
     if "context_ops" not in out or (out.get("context_ops") is None and out.get("new_context")):
         out[FALLBACK_KEY] = out.get("new_context") is not None
@@ -191,6 +192,9 @@ def resolve(raw: Mapping[str, Any], lines: Sequence[Line], rendered: Sequence[st
     out["new_context"] = "\n".join(p.text for p in plan) if applied else None
     out[PLAN_KEY] = [asdict(p) for p in plan] if applied else None
     out[UNKNOWN_IDS_KEY] = list(dict.fromkeys(unknown))
+    out[REMOVED_KEY] = {
+        i: str(op["reason"]) for i, op in edits.items() if op["op"] == "remove" and op.get("reason")
+    }
     published = [i for i in sources if i in set(rendered)]
     if published:
         declared = [*(out.get("context_sources") or []), *published]

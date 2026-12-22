@@ -2223,6 +2223,7 @@ def _plan_fields(raw: Mapping, new_context: str | None) -> dict:
     return {
         "context_plan": raw.get(context_ops.PLAN_KEY) if new_context is not None else None,
         "unknown_line_ids": raw.get(context_ops.UNKNOWN_IDS_KEY) or [],
+        "removed_reasons": raw.get(context_ops.REMOVED_KEY) or {},
         "new_context_fallback": fallback,
     }
 
@@ -2999,6 +3000,8 @@ class _AmendmentJudgment(BaseModel):
     """1.25 B2: the context's lines after the verdict's ``context_ops`` (id, text, sources,
     changed). ``None`` when the verdict sent no ops that applied."""
     unknown_line_ids: list[str] = Field(default_factory=list)
+    removed_reasons: dict[str, str] = Field(default_factory=dict)
+    """1.25 B3: ``{line_id: reason}`` of the verdict's ``remove`` ops."""
     new_context_fallback: bool = False
     """What the engine repaired about the judge's PROTOCOL, not its judgment.
 
@@ -5908,6 +5911,34 @@ def _build_batch_user_message(
         "\n"
         "Judge them. Call `submit_batch_judgment` exactly once."
     )
+
+
+_UNKNOWN_LINE_NOTE = (
+    "Your context_ops name line ids that are not in CONTEXT LINES: {ids}. Resubmit the same "
+    "verdict with those ops corrected to ids listed there, or without them."
+)
+
+
+def _condense_applied(tool_input: object, lines: Sequence[context_ops.Line]) -> dict:
+    """A condense answer with its ``context_ops`` applied to *lines*, so the checks read
+    ``new_context`` and ``context_lineage`` as before."""
+    raw = dict(tool_input) if isinstance(tool_input, dict) else {}
+    out = context_ops.resolve(raw, lines)
+    plan = out.get(context_ops.PLAN_KEY)
+    if plan:
+        texts = [p for p in plan if p["text"].strip()]
+        out["context_lineage"] = [
+            {"line": n, "sources": [i for i in p["rests_on"] if i != context_ops.UNKNOWN]}
+            for n, p in enumerate(texts, start=1)
+        ]
+    elif "context_ops" in out and not out.get(context_ops.FALLBACK_KEY):
+        # no op applied: the context stands as it was
+        out["new_context"] = "\n".join(line.text for line in lines)
+        out["context_lineage"] = [
+            {"line": n, "sources": [i for i in line.rests_on if i != context_ops.UNKNOWN]}
+            for n, line in enumerate((x for x in lines if x.text.strip()), start=1)
+        ]
+    return out
 
 
 def _corrective_turn(previous_response, previous_block, text: str) -> list[dict]:  # noqa: ANN001
@@ -10797,6 +10828,7 @@ class ScopeManager:
         budget: int,
         required_lines: Sequence[str] = (),
         target: int | None = None,
+        context_lines: Sequence[context_ops.Line] | None = None,
     ) -> dict:
         """1.24 slice 2c: the condense call. One request; when the answer is over the budget, ONE
         retry that names the overage and/or the notice lines (*required_lines*) the answer left out.
@@ -10831,14 +10863,19 @@ class ScopeManager:
         }
         response = self._messages_create(**request)
         block = self._extract_tool_use_block(response)
-        answer = dict(block.input) if isinstance(block.input, dict) else {}
+        lines = list(context_lines or [])
+        answer = _condense_applied(block.input, lines)
         note = overage_message(answer, budget, required_lines, target)
+        unknown = answer.get(context_ops.UNKNOWN_IDS_KEY)
+        if unknown:
+            wording = _UNKNOWN_LINE_NOTE.format(ids=", ".join(unknown))
+            note = f"{wording}\n\n{note}" if note else wording
         if note is None:
             return answer
         request["messages"] = [*request["messages"], *_corrective_turn(response, block, note)]
         response = self._messages_create(**request)
         block = self._extract_tool_use_block(response)
-        return dict(block.input) if isinstance(block.input, dict) else {}
+        return _condense_applied(block.input, lines)
 
     def review(self, *, scope_id: str, user_message: str) -> dict:
         """1.24 slice 6: the review pass's one call per scope (``submit_review_findings``). The
@@ -13554,9 +13591,7 @@ class ScopeManager:
                 *_corrective_turn(
                     response,
                     tool_use_block,
-                    "Your context_ops name line ids that are not in CONTEXT LINES: "
-                    f"{', '.join(unknown_lines)}. Resubmit the same verdict with those ops "
-                    "corrected to ids listed there, or without them.",
+                    _UNKNOWN_LINE_NOTE.format(ids=", ".join(unknown_lines)),
                 ),
             ]
             try:
