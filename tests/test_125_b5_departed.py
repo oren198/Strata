@@ -15,8 +15,8 @@ from tests.test_v18_context_exception import (
     _judge,
 )
 
-REPORT = "On 5 October the dock pumps were switched off at 21:10."
-LATER = "So from now on we switch the dock pumps off at 21:10."
+REPORT = "On 5 October the dock pumps were left running through the night."
+LATER = "So from now on we leave the dock pumps running through the night."
 ADMIT_DIRECTIVE = {
     "decision": "accept_as_directive",
     "reasoning": "A rule.",
@@ -30,6 +30,13 @@ def _rows(relation: str, occurrence: str | None = None) -> dict:
     if occurrence is not None:
         row |= {"names_specific_occurrence": True, "occurrence": occurrence}
     return {"rules": [row]}
+
+
+@pytest.fixture(autouse=True)
+def _no_value_comparator(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The 1.17 value comparator declines these directives by itself; here the judge's relation
+    is what is under test."""
+    monkeypatch.setattr("strata.scope_manager._first_inherited_conflict", lambda *_a: None)
 
 
 def test_departed_is_offered() -> None:

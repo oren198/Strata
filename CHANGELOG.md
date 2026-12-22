@@ -35,6 +35,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   unrelated, tightens, loosens, carves an exception). A note that FOLLOWED a rule is no longer
   declined as contrary to it (#262). A loosening or an exception is declined, including for a
   directive, which is no longer kept as context. Published directive items get the same check.
+- A report of one past occasion on which a rule was not followed (`departed`) is kept as
+  context only, with a `Departure from` label; the rule stands. Without the occasion quoted, or
+  proposed as a directive, it is declined. It is never evidence for a later change of the rule.
 - A relation answer that cannot be read now leaves the contribution pending (retry with
   `strata_rejudge`); it is never admitted on a failed or malformed answer.
 - Known limit: a note loosening an operator rule is declined; the operator changes their own

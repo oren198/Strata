@@ -7,12 +7,19 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 #: what the judge is offered, weakest first: with several rules, the later one wins
-RELATIONS: tuple[str, ...] = ("follows", "unrelated", "tightens", "loosens", "carves_exception")
+RELATIONS: tuple[str, ...] = (
+    "follows",
+    "unrelated",
+    "tightens",
+    "departed",
+    "loosens",
+    "carves_exception",
+)
 #: the relations that stop a note from being admitted without the authority to change the rule
 STOPS: frozenset[str] = frozenset({"loosens", "carves_exception"})
 #: the relations a word-list hit flags for the operator
 HELD_RELATIONS: frozenset[str] = frozenset({"follows", "unrelated"})
-#: a one-off departure an older judge reports: admitted with a label, never a licence
+#: a past occasion where a rule was not followed: context with a label, never a licence
 DEPARTED = "departed"
 
 #: the answers an older judge gives, by the field that carried them
@@ -100,7 +107,8 @@ def read(
             if rule_id not in rule_ids or relation not in RELATIONS:
                 return None
             claimed = row.get("names_specific_occurrence") is True
-            occurrence = _verbatim(row.get("occurrence"), content) if claimed else None
+            reports = claimed or relation == DEPARTED  # "departed" is a report by itself
+            occurrence = _verbatim(row.get("occurrence"), content) if reports else None
             touched.append(Touched(rule_id, relation, claimed, occurrence))
         return touched
     if "rules" in answer:
@@ -127,8 +135,7 @@ def read(
 
 def deciding(touched: list[Touched]) -> Touched | None:
     """The strictest of the rules touched."""
-    order = (*RELATIONS[:3], DEPARTED, *RELATIONS[3:])
-    return max(touched, key=lambda t: order.index(t.relation), default=None)
+    return max(touched, key=lambda t: RELATIONS.index(t.relation), default=None)
 
 
 def context_verdict(rule: Touched | None) -> tuple[str, str]:
