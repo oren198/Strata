@@ -5,7 +5,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
-## Unreleased
+## 1.25.0 (2026-12-23)
+
+The judge answers, the engine writes (ADR 0021): line-level context edits with ids and drop rows, a relation classifier in place of the word lists, operator-rule restatement answers, judge-set expiries, and batch conflict splitting. Batching is now opt-in: each queued note is judged on its own by default.
 
 ### Changed
 - **Batching is now opt-in:** `judgment_batch_cap` defaults to 1 (was 5), so each queued note gets its own judge call. Why: batch judgments agree less with single judgments (measured; see the judge limits in REFERENCE). Set `STRATA_JUDGMENT_BATCH_CAP` above 1 to batch again. At the default, 5 queued notes cost about 4.6 times the input tokens of one batch of 5 and take about 26 s instead of about 6 s (estimated). A refresh after an upstream change still judges its notices together. The batch conflict handling below applies when the cap is raised, and wherever a batch still forms (a refresh).
@@ -79,6 +81,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - **The judge changes context line by line (1.25 B2).** A verdict now sends `context_ops` (add, replace, remove, by line id) instead of rewriting the whole context; a line no op names is kept byte for byte, and the only exception is the summary file's own trim: removing the first or last line also removes the blank lines next to it, the new first line's indent and the new last line's trailing spaces (line ids are kept). An unknown line id is asked once, then that op is dropped and noted. A judge that still sends `new_context` is accepted for this release, with a warning and the `new_context_fallback` metric (shown per scope and day by `strata stats memory`); an added line with no known source is stored as unknown (`context_op_no_sources`).
 - **Two batch members editing one context line no longer overwrite each other (1.25 B6, ADR 0021 D6).** When the `replace`/`remove` ops of two members of one batch name the same line (each op's member is the one its `rests_on` names), the earlier member's change is applied with every conflict-free op, and the later member is re-judged alone, once, against the updated context; an op that names that line again is dropped and noted. Both members keep their recorded verdicts, and the re-judge's verdict is noted on the later member's row. When an op on the line names no member (a `remove` usually names none), the whole batch answer is dropped before anything is written and the batch's members are judged one at a time, in arrival order, each against the text the one before left (one extra call per member; a member whose call fails stays pending). Only a refresh that covers several changes at once still keeps such a line unchanged, noted, because it cannot be split. When one member names a line twice, its first op stands and the second is noted. A batch with no conflict makes no extra judge call.
 - A batch member whose only ground for a decline is that it replaces a rule without naming it is first judged alone, once; if the single judgment finds the same, it is declined with the usual resubmit text.
+- A retire the operator approved carries `operator-approved` provenance, so restoring it is the operator's.
 
 ### Added
 - **Context lines have ids (1.25 B1).** Each line of a scope's context is recorded with a stable id and the notes it rests on (`["unknown"]` when not known; migration 0041, `context_lines`), kept for the newest `delta_history_versions` versions. A store from before is seeded on first use. A note's `in_summary` is now decided from these rows: it is null only for a note that a line of unknown sources could rest on.
@@ -87,15 +90,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - **Delta reads.** `strata_read_perspective(since_version=N)` returns only what changed in the scope's own layer since summary version N (`delta: true`, `delta_layers: ["self"]`, `base_version`, `version`, and a `summary_delta` of directives added / changed / retired and context lines added / removed). Ancestor and publication layers and the pending items come back in full. An unknown, future or too-old N, or a session's first read, returns the full view with `delta: false` and a reason. Versions are kept in the record DB (migration 0039, `summary_snapshots`), `[memory] delta_history_versions` (default 20, minimum 1). Without `since_version` nothing changes.
 - **Held restore requests.** Under `supervised` / `manual` automation a scope session's restore now waits for the operator (`held: true`, a request id) instead of being refused; approve, reject and lapse go through the review list (migration 0040, `restore_requests`). `RestoreNeedsOperator` is deprecated: importable, no longer raised.
 - A mistyped `fleet.yaml` `automation` value raises an `automation_invalid` alert, not only a log warning.
-
 - **Directive drops** (1.25 B3, ADR 0021 D3, directive half). Every summary write records one `directive_drops` row (migration 0042) for each directive that left the summary: the version where it is first absent, the path (`retire`, `supersede`, `fulfils`, `lapse`, `operator`, or `unexplained` when no act explains it) and the act's cause id. The review pass's `lost_rule` finding adds `unexplained_drop_ids`, and a directive's note status reads `dropped_at` / `dropped_by` from these rows. Verdicts, summaries and tool signatures are unchanged.
 
-### Changed
-- A retire the operator approved carries `operator-approved` provenance, so restoring it is the operator's.
-
 ### Fixed
-
-- Batch and single judgments now apply the same rules to each note, and the recorded decision says what was stored.
+- The check added in 1.22.0 that stops a hearsay note from being stored as a rule did not cover notes judged in a batch. Fixed in 1.25.0; upgrading is recommended.
+- The recorded decision says what was stored.
 - `strata stats memory` read `fleet.yaml` a second time; it now uses the fleet the caller loaded.
 
 ## 1.24.1 (2026-12-20)
