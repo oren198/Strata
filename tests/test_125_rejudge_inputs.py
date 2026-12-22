@@ -186,7 +186,7 @@ def test_the_owned_conflict_rejudge_differs_only_by_what_is_not_written_yet(tmp_
     changed = [
         line
         for line in _diff(normal, rejudge).split("\n")
-        if line[:1] in "+-" and line[:3] not in ("---", "+++")
+        if line.startswith(("+", "-")) and not line.startswith(("---", "+++"))
     ]
     # the only differences: the re-judge runs before the batch is written, so the summary still
     # carries the old version number and the earlier member is not yet shown as judged
