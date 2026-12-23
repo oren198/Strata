@@ -190,6 +190,7 @@ def _spawn(
                     scope_manager=manager,
                     summary_max_words=500,
                     acted_on=acted_on,
+                    batch_cap=5,  # batching is opt-in
                 )
         except Exception as exc:  # noqa: BLE001 — surfaced to the test
             errors.append(exc)

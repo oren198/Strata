@@ -91,8 +91,8 @@ def test_append_lock_is_not_the_summary_lock() -> None:
 
 
 def test_batch_cap_default_matches_the_setting() -> None:
-    """The named constant and the setting agree on the ADR's default of 5."""
-    assert BATCH_CAP == 5
+    """The named constant and the setting agree on the default of 1: batching is opt-in."""
+    assert BATCH_CAP == 1
     assert Settings().judgment_batch_cap == BATCH_CAP
 
 
@@ -149,7 +149,7 @@ def test_first_caller_drains_and_the_second_parks_until_settled() -> None:
     thread = threading.Thread(target=waiter)
     thread.start()
 
-    batch = queue.take_batch(BATCH_CAP)
+    batch = queue.take_batch(5)
     queue.settle_batch(batch, {"c_1": "verdict one", "c_2": "verdict two"})
     queue.release_drain()
 

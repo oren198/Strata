@@ -8,6 +8,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Changed
+- **Batching is now opt-in:** `judgment_batch_cap` defaults to 1 (was 5), so each queued note gets its own judge call. Why: batch judgments agree less with single judgments (measured; see the judge limits in REFERENCE). Set `STRATA_JUDGMENT_BATCH_CAP` above 1 to batch again. At the default, 5 queued notes cost about 4.6 times the input tokens of one batch of 5 and take about 26 s instead of about 6 s (estimated). A refresh after an upstream change still judges its notices together. The batch conflict handling below applies when the cap is raised, and wherever a batch still forms (a refresh).
 - The relation re-check keeps the classification you proposed: a proposed directive it rescues is
   a directive, never silently context.
 - The relation re-check no longer overturns a decline on the answer "refines", which admitted
