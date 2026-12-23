@@ -252,9 +252,9 @@ class Settings(BaseSettings):
     session_idle_window_seconds: int = Field(default=DEFAULT_SESSION_IDLE_WINDOW_SECONDS, ge=1)
     # ADR 0011 D3: how many queued contributions one judgment call may carry.
     # A cap keeps the prompt bounded and keeps a failed call from stranding
-    # more than a cap's worth of contributions at once. 1 disables coalescing
-    # — every contribution is judged on its own, as before this ADR.
-    judgment_batch_cap: int = Field(default=5, ge=1)
+    # more than a cap's worth of contributions at once. The default of 1 judges
+    # every contribution on its own; raising it opts into coalescing.
+    judgment_batch_cap: int = Field(default=1, ge=1)
     # #246: unset means no daily cap. A non-integer or a negative value is
     # off, not zero — zero would refuse every judge call.
     judge_daily_token_cap: int | None = Field(default=None)
