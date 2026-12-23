@@ -12,6 +12,8 @@ from strata.app import JudgeUnavailable, run_contribution
 from tests.test_v124_2a_truncation import cut
 from tests.v124_s6_support import ArchWorld, _answer, _run, write_config
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 
 def _world(tmp_path: Path, judge: str) -> ArchWorld:
     w = ArchWorld(tmp_path / "w")

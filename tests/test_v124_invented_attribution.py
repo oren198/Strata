@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.judge_usage import call_kind_from_request
 from strata.scope_manager import (
     INVENTED_ATTRIBUTION_NOTE,
@@ -36,6 +38,8 @@ from tests.test_v19_138_attribution import (
     _judge,
     _judge_calls,
 )
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 TAG_PARENT = "g_exec"
 MENTION = "We reviewed the cafeteria numbers for March and saw no anomalies."
@@ -154,13 +158,12 @@ def test_7_a_second_answer_with_an_ungiven_according_to_gets_the_existing_handli
     assert len(_judge_calls(client)) == 3  # 1j re-ask, then the 1b according-to re-ask
 
 
-def test_8_1i_then_1j_on_one_item_is_at_most_three_calls():
+def test_8_the_cited_admit_and_the_1j_reask_on_one_item_are_at_most_two_calls():
     cited = f"Releases are tagged before they are published, per operator directive {TAG.id}."
-    first = _decline(ungiven_operator_reason([TAG.id]))  # 1i re-asks
-    second = _accept(f"Existing context. {cited} Also per operator directive {OTHER.id}.")  # 1j
-    third = _accept(f"Existing context. {cited}")
+    first = _accept(f"Existing context. {cited} Also per operator directive {OTHER.id}.")  # 1j
+    second = _decline(ungiven_operator_reason([TAG.id]))  # the engine admits, with no ask
     client = MagicMock()
-    client.messages.create.side_effect = [_fake_response(x) for x in (first, second, third)]
+    client.messages.create.side_effect = [_fake_response(x) for x in (first, second)]
     judgment = ScopeManager(client=client).judge(
         scope=SCOPE,
         stratum=STRATUM,
@@ -172,12 +175,12 @@ def test_8_1i_then_1j_on_one_item_is_at_most_three_calls():
         operator_memory=[("g_exec", [TAG, OTHER])],
     )
     calls = _judge_calls(client)
-    assert len(calls) == 3
-    assert [call_kind_from_request(c.kwargs) for c in calls][1:] == [
-        "cited_decline_reask",
-        "invented_attribution_reask",
-    ]
-    assert judgment.decision == "accept_as_context" and OTHER.id not in judgment.new_context
+    assert len(calls) == 2
+    assert call_kind_from_request(calls[1].kwargs) == "invented_attribution_reask"
+    assert judgment.decision == "accept_as_context"
+    assert cited in judgment.new_summary.context
+    assert OTHER.id not in judgment.new_summary.context
+    assert any(n.startswith("admitted by the engine") for n in judgment.protocol_notes)
 
 
 def test_9_the_constants_are_pinned_literally():

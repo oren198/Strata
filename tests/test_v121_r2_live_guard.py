@@ -22,6 +22,8 @@ from strata.summary_store import EndCondition
 from tests import test_v18_243_publication_exception as t243
 from tests.test_scope_manager import _fake_response
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 world = t243.world
 
 CONDITION = "the audit closes"

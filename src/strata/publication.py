@@ -96,6 +96,7 @@ from typing import TYPE_CHECKING, Literal
 
 import yaml
 
+from strata import list_hit
 from strata.change_events import CLAIM_CORRECTED, emit_restore_notice, new_change_id
 from strata.change_events import emit as emit_change_event
 from strata.locks import scope_lock
@@ -588,10 +589,26 @@ def _exception_check_dict(check) -> dict | None:  # noqa: ANN001
 
 def _relation_rows(check) -> list[dict]:  # noqa: ANN001
     """The #243 check's relation re-ask outcome as ``relation_calls`` input (none when the
-    check ran no re-ask: no inherited directive, a directive item, or a refusal without one)."""
+    check ran no re-ask: no inherited directive, or a refusal without one)."""
     if check is None or not check.inherited_relation:
         return []
-    return [{**check.inherited_relation, **(check.relation_extras or {}), "call": "context"}]
+    return [
+        {**check.inherited_relation, **(check.relation_extras or {}), "call": check.relation_call}
+    ]
+
+
+def _flag_list_hit(record_store, scope_id: str, item_id: str, check, manager) -> None:  # noqa: ANN001
+    """A published item a word list flagged: publications have no held queue, so it is flagged
+    and alerted at every level."""
+    if check is not None and check.decision == "accept":
+        list_hit.flag(
+            record_store,
+            scope_id,
+            item_id,
+            (check.inherited_relation,),
+            held=False,
+            config_path=getattr(manager, "config_path", None),
+        )
 
 
 def _origin_label(
@@ -923,6 +940,8 @@ def propose_publish(
             reasoning=judgment.reasoning,
             relations=_relation_rows(exception_check),
         )
+        if judgment.decision == "accept":
+            _flag_list_hit(record_store, scope_id, act.id, exception_check, scope_manager)
 
         artifact_updated = False
         if judgment.decision == "accept":
@@ -1696,6 +1715,8 @@ def propose_restore(
             reasoning=judgment.reasoning,
             relations=_relation_rows(exception_check),
         )
+        if judgment.decision == "accept":
+            _flag_list_hit(record_store, scope_id, act.id, exception_check, scope_manager)
 
         artifact_updated = False
         if judgment.decision == "accept":
@@ -3376,6 +3397,7 @@ def bootstrap_publication(
                 reasoning=item_reasoning,
                 relations=_relation_rows(boot_check),
             )
+            _flag_list_hit(record_store, scope_id, act.id, boot_check, scope_manager)
             recorded.append(
                 PublishedItem(
                     id=act.id,

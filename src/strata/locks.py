@@ -255,8 +255,8 @@ _scope_queues_guard = threading.Lock()
 #: The engine default behind :attr:`strata.settings.Settings.judgment_batch_cap`
 #: — a cap keeps the prompt bounded and keeps a failed call from stranding
 #: more than a cap's worth of contributions, each of which still gets its own
-#: judgment-attempt row.
-BATCH_CAP = 5
+#: judgment-attempt row. The default of 1 makes batching opt-in.
+BATCH_CAP = 1
 
 #: How long a parked caller waits for its own verdict before giving up, in
 #: seconds. Generous by design: a waiter may sit behind an in-flight judgment

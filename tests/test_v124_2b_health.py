@@ -12,6 +12,8 @@ from strata.app import JudgeUnavailable
 
 from .v124_2b_support import OutcomeWorld, answer, resp, text
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 
 def _no_condense(tmp_path):  # noqa: ANN001, ANN202
     """The verdict-path guard is what these tests exercise: switch condense-first off."""

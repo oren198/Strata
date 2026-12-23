@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from strata.record_store import RecentContribution
@@ -43,6 +44,8 @@ from tests.test_scope_manager import (
     _judge_batch,
     _make_manager,
 )
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 _PUBLISHING = "Publishing because the rule is ready for outside readers."
 

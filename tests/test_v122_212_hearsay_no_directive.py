@@ -10,12 +10,16 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.record_store import Contribution, ContributorRef
 from strata.scope_manager import ScopeManager
 from strata.summary_store import Directive, ScopeSummary
 
 from .test_scope_manager import _fake_response
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
 
 STRATUM = Stratum(id="L1", name="function", ordinal=1)
 SCOPE = Scope(id="g_212self", name="212-self", stratum_id="L1")

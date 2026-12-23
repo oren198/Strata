@@ -419,7 +419,9 @@ def _finding(kind: str, scope_id: str | None, item_ids: list[str], reason: str) 
 
 def lost_rules(store: Any, fleet: Any, summary_store: Any) -> list[dict[str, Any]]:  # noqa: ANN401
     """Every admitted directive is in its scope's summary, or has a retirement, supersede, lapse or
-    restore row (or never took effect: held, or an admit that stored nothing)."""
+    restore row (or never took effect: held, or an admit that stored nothing). A finding whose
+    directives left with an ``unexplained`` directive_drops row names those rows under
+    ``unexplained_drop_ids`` (1.25 B3)."""
     conn = store._conn  # noqa: SLF001
     out = []
     rows = conn.execute(
@@ -429,6 +431,7 @@ def lost_rules(store: Any, fleet: Any, summary_store: Any) -> list[dict[str, Any
         "AND (j.disposition IS NULL OR j.disposition = 'approved') "
         "AND NOT EXISTS (SELECT 1 FROM retirements r WHERE r.directive_id = c.id) "
         "AND NOT EXISTS (SELECT 1 FROM contributions s WHERE s.supersedes = c.id) "
+        "AND NOT EXISTS (SELECT 1 FROM contribution_supersedes x WHERE x.superseded_id = c.id) "
         "AND NOT EXISTS (SELECT 1 FROM pending_notices p WHERE p.contribution_id = c.id "
         "                AND p.kind = 'not_stored') "
         "ORDER BY c.rowid"
@@ -450,9 +453,28 @@ def lost_rules(store: Any, fleet: Any, summary_store: Any) -> list[dict[str, Any
         )
         finding = _finding("lost_rule", scope_id, ids, reason)
         finding["count"] = len(ids)
+        # 1.25 B3: the write that lost it left an unexplained directive_drops row; name it
+        unexplained = _unexplained_drop_ids(conn, scope_id, ids)
+        if unexplained:
+            finding["unexplained_drop_ids"] = unexplained
         if len(ids) > 1:
             finding["reason"] = f"{reason} ({len(ids)} identical rows)"
         out.append(finding)
+    return out
+
+
+def _unexplained_drop_ids(conn: Any, scope_id: str, directive_ids: list[str]) -> list[str]:  # noqa: ANN401
+    """The newest ``unexplained`` directive_drops row id of each of *directive_ids* that has one
+    in *scope_id* (migration 0042), in the order of *directive_ids*."""
+    out = []
+    for directive_id in directive_ids:
+        row = conn.execute(
+            "SELECT id FROM directive_drops WHERE scope_id = ? AND directive_id = ? "
+            "AND path = 'unexplained' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (scope_id, directive_id),
+        ).fetchone()
+        if row is not None:
+            out.append(row[0])
     return out
 
 
@@ -882,6 +904,23 @@ def _add_report(
             json.dumps(payload) if payload is not None else None,
         ),
     )
+
+
+def add_operator_report(
+    store: Any,  # noqa: ANN401
+    pass_id: str,
+    kind: str,
+    item_ids: list[str],
+    scope_id: str,
+    reason: str,
+) -> None:
+    """One open item in the operator's review reports, filed outside a pass."""
+    conn = store._conn  # noqa: SLF001
+    with conn:
+        _add_report(
+            conn, pass_id, "operator", kind, item_ids,
+            finding_scope=scope_id, reason=reason, payload=None,
+        )  # fmt: skip
 
 
 def _file(store: Any, pass_id: str, findings: list[dict[str, Any]]) -> None:  # noqa: ANN401

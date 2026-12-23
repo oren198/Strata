@@ -38,6 +38,8 @@ from tests.test_scope_manager import (
     _judge_batch,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 RETENTION = "Customer records stored in ledger-svc are held for a maximum of 14 days."
 DEPLOY = "Each production rollout of ledger-svc requires two reviewer sign-offs before merging."
 TESTS = "The whole regression suite passes before any build of ledger-svc ships."

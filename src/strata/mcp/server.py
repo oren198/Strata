@@ -86,10 +86,12 @@ from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
 from strata.locks import configure_lock_dir
 from strata.migrator import run_migrations
+from strata.note_status import admitted_not_in_summary_ids, note_status
 from strata.operator import read_operator_layer
 from strata.perspective import (
     change_event_dict,
     compose_perspective,
+    delta_view,
     perspective_changed_since,
     perspective_watermark,
 )
@@ -189,6 +191,10 @@ def _init_stores() -> None:
     configure_lock_dir(Path(_db_path).parent / ".locks")
     _record_store = RecordStore(_db_path)
     _summary_store = SummaryStore(_summaries_dir)
+    # 1.25 A2: each summary write also keeps its rendered text in the record DB, for delta reads.
+    _summary_store.attach_snapshots(_record_store.snapshot_sink(None))
+    # 1.25 B3: and the ids of the directives it dropped, for a directive_drops row each.
+    _summary_store.attach_directive_drops(_record_store.directive_drop_sink())
     _session_store = SessionStateStore(_sessions_dir)
     _publish_connect_seam_problem()
 
@@ -2593,8 +2599,9 @@ async def strata_contribute(
             non-binding knowledge.
         subject: Optional short label for this contribution (e.g.
             ``rpc-protocol``), used for supersession matching.
-        supersedes: Optional ID of a prior directive this contribution
-            replaces (supersession pattern).
+        supersedes: Optional ID of a prior directive this contribution replaces (one id,
+            or several separated by commas). Name each
+            rule replaced (supersession pattern).
         acted_on: Optional ID of a prior contribution this one reports the
             OUTCOME of acting on (ADR 0017 P1) — "I acted on that item, and
             here is what happened." It counts as an outcome only if the
@@ -2981,6 +2988,11 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
     readers the retirement told get a ``directive_restored`` notice. This tool takes no scope
     and no actor: both come from the session binding.
 
+    Under ``supervised`` / ``manual`` automation (or ``human_review``) the restore WAITS for the
+    operator: the answer is ``restored: false``, ``held: true`` and a ``request_id``, and the
+    directive stays retired until it is approved. A directive the operator retired, or whose
+    retire the operator approved, is refused: only the operator restores it.
+
     Args:
         directive_id: The id of the retired directive.
         reason: Why it is restored.
@@ -3010,6 +3022,19 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
         )
     except (RestoreNotAuthority, RestoreNeedsOperator, RestoreRefused, ValueError) as exc:
         raise RuntimeError(str(exc)) from exc
+    if getattr(done, "held", False):
+        return {
+            "directive_id": done.directive_id,
+            "scope_id": done.scope_id,
+            "restored": False,
+            "held": True,
+            "request_id": done.request_id,
+            "message": (
+                f"Under {done.level} a restore waits for the operator: request {done.request_id} "
+                f"{'is already waiting' if done.already_waiting else 'is filed'}. "
+                f"{done.directive_id} stays retired until it is approved."
+            ),
+        }
     return {
         "directive_id": done.directive_id,
         "scope_id": done.scope_id,
@@ -3647,9 +3672,57 @@ async def strata_read_scope_summary(scope_id: str | None = None) -> dict:
 # ---------------------------------------------------------------------------
 
 
+#: 1.25 A2: the (session, scope) pairs this process has served a FULL perspective to. A delta is
+#: only offered to a session that already holds one: the session-start read is always full.
+_FULL_READ_SERVED: set[tuple[str, str]] = set()
+
+
+def _delta_or_full(full: dict, scope_id: str, since_version: int | None) -> dict:
+    """Serve *full* as asked: untouched without ``since_version``; a delta when the session holds a
+    full view and a snapshot of that version exists; else the full view with ``delta: false``."""
+    key = (_AGENT_SESSION_ID, scope_id)
+    if since_version is None:
+        _FULL_READ_SERVED.add(key)
+        return full
+    if key not in _FULL_READ_SERVED:
+        _FULL_READ_SERVED.add(key)
+        return {
+            **full,
+            "delta": False,
+            "delta_reason": "the first read of a session is always the full view",
+        }
+    served = delta_view(
+        full,
+        scope_id=scope_id,
+        since_version=since_version,
+        snapshot=_record_store.get_summary_snapshot,
+    )
+    if served.get("delta"):
+        # Metrics only: how often a delta was served. Never read to decide what to send.
+        try:
+            _record_store.record_metric_events(
+                [
+                    _metrics.MetricEvent(
+                        _metrics.DELTA_READ_SERVED,
+                        scope_id=scope_id,
+                        session_id=_AGENT_SESSION_ID,
+                        detail={"base_version": since_version, "version": served["version"]},
+                    )
+                ],
+                retention_days=_memory_settings.read(
+                    _memory_settings.project_config_path(), _memory_settings.METRICS_RETENTION_DAYS
+                ),
+            )
+        except Exception:  # noqa: BLE001 — a metric never changes a read
+            _logger.warning("delta_read_served not recorded", exc_info=True)
+    return served
+
+
 @mcp.tool()
 @_with_read_signal
-async def strata_read_perspective(scope_id: str | None = None) -> dict:
+async def strata_read_perspective(
+    scope_id: str | None = None, since_version: int | None = None
+) -> dict:
     """Return this agent's perspective on the fleet's long-term memory.
 
     A perspective is a composed, provenance-preserving view of: the scope's
@@ -3693,6 +3766,17 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
             scope or one of its inter-stratum ancestors — this is the
             perspective *target*, which stays chain-only: you compose a
             perspective for your own chain, not for a peer's.
+        since_version: Optional (1.25). The scope's summary version you already hold. When
+            given, the answer carries ``delta: true``, ``delta_layers: ["self"]``,
+            ``base_version`` and ``version``, and the SELF layer holds a ``summary_delta``
+            (directives added / changed / retired by id, a stored change only; context lines
+            added / removed; ``annotations``: the current conflict text of own directives, always
+            in full) in
+            place of ``summary``. The ancestor and publication layers, ``input_changes`` and
+            the other blocks come back in full, as today. When no delta can be answered (an
+            unknown, future or too-old version, or this session has not yet read a full view)
+            the full view comes back with ``delta: false`` and ``delta_reason``. Omitted: the
+            full view, exactly as before.
 
     Before composing, this brings the scope up to date: any pending input
     change — an upstream publication withdrawn, amended or added to, an
@@ -3863,7 +3947,7 @@ async def strata_read_perspective(scope_id: str | None = None) -> dict:
         reports = _review_pass.reports_block(_record_store, scope_id, deliver=True)
         if reports is not None:
             result = {**result, "review_reports": reports}
-    return result
+    return _delta_or_full(result, scope_id, since_version)
 
 
 # ---------------------------------------------------------------------------
@@ -3930,6 +4014,7 @@ async def strata_read_scope_record(
     scope_id: str | None = None,
     limit: int | None = None,
     before_id: str | None = None,
+    admitted_not_in_summary: bool = False,
 ) -> dict:
     """Return one page of a scope's immutable contribution record (forensic view).
 
@@ -3980,6 +4065,13 @@ async def strata_read_scope_record(
             stable under concurrent contributions: the cursor anchors on a
             contribution, so a contribution appended mid-walk lands above the
             walk and can neither shift nor repeat a row already returned.
+        admitted_not_in_summary: When true, page only the admitted
+            contributions that are no longer in the scope's current summary
+            (their ``in_summary`` is false in strata_read_contribution), with
+            the same keys and cursor; ``page.total`` then counts them. A
+            context note whose membership the engine cannot say (no lineage
+            stored for the current context text) is not listed. Default false:
+            the whole record, as before.
 
     Returns:
         ``contributions``, ``judgments``, ``judgment_attempts``, and
@@ -4012,11 +4104,19 @@ async def strata_read_scope_record(
         scope_id = _AGENT_SCOPE
     _check_entitled(fleet, _AGENT_SCOPE, scope_id)
 
+    only_ids = (
+        admitted_not_in_summary_ids(
+            scope_id, record_store=_record_store, summary_store=_summary_store
+        )
+        if admitted_not_in_summary
+        else None
+    )
     try:
         page = _record_store.page_record(
             scope_id=scope_id,
             limit=limit if limit is not None else _settings.record_page_size,
             before_id=before_id,
+            only_ids=only_ids,
         )
     except ValueError as exc:
         raise RuntimeError(f"Invalid record page: {exc}") from exc
@@ -4100,6 +4200,18 @@ async def strata_read_contribution(contribution_id: str) -> dict:
         (the overwhelming majority) — derived at read time from ``raised_from``,
         never a stored field on this contribution itself.
 
+        For an ADMITTED contribution only (``state.accepted``), four more keys
+        (1.25): ``admitted_at`` (the judgment's ``created_at``); ``in_summary``
+        (does the CURRENT summary rest on it: a context note from the lineage
+        the engine stored for exactly the current context text, a directive
+        from its id among the summary's directives; ``null`` when no lineage
+        is stored for that text, never guessed from the words); and
+        ``dropped_at`` / ``dropped_by`` (when it left and the id of the row
+        that records it: a ``condensation_drops`` row for a context note, a
+        retirement row for a directive; ``null`` while it is in the summary,
+        while ``in_summary`` is ``null``, and when no row records it). A
+        declined, pending, held or rejected contribution gets none of them.
+
     Raises:
         RuntimeError: If the contribution is unknown, or its scope is outside
             this agent's entitled (chain-only) surface.
@@ -4141,6 +4253,17 @@ async def strata_read_contribution(contribution_id: str) -> dict:
     )
     if relation:
         payload["relation"] = relation
+    # 1.25 A1: an admitted note says whether the current summary still rests on it.
+    status = note_status(
+        contribution_id,
+        entry.contribution.scope_id,
+        entry.state,
+        entry.judgment,
+        record_store=_record_store,
+        summary_store=_summary_store,
+    )
+    if status is not None:
+        payload.update(status)
     return _attach_nudge(payload)
 
 

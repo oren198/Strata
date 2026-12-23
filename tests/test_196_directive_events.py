@@ -35,6 +35,8 @@ from strata.scope_manager import (
 )
 from strata.summary_store import Directive, ScopeSummary, SummaryStore
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 OLD_A = "c_old_a"
 OLD_B = "c_old_b"
 NEW = "c_new"

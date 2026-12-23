@@ -994,6 +994,8 @@ def _submit_judged_contribution(
     )
     with RecordStore(paths.db_path) as record_store:
         summary_store = SummaryStore(paths.summaries_dir)
+        summary_store.attach_snapshots(record_store.snapshot_sink(None))  # 1.25 A2
+        summary_store.attach_directive_drops(record_store.directive_drop_sink())  # 1.25 B3
         outcome = run_contribution(
             scope=scope,
             stratum=stratum,

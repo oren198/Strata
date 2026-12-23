@@ -210,11 +210,12 @@ def test_a_held_supersede_whose_target_is_gone_is_refused_with_the_reason(world:
     assert world.store.get_judgment(outcome.contribution_id).disposition == "held"  # still held
 
 
-def test_a_held_append_that_now_conflicts_with_a_newly_inherited_directive_is_refused(
+def test_a_held_append_that_a_word_list_matches_against_a_new_rule_is_approved_with_a_warning(
     tmp_path: Path,
 ) -> None:
     """g_web is the review scope. When the proposal was judged, g_org held no directive; by
-    approval time g_org binds a rule the proposal contradicts (Concept 5: even in person)."""
+    approval time g_org binds a rule a word list matches the proposal against. The approval is
+    the operator's act: it goes through, warns, and raises an alert (1.25 B5)."""
     w = World(tmp_path, {"g_web": 1})
     try:
         w.summaries.write("g_org", w.summaries.read("g_org").model_copy(update={"directives": []}))
@@ -238,11 +239,15 @@ def test_a_held_append_that_now_conflicts_with_a_newly_inherited_directive_is_re
                 }
             ),
         )
-        with _judge_must_not_run(), pytest.raises(_review().ReviewRefusal, match="c_suite"):
-            _review().approve(outcome.contribution_id, operator="oren", **w.kw())
-        web = w.summaries.read("g_web")
-        assert web is None or web.directives == []
-        assert w.store.get_judgment(outcome.contribution_id).disposition == "held"
+        with _judge_must_not_run():
+            act = _review().approve(outcome.contribution_id, operator="oren", **w.kw())
+        assert act.action == "approve"
+        assert "warning: a word list matched" in act.reason and "c_suite" in act.reason
+        assert w.store.get_judgment(outcome.contribution_id).disposition == "approved"
+        (alert,) = w.store._conn.execute(
+            "SELECT scope_id, detail_json FROM alerts WHERE trigger = 'list_hit'"
+        ).fetchall()
+        assert alert[0] == "g_web" and outcome.contribution_id in alert[1]
     finally:
         w.close()
 

@@ -14,6 +14,8 @@ from tests import test_v18_243_publication_exception as t243
 from .lost_directive_world import contributor
 from .v124_2c_support import CondenseWorld, condensed, resp, text, verdict
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 world = t243.world
 
 NOTE = "On 2027-04-14 the two-approval ledger rule gave way to the release checklist."

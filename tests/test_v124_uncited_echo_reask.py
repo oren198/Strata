@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.judge_usage import call_kind_from_request
 from strata.scope_manager import (
     SOURCE_NOTE_DECLINED,
@@ -41,11 +43,13 @@ from tests.test_v19_138_attribution import (
     _two_context_verdicts,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 REASON = ungiven_operator_reason([TAG.id])
 
 #: The re-ask a CITED contribution gets, captured from b9d5876: it must not change by a byte.
-CAPTURED_CITED_ENGINE_MATCH = "\nYour amendment may echo operator directive(s) op_tag001, but no text your amendment sends to the summary carries the attribution 'per operator directive <id>'. RULE 2: when admitted material echoes the substance of an operator directive, the attribution phrase is PART of the echoed text and must appear in text you author — a `publish`ed directive's content or `new_context`; reasoning is never composed into any perspective. Call submit_judgment again with the SAME decision: if the admitted material echoes the operator directive, rewrite the amendment so the attribution phrase appears in the authored text (an `append` whose bytes lack the attribution becomes a `publish` with the attribution written in); if it genuinely does not echo the operator directive, return the same amendment unchanged. The engine matched the admitted text to operator directive op_tag001 on its subject; if it does not echo that directive, return the same amendment unchanged."  # noqa: E501
-CAPTURED_CITED_REASONING = "\nYour reasoning cites operator directive(s) op_tag001, but no text your amendment sends to the summary carries the attribution 'per operator directive <id>'. RULE 2: when admitted material echoes the substance of an operator directive, the attribution phrase is PART of the echoed text and must appear in text you author — a `publish`ed directive's content or `new_context`; reasoning is never composed into any perspective. Call submit_judgment again with the SAME decision: if the admitted material echoes the operator directive, rewrite the amendment so the attribution phrase appears in the authored text (an `append` whose bytes lack the attribution becomes a `publish` with the attribution written in); if it genuinely does not echo the operator directive, return the same amendment unchanged."  # noqa: E501
+CAPTURED_CITED_ENGINE_MATCH = "\nYour amendment may echo operator directive(s) op_tag001, but no text your amendment sends to the summary carries the attribution 'per operator directive <id>'. RULE 2: when admitted material echoes the substance of an operator directive, the attribution phrase is PART of the echoed text and must appear in text you author — a `publish`ed directive's content or a context line; reasoning is never composed into any perspective. Call submit_judgment again with the SAME decision: if the admitted material echoes the operator directive, rewrite the amendment so the attribution phrase appears in the authored text (an `append` whose bytes lack the attribution becomes a `publish` with the attribution written in); if it genuinely does not echo the operator directive, return the same amendment unchanged. The engine matched the admitted text to operator directive op_tag001 on its subject; if it does not echo that directive, return the same amendment unchanged."  # noqa: E501
+CAPTURED_CITED_REASONING = "\nYour reasoning cites operator directive(s) op_tag001, but no text your amendment sends to the summary carries the attribution 'per operator directive <id>'. RULE 2: when admitted material echoes the substance of an operator directive, the attribution phrase is PART of the echoed text and must appear in text you author — a `publish`ed directive's content or a context line; reasoning is never composed into any perspective. Call submit_judgment again with the SAME decision: if the admitted material echoes the operator directive, rewrite the amendment so the attribution phrase appears in the authored text (an `append` whose bytes lack the attribution becomes a `publish` with the attribution written in); if it genuinely does not echo the operator directive, return the same amendment unchanged."  # noqa: E501
 
 
 def _decline(reason: str) -> dict:
@@ -240,7 +244,7 @@ def test_with_two_uncited_ids_the_reask_gives_the_one_combined_reason_and_copyin
     assert _mine(judgment) == [SOURCE_NOTE_DECLINED + f"{TAG.id}, {SECOND.id}"]
 
 
-def test_a_decline_another_check_wrote_keeps_its_own_reason_over_the_d14_decline():
+def test_a_decline_another_check_wrote_keeps_its_own_reason_over_the_d14_decline(relation_stub):
     # the o1 shape: an uncited echo that also contradicts the operator rule it echoes. The
     # inherited-conflict decline is written after the re-ask and must not be replaced.
     rule = OperatorItem(
@@ -250,6 +254,7 @@ def test_a_decline_another_check_wrote_keeps_its_own_reason_over_the_d14_decline
         subject="two-person-review",
         created_at="2026-01-01T00:00:00+00:00",
     )
+    relation_stub[rule.id] = "carves_exception"  # this test's point is that decline
     text = (
         "We're moving to single-reviewer approval for deploy-tooling changes to speed up "
         "iteration -- two-person review is no longer required."

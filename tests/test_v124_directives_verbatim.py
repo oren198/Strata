@@ -27,6 +27,8 @@ from .test_scope_manager import (
     _fake_response,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 REWORDED = "Every release stays backward compatible and is tested against the last version."
 
 

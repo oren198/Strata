@@ -136,7 +136,7 @@ def read(config_path: Path | None, spec: SettingSpec) -> Any:  # noqa: ANN401
     value = section[spec.name]
     if _valid(spec, value):
         return value
-    limits = ""
+    limits = " (true or false)" if spec.kind == "bool" else ""
     if spec.choices is not None:
         limits += " (one of " + ", ".join(spec.choices) + ")"
     if spec.minimum is not None:
@@ -179,6 +179,10 @@ CANDIDATE_DISUSE_DAYS_SETTING = register(
 )
 DATE_NEAR_DAYS_SETTING = register(SettingSpec("date_near_days", "forgetting", 7, "int", minimum=0))
 ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int", minimum=0))
+#: The share of an operator rule's content words at which an uncited note is a near copy of it.
+NEAR_COPY_THRESHOLD = register(
+    SettingSpec("near_copy_threshold", "judge", 0.8, "float", minimum=0.1, maximum=1.0)
+)
 
 
 # -- the 1.24.0 settings (slice 3): the pending list --------------------------------------------
@@ -194,6 +198,9 @@ PENDING_ESCALATE_DAYS = register(
 
 # -- the 1.24.0 settings (slice 2a): judge output truncation and the context-loss guard ----------
 
+DELTA_HISTORY_VERSIONS = register(
+    SettingSpec("delta_history_versions", "memory", 20, "int", minimum=1)
+)
 JUDGE_MAX_TOKENS = register(SettingSpec("judge_max_tokens", "judge", 4096, "int", minimum=256))
 JUDGE_RETRY_MAX_TOKENS = register(
     SettingSpec("judge_retry_max_tokens", "judge", 8192, "int", minimum=0)
@@ -302,6 +309,7 @@ REVIEW_PASS_STUCK_AFTER_MINUTES = register(
     SettingSpec("stuck_after_minutes", "review_pass", 10, "int", minimum=1)
 )
 ALERT_REVIEW_FINDINGS = register(SettingSpec("alert_review_findings", "alerts", True, "bool"))
+ALERT_LIST_HIT = register(SettingSpec("alert_list_hit", "alerts", True, "bool"))
 
 # -- slice 5: the digest ----------------------------------------------------------------------
 

@@ -17,7 +17,7 @@ def _tables(db: str) -> set[str]:
 
 def test_0037_applies_on_a_fresh_store_and_twice_is_a_no_op(tmp_path: Path) -> None:
     db = str(tmp_path / "fresh.db")
-    assert run_migrations(db)[-1] == "0038_review_pass.sql"
+    assert run_migrations(db)[-1] == "0044_contribution_supersedes.sql"
     assert {"alerts", "alert_eval_state"} <= _tables(db)
     assert run_migrations(db) == []
 
@@ -37,7 +37,16 @@ def test_0037_adds_the_tables_over_a_0036_store_and_keeps_its_rows(tmp_path: Pat
     assert run_migrations(db, migrations_dir=old)[-1] == "0036_notice_deliveries.sql"
     with sqlite3.connect(db) as conn:
         conn.execute("INSERT INTO metrics_events (kind) VALUES ('keep_me')")
-    assert run_migrations(db) == ["0037_alerts.sql", "0038_review_pass.sql"]
+    assert run_migrations(db) == [
+        "0037_alerts.sql",
+        "0038_review_pass.sql",
+        "0039_summary_snapshots.sql",
+        "0040_restore_requests.sql",
+        "0041_context_lines.sql",
+        "0042_directive_drops.sql",
+        "0043_context_line_drops.sql",
+        "0044_contribution_supersedes.sql",
+    ]
     with sqlite3.connect(db) as conn:
         assert (
             conn.execute("SELECT COUNT(*) FROM metrics_events WHERE kind='keep_me'").fetchone()[0]

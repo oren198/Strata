@@ -12,6 +12,8 @@ from strata.lineage import context_hash
 from .lost_directive_world import contributor
 from .v124_2c_support import CondenseWorld, condensed, cut, resp, text, verdict
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 CONDENSE = "submit_condensed_context"
 VERDICT = "submit_judgment"
 

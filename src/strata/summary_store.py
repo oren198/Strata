@@ -16,8 +16,10 @@ Vocabulary follows ``CONTEXT.md`` verbatim: *scope*, *scope summary*,
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -340,6 +342,11 @@ def _render_summary(summary: ScopeSummary) -> str:
     return "\n".join(lines)
 
 
+def parse_rendered(text: str) -> ScopeSummary:
+    """Parse a summary's canonical markdown (a stored snapshot) back to a :class:`ScopeSummary`."""
+    return _parse_summary(text)
+
+
 def _parse_summary(text: str) -> ScopeSummary:
     """Parse a scope summary from its canonical markdown representation."""
     # Split frontmatter from body
@@ -530,6 +537,25 @@ class SummaryStore:
     def __init__(self, summaries_dir: str) -> None:
         self._dir = Path(summaries_dir)
         self._dir.mkdir(parents=True, exist_ok=True)
+        #: 1.25 A2: ``(scope_id, version, rendered)`` called after each write, so the record DB can
+        #: keep the version history a delta read needs. Best effort; see :meth:`attach_snapshots`.
+        self._snapshot_sink: Callable[[str, int, str], None] | None = None
+        #: 1.25 B3: ``(scope_id, version, dropped directive ids)`` called after each write that
+        #: drops a directive, so the record DB keeps a ``directive_drops`` row for each. Best
+        #: effort; see :meth:`attach_directive_drops`.
+        self._drop_sink: Callable[[str, int, list[str]], None] | None = None
+
+    def attach_snapshots(self, sink: Callable[[str, int, str], None] | None) -> None:
+        """Have every :meth:`write` also hand its rendered text to *sink* (the record DB's
+        ``summary_snapshots``). A sink that raises is logged and never fails the write."""
+        self._snapshot_sink = sink
+
+    def attach_directive_drops(self, sink: Callable[[str, int, list[str]], None] | None) -> None:
+        """Have every :meth:`write` also hand *sink* the ids of the directives it dropped (in
+        the summary before the write, absent after it), with the version it wrote (the record DB's
+        ``directive_drops``, ADR 0021 D3). A sink that raises is logged and never fails the
+        write."""
+        self._drop_sink = sink
 
     # ------------------------------------------------------------------
     # Path helpers
@@ -594,6 +620,9 @@ class SummaryStore:
         Writes atomically: the new content lands in a ``.tmp`` sibling first,
         then :func:`os.replace` renames it to the final path so readers never
         observe a partial write.
+
+        After the file is in place, an attached drop sink gets the ids of the directives this write
+        dropped (1.25 B3): the record's ``directive_drops`` rows come from here, for every caller.
         """
         final = self.path_for(scope_id)
         final.parent.mkdir(parents=True, exist_ok=True)
@@ -601,9 +630,19 @@ class SummaryStore:
         # Determine the next version.
         existing = self.read(scope_id)
         next_version = (existing.version if existing is not None else 0) + 1
+        if existing is not None and self._snapshot_sink is not None:
+            # 1.25 B1: the text being replaced is recorded first (a no-op when already recorded),
+            # so the first write after an upgrade keeps the old lines' ids and sources
+            self._snapshot(scope_id, existing.version, _render_summary(existing))
 
         # Build the summary that will actually be written.
         to_write = summary.model_copy(update={"version": next_version, "exists": True})
+        # 1.25 B3 (ADR 0021 D3): the ONE place every summary write passes, so the one place that
+        # sees which directives a write drops, whoever the caller is.
+        kept = {d.id for d in to_write.directives}
+        dropped = [
+            d.id for d in (existing.directives if existing is not None else []) if d.id not in kept
+        ]
 
         tmp = final.with_suffix(".md.tmp")
         # Durable, not only atomic: fsync the temp file before the rename and the directory after
@@ -615,7 +654,28 @@ class SummaryStore:
             os.fsync(handle.fileno())
         os.replace(tmp, final)
         _fsync_directory(final.parent)
+        if self._snapshot_sink is not None:
+            self._snapshot(scope_id, to_write.version, _render_summary(to_write))
+        if dropped and self._drop_sink is not None:
+            try:
+                self._drop_sink(scope_id, to_write.version, dropped)
+            except Exception:  # noqa: BLE001 — the summary is written; only its drop rows are missing
+                logging.getLogger(__name__).warning(
+                    "directive drops for %s v%s not recorded: %s",
+                    scope_id,
+                    to_write.version,
+                    dropped,
+                    exc_info=True,
+                )
         return to_write
+
+    def _snapshot(self, scope_id: str, version: int, rendered: str) -> None:
+        try:
+            self._snapshot_sink(scope_id, version, rendered)  # type: ignore[misc]
+        except Exception:  # noqa: BLE001 — a missing record only means a full read later
+            logging.getLogger(__name__).warning(
+                "summary snapshot for %s v%s not recorded", scope_id, version, exc_info=True
+            )
 
     def delete(self, scope_id: str) -> bool:
         """Remove the summary file for *scope_id*.

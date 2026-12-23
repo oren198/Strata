@@ -380,7 +380,9 @@ def test_the_offered_call_carries_the_block_and_the_tool_property_before_the_sum
     message = kwargs["messages"][0]["content"]
     assert "CONTEXT LINES" in message
     assert message.index("CONTEXT LINES") < message.index("CURRENT SUMMARY\n---")
-    assert "context_lineage" in kwargs["tools"][0]["input_schema"]["properties"]
+    assert "Under budget pressure drop, in order" in message
+    ops = kwargs["tools"][0]["input_schema"]["properties"]["context_ops"]
+    assert "rests_on" in ops["items"]["properties"]  # 1.25 B2: per op, not context_lineage
 
 
 def test_a_small_context_gets_exactly_the_old_message_and_the_old_tool(world) -> None:  # noqa: ANN001

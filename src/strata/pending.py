@@ -185,6 +185,19 @@ def _open_items(
                 "reason": HELD_REASON,
             }
         )
+    for restore in record_store.list_restore_requests(scope_id=scope_id, disposition="held"):
+        grouped["held_review"].append(
+            {
+                "id": f"held_{restore.id}",
+                "kind": "held_review",
+                "since": restore.requested_at,
+                "about": {
+                    "contribution_id": restore.directive_id,
+                    "text": f"restore {restore.directive_id}: {restore.reason}"[:ABOUT_CHARS],
+                },
+                "reason": HELD_REASON,
+            }
+        )
     # Newest first for the two notice kinds together; the other groups keep their store order.
     notices = sorted(
         [*grouped["declined"], *grouped["not_stored"]], key=lambda item: item["since"], reverse=True

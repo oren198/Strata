@@ -274,6 +274,7 @@ def scope_stats(
     scope_id: str,
     *,
     now: datetime,
+    fleet: Any = None,  # noqa: ANN401 — the caller's loaded FleetConfig, so it is read once
 ) -> dict[str, Any]:
     """The per-scope section of ``strata stats memory``."""
     ep = episode(record_store, scope_id)
@@ -315,32 +316,37 @@ def scope_stats(
         ),
         "failures_since_success": _classes(ep["failures"], counted_only=False),
         "context_loss_holds_since_success": len(ep["holds"]),
-        "waiting": len(waiting_contributions(record_store, scope_id=scope_id)),
+        "waiting": len(waiting_contributions(record_store, scope_id=scope_id, fleet=fleet)),
         "context_words": latest.get("words"),
         "context_budget": latest.get("budget"),
         "over_budget_streak": streak,
     }
 
 
+def load_fleet(fleet: Any = None) -> Any:  # noqa: ANN401
+    """*fleet* when the caller holds one, else fleet.yaml loaded the way the CLI and the MCP server
+    resolve it; ``None`` when it cannot be loaded (callers then filter and judge nothing)."""
+    try:
+        if fleet is not None:
+            return fleet
+        from strata.fleet_config import FleetConfig  # noqa: PLC0415
+        from strata.project_config import resolve_storage_paths  # noqa: PLC0415
+        from strata.settings import Settings  # noqa: PLC0415
+
+        # a FRESH Settings, never the cached get_settings(): a long-lived process must see the
+        # fleet.yaml the environment and the project config name now, not the one it first saw
+        path = Path(resolve_storage_paths(Settings()).fleet_yaml_path)
+        return FleetConfig.load(path) if path.exists() else None
+    except Exception:  # noqa: BLE001 — a fleet that cannot be read never breaks a report
+        return None
+
+
 def fleet_scope_ids(fleet: Any = None) -> set[str] | None:  # noqa: ANN401
     """The ids of the scopes in fleet.yaml: from *fleet* when the caller holds one, else loaded
     the way the CLI and the MCP server resolve it. ``None`` when it cannot be loaded: a caller
     then filters nothing (fail-safe: behaviour as it was before the fleet was consulted)."""
-    try:
-        if fleet is None:
-            from strata.fleet_config import FleetConfig  # noqa: PLC0415
-            from strata.project_config import resolve_storage_paths  # noqa: PLC0415
-            from strata.settings import Settings  # noqa: PLC0415
-
-            # a FRESH Settings, never the cached get_settings(): a long-lived process must see the
-            # fleet.yaml the environment and the project config name now, not the one it first saw
-            path = Path(resolve_storage_paths(Settings()).fleet_yaml_path)
-            if not path.exists():
-                return None
-            fleet = FleetConfig.load(path)
-        return {s.id for s in fleet.scopes}
-    except Exception:  # noqa: BLE001 — a fleet that cannot be read never breaks a report
-        return None
+    loaded = load_fleet(fleet)
+    return None if loaded is None else {s.id for s in loaded.scopes}
 
 
 def waiting_contributions(
@@ -379,11 +385,12 @@ def pending_ages(
     *,
     scope_id: str | None,
     now: datetime,
+    fleet: Any = None,  # noqa: ANN401 — the caller's loaded FleetConfig, so it is read once
 ) -> dict[str, Any]:
     """Contributions without a verdict by age bucket, and the failed ones by error class."""
     waiting = {name: 0 for name, _ in BUCKETS}
     failed: Counter[str] = Counter()
-    for row in waiting_contributions(record_store, scope_id=scope_id):
+    for row in waiting_contributions(record_store, scope_id=scope_id, fleet=fleet):
         age = (now - parse_at(row["created_at"])).total_seconds()
         for name, limit in BUCKETS:
             if limit is None or age < limit:

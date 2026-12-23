@@ -19,7 +19,7 @@ import json
 import logging
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from strata import derived_metrics as _derived
@@ -30,7 +30,9 @@ _logger = logging.getLogger(__name__)
 #: :data:`COUNTER_DICTS`), e.g. ``admit_counts.batch_member_nothing_stored``.
 INHERITED_DIRECTIVE_WORDS = "inherited_directive_words"
 ECHO_DECLINE = "echo_decline"
-RESTORE_REFUSED_NEEDS_OPERATOR = "restore_refused_needs_operator"
+RESTORE_REFUSED_NEEDS_OPERATOR = "restore_refused_needs_operator"  # deprecated: no longer written
+DELTA_READ_SERVED = "delta_read_served"  # 1.25 A2: metrics only, never read to decide a send
+RESTORE_HELD = "restore_held"  # 1.25 A3: a session's restore filed for the operator
 D14_REASON_NORMALISED = "d14_reason_normalised"
 D14_REASON_UNRESOLVED = "d14_reason_unresolved"
 JUDGE_PROPOSAL = "judge_proposal"
@@ -284,7 +286,7 @@ def memory_report(
     from strata.pending import pending_report  # noqa: PLC0415 — pending imports this module
 
     now = now or datetime.now(UTC)
-    in_fleet = health.fleet_scope_ids()
+    in_fleet = health.fleet_scope_ids(fleet)
 
     alerts = record_store.list_open_size_alerts()
     if scope_id is not None:
@@ -303,16 +305,19 @@ def memory_report(
         "notice_restored": _notice_restored_count(
             record_store, since_days=since_days, scope_id=scope_id
         ),
+        "new_context_fallback": _fallback_by_day(
+            record_store, since_days=since_days, now=now, scope_id=scope_id, scopes=in_fleet
+        ),
         "judge_output": _judge_output_counts(
             record_store, since_days=since_days, scope_id=scope_id
         ),
         "scopes": {
-            owner: health.scope_stats(record_store, owner, now=now)
+            owner: health.scope_stats(record_store, owner, now=now, fleet=fleet)
             for owner in health.scopes_with_outcomes(record_store, scope_id=scope_id)
             if in_fleet is None or owner in in_fleet
         },
         "refresh_queue": _refresh_queue(record_store, scope_id=scope_id, in_fleet=in_fleet),
-        "pending_ages": health.pending_ages(record_store, scope_id=scope_id, now=now),
+        "pending_ages": health.pending_ages(record_store, scope_id=scope_id, now=now, fleet=fleet),
         "notices": _notices.delivery_stats(record_store, since_days=since_days, scope_id=scope_id),
         "derived": _derived.build(
             record_store,
@@ -365,6 +370,27 @@ def _notice_restored_count(
         return 0
 
 
+def _fallback_by_day(
+    record_store: Any,  # noqa: ANN401 — a RecordStore
+    *,
+    since_days: int,
+    now: datetime,
+    scope_id: str | None,
+    scopes: Any,  # noqa: ANN401 — the fleet's scope ids, or None
+) -> dict[str, dict[str, int]]:
+    """``{scope: {day: verdicts that sent new_context instead of context_ops}}`` (1.25 B2): the
+    fallback can be removed once this stays empty."""
+    lo = (now - timedelta(days=since_days)).strftime("%Y-%m-%d")
+    out: dict[str, dict[str, int]] = {}
+    for row in record_store.list_metric_events(kind="new_context_fallback", scope_id=scope_id):
+        scope, day = row["scope_id"], row["at"][:10]
+        if day < lo or (scopes is not None and scope not in scopes):
+            continue
+        days = out.setdefault(scope, {})
+        days[day] = days.get(day, 0) + 1
+    return {s: dict(sorted(days.items())) for s, days in sorted(out.items())}
+
+
 def _judge_output_counts(
     record_store: Any,  # noqa: ANN401 — a RecordStore
     *,
@@ -413,6 +439,12 @@ def format_memory_report(report: Mapping[str, Any]) -> str:
     if counts is not None:
         lines += ["", "Judge output (cut-offs, retries, held context rewrites):"]
         lines += [f"  {kind} {counts[kind]}" for kind in JUDGE_OUTPUT_KINDS]
+    fallback = report.get("new_context_fallback")
+    if fallback is not None:
+        lines += ["", "Judge new_context fallback (per scope per day; 0 means safe to remove):"]
+        lines += [
+            f"  {scope} {day}: {n}" for scope, days in fallback.items() for day, n in days.items()
+        ] or ["  none"]
     notices = report.get("notices")
     if notices is not None:
         per = notices["deliveries_per_notice"]

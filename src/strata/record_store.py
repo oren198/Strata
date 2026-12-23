@@ -61,8 +61,10 @@ import json
 import re
 import secrets
 import sqlite3
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -70,6 +72,7 @@ from strata.fleet_config import FleetConfig
 from strata.metrics import MetricEvent, log_failure_once
 from strata.single_line import collapse
 from strata.summary_store import SummaryStore
+from strata.supersedes import supersedes_ids
 
 # ---------------------------------------------------------------------------
 # ID helpers
@@ -101,6 +104,10 @@ def _new_amendment_intent_id() -> str:
 
 def _new_retirement_request_id() -> str:
     return f"rr_{secrets.token_hex(8)}"
+
+
+def _new_restore_request_id() -> str:
+    return f"rs_{secrets.token_hex(8)}"
 
 
 def _new_held_condense_id() -> str:
@@ -141,6 +148,10 @@ def _new_retirement_id() -> str:
 
 def _new_condensation_drop_id() -> str:
     return f"cd_{secrets.token_hex(8)}"
+
+
+def _new_directive_drop_id() -> str:
+    return f"dd_{secrets.token_hex(8)}"
 
 
 def _new_claim_carrier_check_id() -> str:
@@ -332,6 +343,40 @@ class HeldJudgment:
     scope_id: str
     decision: str
     held_at: str
+
+
+#: ``rests_on`` of a line whose sources are not known (1.25 B1); never invented
+UNKNOWN_SOURCE = "unknown"
+
+
+def _known(rests_on: Sequence[str]) -> list[str]:
+    return [i for i in rests_on if i != UNKNOWN_SOURCE]
+
+
+@dataclass(frozen=True)
+class ContextLine:
+    """One line of a scope's context at a summary version (``context_lines``, 1.25 B1)."""
+
+    position: int
+    line_id: str
+    text: str
+    rests_on: list[str]
+    since_version: int
+
+
+@dataclass(frozen=True)
+class RestoreRequest:
+    """A bound session's own ``strata_restore`` under ``supervised`` / ``manual`` (1.25 A3):
+    waiting for the operator. The directive stays retired until it is approved."""
+
+    id: str
+    scope_id: str
+    directive_id: str
+    reason: str
+    actor_session_id: str
+    requested_at: str
+    disposition: Literal["held", "approved", "rejected", "lapsed"]
+    resolution: str | None
 
 
 @dataclass(frozen=True)
@@ -804,6 +849,30 @@ class CondensationDrop:
     words_before: int
     words_after: int
     budget: int
+    created_at: str
+
+
+#: The ``directive_drops.path`` values (migration 0042, 1.25 B3): the act that removed a directive
+#: from a summary, or ``unexplained`` when no act explains it.
+DirectiveDropPath = Literal["retire", "supersede", "fulfils", "lapse", "operator", "unexplained"]
+
+
+@dataclass(frozen=True)
+class DirectiveDrop:
+    """One directive that left a scope's summary (migration 0042, 1.25 B3, ADR 0021 D3).
+
+    Written by the one summary write point (:meth:`strata.summary_store.SummaryStore.write`,
+    through :meth:`RecordStore.directive_drop_sink`) for each directive id present before the write
+    and absent after it. ``summary_version`` is the version where the directive is first absent;
+    ``path`` and ``cause_id`` come from the act that removed it
+    (:func:`strata.directive_drops.drop_path`). Append-only."""
+
+    id: str
+    scope_id: str
+    directive_id: str
+    summary_version: int
+    path: DirectiveDropPath
+    cause_id: str | None
     created_at: str
 
 
@@ -1325,6 +1394,19 @@ class RecordStore:
         self._conn.commit()
         return self._fetch_contribution(contribution_id)
 
+    def _with_ids(self, contribution: Contribution) -> Contribution:
+        """*contribution* with ``supersedes`` as ``"a,b"`` when it names several (1.25 B4)."""
+        if contribution.supersedes is None:
+            return contribution
+        rows = self._conn.execute(
+            "SELECT superseded_id FROM contribution_supersedes WHERE contribution_id = ? "
+            "ORDER BY position",
+            (contribution.id,),
+        ).fetchall()
+        if not rows:
+            return contribution
+        return replace(contribution, supersedes=",".join(r[0] for r in rows))
+
     def _insert_contribution(
         self,
         *,
@@ -1349,6 +1431,19 @@ class RecordStore:
         where the notice and its event row are two halves of one event (ADR
         0014 D5) — can put both inside a single transaction.
         """
+        several = supersedes_ids(supersedes)
+        if len(several) > 1:
+            missing = [
+                one
+                for one in several
+                if self._conn.execute("SELECT 1 FROM contributions WHERE id = ?", (one,)).fetchone()
+                is None
+            ]
+            if missing:
+                raise sqlite3.IntegrityError(f"supersedes not found: {', '.join(missing)}")
+            supersedes = several[0]
+        else:
+            several = []
         contribution_id = _new_contribution_id()
         # Labels sit on one line (spec 03a): every writer of a contribution goes through here.
         subject = collapse(subject)
@@ -1384,6 +1479,11 @@ class RecordStore:
                 fulfils,
                 received_via,
             ),
+        )
+        self._conn.executemany(
+            "INSERT INTO contribution_supersedes (contribution_id, superseded_id, position) "
+            "VALUES (?, ?, ?)",
+            [(contribution_id, one, n) for n, one in enumerate(several)],
         )
         return contribution_id
 
@@ -1428,7 +1528,7 @@ class RecordStore:
         else:
             sql = base + " ORDER BY created_at ASC, rowid ASC"
             rows = self._conn.execute(sql, params).fetchall()
-        return [_contribution_from_row(row) for row in rows]
+        return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
     def list_accepted_context_contributions(self, *, scope_id: str) -> list[Contribution]:
         """Return *scope_id*'s contributions judged ``accept_as_context``, oldest first.
@@ -1464,7 +1564,7 @@ class RecordStore:
             """,
             (scope_id,),
         ).fetchall()
-        return [_contribution_from_row(row) for row in rows]
+        return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
     def get_contribution(self, contribution_id: str) -> Contribution | None:
         """Return the contribution with *contribution_id*, or ``None`` if absent.
@@ -1495,7 +1595,7 @@ class RecordStore:
         ).fetchone()
         if row is None:
             raise KeyError(f"Contribution not found: {contribution_id!r}")
-        return _contribution_from_row(row)
+        return self._with_ids(_contribution_from_row(row))
 
     def get_raised_contribution(self, outcome_contribution_id: str) -> Contribution | None:
         """Return the contribution (at the issuing scope) raised FROM
@@ -1523,7 +1623,7 @@ class RecordStore:
             """,
             (outcome_contribution_id,),
         ).fetchone()
-        return _contribution_from_row(row) if row is not None else None
+        return self._with_ids(_contribution_from_row(row)) if row is not None else None
 
     def get_raised_operator_evidence(self, outcome_contribution_id: str) -> OperatorEvidence | None:
         """Return the :class:`OperatorEvidence` row raised FROM
@@ -2217,6 +2317,384 @@ class RecordStore:
             lapsed += int(self.set_held_condense_disposition(held.id, "lapsed", note=note))
         return lapsed
 
+    def record_summary_snapshot(
+        self, scope_id: str, version: int, rendered: str, *, keep: int
+    ) -> None:
+        """1.25 A2: keep the rendered summary of *version*, and only the newest *keep* per scope."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO summary_snapshots (scope_id, version, rendered) "
+                "VALUES (?, ?, ?)",
+                (scope_id, version, rendered),
+            )
+            self._conn.execute(
+                "DELETE FROM summary_snapshots WHERE scope_id = ? AND version NOT IN "
+                "(SELECT version FROM summary_snapshots WHERE scope_id = ? "
+                "ORDER BY version DESC LIMIT ?)",
+                (scope_id, scope_id, max(1, keep)),
+            )
+
+    def get_summary_snapshot(self, scope_id: str, version: int) -> str | None:
+        row = self._conn.execute(
+            "SELECT rendered FROM summary_snapshots WHERE scope_id = ? AND version = ?",
+            (scope_id, version),
+        ).fetchone()
+        return None if row is None else row[0]
+
+    def oldest_summary_snapshot(self, scope_id: str) -> int | None:
+        row = self._conn.execute(
+            "SELECT MIN(version) FROM summary_snapshots WHERE scope_id = ?", (scope_id,)
+        ).fetchone()
+        return None if row is None else row[0]
+
+    @staticmethod
+    def db_snapshot_sink(db_path: str, config_path: Path | None = None):  # noqa: ANN205
+        """A sink that opens its own short-lived connection to *db_path* (for a SummaryStore built
+        where no record store is at hand, like a per-request Console dependency)."""
+
+        def sink(scope_id: str, version: int, rendered: str) -> None:
+            with RecordStore(db_path) as store:
+                store.snapshot_sink(config_path)(scope_id, version, rendered)
+
+        return sink
+
+    def apply_context_plan(self, scope_id: str, version: int, plan: Sequence[Mapping]) -> None:
+        """1.25 B2: give the rows of *version* the ids and sources a verdict's ops decided. A
+        replaced line keeps its old id, and so does a line the file's trim changed. An id is
+        taken from the plan only if this scope already had it; a row the plan does not name (an
+        engine-added line) stays."""
+        rows = self.context_lines_at(scope_id, version)
+        had = {
+            r[0]
+            for r in self._conn.execute(
+                "SELECT line_id FROM context_lines WHERE scope_id = ?", (scope_id,)
+            )
+        }
+        free: dict[str, list[ContextLine]] = {}
+        # rows that are new at this version first: they are what the ops wrote
+        for row in sorted(rows, key=lambda r: r.since_version != version):
+            free.setdefault(row.text, []).append(row)
+        with self._own_or_nested_transaction():
+            for line in sorted(plan, key=lambda x: not x["changed"]):
+                if not free.get(line["text"]):
+                    continue
+                row = free[line["text"]].pop(0)
+                line_id = line["line_id"] if line["line_id"] in had else row.line_id
+                self._conn.execute(
+                    "UPDATE context_lines SET line_id = ?, rests_on = ? WHERE scope_id = ? "
+                    "AND version = ? AND position = ?",
+                    (line_id, json.dumps(line["rests_on"]), scope_id, version, row.position),
+                )
+
+    def _insert_line_drop(
+        self,
+        scope_id: str,
+        version: int,
+        line: ContextLine,
+        dropped_ids: Sequence[str],
+    ) -> None:
+        self._conn.execute(
+            "INSERT OR IGNORE INTO context_line_drops (id, scope_id, line_id, text, rests_on, "
+            "dropped_ids, version, removed_by, ref, reason, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'rewrite', NULL, NULL, ?)",
+            (
+                f"ld_{secrets.token_hex(8)}",
+                scope_id,
+                line.line_id,
+                line.text,
+                json.dumps(line.rests_on),
+                json.dumps(list(dropped_ids)),
+                version,
+                datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
+            ),
+        )
+
+    def settle_line_drops(
+        self,
+        scope_id: str,
+        version: int,
+        *,
+        removed_by: str,
+        ref: str | None,
+        previous_version: int | None = None,
+        reasons: Mapping[str, str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Finish the drop rows of *version* once the verdict's ids and sources are applied: a
+        row whose line is still there is a replace (it keeps only the sources the line stopped
+        carrying, and goes away if none), and every row learns who removed it and why. Returns
+        the rows of the version."""
+        current = {line.line_id: line for line in self.context_lines_at(scope_id, version)}
+        with self._own_or_nested_transaction():
+            # a line that stayed under its own text but stopped carrying a source
+            for old in (
+                []
+                if previous_version is None
+                else self.context_lines_at(scope_id, previous_version)
+            ):
+                line = current.get(old.line_id)
+                lost = (
+                    []
+                    if line is None
+                    else [i for i in _known(old.rests_on) if i not in line.rests_on]
+                )
+                if lost:
+                    self._insert_line_drop(scope_id, version, old, lost)
+            for row in self.list_context_line_drops(scope_id=scope_id, version=version):
+                line = current.get(row["line_id"])
+                reason = (reasons or {}).get(row["line_id"]) or row["reason"]
+                dropped = row["dropped_ids"]
+                if line is not None:
+                    dropped = [i for i in dropped if i not in line.rests_on]
+                    if not dropped:
+                        self._conn.execute(
+                            "DELETE FROM context_line_drops WHERE id = ?", (row["id"],)
+                        )
+                        continue
+                    reason = "replaced"
+                self._conn.execute(
+                    "UPDATE context_line_drops SET removed_by = ?, ref = ?, reason = ?, "
+                    "dropped_ids = ? WHERE id = ?",
+                    (removed_by, ref, reason, json.dumps(dropped), row["id"]),
+                )
+        return self.list_context_line_drops(scope_id=scope_id, version=version)
+
+    def list_context_line_drops(
+        self, *, scope_id: str, version: int | None = None
+    ) -> list[dict[str, Any]]:
+        """The scope's context-line drop rows, oldest first."""
+        sql = (
+            "SELECT id, line_id, text, rests_on, dropped_ids, version, removed_by, ref, reason, "
+            "created_at FROM context_line_drops WHERE scope_id = ?"
+        )
+        params: list[Any] = [scope_id]
+        if version is not None:
+            sql += " AND version = ?"
+            params.append(version)
+        keys = (
+            "id", "line_id", "text", "rests_on", "dropped_ids", "version", "removed_by", "ref",
+            "reason", "created_at",
+        )  # fmt: skip
+        out = []
+        for row in self._conn.execute(sql + " ORDER BY version, rowid", params):
+            item = dict(zip(keys, row, strict=True))
+            item["rests_on"] = json.loads(item["rests_on"])
+            item["dropped_ids"] = json.loads(item["dropped_ids"])
+            out.append(item)
+        return out
+
+    def admitted_versions(self, scope_id: str) -> dict[str, int | None]:
+        """``{contribution_id: summary version its verdict produced}`` for the scope."""
+        return dict(
+            self._conn.execute(
+                "SELECT j.contribution_id, j.summary_version FROM judgments j "
+                "JOIN contributions c ON c.id = j.contribution_id WHERE c.scope_id = ?",
+                (scope_id,),
+            ).fetchall()
+        )
+
+    @contextmanager
+    def _own_or_nested_transaction(self) -> Iterator[None]:
+        """Our own ``BEGIN IMMEDIATE`` transaction, or a SAVEPOINT inside the caller's open one
+        (which stays the caller's to commit)."""
+        if not self._conn.in_transaction:
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                yield
+            return
+        self._conn.execute("SAVEPOINT context_lines")
+        try:
+            yield
+        except BaseException:
+            self._conn.execute("ROLLBACK TO context_lines")
+            self._conn.execute("RELEASE context_lines")
+            raise
+        self._conn.execute("RELEASE context_lines")
+
+    def context_lines_at(self, scope_id: str, version: int) -> list[ContextLine]:
+        rows = self._conn.execute(
+            "SELECT position, line_id, text, rests_on, since_version FROM context_lines "
+            "WHERE scope_id = ? AND version = ? ORDER BY position",
+            (scope_id, version),
+        ).fetchall()
+        return [ContextLine(r[0], r[1], r[2], json.loads(r[3]), r[4]) for r in rows]
+
+    def current_context_lines(self, scope_id: str) -> list[ContextLine]:
+        """The rows of the newest version this store has lines for."""
+        (version,) = self._conn.execute(
+            "SELECT MAX(version) FROM context_lines WHERE scope_id = ?", (scope_id,)
+        ).fetchone()
+        return [] if version is None else self.context_lines_at(scope_id, version)
+
+    def sync_context_lines(
+        self, scope_id: str, version: int, context: str, *, keep: int | None = None
+    ) -> list[ContextLine]:
+        """The rows of *context* at summary *version*, written now if missing (the lazy seed, and
+        every write). A line with the text of a line of the newest earlier version keeps its id,
+        sources and ``since_version`` (matched in order); any other line gets a new id and the
+        sources the stored lineage names for this exact text, else ``["unknown"]``. One
+        transaction, idempotent: a second call for the same text changes nothing. With *keep*,
+        only the newest *keep* versions stay (the current one always does)."""
+        texts = context.split("\n") if context else []
+        # an emptied context keeps one blank row, so the lines before it are not read as current
+        if (
+            not texts
+            and self._conn.execute(
+                "SELECT 1 FROM context_lines WHERE scope_id = ? AND version <= ?",
+                (scope_id, version),
+            ).fetchone()
+        ):
+            texts = [""]
+        have = self.context_lines_at(scope_id, version)
+        if [line.text for line in have] == texts and keep is None:
+            return have
+        from strata.lineage import context_hash  # noqa: PLC0415 — lineage imports this module
+
+        with self._own_or_nested_transaction():
+            have = self.context_lines_at(scope_id, version)
+            if [line.text for line in have] != texts:
+                (previous,) = self._conn.execute(
+                    "SELECT MAX(version) FROM context_lines WHERE scope_id = ? AND version < ?",
+                    (scope_id, version),
+                ).fetchone()
+                pool: dict[str, list[ContextLine]] = {}
+                # a same-version rewrite (a hand edit) keeps ids from the rows it replaces
+                base = have or (
+                    [] if previous is None else self.context_lines_at(scope_id, previous)
+                )
+                for line in base:
+                    pool.setdefault(line.text, []).append(line)
+                lineage = self.context_lineage_for(scope_id, context_hash(context))
+                sources = {entry.line: list(entry.sources) for entry in lineage or []}
+                self._conn.execute(
+                    "DELETE FROM context_lines WHERE scope_id = ? AND version = ?",
+                    (scope_id, version),
+                )
+                number = 0
+                for position, text in enumerate(texts):
+                    number += bool(text.strip())
+                    if pool.get(text):
+                        old = pool[text].pop(0)
+                        line_id, rests_on, since = old.line_id, old.rests_on, old.since_version
+                    else:
+                        line_id, since = f"l_{secrets.token_hex(8)}", version
+                        rests_on = [UNKNOWN_SOURCE] if text.strip() else []
+                    if rests_on == [UNKNOWN_SOURCE] and number in sources:
+                        rests_on = sources[number]
+                    self._conn.execute(
+                        "INSERT OR IGNORE INTO context_lines (scope_id, version, position, "
+                        "line_id, text, rests_on, since_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (scope_id, version, position, line_id, text, json.dumps(rests_on), since),
+                    )
+                kept = {line.line_id for line in self.context_lines_at(scope_id, version)}
+                for line in base:
+                    if line.line_id not in kept and line.text.strip():
+                        self._insert_line_drop(scope_id, version, line, _known(line.rests_on))
+            if keep is not None:
+                self._conn.execute(
+                    "DELETE FROM context_lines WHERE scope_id = ? AND (version > ? OR version "
+                    "<= ?)",
+                    (scope_id, version, version - max(1, keep)),
+                )
+        return self.context_lines_at(scope_id, version)
+
+    def _apply_lineage_to_lines(
+        self, scope_id: str, context_hash_: str, lines: Sequence[tuple[int, Sequence[str]]]
+    ) -> None:
+        """Give the newest version's rows the sources just validated for exactly their text. The
+        validated lineage WINS over whatever sources a row already had (it is the authority for
+        the current text); only :meth:`sync_context_lines` keeps a line's known sources."""
+        from strata.lineage import context_hash  # noqa: PLC0415
+
+        current = self.current_context_lines(scope_id)
+        if not current or context_hash("\n".join(r.text for r in current)) != context_hash_:
+            return
+        (version,) = self._conn.execute(
+            "SELECT MAX(version) FROM context_lines WHERE scope_id = ?", (scope_id,)
+        ).fetchone()
+        sources = {number: list(ids) for number, ids in lines}
+        number = 0
+        for row in current:
+            if not row.text.strip():
+                continue
+            number += 1
+            if number in sources:
+                self._conn.execute(
+                    "UPDATE context_lines SET rests_on = ? WHERE scope_id = ? AND version = ? "
+                    "AND position = ?",
+                    (json.dumps(sources[number]), scope_id, version, row.position),
+                )
+
+    def snapshot_sink(self, config_path: Path | None):  # noqa: ANN201
+        """The callable a :class:`SummaryStore` hands each write to (see ``attach_snapshots``)."""
+        from strata import memory_settings  # noqa: PLC0415
+        from strata.summary_store import parse_rendered  # noqa: PLC0415
+
+        def sink(scope_id: str, version: int, rendered: str) -> None:
+            path = config_path if config_path is not None else memory_settings.project_config_path()
+            keep = memory_settings.read(path, memory_settings.DELTA_HISTORY_VERSIONS)
+            self.record_summary_snapshot(scope_id, version, rendered, keep=keep)
+            self.sync_context_lines(scope_id, version, parse_rendered(rendered).context, keep=keep)
+
+        return sink
+
+    def append_restore_request(
+        self, *, scope_id: str, directive_id: str, reason: str, actor_session_id: str
+    ) -> RestoreRequest:
+        """Record a session's restore as HELD; a held request for the same directive is reused."""
+        with self._conn:
+            existing = self._conn.execute(
+                "SELECT * FROM restore_requests WHERE scope_id = ? AND directive_id = ? "
+                "AND disposition = 'held'",
+                (scope_id, directive_id),
+            ).fetchone()
+            if existing is not None:
+                return RestoreRequest(**dict(existing))
+            request_id = _new_restore_request_id()
+            self._conn.execute(
+                "INSERT INTO restore_requests (id, scope_id, directive_id, reason, "
+                "actor_session_id) VALUES (?, ?, ?, ?, ?)",
+                (request_id, scope_id, directive_id, reason, actor_session_id),
+            )
+        request = self.get_restore_request(request_id)
+        assert request is not None
+        return request
+
+    def get_restore_request(self, request_id: str) -> RestoreRequest | None:
+        row = self._conn.execute(
+            "SELECT * FROM restore_requests WHERE id = ?", (request_id,)
+        ).fetchone()
+        return None if row is None else RestoreRequest(**dict(row))
+
+    def list_restore_requests(
+        self, *, scope_id: str | None = None, disposition: str | None = None
+    ) -> list[RestoreRequest]:
+        clauses, params = [], []
+        if scope_id is not None:
+            clauses.append("scope_id = ?")
+            params.append(scope_id)
+        if disposition is not None:
+            clauses.append("disposition = ?")
+            params.append(disposition)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"SELECT * FROM restore_requests {where} ORDER BY requested_at ASC, rowid ASC",  # noqa: S608
+            params,
+        ).fetchall()
+        return [RestoreRequest(**dict(row)) for row in rows]
+
+    def set_restore_request_disposition(
+        self, request_id: str, disposition: str, *, resolution: str | None = None
+    ) -> None:
+        """Move a HELD restore request to ``approved`` / ``rejected`` / ``lapsed`` (once)."""
+        with self._conn:
+            cursor = self._conn.execute(
+                "UPDATE restore_requests SET disposition = ?, resolution = ? "
+                "WHERE id = ? AND disposition = 'held'",
+                (disposition, resolution, request_id),
+            )
+        if cursor.rowcount != 1:
+            raise KeyError(f"{request_id} is not a held restore request.")
+
     def append_retirement_request(
         self,
         *,
@@ -2621,6 +3099,7 @@ class RecordStore:
         scope_id: str,
         limit: int = RECORD_PAGE_SIZE,
         before_id: str | None = None,
+        only_ids: Collection[str] | None = None,
     ) -> RecordPage:
         """Return one page of *scope_id*'s record, newest first (issue #130).
 
@@ -2653,6 +3132,10 @@ class RecordStore:
             before_id: Cursor — return contributions strictly older than this
                        one.  ``None`` (the default) starts at the newest.
                        Pass the previous page's ``next_before_id``.
+            only_ids:  When given, page only the contributions with these ids (a
+                       filtered read, 1.25 A1); ``total`` then counts them, not
+                       the whole record.  ``None`` (the default) pages the whole
+                       record, as before.
 
         Returns:
             One :class:`RecordPage`.  A cursor on the record's oldest row is
@@ -2667,12 +3150,19 @@ class RecordStore:
         if limit < 1:
             raise ValueError(f"limit must be >= 1, got {limit!r}")
 
+        restrict = ""
+        restrict_params: list[object] = []
+        if only_ids is not None:
+            restrict = " AND id IN (SELECT value FROM json_each(?))"
+            restrict_params = [json.dumps(sorted(set(only_ids)))]
+
         total = self._conn.execute(
-            "SELECT COUNT(*) FROM contributions WHERE scope_id = ?",
-            (scope_id,),
+            "SELECT COUNT(*) FROM contributions WHERE scope_id = ?" + restrict,
+            (scope_id, *restrict_params),
         ).fetchone()[0]
 
-        base = """
+        base = (
+            """
             SELECT id, scope_id, content, proposed_classification,
                    subject, supersedes, acted_on, acted_on_operator_item, raised_from,
                    adopted_from,
@@ -2683,7 +3173,9 @@ class RecordStore:
             FROM contributions
             WHERE scope_id = ?
         """
-        params: list[object] = [scope_id]
+            + restrict
+        )
+        params: list[object] = [scope_id, *restrict_params]
         if before_id is not None:
             anchor = self._conn.execute(
                 "SELECT created_at, rowid FROM contributions WHERE id = ? AND scope_id = ?",
@@ -2700,7 +3192,7 @@ class RecordStore:
 
         rows = self._conn.execute(base, params).fetchall()
         has_more = len(rows) > limit
-        contributions = [_contribution_from_row(row) for row in rows[:limit]]
+        contributions = [self._with_ids(_contribution_from_row(row)) for row in rows[:limit]]
 
         contribution_ids = [c.id for c in contributions]
         judgments = self._judgments_for(contribution_ids)
@@ -2869,7 +3361,7 @@ class RecordStore:
             """,
             (acted_on,),
         ).fetchall()
-        return [_contribution_from_row(row) for row in rows]
+        return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
     def is_superseded(self, contribution_id: str) -> bool:
         """Return whether some ACCEPTED contribution names *contribution_id* as its
@@ -2884,11 +3376,12 @@ class RecordStore:
             SELECT 1
             FROM contributions c
             JOIN judgments j ON j.contribution_id = c.id
-            WHERE c.supersedes = ? AND j.decision IN (?, ?)
+            WHERE (c.supersedes = ? OR EXISTS (SELECT 1 FROM contribution_supersedes x
+              WHERE x.contribution_id = c.id AND x.superseded_id = ?)) AND j.decision IN (?, ?)
               AND (j.disposition IS NULL OR j.disposition = 'approved')
             LIMIT 1
             """,
-            (contribution_id, *ACCEPTED_DECISIONS),
+            (contribution_id, contribution_id, *ACCEPTED_DECISIONS),
         ).fetchone()
         return row is not None
 
@@ -2992,7 +3485,10 @@ class RecordStore:
             """,
             (JUDGE_FAILED, scope_id, limit),
         ).fetchall()
-        return [_recent_contribution_from_row(row) for row in reversed(rows)]
+        return [
+            replace(recent, contribution=self._with_ids(recent.contribution))
+            for recent in (_recent_contribution_from_row(row) for row in reversed(rows))
+        ]
 
     def get_latest_accepted_contribution(self, *, scope_id: str) -> Contribution | None:
         """Return *scope_id*'s newest accepted contribution, or ``None`` if it has none.
@@ -3037,7 +3533,7 @@ class RecordStore:
         ).fetchone()
         if row is None:
             return None
-        return _contribution_from_row(row)
+        return self._with_ids(_contribution_from_row(row))
 
     # ------------------------------------------------------------------
     # Operator acts (the operator's own record — ADR 0008 D1)
@@ -3642,6 +4138,37 @@ class RecordStore:
         ).fetchone()
         return None if row is None else AmendmentIntent(**dict(row))
 
+    def pending_intent_at(self, scope_id: str, expected_version: int) -> AmendmentIntent | None:
+        """The newest PENDING amendment intent of *scope_id* that expects *expected_version*:
+        the act whose summary write is in progress (written before the file, marked done after)."""
+        row = self._conn.execute(
+            "SELECT * FROM amendment_intents WHERE scope_id = ? AND expected_version = ? "
+            "AND state = 'pending' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (scope_id, expected_version),
+        ).fetchone()
+        return None if row is None else AmendmentIntent(**dict(row))
+
+    def operator_removal_of(self, scope_id: str, directive_id: str) -> str | None:
+        """The id of the operator's own act that removes *directive_id* from *scope_id*'s summary,
+        written before that summary write: its unrestored ``retirements`` row (an operator retire,
+        which goes through no amendment intent), else its correcting contribution (an operator
+        supersede). ``None`` when the operator made neither."""
+        row = self._conn.execute(
+            "SELECT id FROM retirements WHERE scope_id = ? AND directive_id = ? "
+            "AND retired_by = 'operator' AND intent_id IS NULL AND restored_at IS NULL "
+            "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (scope_id, directive_id),
+        ).fetchone()
+        if row is not None:
+            return row["id"]
+        row = self._conn.execute(
+            "SELECT c.id FROM contributions c JOIN judgments j ON j.contribution_id = c.id "
+            "WHERE c.scope_id = ? AND c.supersedes = ? AND j.judged_by = 'operator' "
+            "ORDER BY c.created_at DESC, c.rowid DESC LIMIT 1",
+            (scope_id, directive_id),
+        ).fetchone()
+        return None if row is None else row["id"]
+
     def fulfils_evidence_ids(self, *, directive_id: str, outside_scope_id: str | None) -> list[str]:
         """Ids of ADMITTED contributions in other scopes' records that carry ``fulfils`` for
         *directive_id* (migration 0026) — evidence for a candidate, never a retirement."""
@@ -3876,6 +4403,7 @@ class RecordStore:
                 for n, ids in lines
             ],
         )
+        self._apply_lineage_to_lines(scope_id, context_hash, lines)
         self._conn.commit()
 
     def context_lineage_for(self, scope_id: str, context_hash: str):  # noqa: ANN201
@@ -3891,6 +4419,20 @@ class RecordStore:
         if not rows:
             return None
         return [LineageEntry(r["line_no"], tuple(json.loads(r["contribution_ids"]))) for r in rows]
+
+    def context_lineage_versions_naming(self, scope_id: str, contribution_id: str) -> list[int]:
+        """The summary versions of *scope_id*'s stored context lineage (migration 0026) in
+        which some line names *contribution_id*, ascending. Rows stored without a version are
+        left out. A read for the 1.25 note status: a drop row older than one of these does not
+        say when the note left."""
+        rows = self._conn.execute(
+            "SELECT DISTINCT l.summary_version FROM context_lineage l "
+            "WHERE l.scope_id = ? AND l.summary_version IS NOT NULL "
+            "AND EXISTS (SELECT 1 FROM json_each(l.contribution_ids) j WHERE j.value = ?) "
+            "ORDER BY l.summary_version",
+            (scope_id, contribution_id),
+        ).fetchall()
+        return [row[0] for row in rows]
 
     def append_condensation_order_check(
         self,
@@ -3959,9 +4501,11 @@ class RecordStore:
         row = self._conn.execute(
             """
             SELECT 1 FROM contributions c JOIN judgments j ON j.contribution_id = c.id
-            WHERE c.supersedes = ? AND j.decision != 'decline' LIMIT 1
+            WHERE (c.supersedes = ? OR EXISTS (SELECT 1 FROM contribution_supersedes x
+              WHERE x.contribution_id = c.id AND x.superseded_id = ?))
+              AND j.decision != 'decline' LIMIT 1
             """,
-            (contribution_id,),
+            (contribution_id, contribution_id),
         ).fetchone()
         return row is not None
 
@@ -4195,6 +4739,85 @@ class RecordStore:
             params,
         ).fetchall()
         return [CondensationDrop(**dict(row)) for row in rows]
+
+    def append_directive_drops(
+        self,
+        *,
+        scope_id: str,
+        summary_version: int,
+        drops: Sequence[tuple[str, DirectiveDropPath, str | None]],
+    ) -> list[DirectiveDrop]:
+        """Append one row per directive that left *scope_id*'s summary at *summary_version*
+        (migration 0042, 1.25 B3).
+
+        *drops* is ``[(directive_id, path, cause_id), ...]``, already derived by the caller
+        (:func:`strata.directive_drops.record_drops`); this call derives nothing. A no-op when
+        *drops* is empty. The rows of one call share one SQLite transaction."""
+        if not drops:
+            return []
+        ids: list[str] = []
+        with self._conn:
+            for directive_id, path, cause_id in drops:
+                drop_id = _new_directive_drop_id()
+                self._conn.execute(
+                    "INSERT INTO directive_drops "
+                    "(id, scope_id, directive_id, summary_version, path, cause_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (drop_id, scope_id, directive_id, summary_version, path, cause_id),
+                )
+                ids.append(drop_id)
+        marks = ", ".join("?" for _ in ids)
+        rows = self._conn.execute(
+            f"SELECT * FROM directive_drops WHERE id IN ({marks}) ORDER BY rowid",  # noqa: S608
+            ids,
+        ).fetchall()
+        return [DirectiveDrop(**dict(row)) for row in rows]
+
+    def list_directive_drops(
+        self,
+        *,
+        scope_id: str | None = None,
+        directive_id: str | None = None,
+        path: DirectiveDropPath | None = None,
+    ) -> list[DirectiveDrop]:
+        """Directive-drop rows, oldest first (migration 0042), filtered by any of *scope_id*,
+        *directive_id* and *path*."""
+        clauses: list[str] = []
+        params: list[str] = []
+        filters = (("scope_id", scope_id), ("directive_id", directive_id), ("path", path))
+        for column, value in filters:
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                params.append(value)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"SELECT * FROM directive_drops {where} ORDER BY created_at ASC, rowid ASC",  # noqa: S608
+            params,
+        ).fetchall()
+        return [DirectiveDrop(**dict(row)) for row in rows]
+
+    def directive_drop_sink(self):  # noqa: ANN201
+        """The callable a :class:`SummaryStore` hands each write's dropped directive ids to (see
+        ``attach_directive_drops``): it writes their ``directive_drops`` rows."""
+
+        def sink(scope_id: str, version: int, dropped_ids: Sequence[str]) -> None:
+            from strata.directive_drops import record_drops  # noqa: PLC0415
+
+            record_drops(self, scope_id, version, dropped_ids)
+
+        return sink
+
+    @staticmethod
+    def db_directive_drop_sink(db_path: str):  # noqa: ANN205
+        """:meth:`directive_drop_sink` on its own short-lived connection to *db_path* (for a
+        SummaryStore built where no record store is at hand, like a per-request Console
+        dependency)."""
+
+        def sink(scope_id: str, version: int, dropped_ids: Sequence[str]) -> None:
+            with RecordStore(db_path) as store:
+                store.directive_drop_sink()(scope_id, version, dropped_ids)
+
+        return sink
 
     def append_claim_carrier_checks(
         self,

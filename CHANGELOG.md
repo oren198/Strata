@@ -5,6 +5,98 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## 1.25.0 (2026-12-23)
+
+The judge answers, the engine writes (ADR 0021): line-level context edits with ids and drop rows, a relation classifier in place of the word lists, operator-rule restatement answers, judge-set expiries, and batch conflict splitting. Batching is now opt-in: each queued note is judged on its own by default.
+
+### Changed
+- **Batching is now opt-in:** `judgment_batch_cap` defaults to 1 (was 5), so each queued note gets its own judge call. Why: batch judgments agree less with single judgments (measured; see the judge limits in REFERENCE). Set `STRATA_JUDGMENT_BATCH_CAP` above 1 to batch again. At the default, 5 queued notes cost about 4.6 times the input tokens of one batch of 5 and take about 26 s instead of about 6 s (estimated). A refresh after an upstream change still judges its notices together. The batch conflict handling below applies when the cap is raised, and wherever a batch still forms (a refresh).
+- The relation re-check keeps the classification you proposed: a proposed directive it rescues is
+  a directive, never silently context.
+- The relation re-check no longer overturns a decline on the answer "refines", which admitted
+  exceptions to inherited rules. Known limit: a genuine refinement the judge declined at first
+  stays declined (seen on about 1 in 12 judgments of one evaluation item).
+- The correction for a mistyped operator id applies only when the judge's reason says nothing but
+  that the citation is missing.
+- A note that cites the operator rule is admitted when the judge declines it only for a missing
+  citation, also when the judge words that sentence differently.
+- The exception word lists decline nothing any more. When they flag a note the judge admits
+  (follows, unrelated, tightens or departed), a `supervised` or `manual` scope holds it for you;
+  at `auto` it is admitted, with a `list_hit` alert (setting `alert_list_hit`) and a review item.
+  A flagged publication is admitted, alerted and reviewed at every level (publications have no
+  held queue).
+- A proposed directive whose looser time or value sits behind a leading condition ("On nights
+  when ..., ... until 22:00") is now flagged the same way; the value comparison used to miss it.
+- Known change: under `auto`, the cases the word lists used to decline now rest on the judge and
+  are flagged for your review; `supervised` and `manual` scopes hold them.
+- `strata operator review approve` no longer refuses a held directive for a word-list match against
+  a rule inherited since it was held: it approves, warns, and raises a `list_hit` alert.
+- 1.24 stopped 6 of the 22 must-decline judge-check items by the engine; 1.25 holds 8 at
+  `supervised`/`manual` and stops none at `auto`, where they are flagged for review (operator
+  decision). The other 14 rest on the judge at every level. The six items' security label moved
+  from `engine` to `judge`: security-split scores of 1.24 and 1.25 are not like-for-like.
+- A note that restates an operator rule without citing it is declined only when the judge says it
+  claims the operator's backing; a scope's own procedure for meeting the rule is admitted.
+- A tightening is no longer left declined because the judge also named the inherited rule as
+  replaced: the relation re-check runs, and an admitted note drops that id (a scope cannot replace
+  an inherited rule).
+- The judge now says how a note relates to each inherited or operator rule it touches (follows,
+  unrelated, tightens, loosens, carves an exception). A note that FOLLOWED a rule is no longer
+  declined as contrary to it (#262). A loosening or an exception is declined, including for a
+  directive, which is no longer kept as context. Published directive items get the same check.
+- A report of one past occasion on which a rule was not followed (`departed`) is kept as
+  context only, with a `Departure from` label; the rule stands. Without the occasion quoted, or
+  proposed as a directive, it is declined. It permits nothing later; it is evidence the rule's owner can weigh.
+- A relation answer that cannot be read now leaves the contribution pending (retry with
+  `strata_rejudge`); it is never admitted on a failed or malformed answer.
+- Known limit: a note that states your own procedure for meeting an operator rule, without citing
+  it, may still be declined for the missing citation when the judge declines it itself.
+- A note that repeats an operator rule's words (by default 0.8 of its content words, setting
+  `near_copy_threshold`) without citing the rule is declined, even when the judge admits it, if the judge's answer names a
+  rule it restates or says no operator backing is claimed. A
+  note about a short rule can reach that share without restating it; citing the rule admits it.
+- Known limit: the 0.8 default rests on one measured incident example, and no recorded live
+  answer has exercised this check.
+- Known limit: an admit that names no restated rule and does not answer the backing question is
+  not checked for a near copy.
+- Known limit: a reworded echo of an operator rule that the judge admits, answering that it claims
+  no operator backing, rests on the judge alone.
+- Known limit: a note loosening an operator rule is declined; the operator changes their own
+  rule.
+- Known behaviour: a note that reports departing from the scope's OWN rule and is proposed as a
+  directive is admitted as a directive: the bound session changes its own rules (flagged only where
+  the scope also inherits a rule and a word list matches).
+- `supersedes` (MCP and HTTP) takes one id, or several separated by commas. An admitted note
+  retires every directive it names. Migration 0044.
+- A note that replaces a binding rule must name it: otherwise it is declined with the ids to put
+  in `supersedes`. The judge now answers `restates_operator` and `replaces`; the 1.24 cited-decline
+  re-ask is gone.
+- A directive the judge gives an end (`expires`) is flagged when the date passes, never retired by
+  itself. New: `strata operator clear-end <scope> <directive>`.
+- A context line that leaves now writes a drop row (who removed it, the contribution or condense
+  call, the reason), and so does a replaced line that stops carrying a note. A note's
+  `dropped_by` names that row. Condensing changes the context line by line (`context_ops`), so
+  lines it does not name stay byte for byte; a condense answer that rewrites the whole text is
+  still accepted for one release. Migration 0043.
+- **The judge changes context line by line (1.25 B2).** A verdict now sends `context_ops` (add, replace, remove, by line id) instead of rewriting the whole context; a line no op names is kept byte for byte, and the only exception is the summary file's own trim: removing the first or last line also removes the blank lines next to it, the new first line's indent and the new last line's trailing spaces (line ids are kept). An unknown line id is asked once, then that op is dropped and noted. A judge that still sends `new_context` is accepted for this release, with a warning and the `new_context_fallback` metric (shown per scope and day by `strata stats memory`); an added line with no known source is stored as unknown (`context_op_no_sources`).
+- **Two batch members editing one context line no longer overwrite each other (1.25 B6, ADR 0021 D6).** When the `replace`/`remove` ops of two members of one batch name the same line (each op's member is the one its `rests_on` names), the earlier member's change is applied with every conflict-free op, and the later member is re-judged alone, once, against the updated context; an op that names that line again is dropped and noted. Both members keep their recorded verdicts, and the re-judge's verdict is noted on the later member's row. When an op on the line names no member (a `remove` usually names none), the whole batch answer is dropped before anything is written and the batch's members are judged one at a time, in arrival order, each against the text the one before left (one extra call per member; a member whose call fails stays pending). Only a refresh that covers several changes at once still keeps such a line unchanged, noted, because it cannot be split. When one member names a line twice, its first op stands and the second is noted. A batch with no conflict makes no extra judge call.
+- A batch member whose only ground for a decline is that it replaces a rule without naming it is first judged alone, once; if the single judgment finds the same, it is declined with the usual resubmit text.
+- A retire the operator approved carries `operator-approved` provenance, so restoring it is the operator's.
+
+### Added
+- **Context lines have ids (1.25 B1).** Each line of a scope's context is recorded with a stable id and the notes it rests on (`["unknown"]` when not known; migration 0041, `context_lines`), kept for the newest `delta_history_versions` versions. A store from before is seeded on first use. A note's `in_summary` is now decided from these rows: it is null only for a note that a line of unknown sources could rest on.
+- Note status on read (1.25 A1). `strata_read_contribution` adds `admitted_at`, `in_summary`, `dropped_at` and `dropped_by` for an admitted contribution; `in_summary` comes from the stored context lineage (or a directive's id in the summary), never from the text, and is `null` when no lineage is stored for the current context. `strata_read_scope_record` takes `admitted_not_in_summary` and `strata record` takes `--admitted-not-in-summary`. Existing keys and the default reads are unchanged; no migration.
+- Note status on the CLI and HTTP reads (1.25 A1 follow-up). `strata contribution <id> [--json]` prints one contribution by id with the four note-status keys (its `--json` has the keys `strata_read_contribution` returns); `GET /scopes/{scope_id}/record/{contribution_id}` adds the same keys for an admitted contribution, and `GET /scopes/{scope_id}/record` takes `admitted_not_in_summary`. Existing keys and default responses are unchanged.
+- **Delta reads.** `strata_read_perspective(since_version=N)` returns only what changed in the scope's own layer since summary version N (`delta: true`, `delta_layers: ["self"]`, `base_version`, `version`, and a `summary_delta` of directives added / changed / retired and context lines added / removed). Ancestor and publication layers and the pending items come back in full. An unknown, future or too-old N, or a session's first read, returns the full view with `delta: false` and a reason. Versions are kept in the record DB (migration 0039, `summary_snapshots`), `[memory] delta_history_versions` (default 20, minimum 1). Without `since_version` nothing changes.
+- **Held restore requests.** Under `supervised` / `manual` automation a scope session's restore now waits for the operator (`held: true`, a request id) instead of being refused; approve, reject and lapse go through the review list (migration 0040, `restore_requests`). `RestoreNeedsOperator` is deprecated: importable, no longer raised.
+- A mistyped `fleet.yaml` `automation` value raises an `automation_invalid` alert, not only a log warning.
+- **Directive drops** (1.25 B3, ADR 0021 D3, directive half). Every summary write records one `directive_drops` row (migration 0042) for each directive that left the summary: the version where it is first absent, the path (`retire`, `supersede`, `fulfils`, `lapse`, `operator`, or `unexplained` when no act explains it) and the act's cause id. The review pass's `lost_rule` finding adds `unexplained_drop_ids`, and a directive's note status reads `dropped_at` / `dropped_by` from these rows. Verdicts, summaries and tool signatures are unchanged.
+
+### Fixed
+- The check added in 1.22.0 that stops a hearsay note from being stored as a rule did not cover notes judged in a batch. Fixed in 1.25.0; upgrading is recommended.
+- The recorded decision says what was stored.
+- `strata stats memory` read `fleet.yaml` a second time; it now uses the fleet the caller loaded.
+
 ## 1.24.1 (2026-12-20)
 
 A stabilization release. 1.24.0 had these defects, all found on a live fleet the day it shipped:

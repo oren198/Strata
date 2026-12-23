@@ -24,6 +24,8 @@ from .lost_directive_world import (
     contributor,
 )
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
 
 @pytest.fixture
 def w(tmp_path):  # noqa: ANN001, ANN201

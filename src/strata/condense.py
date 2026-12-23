@@ -12,6 +12,7 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from strata.context_ops import OPS_PROPERTY
 from strata.lineage import LineageEntry, context_lines, validate_lineage
 
 CONDENSE_TOOL_NAME = "submit_condensed_context"
@@ -29,7 +30,9 @@ supersedes is removed.
 - Fit the target: the result must be at most the target in words (the target is below the budget, \
 so a miscount of a few words still fits).
 - List what you dropped: every note id whose content no longer appears goes in `dropped_note_ids`.
-- For every line of your result, give the ids of the notes it rests on in `context_lineage`.
+- Change the context only through `context_ops`, naming lines by their ids; a line no op names is \
+kept byte for byte. For every line you add or replace, give the ids of the notes it rests on in \
+`rests_on`. To merge lines, replace one and remove the others.
 - Add nothing that is not already in the context or the notes. You are shown no directives and no \
 new contribution; do not invent either.
 
@@ -38,28 +41,12 @@ Call `submit_condensed_context` exactly once."""
 CONDENSE_TOOL: dict = {
     "name": CONDENSE_TOOL_NAME,
     "description": (
-        "Submit the condensed context: the shortened text, which notes each line rests on, which "
-        "notes you dropped, and why."
+        "Submit the condensed context as line changes, which notes you dropped, and why."
     ),
     "input_schema": {
         "type": "object",
         "properties": {
-            "new_context": {
-                "type": "string",
-                "description": "The condensed context, one claim per line, within the budget.",
-            },
-            "context_lineage": {
-                "type": "array",
-                "description": "For each line of new_context, the ids of the notes it rests on.",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "line": {"type": "integer", "description": "1-based line number."},
-                        "sources": {"type": "array", "items": {"type": "string"}},
-                    },
-                    "required": ["line", "sources"],
-                },
-            },
+            "context_ops": OPS_PROPERTY,
             "dropped_note_ids": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -67,7 +54,7 @@ CONDENSE_TOOL: dict = {
             },
             "reasoning": {"type": "string", "description": "What you kept, what went and why."},
         },
-        "required": ["new_context", "context_lineage", "dropped_note_ids", "reasoning"],
+        "required": ["context_ops", "dropped_note_ids", "reasoning"],
     },
 }
 
@@ -148,6 +135,7 @@ def build_user_message(
     notes: Sequence[tuple[str, str]],
     line_sources: Mapping[int, Sequence[str]] | None = None,
     target: int | None = None,
+    line_ids: Sequence[str] = (),
 ) -> str:
     """The input: the context lines (with their stored sources, when there are any), the notes
     they rest on by id, and the budget. No directives, no contribution."""
@@ -155,7 +143,8 @@ def build_user_message(
     for n, line in enumerate(context_lines(context), start=1):
         sources = list((line_sources or {}).get(n, ()))
         suffix = f"  [from: {', '.join(sources)}]" if sources else ""
-        lines.append(f"{n}. {line}{suffix}")
+        label = f"[{line_ids[n - 1]}]" if n <= len(line_ids) else f"{n}."
+        lines.append(f"{label} {line}{suffix}")
     listing = "\n".join(f"- {note_id}: {content}" for note_id, content in notes) or "(none)"
     return (
         f"WORD BUDGET: {budget} words. TARGET: at most {target or budget} words. "

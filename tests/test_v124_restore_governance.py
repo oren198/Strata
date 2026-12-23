@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import pytest
 
-from strata import forgetting
 from strata.forgetting import (
     RestoreNotAuthority,
     _retire_locked,
@@ -63,13 +62,13 @@ def test_restore_at_auto_is_applied(world) -> None:  # noqa: ANN001
 def test_restore_under_a_non_auto_level_needs_the_operator_and_writes_nothing(world, how) -> None:  # noqa: ANN001
     _retire_by(world, "scope-session")
     kw = _level(world, how, human_review=1 if how == "human_review" else 0)
-    with pytest.raises(forgetting.RestoreNeedsOperator) as raised:
-        restore_directive("c_suite", REASON, OWNER, **kw)
+    held = restore_directive("c_suite", REASON, OWNER, **kw)  # 1.25 A3: held, not refused
     level = kw["fleet"].effective_automation("g_org")
-    assert f"under {level}, a restore is the operator's" in str(raised.value)
-    assert "strata operator restore-directive g_org c_suite" in str(raised.value)
+    assert held.held is True and held.level == level
     _nothing_written(world)
-    (row,) = world[1].list_metric_events(kind="restore_refused_needs_operator", scope_id="g_org")
+    (request,) = world[1].list_restore_requests(scope_id="g_org", disposition="held")
+    assert (request.id, request.directive_id) == (held.request_id, "c_suite")
+    (row,) = world[1].list_metric_events(kind="restore_held", scope_id="g_org")
     detail = row["detail"]
     assert detail["directive_id"] == "c_suite" and detail["level"] == level
     assert detail["session_id"] == OWNER.session_id
