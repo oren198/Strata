@@ -1768,6 +1768,7 @@ def test_contributions_arriving_during_a_judgment_are_judged_in_one_batch(
         db_path=db_path,
         summary_store=summary_store,
         manager=manager,
+        batch_cap=5,
     )
     while not manager.judge_calls:
         time.sleep(0.005)
@@ -1787,6 +1788,7 @@ def test_contributions_arriving_during_a_judgment_are_judged_in_one_batch(
             db_path=db_path,
             summary_store=summary_store,
             manager=manager,
+            batch_cap=5,
         )
         queued.extend(threads)
         queued_error_lists.append(errors)
