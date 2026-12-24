@@ -1569,6 +1569,28 @@ version = "1.12.0"
 - Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
 
 <a id="memory-settings"></a>
+#### Settings the config file can set (1.26)
+
+These can be set in `.strata/config.toml` as well as in the environment. The file wins where it has the key: file, then environment, then `.env`, then the default. A value that is not usable is warned about once and the next source is used. `strata config show [--json]` prints every setting with its source and marks the environment values that are ignored; `strata doctor` lists the keys read from the file; `strata start` prints the judge model, provider and daily cap. API keys are never read from the file. `daily_token_cap = "none"` means no limit, also over an environment cap; `0` refuses every call. `base_url` is used from the file only when no judge key is set anywhere and neither the environment nor `.env` names an address. A restart is needed where the table says so; the other keys are read again when the file changes.
+
+| Key | Environment | Restart |
+|---|---|---|
+| `[judge] model` | `STRATA_MANAGER_MODEL`, `JUDGE_MODEL` | yes |
+| `[judge] provider` | `STRATA_JUDGE_PROVIDER`, `JUDGE_PROVIDER` | yes |
+| `[judge] base_url` | `STRATA_JUDGE_BASE_URL`, `JUDGE_BASE_URL` | yes |
+| `[judge] daily_token_cap` | `STRATA_JUDGE_DAILY_TOKEN_CAP` |  |
+| `[judge] batch_cap` | `STRATA_JUDGMENT_BATCH_CAP` |  |
+| `[judge] price_table` | `STRATA_JUDGE_PRICE_TABLE` |  |
+| `[memory] summary_max_words` | `STRATA_SUMMARY_MAX_WORDS` |  |
+| `[memory] publication_max_words` | `STRATA_PUBLICATION_MAX_WORDS` |  |
+| `[memory] window_verbatim_tail` | `STRATA_WINDOW_VERBATIM_TAIL` |  |
+| `[memory] recency_window_size` | `STRATA_RECENCY_WINDOW_SIZE` |  |
+| `[memory] implied_purpose_min_words` | `STRATA_IMPLIED_PURPOSE_MIN_WORDS` |  |
+| `[store] migration_lock_timeout_s` | `STRATA_MIGRATION_LOCK_TIMEOUT_S` |  |
+| `[console] record_page_size` | `STRATA_RECORD_PAGE_SIZE` |  |
+| `[freshness] idle_window_seconds` | `STRATA_SESSION_IDLE_WINDOW_SECONDS` |  |
+| `[freshness] evaluator_model` | `STRATA_EVALUATOR_MODEL` | yes |
+
 #### Memory settings (1.24.0)
 
 Every tunable memory value is a setting with a documented default, read from the same
@@ -1867,7 +1889,11 @@ server (project config wins):
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
 
-A local `.env` file is loaded automatically for every name above.
+A local `.env` file is loaded automatically for the names above, except these,
+which are read from the process environment only: `STRATA_AGENT_SCOPE`,
+`STRATA_AGENT_SKILL`, `STRATA_AGENT_SESSION_ID`, `STRATA_JUDGE_PRICE_TABLE`,
+`STRATA_FRESHNESS_STRICT`, `STRATA_EVALUATOR_MODEL` and `XDG_STATE_HOME` (the
+folder `strata judge-check` saves its report under).
 
 > `STRATA_BACKEND_URL` was **removed in 1.5.0**. The CLI inspection commands
 > (`scopes` / `summary` / `record`) now read the record and summary stores

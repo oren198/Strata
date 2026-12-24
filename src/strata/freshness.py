@@ -882,14 +882,16 @@ def _resolve_draft_fn(env: dict[str, str], draft_fn: DraftFn | None) -> DraftFn:
         return draft_fn
     import functools  # noqa: PLC0415
 
+    # The drafter speaks to the same endpoint as the judge, so its default model id must
+    # be one that endpoint serves: cheap Haiku on the Anthropic endpoint, otherwise the
+    # judge's own model. STRATA_EVALUATOR_MODEL overrides either.
+    from strata import file_settings  # noqa: PLC0415
     from strata.settings import (  # noqa: PLC0415
         resolve_judge_credentials,
         resolve_judge_from_env,
     )
 
-    # The drafter speaks to the same endpoint as the judge, so its default model id must
-    # be one that endpoint serves: cheap Haiku on the Anthropic endpoint, otherwise the
-    # judge's own model. STRATA_EVALUATOR_MODEL overrides either.
+    env = file_settings.overlay_env(env)
     resolved = resolve_judge_from_env(env)
     default_model = DEFAULT_EVALUATOR_MODEL if resolved.base_url is None else resolved.model
     model = env.get(EVALUATOR_MODEL_ENV) or default_model
