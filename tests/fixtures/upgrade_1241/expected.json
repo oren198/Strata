@@ -1,0 +1,3503 @@
+{
+ "engine": "1.24.1",
+ "ids": {
+  "after_condense": "c_0000000000000253",
+  "claim_corrected": "c_0000000000000158",
+  "claim_held": "c_000000000000014f",
+  "claim_superseded": "c_0000000000000160",
+  "company_note": "c_000000000000000e",
+  "company_rule": "c_0000000000000001",
+  "declined": "c_0000000000000216",
+  "declined_open": "c_000000000000021a",
+  "fulfilling": "c_0000000000000134",
+  "held_append": "c_0000000000000207",
+  "held_append_to_reject": "c_000000000000020c",
+  "held_condense": "hc_0000000000000266",
+  "held_request": "rr_0000000000000205",
+  "held_request_to_reject": "rr_0000000000000206",
+  "held_supersede": "c_0000000000000211",
+  "judge_failed": "c_000000000000021e",
+  "kept": "c_0000000000000062",
+  "never_judged": "c_0000000000000221",
+  "notice_declined": "pn_0000000000000219",
+  "notice_open": "pn_000000000000021d",
+  "op_live": "op_0000000000000016",
+  "op_retired": "op_000000000000003a",
+  "op_superseded": "op_0000000000000022",
+  "op_superseding": "op_000000000000002e",
+  "op_until_future": "op_0000000000000058",
+  "op_until_past": "op_000000000000004e",
+  "outcome_corrected": "c_00000000000001b0",
+  "outcome_declined": "c_00000000000001c0",
+  "outcome_directive_failed": "c_00000000000001c9",
+  "outcome_directive_held": "c_00000000000001c4",
+  "outcome_held": "c_00000000000001ab",
+  "outcome_operator_failed": "c_00000000000001d2",
+  "outcome_superseded": "c_00000000000001b9",
+  "ovens_approved_retire": "c_00000000000001f0",
+  "ovens_live": "c_00000000000001d8",
+  "ovens_rejected": "c_00000000000001f8",
+  "ovens_to_replace": "c_00000000000001e0",
+  "ovens_to_retire": "c_00000000000001e8",
+  "pub_declined": "pub_0000000000000198",
+  "pub_note": "pub_0000000000000172",
+  "pub_other": "pub_000000000000019b",
+  "pub_rule": "pub_0000000000000168",
+  "pub_withdrawn": "pub_000000000000017f",
+  "recipe_0": "c_000000000000022b",
+  "recipe_1": "c_0000000000000233",
+  "recipe_2": "c_000000000000023b",
+  "recipe_3": "c_0000000000000243",
+  "recipe_4": "c_000000000000024b",
+  "request_approved": "rr_00000000000001fe",
+  "restored": "c_00000000000000b2",
+  "retired": "c_000000000000008b",
+  "retired_by_operator": "c_00000000000000a5",
+  "retired_correction": "c_0000000000000098",
+  "shop_rule": "c_00000000000001a4",
+  "superseded": "c_000000000000006f",
+  "superseding": "c_000000000000007c",
+  "undercuts": "c_0000000000000222",
+  "until_future": "c_00000000000000cc",
+  "until_lapsed": "c_00000000000000d9",
+  "until_past": "c_00000000000000bf",
+  "waits_for_condense": "c_0000000000000263",
+  "when_fulfilled": "c_00000000000000f3",
+  "when_open": "c_00000000000000e6"
+ },
+ "now": "2026-11-12T10:07:40+00:00",
+ "readings": {
+  "g_bakery": {
+   "context": "The flour supplier delivers on Wednesdays.\nThe west oven runs twenty degrees too hot.\nThe van holds forty crates.",
+   "contributions": [
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000004 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000001\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: c_0000000000000001",
+     "created_at": "2026-11-02 09:00:07",
+     "decision": null,
+     "id": "c_0000000000000006",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000017 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000016\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Customer names stay inside the company.",
+     "created_at": "2026-11-02 14:00:18",
+     "decision": null,
+     "id": "c_0000000000000018",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000023 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000022\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Deliveries leave before noon.",
+     "created_at": "2026-11-02 14:00:23",
+     "decision": null,
+     "id": "c_0000000000000024",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_000000000000002f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000002e\n- source scope: g_company\n- before: Deliveries leave before noon.\n- after: Deliveries leave before ten.",
+     "created_at": "2026-11-02 14:00:28",
+     "decision": null,
+     "id": "c_0000000000000030",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_000000000000003b \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000003a\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The old mixer stays off.",
+     "created_at": "2026-11-02 14:00:33",
+     "decision": null,
+     "id": "c_000000000000003c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000045 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000003a\n- source scope: g_bakery\n- before: The old mixer stays off.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-02 14:00:37",
+     "decision": null,
+     "id": "c_0000000000000046",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_000000000000004f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000004e\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Gift boxes are packed twice.",
+     "created_at": "2026-11-02 14:00:42",
+     "decision": null,
+     "id": "c_0000000000000050",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000059 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000058\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Visitors sign the guest book.",
+     "created_at": "2026-11-02 14:00:47",
+     "decision": null,
+     "id": "c_000000000000005a",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Flour is stored in sealed bins.",
+     "created_at": "2026-11-03 14:00:50",
+     "decision": "accept_as_directive",
+     "id": "c_0000000000000062",
+     "notes": "[accept_as_directive; append c_0000000000000062] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_0000000000000062. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": "storage",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Trays are washed every evening.",
+     "created_at": "2026-11-03 17:01:00",
+     "decision": "accept_as_directive",
+     "id": "c_000000000000006f",
+     "notes": "[accept_as_directive; append c_000000000000006f] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_000000000000006f. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Trays are washed after every batch.",
+     "created_at": "2026-11-03 20:01:10",
+     "decision": "accept_as_directive",
+     "id": "c_000000000000007c",
+     "notes": "[accept_as_directive; append c_000000000000007c; supersede c_000000000000006f\u2192c_000000000000007c] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_000000000000007c; supersede c_000000000000006f\u2192c_000000000000007c. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": "c_000000000000006f"
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000081 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_000000000000006f\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000006f\n- after: c_0000000000000062, c_000000000000007c\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-03 20:01:21",
+     "decision": null,
+     "id": "c_0000000000000089",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Rye bread is baked on Mondays.",
+     "created_at": "2026-11-03 20:01:21",
+     "decision": "accept_as_directive",
+     "id": "c_000000000000008b",
+     "notes": "[accept_as_directive; append c_000000000000008b] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_000000000000008b. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Salt is weighed in spoons.",
+     "created_at": "2026-11-03 23:01:31",
+     "decision": "accept_as_directive",
+     "id": "c_0000000000000098",
+     "notes": "[accept_as_directive; append c_0000000000000098] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_0000000000000098. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "The back door stays locked.",
+     "created_at": "2026-11-04 02:01:41",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000000a5",
+     "notes": "[accept_as_directive; append c_00000000000000a5] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_00000000000000a5. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Aprons are changed at lunch.",
+     "created_at": "2026-11-04 05:01:51",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000000b2",
+     "notes": "[accept_as_directive; append c_00000000000000b2] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_00000000000000b2. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "The night shift bakes stollen.",
+     "created_at": "2026-11-04 08:02:02",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000000bf",
+     "notes": "[accept_as_directive; append c_00000000000000bf] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_00000000000000bf. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Invoices carry a paper copy.",
+     "created_at": "2026-11-04 11:02:13",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000000cc",
+     "notes": "[accept_as_directive; append c_00000000000000cc] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_00000000000000cc. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Pumpkin pies go in the window.",
+     "created_at": "2026-11-04 14:02:24",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000000d9",
+     "notes": "[accept_as_directive; append c_00000000000000d9] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_00000000000000d9. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Orders are written on paper.",
+     "created_at": "2026-11-04 17:02:34",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000000e6",
+     "notes": "[accept_as_directive; append c_00000000000000e6] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_00000000000000e6. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Dough rests in the cellar.",
+     "created_at": "2026-11-04 20:02:44",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000000f3",
+     "notes": "[accept_as_directive; append c_00000000000000f3] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_00000000000000f3. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000100 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_000000000000008b\n- source scope: g_bakery\n- before: Rye bread is baked on Mondays.\n- after: (nothing \u2014 this input is gone)\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-04 23:02:59",
+     "decision": null,
+     "id": "c_0000000000000109",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_000000000000010b \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_0000000000000098\n- source scope: g_bakery\n- before: Salt is weighed in spoons.\n- after: (nothing \u2014 this input is gone)\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-04 23:03:04",
+     "decision": null,
+     "id": "c_0000000000000114",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000117 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000a5\n- source scope: g_bakery\n- before: The back door stays locked.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:06",
+     "decision": null,
+     "id": "c_0000000000000118",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000120 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: Aprons are changed at lunch.\n- after: (nothing \u2014 this input is gone)\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-04 23:03:14",
+     "decision": null,
+     "id": "c_0000000000000129",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_000000000000012b \u2014 an input this scope's memory rests on has changed.]\n- change: directive_restored\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Aprons are changed at lunch.\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-05 00:03:19",
+     "decision": null,
+     "id": "c_0000000000000132",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "Dough rests in the cold room.",
+     "created_at": "2026-11-05 00:03:19",
+     "decision": "accept_as_directive",
+     "id": "c_0000000000000134",
+     "notes": "[accept_as_directive; append c_0000000000000134; retire c_00000000000000f3] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_bakery), bound to g_bakery: append c_0000000000000134; retire c_00000000000000f3. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000139 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_00000000000000f3\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_00000000000000f3\n- after: c_0000000000000062, c_000000000000007c, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_0000000000000134\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-05 00:03:31",
+     "decision": null,
+     "id": "c_0000000000000142",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_0000000000000144 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000d9\n- source scope: g_bakery\n- before: Pumpkin pies go in the window.\n- after: (nothing \u2014 this input is gone)\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-10 00:03:38",
+     "decision": null,
+     "id": "c_000000000000014d",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "The flour supplier delivers on Wednesdays.",
+     "created_at": "2026-11-10 00:03:38",
+     "decision": "accept_as_context",
+     "id": "c_000000000000014f",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "The west oven runs twenty degrees too hot.",
+     "created_at": "2026-11-10 02:03:46",
+     "decision": "accept_as_context",
+     "id": "c_0000000000000158",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "The van holds forty crates.",
+     "created_at": "2026-11-10 04:03:53",
+     "decision": "accept_as_context",
+     "id": "c_0000000000000160",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_bakery",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_000000000000018f \u2014 an input this scope's memory rests on has changed.]\n- change: withdrawn\n- item: pub_000000000000017f\n- source scope: g_bakery\n- before: The bakery sells rye bread.\n- after: (nothing \u2014 this input is gone)\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-10 09:04:19",
+     "decision": null,
+     "id": "c_0000000000000196",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_bakery",
+     "content": "[Input change chg_00000000000001b2 \u2014 an input this scope's memory rests on has changed.]\n- change: claim_corrected\n- item: c_0000000000000158\n- source scope: g_bakery\n- before: The west oven runs twenty degrees too hot.\n- after: Measured the west oven: it runs five degrees cold.",
+     "created_at": "2026-11-10 16:04:44",
+     "decision": null,
+     "id": "c_00000000000001b5",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": "c_0000000000000062",
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "evidence from g_shop: following c_0000000000000062 went wrong: Sealed bins trapped moisture and flour clumped.",
+     "created_at": "2026-11-11 00:05:07",
+     "decision": "decline",
+     "id": "c_00000000000001cc",
+     "notes": "[decline] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": "c_00000000000001c9",
+     "session": "s-g_shop",
+     "subject": "storage",
+     "supersedes": null
+    }
+   ],
+   "directives": [
+    {
+     "content": "Flour is stored in sealed bins.",
+     "created_at": "2026-11-03 14:00:50",
+     "end_condition": null,
+     "id": "c_0000000000000062",
+     "set_by": null,
+     "source_scope_id": "g_bakery",
+     "subject": "storage"
+    },
+    {
+     "content": "Trays are washed after every batch.",
+     "created_at": "2026-11-03 20:01:10",
+     "end_condition": null,
+     "id": "c_000000000000007c",
+     "set_by": null,
+     "source_scope_id": "g_bakery",
+     "subject": null
+    },
+    {
+     "content": "The night shift bakes stollen.",
+     "created_at": "2026-11-04 08:02:02",
+     "end_condition": {
+      "condition": null,
+      "kind": "date",
+      "until": "2026-12-05"
+     },
+     "id": "c_00000000000000bf",
+     "set_by": "c_00000000000000bf",
+     "source_scope_id": "g_bakery",
+     "subject": null
+    },
+    {
+     "content": "Invoices carry a paper copy.",
+     "created_at": "2026-11-04 11:02:13",
+     "end_condition": {
+      "condition": null,
+      "kind": "date",
+      "until": "2999-12-31"
+     },
+     "id": "c_00000000000000cc",
+     "set_by": "c_00000000000000cc",
+     "source_scope_id": "g_bakery",
+     "subject": null
+    },
+    {
+     "content": "Orders are written on paper.",
+     "created_at": "2026-11-04 17:02:34",
+     "end_condition": {
+      "condition": "the ordering tablet is installed",
+      "kind": "judged",
+      "until": null
+     },
+     "id": "c_00000000000000e6",
+     "set_by": "c_00000000000000e6",
+     "source_scope_id": "g_bakery",
+     "subject": null
+    },
+    {
+     "content": "Aprons are changed at lunch.",
+     "created_at": "2026-11-04 05:01:51",
+     "end_condition": null,
+     "id": "c_00000000000000b2",
+     "set_by": null,
+     "source_scope_id": "g_bakery",
+     "subject": null
+    },
+    {
+     "content": "Dough rests in the cold room.",
+     "created_at": "2026-11-05 00:03:19",
+     "end_condition": null,
+     "id": "c_0000000000000134",
+     "set_by": null,
+     "source_scope_id": "g_bakery",
+     "subject": null
+    }
+   ],
+   "held": [],
+   "pending": [],
+   "perspective": [
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_0000000000000016",
+       "Customer names stay inside the company."
+      ],
+      [
+       "op_000000000000002e",
+       "Deliveries leave before ten."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [],
+     "published": [],
+     "relation": "ancestor",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_000000000000004e",
+       "Gift boxes are packed twice."
+      ],
+      [
+       "op_0000000000000058",
+       "Visitors sign the guest book."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": true,
+     "directives": [
+      [
+       "c_0000000000000062",
+       "Flour is stored in sealed bins."
+      ],
+      [
+       "c_000000000000007c",
+       "Trays are washed after every batch."
+      ],
+      [
+       "c_00000000000000bf",
+       "The night shift bakes stollen."
+      ],
+      [
+       "c_00000000000000cc",
+       "Invoices carry a paper copy."
+      ],
+      [
+       "c_00000000000000e6",
+       "Orders are written on paper."
+      ],
+      [
+       "c_00000000000000b2",
+       "Aprons are changed at lunch."
+      ],
+      [
+       "c_0000000000000134",
+       "Dough rests in the cold room."
+      ]
+     ],
+     "published": [],
+     "relation": "self",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": false,
+     "directives": [],
+     "published": [],
+     "relation": "parent_publication",
+     "scope_id": "g_company"
+    }
+   ],
+   "publication_acts": [
+    {
+     "act": "publish",
+     "anchors": [
+      "directive:c_0000000000000062"
+     ],
+     "content": "Flour is stored in sealed bins.",
+     "created_at": "2026-11-10 06:04:00",
+     "id": "pub_0000000000000168",
+     "kind": "directive",
+     "subject": null
+    },
+    {
+     "act": "publish",
+     "anchors": [
+      "subject:opening"
+     ],
+     "content": "The bakery opens at six.",
+     "created_at": "2026-11-10 07:04:04",
+     "id": "pub_0000000000000172",
+     "kind": "context",
+     "subject": null
+    },
+    {
+     "act": "publish",
+     "anchors": [
+      "subject:rye"
+     ],
+     "content": "The bakery sells rye bread.",
+     "created_at": "2026-11-10 08:04:09",
+     "id": "pub_000000000000017f",
+     "kind": "context",
+     "subject": null
+    },
+    {
+     "act": "withdraw",
+     "anchors": null,
+     "content": null,
+     "created_at": "2026-11-10 09:04:14",
+     "id": "pub_000000000000018c",
+     "kind": null,
+     "subject": null
+    },
+    {
+     "act": "publish",
+     "anchors": [
+      "subject:fame"
+     ],
+     "content": "The bakery is the best one.",
+     "created_at": "2026-11-10 09:04:20",
+     "id": "pub_0000000000000198",
+     "kind": "context",
+     "subject": null
+    }
+   ],
+   "retirements": [
+    {
+     "actor_session_id": "s-g_bakery",
+     "cause": "act",
+     "created_at": "2026-11-04 23:02:55",
+     "directive_id": "c_000000000000008b",
+     "end_condition": null,
+     "evidence_contribution_id": null,
+     "id": "ret_0000000000000102",
+     "kind": "currency",
+     "notice": "Rye moved to another supplier.",
+     "reason": "Rye moved to another supplier.",
+     "retired_by": "scope-session"
+    },
+    {
+     "actor_session_id": "s-g_bakery",
+     "cause": "act",
+     "created_at": "2026-11-04 23:03:00",
+     "directive_id": "c_0000000000000098",
+     "end_condition": null,
+     "evidence_contribution_id": null,
+     "id": "ret_000000000000010d",
+     "kind": "correction",
+     "notice": "Salt was always weighed on scales.",
+     "reason": "Salt was always weighed on scales.",
+     "retired_by": "scope-session"
+    },
+    {
+     "actor_session_id": null,
+     "cause": null,
+     "created_at": "2026-11-04 23:03:04",
+     "directive_id": "c_00000000000000a5",
+     "end_condition": null,
+     "evidence_contribution_id": null,
+     "id": "ret_0000000000000116",
+     "kind": null,
+     "notice": null,
+     "reason": "The back door was bricked up.",
+     "retired_by": "operator"
+    },
+    {
+     "actor_session_id": "s-g_bakery",
+     "cause": "act",
+     "created_at": "2026-11-04 23:03:10",
+     "directive_id": "c_00000000000000b2",
+     "end_condition": null,
+     "evidence_contribution_id": null,
+     "id": "ret_0000000000000122",
+     "kind": "currency",
+     "notice": "Aprons are thrown away now.",
+     "reason": "Aprons are thrown away now.",
+     "retired_by": "scope-session"
+    },
+    {
+     "actor_session_id": "s-g_bakery",
+     "cause": "condition_judged",
+     "created_at": "2026-11-05 00:03:27",
+     "directive_id": "c_00000000000000f3",
+     "end_condition": "{\"kind\":\"judged\",\"until\":null,\"condition\":\"the cold room is repaired\"}",
+     "evidence_contribution_id": "c_0000000000000134",
+     "id": "ret_000000000000013b",
+     "kind": "currency",
+     "notice": "end condition judged met: \"the cold room is repaired\" / the repair bill of the cold room is paid",
+     "reason": "Scripted verdict.",
+     "retired_by": "scope-manager"
+    },
+    {
+     "actor_session_id": "engine",
+     "cause": "date_lapse",
+     "created_at": "2026-11-10 00:03:34",
+     "directive_id": "c_00000000000000d9",
+     "end_condition": "{\"kind\":\"date\",\"until\":\"2026-11-08\",\"condition\":null}",
+     "evidence_contribution_id": null,
+     "id": "ret_0000000000000146",
+     "kind": "currency",
+     "notice": "end condition set by c_00000000000000d9 (s-g_bakery): bound until 2026-11-08.",
+     "reason": "end condition set by c_00000000000000d9 (s-g_bakery): bound until 2026-11-08.",
+     "retired_by": "engine:date-lapse"
+    }
+   ],
+   "version": 22
+  },
+  "g_company": {
+   "context": "The company moved to the harbour building in October.",
+   "contributions": [
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_company",
+     "content": "Every price change is agreed by a second person.",
+     "created_at": "2026-11-02 09:00:00",
+     "decision": "accept_as_directive",
+     "id": "c_0000000000000001",
+     "notes": "[accept_as_directive; append c_0000000000000001] Scripted verdict. [Engine: same-scope change by (no skill) (session s-g_company), bound to g_company: append c_0000000000000001. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_company",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_company",
+     "content": "The company moved to the harbour building in October.",
+     "created_at": "2026-11-02 12:00:10",
+     "decision": "accept_as_context",
+     "id": "c_000000000000000e",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_company",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_company",
+     "content": "[Input change chg_0000000000000017 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000016\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Customer names stay inside the company.",
+     "created_at": "2026-11-02 14:00:19",
+     "decision": null,
+     "id": "c_000000000000001a",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_company",
+     "content": "[Input change chg_0000000000000023 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000022\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Deliveries leave before noon.",
+     "created_at": "2026-11-02 14:00:24",
+     "decision": null,
+     "id": "c_0000000000000026",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_company",
+     "content": "[Input change chg_000000000000002f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000002e\n- source scope: g_company\n- before: Deliveries leave before noon.\n- after: Deliveries leave before ten.",
+     "created_at": "2026-11-02 14:00:29",
+     "decision": null,
+     "id": "c_0000000000000032",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    }
+   ],
+   "directives": [
+    {
+     "content": "Every price change is agreed by a second person.",
+     "created_at": "2026-11-02 09:00:00",
+     "end_condition": null,
+     "id": "c_0000000000000001",
+     "set_by": null,
+     "source_scope_id": "g_company",
+     "subject": null
+    }
+   ],
+   "held": [],
+   "pending": [],
+   "perspective": [
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_0000000000000016",
+       "Customer names stay inside the company."
+      ],
+      [
+       "op_000000000000002e",
+       "Deliveries leave before ten."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [
+      [
+       "c_0000000000000001",
+       "Every price change is agreed by a second person."
+      ]
+     ],
+     "published": [],
+     "relation": "self",
+     "scope_id": "g_company"
+    }
+   ],
+   "publication_acts": [],
+   "retirements": [],
+   "version": 2
+  },
+  "g_ovens": {
+   "context": "",
+   "contributions": [
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000004 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000001\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: c_0000000000000001",
+     "created_at": "2026-11-02 09:00:08",
+     "decision": null,
+     "id": "c_0000000000000008",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000017 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000016\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Customer names stay inside the company.",
+     "created_at": "2026-11-02 14:00:20",
+     "decision": null,
+     "id": "c_000000000000001c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000023 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000022\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Deliveries leave before noon.",
+     "created_at": "2026-11-02 14:00:25",
+     "decision": null,
+     "id": "c_0000000000000028",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_000000000000002f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000002e\n- source scope: g_company\n- before: Deliveries leave before noon.\n- after: Deliveries leave before ten.",
+     "created_at": "2026-11-02 14:00:30",
+     "decision": null,
+     "id": "c_0000000000000034",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_000000000000003b \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000003a\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The old mixer stays off.",
+     "created_at": "2026-11-02 14:00:34",
+     "decision": null,
+     "id": "c_000000000000003e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000045 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000003a\n- source scope: g_bakery\n- before: The old mixer stays off.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-02 14:00:38",
+     "decision": null,
+     "id": "c_0000000000000048",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_000000000000004f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000004e\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Gift boxes are packed twice.",
+     "created_at": "2026-11-02 14:00:43",
+     "decision": null,
+     "id": "c_0000000000000052",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000059 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000058\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Visitors sign the guest book.",
+     "created_at": "2026-11-02 14:00:48",
+     "decision": null,
+     "id": "c_000000000000005c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000067 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000062\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: c_0000000000000062",
+     "created_at": "2026-11-03 14:00:58",
+     "decision": null,
+     "id": "c_0000000000000069",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000074 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_000000000000006f\n- source scope: g_bakery\n- before: c_0000000000000062\n- after: c_0000000000000062, c_000000000000006f",
+     "created_at": "2026-11-03 17:01:08",
+     "decision": null,
+     "id": "c_0000000000000076",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000081 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_000000000000006f\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000006f\n- after: c_0000000000000062, c_000000000000007c",
+     "created_at": "2026-11-03 20:01:18",
+     "decision": null,
+     "id": "c_0000000000000083",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000090 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_000000000000008b\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b",
+     "created_at": "2026-11-03 20:01:29",
+     "decision": null,
+     "id": "c_0000000000000092",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_000000000000009d \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000098\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098",
+     "created_at": "2026-11-03 23:01:39",
+     "decision": null,
+     "id": "c_000000000000009f",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_00000000000000aa \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000a5\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5",
+     "created_at": "2026-11-04 02:01:49",
+     "decision": null,
+     "id": "c_00000000000000ac",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_00000000000000b7 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2",
+     "created_at": "2026-11-04 05:01:59",
+     "decision": null,
+     "id": "c_00000000000000b9",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_00000000000000c4 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000bf\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf",
+     "created_at": "2026-11-04 08:02:10",
+     "decision": null,
+     "id": "c_00000000000000c6",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_00000000000000d1 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000cc\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc",
+     "created_at": "2026-11-04 11:02:21",
+     "decision": null,
+     "id": "c_00000000000000d3",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_00000000000000de \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000d9\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9",
+     "created_at": "2026-11-04 14:02:32",
+     "decision": null,
+     "id": "c_00000000000000e0",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_00000000000000eb \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000e6\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6",
+     "created_at": "2026-11-04 17:02:42",
+     "decision": null,
+     "id": "c_00000000000000ed",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_00000000000000f8 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000f3\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_00000000000000f3",
+     "created_at": "2026-11-04 20:02:52",
+     "decision": null,
+     "id": "c_00000000000000fa",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000100 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_000000000000008b\n- source scope: g_bakery\n- before: Rye bread is baked on Mondays.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:02:56",
+     "decision": null,
+     "id": "c_0000000000000103",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_000000000000010b \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_0000000000000098\n- source scope: g_bakery\n- before: Salt is weighed in spoons.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:01",
+     "decision": null,
+     "id": "c_000000000000010e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000117 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000a5\n- source scope: g_bakery\n- before: The back door stays locked.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:07",
+     "decision": null,
+     "id": "c_000000000000011a",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000120 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: Aprons are changed at lunch.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:11",
+     "decision": null,
+     "id": "c_0000000000000123",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_000000000000012b \u2014 an input this scope's memory rests on has changed.]\n- change: directive_restored\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Aprons are changed at lunch.",
+     "created_at": "2026-11-05 00:03:16",
+     "decision": null,
+     "id": "c_000000000000012c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000139 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_00000000000000f3\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_00000000000000f3\n- after: c_0000000000000062, c_000000000000007c, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_0000000000000134",
+     "created_at": "2026-11-05 00:03:28",
+     "decision": null,
+     "id": "c_000000000000013c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000144 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000d9\n- source scope: g_bakery\n- before: Pumpkin pies go in the window.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-10 00:03:35",
+     "decision": null,
+     "id": "c_0000000000000147",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_000000000000016b \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_0000000000000168\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Flour is stored in sealed bins.",
+     "created_at": "2026-11-10 06:04:02",
+     "decision": null,
+     "id": "c_000000000000016c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000178 \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_0000000000000172\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The bakery opens at six.",
+     "created_at": "2026-11-10 07:04:07",
+     "decision": null,
+     "id": "c_0000000000000179",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_0000000000000185 \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_000000000000017f\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The bakery sells rye bread.",
+     "created_at": "2026-11-10 08:04:12",
+     "decision": null,
+     "id": "c_0000000000000186",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_000000000000018f \u2014 an input this scope's memory rests on has changed.]\n- change: withdrawn\n- item: pub_000000000000017f\n- source scope: g_bakery\n- before: The bakery sells rye bread.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-10 09:04:16",
+     "decision": null,
+     "id": "c_0000000000000190",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "Oven doors stay shut while baking.",
+     "created_at": "2026-11-11 04:05:16",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000001d8",
+     "notes": "[accept_as_directive; append c_00000000000001d8] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_ovens), bound to g_ovens: append c_00000000000001d8. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_ovens",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "Ovens are cleaned monthly.",
+     "created_at": "2026-11-11 06:05:24",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000001e0",
+     "notes": "[accept_as_directive; append c_00000000000001e0] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_ovens), bound to g_ovens: append c_00000000000001e0. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_ovens",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "The spare oven is kept warm.",
+     "created_at": "2026-11-11 08:05:32",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000001e8",
+     "notes": "[accept_as_directive; append c_00000000000001e8] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_ovens), bound to g_ovens: append c_00000000000001e8. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_ovens",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "Oven logs are kept on paper.",
+     "created_at": "2026-11-11 10:05:40",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000001f0",
+     "notes": "[accept_as_directive; append c_00000000000001f0] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_ovens), bound to g_ovens: append c_00000000000001f0. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_ovens",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "Ovens are painted green.",
+     "created_at": "2026-11-11 12:05:48",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000001f8",
+     "notes": "[accept_as_directive; append c_00000000000001f8] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_ovens), bound to g_ovens: append c_00000000000001f8. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_ovens",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "[Input change chg_00000000000001ff \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000001f0\n- source scope: g_ovens\n- before: Oven logs are kept on paper.\n- after: (nothing \u2014 this input is gone)\n- note: this scope's own retraction \u2014 recorded for its readers, not enqueued for a refresh: the scope's judge authored it (ADR 0014 D1, as amended by issue #197)",
+     "created_at": "2026-11-11 14:05:57",
+     "decision": null,
+     "id": "c_0000000000000202",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "Oven gloves hang by the door.",
+     "created_at": "2026-11-11 15:05:57",
+     "decision": "accept_as_directive",
+     "id": "c_0000000000000207",
+     "notes": "[accept_as_directive; append c_0000000000000207] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_ovens), bound to g_ovens: append c_0000000000000207. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_ovens",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "Ovens are named after rivers.",
+     "created_at": "2026-11-11 17:06:04",
+     "decision": "accept_as_directive",
+     "id": "c_000000000000020c",
+     "notes": "[accept_as_directive; append c_000000000000020c] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_ovens), bound to g_ovens: append c_000000000000020c. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_ovens",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_ovens",
+     "content": "Ovens are cleaned weekly.",
+     "created_at": "2026-11-11 19:06:11",
+     "decision": "accept_as_directive",
+     "id": "c_0000000000000211",
+     "notes": "[accept_as_directive; append c_0000000000000211; supersede c_00000000000001e0\u2192c_0000000000000211] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_ovens), bound to g_ovens: append c_0000000000000211; supersede c_00000000000001e0\u2192c_0000000000000211. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_ovens",
+     "subject": null,
+     "supersedes": "c_00000000000001e0"
+    }
+   ],
+   "directives": [
+    {
+     "content": "Oven doors stay shut while baking.",
+     "created_at": "2026-11-11 04:05:16",
+     "end_condition": null,
+     "id": "c_00000000000001d8",
+     "set_by": null,
+     "source_scope_id": "g_ovens",
+     "subject": null
+    },
+    {
+     "content": "Ovens are cleaned monthly.",
+     "created_at": "2026-11-11 06:05:24",
+     "end_condition": null,
+     "id": "c_00000000000001e0",
+     "set_by": null,
+     "source_scope_id": "g_ovens",
+     "subject": null
+    },
+    {
+     "content": "The spare oven is kept warm.",
+     "created_at": "2026-11-11 08:05:32",
+     "end_condition": null,
+     "id": "c_00000000000001e8",
+     "set_by": null,
+     "source_scope_id": "g_ovens",
+     "subject": null
+    }
+   ],
+   "held": [
+    {
+     "held_at": "2026-11-11 14:05:57",
+     "id": "rr_0000000000000205",
+     "kind": "retirement_request",
+     "requester": "s-g_ovens",
+     "scope_id": "g_ovens"
+    },
+    {
+     "held_at": "2026-11-11 15:05:57",
+     "id": "rr_0000000000000206",
+     "kind": "retirement_request",
+     "requester": "s-g_ovens",
+     "scope_id": "g_ovens"
+    },
+    {
+     "held_at": "2026-11-11 15:06:04",
+     "id": "c_0000000000000207",
+     "kind": "judgment",
+     "requester": null,
+     "scope_id": "g_ovens"
+    },
+    {
+     "held_at": "2026-11-11 17:06:11",
+     "id": "c_000000000000020c",
+     "kind": "judgment",
+     "requester": null,
+     "scope_id": "g_ovens"
+    },
+    {
+     "held_at": "2026-11-11 19:06:18",
+     "id": "c_0000000000000211",
+     "kind": "judgment",
+     "requester": null,
+     "scope_id": "g_ovens"
+    }
+   ],
+   "pending": [
+    {
+     "about": {
+      "contribution_id": "c_0000000000000207",
+      "text": "Oven gloves hang by the door."
+     },
+     "id": "held_c_0000000000000207",
+     "kind": "held_review",
+     "since": "2026-11-11 15:06:04"
+    },
+    {
+     "about": {
+      "contribution_id": "c_000000000000020c",
+      "text": "Ovens are named after rivers."
+     },
+     "id": "held_c_000000000000020c",
+     "kind": "held_review",
+     "since": "2026-11-11 17:06:11"
+    },
+    {
+     "about": {
+      "contribution_id": "c_0000000000000211",
+      "text": "Ovens are cleaned weekly."
+     },
+     "id": "held_c_0000000000000211",
+     "kind": "held_review",
+     "since": "2026-11-11 19:06:18"
+    }
+   ],
+   "perspective": [
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_0000000000000016",
+       "Customer names stay inside the company."
+      ],
+      [
+       "op_000000000000002e",
+       "Deliveries leave before ten."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [],
+     "published": [],
+     "relation": "ancestor",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_000000000000004e",
+       "Gift boxes are packed twice."
+      ],
+      [
+       "op_0000000000000058",
+       "Visitors sign the guest book."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": true,
+     "directives": [],
+     "published": [],
+     "relation": "ancestor",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": true,
+     "directives": [
+      [
+       "c_00000000000001d8",
+       "Oven doors stay shut while baking."
+      ],
+      [
+       "c_00000000000001e0",
+       "Ovens are cleaned monthly."
+      ],
+      [
+       "c_00000000000001e8",
+       "The spare oven is kept warm."
+      ]
+     ],
+     "published": [],
+     "relation": "self",
+     "scope_id": "g_ovens"
+    },
+    {
+     "binding": false,
+     "directives": [],
+     "published": [
+      {
+       "anchors": [
+        "directive:c_0000000000000062"
+       ],
+       "content": "Flour is stored in sealed bins.",
+       "id": "pub_0000000000000168",
+       "kind": "directive",
+       "subject": null
+      },
+      {
+       "anchors": [
+        "subject:opening"
+       ],
+       "content": "The bakery opens at six.",
+       "id": "pub_0000000000000172",
+       "kind": "context",
+       "subject": null
+      }
+     ],
+     "relation": "parent_publication",
+     "scope_id": "g_bakery"
+    }
+   ],
+   "publication_acts": [
+    {
+     "act": "publish",
+     "anchors": [
+      "subject:ovens"
+     ],
+     "content": "The east oven is free after noon.",
+     "created_at": "2026-11-10 10:04:21",
+     "id": "pub_000000000000019b",
+     "kind": "context",
+     "subject": null
+    }
+   ],
+   "retirements": [
+    {
+     "actor_session_id": "s-g_ovens",
+     "cause": "act",
+     "created_at": "2026-11-11 14:05:56",
+     "directive_id": "c_00000000000001f0",
+     "end_condition": null,
+     "evidence_contribution_id": null,
+     "id": "ret_0000000000000201",
+     "kind": "currency",
+     "notice": "The logs moved to a screen.",
+     "reason": "The logs moved to a screen.",
+     "retired_by": "scope-session"
+    }
+   ],
+   "version": 5
+  },
+  "g_recipes": {
+   "context": "Recipe card 0: slow start, hot finish, one hour of rest on shelf 0, cold water before the last rise, a steady hand at the oven door.\nRecipe card 1: slow start, hot finish, one hour of rest on shelf 1, cold water before the last rise, a steady hand at the oven door.\nRecipe card 2: slow start, hot finish, one hour of rest on shelf 2, cold water before the last rise, a steady hand at the oven door.\nRecipe card 3: slow start, hot finish, one hour of rest on shelf 3, cold water before the last rise, a steady hand at the oven door.\nCard 7 is laminated.",
+   "contributions": [
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000004 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000001\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: c_0000000000000001",
+     "created_at": "2026-11-02 09:00:09",
+     "decision": null,
+     "id": "c_000000000000000a",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000017 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000016\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Customer names stay inside the company.",
+     "created_at": "2026-11-02 14:00:21",
+     "decision": null,
+     "id": "c_000000000000001e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000023 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000022\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Deliveries leave before noon.",
+     "created_at": "2026-11-02 14:00:26",
+     "decision": null,
+     "id": "c_000000000000002a",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_000000000000002f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000002e\n- source scope: g_company\n- before: Deliveries leave before noon.\n- after: Deliveries leave before ten.",
+     "created_at": "2026-11-02 14:00:31",
+     "decision": null,
+     "id": "c_0000000000000036",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_000000000000003b \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000003a\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The old mixer stays off.",
+     "created_at": "2026-11-02 14:00:35",
+     "decision": null,
+     "id": "c_0000000000000040",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000045 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000003a\n- source scope: g_bakery\n- before: The old mixer stays off.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-02 14:00:39",
+     "decision": null,
+     "id": "c_000000000000004a",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_000000000000004f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000004e\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Gift boxes are packed twice.",
+     "created_at": "2026-11-02 14:00:44",
+     "decision": null,
+     "id": "c_0000000000000054",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000059 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000058\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Visitors sign the guest book.",
+     "created_at": "2026-11-02 14:00:49",
+     "decision": null,
+     "id": "c_000000000000005e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000067 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000062\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: c_0000000000000062",
+     "created_at": "2026-11-03 14:00:59",
+     "decision": null,
+     "id": "c_000000000000006b",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000074 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_000000000000006f\n- source scope: g_bakery\n- before: c_0000000000000062\n- after: c_0000000000000062, c_000000000000006f",
+     "created_at": "2026-11-03 17:01:09",
+     "decision": null,
+     "id": "c_0000000000000078",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000081 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_000000000000006f\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000006f\n- after: c_0000000000000062, c_000000000000007c",
+     "created_at": "2026-11-03 20:01:19",
+     "decision": null,
+     "id": "c_0000000000000085",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000090 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_000000000000008b\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b",
+     "created_at": "2026-11-03 20:01:30",
+     "decision": null,
+     "id": "c_0000000000000094",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_000000000000009d \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000098\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098",
+     "created_at": "2026-11-03 23:01:40",
+     "decision": null,
+     "id": "c_00000000000000a1",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_00000000000000aa \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000a5\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5",
+     "created_at": "2026-11-04 02:01:50",
+     "decision": null,
+     "id": "c_00000000000000ae",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_00000000000000b7 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2",
+     "created_at": "2026-11-04 05:02:00",
+     "decision": null,
+     "id": "c_00000000000000bb",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_00000000000000c4 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000bf\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf",
+     "created_at": "2026-11-04 08:02:11",
+     "decision": null,
+     "id": "c_00000000000000c8",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_00000000000000d1 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000cc\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc",
+     "created_at": "2026-11-04 11:02:22",
+     "decision": null,
+     "id": "c_00000000000000d5",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_00000000000000de \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000d9\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9",
+     "created_at": "2026-11-04 14:02:33",
+     "decision": null,
+     "id": "c_00000000000000e2",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_00000000000000eb \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000e6\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6",
+     "created_at": "2026-11-04 17:02:43",
+     "decision": null,
+     "id": "c_00000000000000ef",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_00000000000000f8 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000f3\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_00000000000000f3",
+     "created_at": "2026-11-04 20:02:53",
+     "decision": null,
+     "id": "c_00000000000000fc",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000100 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_000000000000008b\n- source scope: g_bakery\n- before: Rye bread is baked on Mondays.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:02:57",
+     "decision": null,
+     "id": "c_0000000000000105",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_000000000000010b \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_0000000000000098\n- source scope: g_bakery\n- before: Salt is weighed in spoons.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:02",
+     "decision": null,
+     "id": "c_0000000000000110",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000117 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000a5\n- source scope: g_bakery\n- before: The back door stays locked.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:08",
+     "decision": null,
+     "id": "c_000000000000011c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000120 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: Aprons are changed at lunch.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:12",
+     "decision": null,
+     "id": "c_0000000000000125",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_000000000000012b \u2014 an input this scope's memory rests on has changed.]\n- change: directive_restored\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Aprons are changed at lunch.",
+     "created_at": "2026-11-05 00:03:17",
+     "decision": null,
+     "id": "c_000000000000012e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000139 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_00000000000000f3\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_00000000000000f3\n- after: c_0000000000000062, c_000000000000007c, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_0000000000000134",
+     "created_at": "2026-11-05 00:03:29",
+     "decision": null,
+     "id": "c_000000000000013e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000144 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000d9\n- source scope: g_bakery\n- before: Pumpkin pies go in the window.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-10 00:03:36",
+     "decision": null,
+     "id": "c_0000000000000149",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_000000000000016b \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_0000000000000168\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Flour is stored in sealed bins.",
+     "created_at": "2026-11-10 06:04:03",
+     "decision": null,
+     "id": "c_000000000000016e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000178 \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_0000000000000172\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The bakery opens at six.",
+     "created_at": "2026-11-10 07:04:08",
+     "decision": null,
+     "id": "c_000000000000017b",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_0000000000000185 \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_000000000000017f\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The bakery sells rye bread.",
+     "created_at": "2026-11-10 08:04:13",
+     "decision": null,
+     "id": "c_0000000000000188",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Input change chg_000000000000018f \u2014 an input this scope's memory rests on has changed.]\n- change: withdrawn\n- item: pub_000000000000017f\n- source scope: g_bakery\n- before: The bakery sells rye bread.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-10 09:04:17",
+     "decision": null,
+     "id": "c_0000000000000192",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "Recipe card 0 says the crust needs a slow start and a hot finish, a rest of at least one hour on shelf 0, a brush of cold water before the last rise, and a steady hand at the oven door.",
+     "created_at": "2026-11-11 23:06:41",
+     "decision": "accept_as_context",
+     "id": "c_000000000000022b",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_recipes",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "Recipe card 1 says the crust needs a slow start and a hot finish, a rest of at least one hour on shelf 1, a brush of cold water before the last rise, and a steady hand at the oven door.",
+     "created_at": "2026-11-12 01:06:48",
+     "decision": "accept_as_context",
+     "id": "c_0000000000000233",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_recipes",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "Recipe card 2 says the crust needs a slow start and a hot finish, a rest of at least one hour on shelf 2, a brush of cold water before the last rise, and a steady hand at the oven door.",
+     "created_at": "2026-11-12 03:06:55",
+     "decision": "accept_as_context",
+     "id": "c_000000000000023b",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_recipes",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "Recipe card 3 says the crust needs a slow start and a hot finish, a rest of at least one hour on shelf 3, a brush of cold water before the last rise, and a steady hand at the oven door.",
+     "created_at": "2026-11-12 05:07:02",
+     "decision": "accept_as_context",
+     "id": "c_0000000000000243",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_recipes",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "Recipe card 4 says the crust needs a slow start and a hot finish, a rest of at least one hour on shelf 4, a brush of cold water before the last rise, and a steady hand at the oven door.",
+     "created_at": "2026-11-12 07:07:09",
+     "decision": "accept_as_context",
+     "id": "c_000000000000024b",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_recipes",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "Recipe card 7 is laminated.",
+     "created_at": "2026-11-12 09:07:16",
+     "decision": "accept_as_context",
+     "id": "c_0000000000000253",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_recipes",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "[Condensed the context from 205 to 108 words before judging c_0000000000000253. Notes dropped: c_000000000000024b.]",
+     "created_at": "2026-11-12 09:07:21",
+     "decision": null,
+     "id": "c_000000000000025b",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "condense",
+     "subject": "change-emission-failed",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_recipes",
+     "content": "Recipe card 9 is missing.",
+     "created_at": "2026-11-12 09:07:25",
+     "decision": null,
+     "id": "c_0000000000000263",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_recipes",
+     "subject": null,
+     "supersedes": null
+    }
+   ],
+   "directives": [],
+   "held": [
+    {
+     "held_at": "2026-11-12 09:07:29",
+     "id": "hc_0000000000000266",
+     "kind": "condense",
+     "requester": null,
+     "scope_id": "g_recipes"
+    }
+   ],
+   "pending": [
+    {
+     "id": "mh_g_recipes_44",
+     "kind": "memory_health",
+     "since": "2026-11-12 09:07:29"
+    }
+   ],
+   "perspective": [
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_0000000000000016",
+       "Customer names stay inside the company."
+      ],
+      [
+       "op_000000000000002e",
+       "Deliveries leave before ten."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [],
+     "published": [],
+     "relation": "ancestor",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_000000000000004e",
+       "Gift boxes are packed twice."
+      ],
+      [
+       "op_0000000000000058",
+       "Visitors sign the guest book."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": true,
+     "directives": [],
+     "published": [],
+     "relation": "ancestor",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": true,
+     "directives": [],
+     "published": [],
+     "relation": "self",
+     "scope_id": "g_recipes"
+    },
+    {
+     "binding": false,
+     "directives": [],
+     "published": [
+      {
+       "anchors": [
+        "directive:c_0000000000000062"
+       ],
+       "content": "Flour is stored in sealed bins.",
+       "id": "pub_0000000000000168",
+       "kind": "directive",
+       "subject": null
+      },
+      {
+       "anchors": [
+        "subject:opening"
+       ],
+       "content": "The bakery opens at six.",
+       "id": "pub_0000000000000172",
+       "kind": "context",
+       "subject": null
+      }
+     ],
+     "relation": "parent_publication",
+     "scope_id": "g_bakery"
+    }
+   ],
+   "publication_acts": [],
+   "retirements": [],
+   "version": 7
+  },
+  "g_shop": {
+   "context": "The till now counts itself.",
+   "contributions": [
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000004 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000001\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: c_0000000000000001",
+     "created_at": "2026-11-02 09:00:10",
+     "decision": null,
+     "id": "c_000000000000000c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000017 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000016\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Customer names stay inside the company.",
+     "created_at": "2026-11-02 14:00:22",
+     "decision": null,
+     "id": "c_0000000000000020",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000023 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000022\n- source scope: g_company\n- before: (nothing \u2014 this is an addition)\n- after: Deliveries leave before noon.",
+     "created_at": "2026-11-02 14:00:27",
+     "decision": null,
+     "id": "c_000000000000002c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_000000000000002f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000002e\n- source scope: g_company\n- before: Deliveries leave before noon.\n- after: Deliveries leave before ten.",
+     "created_at": "2026-11-02 14:00:32",
+     "decision": null,
+     "id": "c_0000000000000038",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_000000000000003b \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000003a\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The old mixer stays off.",
+     "created_at": "2026-11-02 14:00:36",
+     "decision": null,
+     "id": "c_0000000000000042",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000045 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000003a\n- source scope: g_bakery\n- before: The old mixer stays off.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-02 14:00:40",
+     "decision": null,
+     "id": "c_000000000000004c",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_000000000000004f \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_000000000000004e\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Gift boxes are packed twice.",
+     "created_at": "2026-11-02 14:00:45",
+     "decision": null,
+     "id": "c_0000000000000056",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000059 \u2014 an input this scope's memory rests on has changed.]\n- change: operator_directive_changed\n- item: op_0000000000000058\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Visitors sign the guest book.",
+     "created_at": "2026-11-02 14:00:50",
+     "decision": null,
+     "id": "c_0000000000000060",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000067 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000062\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: c_0000000000000062",
+     "created_at": "2026-11-03 14:01:00",
+     "decision": null,
+     "id": "c_000000000000006d",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000074 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_000000000000006f\n- source scope: g_bakery\n- before: c_0000000000000062\n- after: c_0000000000000062, c_000000000000006f",
+     "created_at": "2026-11-03 17:01:10",
+     "decision": null,
+     "id": "c_000000000000007a",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000081 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_000000000000006f\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000006f\n- after: c_0000000000000062, c_000000000000007c",
+     "created_at": "2026-11-03 20:01:20",
+     "decision": null,
+     "id": "c_0000000000000087",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000090 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_000000000000008b\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b",
+     "created_at": "2026-11-03 20:01:31",
+     "decision": null,
+     "id": "c_0000000000000096",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_000000000000009d \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_0000000000000098\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098",
+     "created_at": "2026-11-03 23:01:41",
+     "decision": null,
+     "id": "c_00000000000000a3",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_00000000000000aa \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000a5\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5",
+     "created_at": "2026-11-04 02:01:51",
+     "decision": null,
+     "id": "c_00000000000000b0",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_00000000000000b7 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2",
+     "created_at": "2026-11-04 05:02:01",
+     "decision": null,
+     "id": "c_00000000000000bd",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_00000000000000c4 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000bf\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf",
+     "created_at": "2026-11-04 08:02:12",
+     "decision": null,
+     "id": "c_00000000000000ca",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_00000000000000d1 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000cc\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc",
+     "created_at": "2026-11-04 11:02:23",
+     "decision": null,
+     "id": "c_00000000000000d7",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_00000000000000de \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000d9\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9",
+     "created_at": "2026-11-04 14:02:34",
+     "decision": null,
+     "id": "c_00000000000000e4",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_00000000000000eb \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000e6\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6",
+     "created_at": "2026-11-04 17:02:44",
+     "decision": null,
+     "id": "c_00000000000000f1",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_00000000000000f8 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_00000000000000f3\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6\n- after: c_0000000000000062, c_000000000000007c, c_000000000000008b, c_0000000000000098, c_00000000000000a5, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_00000000000000f3",
+     "created_at": "2026-11-04 20:02:54",
+     "decision": null,
+     "id": "c_00000000000000fe",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000100 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_000000000000008b\n- source scope: g_bakery\n- before: Rye bread is baked on Mondays.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:02:58",
+     "decision": null,
+     "id": "c_0000000000000107",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_000000000000010b \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_0000000000000098\n- source scope: g_bakery\n- before: Salt is weighed in spoons.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:03",
+     "decision": null,
+     "id": "c_0000000000000112",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000117 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000a5\n- source scope: g_bakery\n- before: The back door stays locked.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:09",
+     "decision": null,
+     "id": "c_000000000000011e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000120 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: Aprons are changed at lunch.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-04 23:03:13",
+     "decision": null,
+     "id": "c_0000000000000127",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_000000000000012b \u2014 an input this scope's memory rests on has changed.]\n- change: directive_restored\n- item: c_00000000000000b2\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Aprons are changed at lunch.",
+     "created_at": "2026-11-05 00:03:18",
+     "decision": null,
+     "id": "c_0000000000000130",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000139 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_00000000000000f3\n- source scope: g_bakery\n- before: c_0000000000000062, c_000000000000007c, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_00000000000000f3\n- after: c_0000000000000062, c_000000000000007c, c_00000000000000b2, c_00000000000000bf, c_00000000000000cc, c_00000000000000d9, c_00000000000000e6, c_0000000000000134",
+     "created_at": "2026-11-05 00:03:30",
+     "decision": null,
+     "id": "c_0000000000000140",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000144 \u2014 an input this scope's memory rests on has changed.]\n- change: directive_retired\n- item: c_00000000000000d9\n- source scope: g_bakery\n- before: Pumpkin pies go in the window.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-10 00:03:37",
+     "decision": null,
+     "id": "c_000000000000014b",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_000000000000016b \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_0000000000000168\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: Flour is stored in sealed bins.",
+     "created_at": "2026-11-10 06:04:04",
+     "decision": null,
+     "id": "c_0000000000000170",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000178 \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_0000000000000172\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The bakery opens at six.",
+     "created_at": "2026-11-10 07:04:09",
+     "decision": null,
+     "id": "c_000000000000017d",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_0000000000000185 \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_000000000000017f\n- source scope: g_bakery\n- before: (nothing \u2014 this is an addition)\n- after: The bakery sells rye bread.",
+     "created_at": "2026-11-10 08:04:14",
+     "decision": null,
+     "id": "c_000000000000018a",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_000000000000018f \u2014 an input this scope's memory rests on has changed.]\n- change: withdrawn\n- item: pub_000000000000017f\n- source scope: g_bakery\n- before: The bakery sells rye bread.\n- after: (nothing \u2014 this input is gone)",
+     "created_at": "2026-11-10 09:04:18",
+     "decision": null,
+     "id": "c_0000000000000194",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "[Input change chg_00000000000001a1 \u2014 an input this scope's memory rests on has changed.]\n- change: published\n- item: pub_000000000000019b\n- source scope: g_ovens\n- before: (nothing \u2014 this is an addition)\n- after: The east oven is free after noon.",
+     "created_at": "2026-11-10 10:04:24",
+     "decision": null,
+     "id": "c_00000000000001a2",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "change-event",
+     "subject": "manager-refresh",
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "The till is counted by two people.",
+     "created_at": "2026-11-10 11:04:24",
+     "decision": "accept_as_directive",
+     "id": "c_00000000000001a4",
+     "notes": "[accept_as_directive; append c_00000000000001a4] Scripted verdict. [directive relation: admit, answered unrelated; no relaxation marker on an inherited subject] [Engine: same-scope change by (no skill) (session s-g_shop), bound to g_shop: append c_00000000000001a4. This line, not the reasoning above, is the record's account of who changed the directives.]",
+     "proposed_classification": "directive",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": "c_000000000000014f",
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "Waited for flour on Wednesday and it arrived.",
+     "created_at": "2026-11-10 14:04:31",
+     "decision": "accept_as_context",
+     "id": "c_00000000000001ab",
+     "notes": "[accept_as_context; no ops] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": "c_0000000000000158",
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "Measured the west oven: it runs five degrees cold.",
+     "created_at": "2026-11-10 16:04:37",
+     "decision": "accept_as_context",
+     "id": "c_00000000000001b0",
+     "notes": "[accept_as_context; no ops] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": "c_0000000000000160",
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "Loaded the new van: it holds sixty crates.",
+     "created_at": "2026-11-10 18:04:44",
+     "decision": "accept_as_context",
+     "id": "c_00000000000001b9",
+     "notes": "[accept_as_context; no ops] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": "c_000000000000014f",
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "Someone may have looked at the flour.",
+     "created_at": "2026-11-10 20:04:50",
+     "decision": "decline",
+     "id": "c_00000000000001c0",
+     "notes": "[decline] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": "c_0000000000000062",
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "Kept flour in sealed bins and found no moths.",
+     "created_at": "2026-11-10 22:04:55",
+     "decision": "accept_as_context",
+     "id": "c_00000000000001c4",
+     "notes": "[accept_as_context; no ops] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": "c_0000000000000062",
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "Sealed bins trapped moisture and flour clumped.",
+     "created_at": "2026-11-11 00:05:01",
+     "decision": "accept_as_context",
+     "id": "c_00000000000001c9",
+     "notes": "[accept_as_context; no ops] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": "op_000000000000002e",
+     "by": "g_shop",
+     "content": "Left before ten and the customer was closed.",
+     "created_at": "2026-11-11 02:05:10",
+     "decision": "accept_as_context",
+     "id": "c_00000000000001d2",
+     "notes": "[accept_as_context; no ops] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "The shop feels cosy.",
+     "created_at": "2026-11-11 21:06:18",
+     "decision": "decline",
+     "id": "c_0000000000000216",
+     "notes": "[decline] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "Mondays are slow.",
+     "created_at": "2026-11-11 22:06:23",
+     "decision": "decline",
+     "id": "c_000000000000021a",
+     "notes": "[decline] Scripted verdict.",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "The awning is repaired.",
+     "created_at": "2026-11-11 22:06:28",
+     "decision": null,
+     "id": "c_000000000000021e",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "The bell above the door is new.",
+     "created_at": "2026-11-11 22:06:33",
+     "decision": null,
+     "id": "c_0000000000000221",
+     "notes": null,
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    },
+    {
+     "acted_on": null,
+     "acted_on_operator_item": null,
+     "by": "g_shop",
+     "content": "The till now counts itself.",
+     "created_at": "2026-11-11 23:06:33",
+     "decision": "accept_as_context",
+     "id": "c_0000000000000222",
+     "notes": "[accept_as_context; no ops] Scripted verdict. [Engine: a context note can't change c_00000000000001a4; supersede or retire it explicitly. Ops dropped: retire(c_00000000000001a4).] [context note ops dropped: [Engine: a context note can't change c_00000000000001a4; supersede or retire it explicitly. Ops dropped: retire(c_00000000000001a4).]] [inherited relation: admit, answered unrelated; no covered exception]",
+     "proposed_classification": "context",
+     "raised_from": null,
+     "session": "s-g_shop",
+     "subject": null,
+     "supersedes": null
+    }
+   ],
+   "directives": [
+    {
+     "content": "The till is counted by two people.",
+     "created_at": "2026-11-10 11:04:24",
+     "end_condition": null,
+     "id": "c_00000000000001a4",
+     "set_by": null,
+     "source_scope_id": "g_shop",
+     "subject": null
+    }
+   ],
+   "held": [],
+   "pending": [
+    {
+     "about": {
+      "contribution_id": "c_000000000000021a",
+      "text": "Mondays are slow."
+     },
+     "id": "pn_000000000000021d",
+     "kind": "declined",
+     "reason": "Scripted verdict.",
+     "since": "2026-11-11 22:06:28"
+    },
+    {
+     "about": {
+      "contribution_id": "c_0000000000000216",
+      "text": "The shop feels cosy."
+     },
+     "id": "pn_0000000000000219",
+     "kind": "declined",
+     "reason": "Scripted verdict.",
+     "since": "2026-11-11 21:06:23"
+    },
+    {
+     "about": {
+      "contribution_id": "c_00000000000001cc",
+      "text": "evidence from g_shop: following c_0000000000000062 went wrong: Sealed bins trapped moisture and flour clumped."
+     },
+     "id": "pn_00000000000001cf",
+     "kind": "declined",
+     "reason": "Scripted verdict.",
+     "since": "2026-11-11 00:05:10"
+    },
+    {
+     "about": {
+      "contribution_id": "c_00000000000001c0",
+      "text": "Someone may have looked at the flour."
+     },
+     "id": "pn_00000000000001c3",
+     "kind": "declined",
+     "reason": "Scripted verdict.",
+     "since": "2026-11-10 20:04:55"
+    },
+    {
+     "about": {
+      "content": "",
+      "directive_id": "c_00000000000001a4"
+     },
+     "id": "rc_0000000000000225",
+     "kind": "retire_proposal",
+     "reason": "The till now counts itself",
+     "since": "2026-11-11 23:06:41"
+    }
+   ],
+   "perspective": [
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_0000000000000016",
+       "Customer names stay inside the company."
+      ],
+      [
+       "op_000000000000002e",
+       "Deliveries leave before ten."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [],
+     "published": [],
+     "relation": "ancestor",
+     "scope_id": "g_company"
+    },
+    {
+     "binding": true,
+     "directives": [
+      [
+       "op_000000000000004e",
+       "Gift boxes are packed twice."
+      ],
+      [
+       "op_0000000000000058",
+       "Visitors sign the guest book."
+      ]
+     ],
+     "published": [],
+     "relation": "operator",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": true,
+     "directives": [],
+     "published": [],
+     "relation": "ancestor",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": true,
+     "directives": [
+      [
+       "c_00000000000001a4",
+       "The till is counted by two people."
+      ]
+     ],
+     "published": [],
+     "relation": "self",
+     "scope_id": "g_shop"
+    },
+    {
+     "binding": false,
+     "directives": [],
+     "published": [
+      {
+       "anchors": [
+        "directive:c_0000000000000062"
+       ],
+       "content": "Flour is stored in sealed bins.",
+       "id": "pub_0000000000000168",
+       "kind": "directive",
+       "subject": null
+      },
+      {
+       "anchors": [
+        "subject:opening"
+       ],
+       "content": "The bakery opens at six.",
+       "id": "pub_0000000000000172",
+       "kind": "context",
+       "subject": null
+      }
+     ],
+     "relation": "parent_publication",
+     "scope_id": "g_bakery"
+    },
+    {
+     "binding": false,
+     "directives": [],
+     "published": [
+      {
+       "anchors": [
+        "subject:ovens"
+       ],
+       "content": "The east oven is free after noon.",
+       "id": "pub_000000000000019b",
+       "kind": "context",
+       "subject": null
+      }
+     ],
+     "relation": "peer_reference",
+     "scope_id": "g_ovens"
+    }
+   ],
+   "publication_acts": [],
+   "retirements": [],
+   "version": 8
+  },
+  "operator_evidence": [
+   {
+    "content": "evidence from g_shop: following op_000000000000002e went wrong: Left before ten and the customer was closed.",
+    "id": "oev_00000000000001d5",
+    "operator_item_id": "op_000000000000002e",
+    "raised_from": "c_00000000000001d2",
+    "seen_at": null
+   }
+  ],
+  "outcomes": {
+   "c_0000000000000062": {
+    "evidence": [],
+    "list": [
+     {
+      "decision": "accept_as_context",
+      "event": null,
+      "id": "c_00000000000001c4",
+      "raised": null,
+      "scope": "g_shop"
+     },
+     {
+      "decision": "accept_as_context",
+      "event": null,
+      "id": "c_00000000000001c9",
+      "raised": "c_00000000000001cc",
+      "scope": "g_shop"
+     },
+     {
+      "decision": "decline",
+      "event": null,
+      "id": "c_00000000000001cc",
+      "raised": null,
+      "scope": "g_bakery"
+     }
+    ]
+   },
+   "c_000000000000014f": {
+    "evidence": [
+     {
+      "contribution_id": "c_00000000000001ab",
+      "correction_pending_kind": null,
+      "independent_of_source": true,
+      "replaced_kind": null,
+      "reported_at": "2026-11-10 14:04:31",
+      "reporter_entitlement_current": true,
+      "reporter_scope_id": "g_shop",
+      "target_replaced": false
+     }
+    ],
+    "list": [
+     {
+      "decision": "accept_as_context",
+      "event": null,
+      "id": "c_00000000000001ab",
+      "raised": null,
+      "scope": "g_shop"
+     },
+     {
+      "decision": "decline",
+      "event": null,
+      "id": "c_00000000000001c0",
+      "raised": null,
+      "scope": "g_shop"
+     }
+    ]
+   },
+   "c_0000000000000158": {
+    "evidence": [
+     {
+      "contribution_id": "c_00000000000001b0",
+      "correction_pending_kind": "claim_corrected",
+      "independent_of_source": true,
+      "replaced_kind": null,
+      "reported_at": "2026-11-10 16:04:37",
+      "reporter_entitlement_current": true,
+      "reporter_scope_id": "g_shop",
+      "target_replaced": false
+     }
+    ],
+    "list": [
+     {
+      "decision": "accept_as_context",
+      "event": "claim_corrected",
+      "id": "c_00000000000001b0",
+      "raised": null,
+      "scope": "g_shop"
+     }
+    ]
+   },
+   "c_0000000000000160": {
+    "evidence": [
+     {
+      "contribution_id": "c_00000000000001b9",
+      "correction_pending_kind": "claim_superseded",
+      "independent_of_source": true,
+      "replaced_kind": null,
+      "reported_at": "2026-11-10 18:04:44",
+      "reporter_entitlement_current": true,
+      "reporter_scope_id": "g_shop",
+      "target_replaced": false
+     }
+    ],
+    "list": [
+     {
+      "decision": "accept_as_context",
+      "event": "claim_superseded",
+      "id": "c_00000000000001b9",
+      "raised": null,
+      "scope": "g_shop"
+     }
+    ]
+   }
+  }
+ }
+}

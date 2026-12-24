@@ -1,0 +1,38 @@
+strata:
+- id: L0
+  name: company
+  ordinal: 0
+- id: L1
+  name: department
+  ordinal: 1
+- id: L2
+  name: team
+  ordinal: 2
+scopes:
+- id: g_company
+  name: Company
+  stratum_id: L0
+- id: g_bakery
+  name: Bakery
+  stratum_id: L1
+- id: g_shop
+  name: Shop
+  stratum_id: L2
+- id: g_ovens
+  name: Ovens
+  stratum_id: L2
+  human_review: 1
+- id: g_recipes
+  name: Recipes
+  stratum_id: L2
+edges:
+- from: g_bakery
+  to: g_company
+- from: g_shop
+  to: g_bakery
+- from: g_ovens
+  to: g_bakery
+- from: g_recipes
+  to: g_bakery
+- from: g_shop
+  to: g_ovens
