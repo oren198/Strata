@@ -118,9 +118,9 @@ def _open_app() -> None:
 
 
 def _open_embedded() -> None:
-    from strata.stores import open_stores
+    from strata.stores import open_embedded_stores
 
-    with open_stores():
+    with open_embedded_stores():
         pass
 
 
@@ -141,7 +141,9 @@ def test_every_way_in_waits_as_set_and_says_why(
     assert _applied(db)[-1] < NEW_FILES[0]
 
 
-def test_strata_migrate_says_it_in_one_line(
+@pytest.mark.parametrize("command", [["migrate", "--db"], ["start", "--skip-preflight", "--db"]])
+def test_the_command_line_says_it_in_one_line(
+    command: list[str],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     short_wait: None,
@@ -150,8 +152,9 @@ def test_strata_migrate_says_it_in_one_line(
     db = _project(tmp_path)
     monkeypatch.chdir(tmp_path)
     with _held(db):
-        assert main(["migrate", "--db", db]) == 1
+        assert main([*command, db]) == 1
     err = capsys.readouterr().err.strip()
+    print(err)
     assert "another process" in err and "\n" not in err
 
 

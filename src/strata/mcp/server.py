@@ -85,7 +85,7 @@ from strata import review_pass as _review_pass
 from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
 from strata.locks import configure_lock_dir
-from strata.migrator import run_migrations
+from strata.migrator import MigrationLockTimeout, run_migrations
 from strata.note_status import admitted_not_in_summary_ids, note_status
 from strata.operator import read_operator_layer
 from strata.perspective import (
@@ -872,6 +872,8 @@ _HARNESS: str | None = None
 # recomputed at every mutation site (main(), strata_bind, _attempt_elicit_bind)
 # rather than derived on every read.
 _UNRESOLVED: bool = False
+#: Why this session has no store (another process held it at start); every memory tool says it.
+_STORE_UNAVAILABLE: str = ""
 _STARTUP_ERRORS_CONFIG: list[str] = []
 _STARTUP_ERRORS_BINDING: list[str] = []
 
@@ -2059,6 +2061,9 @@ async def _require_bound_or_elicit() -> None:
     plus recovery instructions that used to only reach stderr (Change 1).
     """
     fleet: FleetConfig | None
+    if _STORE_UNAVAILABLE:
+        raise RuntimeError(_STORE_UNAVAILABLE)
+
     try:
         fleet = _load_fleet()
     except Exception:  # noqa: BLE001 - a fleet that still won't load has nothing to elicit
@@ -2355,6 +2360,8 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
             not permitted — the error lists the valid scopes/skills. The
             binding is left unchanged in every failure case.
     """
+    if _STORE_UNAVAILABLE:
+        raise RuntimeError(_STORE_UNAVAILABLE)
     global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
     global _ELICIT_UNAVAILABLE, _PENDING_SWITCH
 
@@ -4633,8 +4640,13 @@ def main() -> None:
 
     # Storage init after validation — failures here (unwritable directory,
     # corrupt DB) also render as a refuse-to-start message, not a traceback.
+    global _STORE_UNAVAILABLE
     try:
         _init_stores()
+    except MigrationLockTimeout as exc:
+        # Stay up: an exit reaches the user only as "server failed", with no reason.
+        _STORE_UNAVAILABLE = f"{exc} This session has no memory until strata-mcp is restarted."
+        print(_STORE_UNAVAILABLE, file=sys.stderr)
     except (OSError, sqlite3.Error) as exc:
         print(
             "Strata MCP server refuses to start — storage initialisation failed:\n\n"

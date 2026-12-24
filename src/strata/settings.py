@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -33,6 +34,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from strata.judge_usage import parse_daily_token_cap
 from strata.session_state import DEFAULT_SESSION_IDLE_WINDOW_SECONDS
+
+DEFAULT_MIGRATION_LOCK_TIMEOUT_S = 30.0
 
 #: The default judge (measured 2026-09-20; see the README's "Choosing a judge").
 DEFAULT_JUDGE_MODEL = "qwen/qwen3-235b-a22b-2507"
@@ -255,9 +258,24 @@ class Settings(BaseSettings):
     # more than a cap's worth of contributions at once. The default of 1 judges
     # every contribution on its own; raising it opts into coalescing.
     judgment_batch_cap: int = Field(default=1, ge=1)
+    # 1.25.1: how long (seconds) opening the store waits for another process that holds it,
+    # usually one upgrading it, before it gives up with MigrationLockTimeout.
+    migration_lock_timeout_s: float = Field(default=DEFAULT_MIGRATION_LOCK_TIMEOUT_S)
     # #246: unset means no daily cap. A non-integer or a negative value is
     # off, not zero — zero would refuse every judge call.
     judge_daily_token_cap: int | None = Field(default=None)
+
+    @field_validator("migration_lock_timeout_s", mode="before")
+    @classmethod
+    def _usable_lock_timeout(cls, value: object) -> float:
+        """A positive number of seconds; anything else is the default, so no typo stops a start."""
+        try:
+            seconds = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return DEFAULT_MIGRATION_LOCK_TIMEOUT_S
+        if not (math.isfinite(seconds) and seconds > 0):
+            return DEFAULT_MIGRATION_LOCK_TIMEOUT_S
+        return min(seconds, 86400.0)  # SQLite takes the wait as a 32-bit count of milliseconds
 
     @field_validator("judge_daily_token_cap", mode="before")
     @classmethod
