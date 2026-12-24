@@ -6077,13 +6077,6 @@ def _own_ids(current_summary: ScopeSummary | None) -> list[str]:
     return [d.id for d in current_summary.directives] if current_summary is not None else []
 
 
-def _rendered_directive_ids(
-    current_summary: ScopeSummary | None, ancestors: Sequence | None
-) -> list[str]:
-    inherited = [d.id for _scope, directives in ancestors or () for d in directives]
-    return list(dict.fromkeys([*_own_ids(current_summary), *inherited]))
-
-
 def _unnamed_replacement(
     replaces: list[str] | None,
     decision: str,
@@ -12557,9 +12550,7 @@ class ScopeManager:
                 if _admit_reask
                 else _judge_tool_for_call(acted_on_target, offered=False),
                 operator_directive_ids if acted_on_target is None and mode == "ordinary" else [],
-                _rendered_directive_ids(current_summary, ancestor_directives)
-                if acted_on_target is None and mode == "ordinary"
-                else [],
+                _own_ids(current_summary) if acted_on_target is None and mode == "ordinary" else [],
             ),
             unnamed_replacement=lambda j: (
                 acted_on_target is None
@@ -16407,9 +16398,7 @@ class ScopeManager:
             tool=verdict_questions.with_questions(
                 JUDGE_BATCH_TOOL,
                 [i for i, _text in batch_operator_directives] if mode == "ordinary" else [],
-                _rendered_directive_ids(current_summary, ancestor_directives)
-                if mode == "ordinary"
-                else [],
+                _own_ids(current_summary) if mode == "ordinary" else [],
             ),
             unnamed_replacement=lambda j: (
                 mode == "ordinary"

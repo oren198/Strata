@@ -5,6 +5,13 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## Unreleased
+
+### Fixed
+- A note that tightens an inherited rule by restating it could be declined: the judge was asked
+  which directives the note replaces and could pick the inherited one. It is now asked only about
+  the scope's own directives, and not at all when the scope has none (#278).
+
 ## 1.25.1 (2026-12-24)
 
 A patch release: several sessions opening a store from an earlier version at the same moment now all start.
