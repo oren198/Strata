@@ -208,6 +208,16 @@ def test_the_real_pages_carry_nothing_from_the_excluded_files(checks, pages) -> 
     assert checks.check_kept_off_the_site(pages) == []
 
 
+def test_sphinx_cache_in_the_site_folder_fails(build, checks, tmp_path) -> None:
+    assert build.DOCTREES.parent == build.HTML.parent  # beside the site, not inside it
+    _html(tmp_path / "index.html", "<h1>Home</h1>")
+    assert checks.check_kept_off_the_site({"index.md": "# Home\n"}, {}, tmp_path, tmp_path) == []
+    (tmp_path / ".doctrees").mkdir()
+    (tmp_path / ".doctrees" / "index.doctree").write_bytes(b"x")
+    errors = checks.check_kept_off_the_site({"index.md": "# Home\n"}, {}, tmp_path, tmp_path)
+    assert len(errors) == 1 and "Sphinx's cache (.doctrees)" in errors[0]
+
+
 def _html(path: Path, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"<html><head></head><body>{body}</body></html>", encoding="utf-8")

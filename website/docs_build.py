@@ -26,6 +26,8 @@ WEBSITE = ROOT / "website"
 BUILD = WEBSITE / "_build"
 SRC = BUILD / "src"
 HTML = BUILD / "html"
+# Sphinx's cache lives beside the site, never inside it, so it can never be published.
+DOCTREES = BUILD / "doctrees"
 
 REPO_URL = "https://github.com/oren198/Strata"
 BLOB = f"{REPO_URL}/blob/main/"
@@ -403,6 +405,7 @@ def build(strict: bool = True) -> int:
     if HTML.exists():
         shutil.rmtree(HTML)
     cmd = [sys.executable, "-m", "sphinx", "-q", "-b", "html", "-c", str(WEBSITE), "--fresh-env"]
+    cmd += ["-d", str(DOCTREES)]
     if strict:
         cmd += ["-W", "--keep-going"]
     cmd += [str(SRC), str(HTML)]

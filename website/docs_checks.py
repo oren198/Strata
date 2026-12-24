@@ -371,6 +371,16 @@ def check_kept_off_the_site(
                 f"kept off: the build made {extra}, which is not in the page list. Every page "
                 "must come from website/docs_build.py's SOURCES."
             )
+        cache = sorted(
+            str(p.relative_to(html))
+            for p in html.rglob("*")
+            if p.name == ".doctrees" or p.suffix in {".doctree", ".pickle"}
+        )
+        if cache:
+            errors.append(
+                f"kept off: the site folder has Sphinx's cache ({cache[0]}). Build with "
+                "-d website/_build/doctrees (docs_build.DOCTREES) so it stays out of the site."
+            )
     return errors
 
 
