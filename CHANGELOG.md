@@ -34,6 +34,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   unless Inter Tight and JetBrains Mono are installed. The wheel grows by about 0.8 MB (#293).
 - The Console has one design system for the pages that 1.26 rebuilds: shared colours, components and
   words, each shown in light and dark at `/ui/reference.html`. Today's pages look the same (#287).
+- The Console opens on a new graph: arrows show which way knowledge flows, a Knowledge lens shows
+  how much each scope holds, an Activity lens shows how recently it learned, and a click opens a
+  panel beside the graph. The pages not rebuilt yet are under "Earlier pages" in the top bar (#288).
+- A Console action that fails keeps its confirmation open, with the typed reason and the server's
+  message, instead of only turning the button back on (#288).
 
 ## 1.25.1 (2026-12-24)
 

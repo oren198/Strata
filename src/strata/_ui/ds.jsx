@@ -111,9 +111,10 @@
     );
   }
 
-  // tabs: the props of Tabs, { items, active, onPick }.
+  // tabs: the props of Tabs, { items, active, onPick }. With no items there is only the row's line.
   function Panel({ title, tabs, onClose, children }) {
     const base = React.useId();
+    const tabbed = !!tabs && tabs.items.length > 0;
     return (
       <aside className="ds-panel" aria-labelledby={`${base}-title`}>
         <div className="ds-panel-head">
@@ -122,8 +123,9 @@
             <button type="button" className="ds-btn" aria-label="Close" onClick={onClose}>✕</button>
           )}
         </div>
-        {tabs && <Tabs label="Parts of this panel" {...tabs} idBase={base} />}
-        {tabs ? (
+        {tabs && !tabbed && <div className="ds-tabs ds-tabs-empty" />}
+        {tabbed && <Tabs label="Parts of this panel" {...tabs} idBase={base} />}
+        {tabbed ? (
           <div role="tabpanel" id={`${base}-body`} aria-labelledby={`${base}-${tabs.active}`}>
             {children}
           </div>
@@ -455,20 +457,36 @@
     return <p className="ds-muted" role="status">Loading…</p>;
   }
 
-  // what: the part of the page that may be out of date ("the record"). Needs store.js on the page.
-  function ErrorBar({ what = "what you see" }) {
+  // title: what went wrong. The children are the server's own words about it.
+  function MessageBar({ title, children }) {
+    return (
+      <div className="ds-error-bar" role="alert">
+        <span><b>{title}</b> {children}</span>
+      </div>
+    );
+  }
+
+  // what: the part of the page that may be out of date ("the record"), or null before anything is
+  // shown. detail: the error itself. Needs store.js on the page.
+  function ErrorBar({ what = "what you see", detail }) {
     const store = window.STRATA_STORE;
     return (
       <div className="ds-error-bar" role="alert">
-        Can't reach the Strata backend at {store.getApiBase()}. Check that <code>strata start</code> is running.
-        Trying again every {store.REFRESH_INTERVAL_MS / 1000} seconds; {what} may be out of date.
+        <span>
+          Can't reach the Strata backend at {store.getApiBase()}. Check that <code>strata start</code> is running.
+          Trying again every {store.REFRESH_INTERVAL_MS / 1000} seconds{what && `; ${what} may be out of date`}.
+          {detail && <code className="ds-error-detail">{detail}</code>}
+        </span>
+        <button type="button" className="ds-btn" onClick={() => window.location.reload()}>Reload</button>
       </div>
     );
   }
 
   // ── Confirming ─────────────────────────────────────────────────────
   // Shown for as long as it is rendered. onConfirm gets the reason ("" when none is asked for); the
-  // button stays off until it settles. onCancel is called on Cancel and on Escape.
+  // button stays off until it settles. When it throws or its promise fails, the dialog stays open with
+  // the reason still typed and shows the error's message, so pass on the server's words. onCancel is
+  // called on Cancel and on Escape.
   // `inPlace` draws it in the page instead of over it (reference.html).
   function ConfirmDialog({
     title, before, after, needsReason, onConfirm, onCancel, confirmLabel = "Confirm", inPlace,
@@ -477,6 +495,7 @@
     const heading = React.useId();
     const [reason, setReason] = React.useState("");
     const [busy, setBusy] = React.useState(false);
+    const [failure, setFailure] = React.useState(null);
     React.useEffect(() => {
       const dialog = ref.current;
       if (!inPlace && dialog && !dialog.open) dialog.showModal();
@@ -492,7 +511,10 @@
       ev.preventDefault();
       if (!ready) return;
       setBusy(true);
-      new Promise((done) => done(onConfirm && onConfirm(reason.trim()))).finally(() => setBusy(false));
+      setFailure(null);
+      new Promise((done) => done(onConfirm && onConfirm(reason.trim())))
+        .catch((err) => setFailure((err && err.message) || "The server gave no reason."))
+        .finally(() => setBusy(false));
     }
 
     return (
@@ -515,6 +537,7 @@
               <input type="text" value={reason} onChange={(ev) => setReason(ev.target.value)} />
             </label>
           )}
+          {failure && <p className="ds-tone-bad ds-dialog-failure" role="alert"><b>Not done.</b> {failure}</p>}
           <div className="ds-actions ds-dialog-actions">
             <button type="button" className="ds-btn" onClick={cancel}>Cancel</button>
             <button type="submit" className="ds-btn ds-btn-primary" disabled={!ready}>{confirmLabel}</button>
@@ -539,6 +562,7 @@
     Explain,
     EmptyState,
     Loading,
+    MessageBar,
     ErrorBar,
     ConfirmDialog,
     NeedsYouBadge,

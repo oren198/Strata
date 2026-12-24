@@ -1,0 +1,219 @@
+# An invented fleet of 40 scopes for the Console: long names that share their first words.
+# tests/test_console_graph_shell.py draws it, and `strata start` can serve it.
+strata:
+- id: L0
+  name: Company
+  ordinal: 0
+- id: L1
+  name: Departments and shared services
+  ordinal: 1
+- id: L2
+  name: Teams
+  ordinal: 2
+scopes:
+- id: g_company
+  name: Harbour Freight
+  stratum_id: L0
+  description: Rules for everyone who works here.
+- id: g_warehouse_operations
+  name: Harbour Freight warehouse operations
+  stratum_id: L1
+- id: g_warehouse_planning
+  name: Harbour Freight warehouse planning
+  stratum_id: L1
+- id: g_dispatch
+  name: Harbour Freight dispatch
+  stratum_id: L1
+- id: g_billing
+  name: Harbour Freight billing
+  stratum_id: L1
+- id: g_customer_service
+  name: Harbour Freight customer service
+  stratum_id: L1
+- id: g_quality_and_compliance
+  name: Harbour Freight quality and compliance
+  stratum_id: L1
+- id: g_maintenance
+  name: Harbour Freight maintenance
+  stratum_id: L1
+- id: g_human_resources
+  name: Harbour Freight human resources
+  stratum_id: L1
+- id: g_purchasing
+  name: Harbour Freight purchasing
+  stratum_id: L1
+- id: g_forklift_operators_days
+  name: Dock 14–22 for forklift operators on days
+  stratum_id: L2
+- id: g_cold_chain_quarantine_days
+  name: Dock 14–22 for cold chain quarantine on days
+  stratum_id: L2
+- id: g_night_drivers_days
+  name: Dock 14–22 for night drivers on days
+  stratum_id: L2
+- id: g_inventory_count_days
+  name: Dock 14–22 for inventory count on days
+  stratum_id: L2
+- id: g_yard_control_days
+  name: Dock 14–22 for yard control on days
+  stratum_id: L2
+- id: g_pallet_repair_days
+  name: Dock 14–22 for pallet repair on days
+  stratum_id: L2
+- id: g_customs_papers_days
+  name: Dock 14–22 for customs papers on days
+  stratum_id: L2
+- id: g_safety_training_days
+  name: Dock 14–22 for safety training on days
+  stratum_id: L2
+- id: g_parcel_sorting_days
+  name: Dock 14–22 for parcel sorting on days
+  stratum_id: L2
+- id: g_route_planning_days
+  name: Dock 14–22 for route planning on days
+  stratum_id: L2
+- id: g_supplier_onboarding_days
+  name: Dock 14–22 for supplier onboarding on days
+  stratum_id: L2
+- id: g_damage_claims_days
+  name: Dock 14–22 for damage claims on days
+  stratum_id: L2
+- id: g_seasonal_staff_days
+  name: Dock 14–22 for seasonal staff on days
+  stratum_id: L2
+- id: g_returns_inspection_days
+  name: Dock 14–22 for returns inspection on days
+  stratum_id: L2
+- id: g_forklift_maintenance_days
+  name: Dock 14–22 for forklift maintenance on days
+  stratum_id: L2
+- id: g_forklift_operators_nights
+  name: Dock 14–22 for forklift operators on nights
+  stratum_id: L2
+- id: g_cold_chain_quarantine_nights
+  name: Dock 14–22 for cold chain quarantine on nights
+  stratum_id: L2
+- id: g_night_drivers_nights
+  name: Dock 14–22 for night drivers on nights
+  stratum_id: L2
+- id: g_inventory_count_nights
+  name: Dock 14–22 for inventory count on nights
+  stratum_id: L2
+- id: g_yard_control_nights
+  name: Dock 14–22 for yard control on nights
+  stratum_id: L2
+- id: g_pallet_repair_nights
+  name: Dock 14–22 for pallet repair on nights
+  stratum_id: L2
+- id: g_customs_papers_nights
+  name: Dock 14–22 for customs papers on nights
+  stratum_id: L2
+- id: g_safety_training_nights
+  name: Dock 14–22 for safety training on nights
+  stratum_id: L2
+- id: g_parcel_sorting_nights
+  name: Dock 14–22 for parcel sorting on nights
+  stratum_id: L2
+- id: g_route_planning_nights
+  name: Dock 14–22 for route planning on nights
+  stratum_id: L2
+- id: g_supplier_onboarding_nights
+  name: Dock 14–22 for supplier onboarding on nights
+  stratum_id: L2
+- id: g_damage_claims_nights
+  name: Dock 14–22 for damage claims on nights
+  stratum_id: L2
+- id: g_seasonal_staff_nights
+  name: Dock 14–22 for seasonal staff on nights
+  stratum_id: L2
+- id: g_returns_inspection_nights
+  name: Dock 14–22 for returns inspection on nights
+  stratum_id: L2
+- id: g_forklift_maintenance_nights
+  name: Dock 14–22 for forklift maintenance on nights
+  stratum_id: L2
+edges:
+- from: g_warehouse_operations
+  to: g_company
+- from: g_warehouse_planning
+  to: g_company
+- from: g_dispatch
+  to: g_company
+- from: g_billing
+  to: g_company
+- from: g_customer_service
+  to: g_company
+- from: g_quality_and_compliance
+  to: g_company
+- from: g_maintenance
+  to: g_company
+- from: g_human_resources
+  to: g_company
+- from: g_purchasing
+  to: g_company
+- from: g_forklift_operators_days
+  to: g_warehouse_operations
+- from: g_cold_chain_quarantine_days
+  to: g_warehouse_planning
+- from: g_night_drivers_days
+  to: g_dispatch
+- from: g_inventory_count_days
+  to: g_billing
+- from: g_yard_control_days
+  to: g_customer_service
+- from: g_pallet_repair_days
+  to: g_quality_and_compliance
+- from: g_customs_papers_days
+  to: g_maintenance
+- from: g_safety_training_days
+  to: g_human_resources
+- from: g_parcel_sorting_days
+  to: g_purchasing
+- from: g_route_planning_days
+  to: g_warehouse_operations
+- from: g_supplier_onboarding_days
+  to: g_warehouse_planning
+- from: g_damage_claims_days
+  to: g_dispatch
+- from: g_seasonal_staff_days
+  to: g_billing
+- from: g_returns_inspection_days
+  to: g_customer_service
+- from: g_forklift_maintenance_days
+  to: g_quality_and_compliance
+- from: g_forklift_operators_nights
+  to: g_maintenance
+- from: g_cold_chain_quarantine_nights
+  to: g_human_resources
+- from: g_night_drivers_nights
+  to: g_purchasing
+- from: g_inventory_count_nights
+  to: g_warehouse_operations
+- from: g_yard_control_nights
+  to: g_warehouse_planning
+- from: g_pallet_repair_nights
+  to: g_dispatch
+- from: g_customs_papers_nights
+  to: g_billing
+- from: g_safety_training_nights
+  to: g_customer_service
+- from: g_parcel_sorting_nights
+  to: g_quality_and_compliance
+- from: g_route_planning_nights
+  to: g_maintenance
+- from: g_supplier_onboarding_nights
+  to: g_human_resources
+- from: g_damage_claims_nights
+  to: g_purchasing
+- from: g_seasonal_staff_nights
+  to: g_warehouse_operations
+- from: g_returns_inspection_nights
+  to: g_warehouse_planning
+- from: g_forklift_maintenance_nights
+  to: g_dispatch
+- from: g_night_drivers_days
+  to: g_route_planning_days
+  kind: reference
+- from: g_billing
+  to: g_dispatch
+  kind: reference

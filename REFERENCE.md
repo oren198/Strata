@@ -1200,8 +1200,8 @@ After step 3, edit `fleet.yaml` by hand to add per-scope skill declarations
 ### Strata Console UI
 
 Open <http://127.0.0.1:8000/> while the backend is running — a graph and list
-view of the current fleet state, polling every 5 s, plus four new tabs and an
-in-place operator-correction surface described in
+view of the current fleet state, polling every 5 s, plus the pages under
+"Earlier pages" and the in-place operator corrections described in
 [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) and the [Console](#console) section
 below. Automatic memory writes (accept/decline)
 still flow only through `strata.contribute`; the Console's own write path is
@@ -1270,8 +1270,9 @@ own machine, nothing external. [Who can reach the Console](#who-can-reach-the-co
 says what changes if you serve it on a network. Stop it with `Ctrl+C` whenever — state
 persists in `.strata/strata.db` and `.strata/summaries/` (or `./strata.db` /
 `./summaries/` outside a registered project) and nothing else depends on the
-Console being up. Alongside the memory graph and settings, it
-has four new tabs, plus in-place Replace/Retire actions in the scope drawer;
+Console being up. It opens on the memory graph, with a Knowledge and
+an Activity lens and a list view. These pages are under "Earlier pages" in the top bar, and
+the Replace/Retire actions are on a scope's own page;
 see [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) for the full description of each:
 
 - **Turned down** — every contribution the scope-manager refused for a
@@ -1911,7 +1912,8 @@ src/strata/              # Python backend package
     ds.jsx               # Design system components, on window.DS
     ds-words.json        # The label and explanation of each state and kind
     reference.html       # Every ds.jsx component in every state; served at /ui/reference.html
-    graph.jsx            # Force-directed scope graph
+    graph.jsx            # The main screen: scope graph, list view and side panel
+    graph-layout.js      # Where the graph puts each scope and how it cuts long names
     scope-detail.jsx     # Scope drill-in: backend summary + scope info
     settings.jsx         # Settings screen (display prefs + fleet read-only view)
     tweaks-panel.jsx     # Floating tweaks panel
