@@ -84,9 +84,12 @@ def test_a_contribute_goes_through_the_judge_and_a_declined_one_is_not_in_the_su
     )
     assert declined["judgment"]["decision"] == "decline"
 
-    summary = json.dumps(_call(provider, "strata_read_perspective"))
-    assert "The dock pumps were switched off" in summary
-    assert "DECLINE this note" not in summary
+    perspective = _call(provider, "strata_read_perspective")
+    pending = perspective.pop("pending")  # the agent's own declined note is listed here, only here
+    assert "The dock pumps were switched off" in json.dumps(perspective)
+    assert "DECLINE this note" not in json.dumps(perspective)  # no summary, directive or context
+    held = [item for item in pending["items"] if "DECLINE this note" in json.dumps(item)]
+    assert [item["kind"] for item in held] == ["declined"]
 
 
 # -- 3. nothing writes outside strata_contribute -------------------------------------------------

@@ -449,6 +449,10 @@ env vars needed, and it applies pending migrations itself on first use — there
 is nothing separate to start. If binding is ambiguous (2+ scopes and none
 chosen) or wrong (scope unknown, skill not permitted), the server exits
 immediately with an actionable message.
+If another process holds the store for longer than
+`STRATA_MIGRATION_LOCK_TIMEOUT_S` (usually one upgrading it), the server
+stays up without memory, and every memory tool answers with one line saying
+why; restart `strata-mcp` once the other process is done.
 
 Want to look at memory in a browser instead of (or alongside) working in
 your harness? Run `strata start` — see [Console](#console). It's optional and
@@ -857,7 +861,7 @@ nothing is claimed for them.
    optional judge key, saves the answers in the profile's own `.env`, and asks "Use 'strata' as the
    memory provider now?". Answer `y`.
 
-That is all. The Strata engine (`strata-mem` 1.25.0, pinned exactly) is downloaded from PyPI the
+That is all. The Strata engine (`strata-mem` 1.25.1, pinned exactly) is downloaded from PyPI the
 first time the profile starts a chat, by Hermes's own package manager into a side environment under
 the profile's Hermes home, so it never meets Hermes's own `mcp`. The first chat is slower for that
 reason: in the test it took 35 s with the engine download included (the Hermes installer itself took
@@ -1853,6 +1857,7 @@ server (project config wins):
 | `JUDGE_PROVIDER` | (unset) | Optional. Unset, OpenRouter routes each judge call and falls back between providers. Set to a provider name, every judge call goes to that one OpenRouter provider with no fallback, so calls fail if it stops serving the model. Ignored on a non-OpenRouter judge endpoint. `STRATA_JUDGE_PROVIDER` also works. See [Judge models](#judge-models). |
 | `STRATA_JUDGE_DAILY_TOKEN_CAP` | (unset) | Off when unset. A non-negative integer is today's token budget for new judgments and standalone judge calls. A judgment that has already called the model still finishes. Over the cap, the contribution waits unjudged (the same 503 as an unreachable judge). |
 | `STRATA_JUDGE_PRICE_TABLE` | (unset) | Path to a JSON object keyed by model id, each value `{"input_per_million": <number>, "output_per_million": <number>}`. Used only when reporting cost. No entry for a model means that row stays tokens-only. |
+| `STRATA_MIGRATION_LOCK_TIMEOUT_S` | `30` | Seconds that opening the store (`strata-mcp`, `strata start`, `strata migrate`, the other commands and the embedded API) waits for another process that holds it, usually one upgrading it. After that it stops with one line saying so. A `strata-mcp` session then stays up without memory until it is restarted. A value that is not a positive number means `30`. |
 | `STRATA_JUDGMENT_BATCH_CAP` | `1` | How many contributions to one scope, queued in one process while a judgment runs, one judge call may carry (an integer, at least 1). `1` judges every contribution on its own. Batched judgment is not verdict-equivalent to single judgment (see the judge limits). A refresh after an upstream change (`strata refresh`, `strata launch`, the MCP server's drain-on-read) judges all of a scope's pending change notices in one call whatever this is set to. |
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
