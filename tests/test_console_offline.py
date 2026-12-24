@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 import strata
+from tests.test_console_sri import _External
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = Path(strata.__file__).resolve().parent / "_ui"
@@ -102,6 +103,25 @@ def test_no_console_file_names_an_outside_address() -> None:
         if (hits := _outside_addresses(p.read_text(encoding="utf-8")))
     }
     assert found == {}
+
+
+def test_the_pinning_tests_would_find_an_outside_script_and_stylesheet() -> None:
+    """The page loads nothing from outside, so ``test_console_sri.py`` has nothing to check in it.
+    Its parser must still find both kinds, or those tests would pass whatever the page loads."""
+    parser = _External()
+    parser.feed(
+        """<html><head>
+        <link rel="stylesheet" href="own.css" />
+        <link rel="stylesheet" href="https://cdn.example/a@1.2.3/a.css" />
+        <script src="vendor/own.js"></script>
+        <script src="https://cdn.example/b@4.5.6/b.js"></script>
+        </head></html>"""
+    )
+    found = [(item["tag"], item.get("src") or item.get("href")) for item in parser.found]
+    assert found == [
+        ("link", "https://cdn.example/a@1.2.3/a.css"),
+        ("script", "https://cdn.example/b@4.5.6/b.js"),
+    ]
 
 
 def test_every_script_and_stylesheet_in_the_page_is_in_the_package() -> None:

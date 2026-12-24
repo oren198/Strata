@@ -33,11 +33,6 @@ def _external() -> list[dict[str, str | None]]:
     return parser.found
 
 
-def test_the_console_loads_some_outside_scripts_so_this_test_checks_something() -> None:
-    names = " ".join(str(item.get("src")) for item in _external())
-    assert "react" in names and "lucide" in names
-
-
 def test_every_outside_script_or_stylesheet_has_a_sha384_hash_and_crossorigin() -> None:
     for item in _external():
         url = item.get("src") or item.get("href")
