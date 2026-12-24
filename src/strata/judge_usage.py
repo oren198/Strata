@@ -65,6 +65,8 @@ _FIRST_KIND = {
     "submit_review_findings": "review_pass",
 }
 
+_RELATION_TOOLS = ("classify_inherited_relation", "classify_own_directive_relation")
+
 _FOLLOW_KIND = {
     "submit_judgment": "corrective_reask",
     "submit_batch_judgment": "batch_corrective_reask",
@@ -75,6 +77,10 @@ _INVENTED_REASK_MARK = "You attributed this to "
 _CITED_REASK_MARK = "so it is not uncited. Judge it as usual"
 _ECHO_MATCH_MARK = "The engine matched the admitted text to operator directive"
 _CITED_MARK = "Your reasoning cites operator directive"
+#: The end of the line appended to a relation call asked again for a quote (#295).
+OCCURRENCE_REASK_TAIL = (
+    "is not in the text. Copy it exactly from the text, or set names_specific_occurrence to false."
+)
 _SCOPE_MARK = "SCOPE: "
 _CONTRIBUTION_MARK = "NEW CONTRIBUTION TO JUDGE:\n- id: "
 
@@ -188,6 +194,8 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
         if _is_echo_only_recheck(messages):
             return "attribution_echo_recheck"
         return _FOLLOW_KIND[tool]
+    if tool in _RELATION_TOOLS and _last_user_ends(messages, OCCURRENCE_REASK_TAIL):
+        return "occurrence_reask"
     return _FIRST_KIND.get(tool, tool)
 
 
@@ -736,6 +744,13 @@ def _last_user_has(messages: list[Any], mark: str) -> bool:
     for message in reversed(messages):
         if isinstance(message, dict) and message.get("role") == "user":
             return mark in _content_text(message.get("content"))
+    return False
+
+
+def _last_user_ends(messages: list[Any], tail: str) -> bool:
+    for message in reversed(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            return _content_text(message.get("content")).endswith(tail)
     return False
 
 

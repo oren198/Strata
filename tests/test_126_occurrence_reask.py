@@ -50,7 +50,9 @@ NO_OWN = CURRENT_SUMMARY.model_copy(update={"directives": []})
 EVENT = "The stock warmed to -70 °C during the 4 September service."
 WRONG = "The stock warmed to -77 °C during the 4 September service."
 HABIT = "During freezer maintenance we keep the stock at about minus fifty for two days."
-EXCEPTION = "Cell samples may be held at -50 °C for up to 48 hours while a freezer is being serviced."
+EXCEPTION = (
+    "Cell samples may be held at -50 °C for up to 48 hours while a freezer is being serviced."
+)
 ONE_OFF = "On 4 September we held the stock at minus fifty during the service."
 LOGGED = "The fault was logged on 4 September."
 ASK_TAIL = (
@@ -217,9 +219,7 @@ def test_only_the_rule_that_missed_is_asked_and_only_once(path: str) -> None:
     run = Run(path, note, [first, second])
     calls = run.relation_calls
     assert len(calls) == 2
-    assert calls[1]["messages"][0]["content"].endswith(
-        f"\nYour occurrence for c_cold01 {ASK_TAIL}"
-    )
+    assert calls[1]["messages"][0]["content"].endswith(f"\nYour occurrence for c_cold01 {ASK_TAIL}")
     assert run.outcome["verdict"] == "decline_unspecific"
 
 
