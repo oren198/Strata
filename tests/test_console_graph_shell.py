@@ -836,7 +836,7 @@ def test_the_page_draws_what_the_real_routes_answer(tmp_path: Path) -> None:
     """The three routes as the server gives them, for the 40 scopes of the fixture."""
     (tmp_path / "fleet.yaml").write_text(FORTY.read_text("utf-8"), encoding="utf-8")
     store = SummaryStore(str(tmp_path / "summaries"))
-    now = datetime.now(UTC)
+    now = _ago(0)
     store.write(
         "g_dispatch",
         ScopeSummary(
