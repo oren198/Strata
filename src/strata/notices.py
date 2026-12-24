@@ -150,9 +150,9 @@ def undelivered(
     are still owed to the scope's sessions, and have been delivered to NO session for longer than
     ``undelivered_notice_hours``. Empty when ``acknowledgements`` is off (nothing then records a
     delivery). Reads only."""
+    hours = _settings.read(config_path, _settings.UNDELIVERED_NOTICE_HOURS)
     if not acknowledgements_on(config_path):
         return []
-    hours = _settings.read(config_path, _settings.UNDELIVERED_NOTICE_HOURS)
     before = (now or datetime.now(tz=UTC)) - timedelta(hours=hours)
     owed = [
         event

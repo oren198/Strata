@@ -456,6 +456,7 @@ def _undelivered_notice(r: _Reader) -> Iterator[dict[str, Any]]:
 
 def _decline_run(r: _Reader) -> Iterator[dict[str, Any]]:
     hours = r.setting(memory_settings.DECLINE_RUN_HOURS)
+    enough = r.setting(memory_settings.DECLINE_RUN_COUNT)
     since = (r.now - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
     rows = r.store._conn.execute(  # noqa: SLF001
         "SELECT c.id, c.scope_id, c.content, c.subject, c.contributor_session_id AS session_id, "
@@ -472,7 +473,7 @@ def _decline_run(r: _Reader) -> Iterator[dict[str, Any]]:
             continue
         sessions.setdefault(row["session_id"], []).append(row)
     for session_id, declined in sessions.items():
-        if len(declined) < r.setting(memory_settings.DECLINE_RUN_COUNT):
+        if len(declined) < enough:
             continue
         newest = declined[0]
         yield _item(
