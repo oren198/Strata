@@ -1,0 +1,428 @@
+"""Generate the docs site's pages from the repository's own Markdown, then build it with Sphinx.
+
+    python website/docs_build.py                 # generate pages and build HTML strictly
+    python website/docs_build.py --generate-only # write the Markdown pages only
+
+The site never has text of its own about Strata: every page is cut from a file listed in
+``SOURCES``. That list is the whole page list; a file that isn't in it never reaches the site
+(``NEVER_PUBLISHED`` is checked by ``website/docs_checks.py``). Output goes to ``website/_build/``,
+which is git-ignored.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WEBSITE = ROOT / "website"
+BUILD = WEBSITE / "_build"
+SRC = BUILD / "src"
+HTML = BUILD / "html"
+# Sphinx's cache lives beside the site, never inside it, so it can never be published.
+DOCTREES = BUILD / "doctrees"
+
+REPO_URL = "https://github.com/oren198/Strata"
+BLOB = f"{REPO_URL}/blob/main/"
+
+#: The explicit page list: the only repository files the site reads.
+SOURCES = {
+    "readme": "README.md",
+    "reference": "REFERENCE.md",
+    "changelog": "CHANGELOG.md",
+    "security": ".github/SECURITY.md",
+}
+
+#: Paths that must never reach the site, whatever links to them.
+NEVER_PUBLISHED = (
+    "docs/plans",
+    "docs/evidence",
+    "docs/adr",
+    "docs/releasing.md",
+    "AGENTS.md",
+    ".claude",
+)
+
+#: The README sections that make the quick start page; the rest of the README is the home page.
+QUICK_START_SECTIONS = (
+    "Install and run",
+    "Quick start: two agents, one memory",
+    "Troubleshooting",
+)
+
+#: The first version with its own release notes page; older ones link to CHANGELOG.md.
+FIRST_RELEASE_NOTES = (1, 25, 0)
+
+_FENCE = re.compile(r"^\s*(```|~~~)")
+_HEADING = re.compile(r"^(#{1,6}) (.+?)\s*$")
+_RAW_ANCHOR = re.compile(r'^<a id="([^"]+)"></a>\s*$')
+_LINK = re.compile(r"\]\(([^)\s]+)\)")
+_VERSION_HEADING = re.compile(r"^(\d+)\.(\d+)\.(\d+)\b")
+
+
+# ---------------------------------------------------------------------------
+# Markdown helpers
+# ---------------------------------------------------------------------------
+
+
+def outside_fences(lines: list[str]) -> list[bool]:
+    """For each line, whether it is outside a fenced code block (fence lines count as inside)."""
+    result = []
+    fence: str | None = None
+    for line in lines:
+        match = _FENCE.match(line)
+        if fence is None and match:
+            fence = match.group(1)
+            result.append(False)
+        elif fence is not None:
+            result.append(False)
+            if match and match.group(1) == fence and line.strip() == fence:
+                fence = None
+        else:
+            result.append(True)
+    return result
+
+
+def slugify(title: str) -> str:
+    """GitHub's heading anchor, as MyST's ``github`` preset computes it from the rendered title."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)  # a link renders as its text
+    text = text.replace("`", "")
+    return re.sub(r"[^\w\u4e00-\u9fff\- ]", "", text.lower().replace(" ", "-"))
+
+
+def unique(slug: str, seen: set[str]) -> str:
+    """GitHub's and MyST's duplicate rule: the second ``x`` is ``x-1``, the third ``x-2``."""
+    candidate, i = slug, 1
+    while candidate in seen:
+        candidate, i = f"{slug}-{i}", i + 1
+    seen.add(candidate)
+    return candidate
+
+
+@dataclass
+class Section:
+    title: str
+    lines: list[str] = field(default_factory=list)
+
+
+def split_sections(text: str, level: int) -> tuple[list[str], list[Section]]:
+    """Split *text* at headings of exactly *level*, outside code blocks."""
+    lines = text.splitlines()
+    preamble: list[str] = []
+    sections: list[Section] = []
+    for line, prose in zip(lines, outside_fences(lines), strict=True):
+        match = _HEADING.match(line) if prose else None
+        if match and len(match.group(1)) == level:
+            sections.append(Section(match.group(2)))
+        elif sections:
+            sections[-1].lines.append(line)
+        else:
+            preamble.append(line)
+    return preamble, sections
+
+
+def shift_headings(lines: list[str], by: int) -> list[str]:
+    """Raise every heading outside code blocks by *by* levels (``###`` becomes ``##``)."""
+    out = []
+    for line, prose in zip(lines, outside_fences(lines), strict=True):
+        match = _HEADING.match(line) if prose else None
+        if match:
+            level = max(1, len(match.group(1)) - by)
+            line = f"{'#' * level} {match.group(2)}"
+        out.append(line)
+    return out
+
+
+def raw_anchors_to_targets(lines: list[str]) -> list[str]:
+    """``<a id="x"></a>`` becomes a MyST target ``(x)=``, so links to it are checked."""
+    out = []
+    for line, prose in zip(lines, outside_fences(lines), strict=True):
+        match = _RAW_ANCHOR.match(line) if prose else None
+        out.append(f"({match.group(1)})=" if match else line)
+    return out
+
+
+def rewrite_links(lines: list[str], rewrite) -> list[str]:
+    """Apply *rewrite* to every Markdown link target outside code blocks."""
+    out = []
+    for line, prose in zip(lines, outside_fences(lines), strict=True):
+        if prose:
+            line = _LINK.sub(lambda m: f"]({rewrite(m.group(1))})", line)
+        out.append(line)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# The reference split
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class ReferencePage:
+    slug: str  # file name without .md
+    title: str
+    lines: list[str]
+
+
+@dataclass
+class Reference:
+    intro: list[str]
+    pages: list[ReferencePage]
+    #: GitHub anchor in REFERENCE.md -> (page slug, or "" for the index; anchor on that page)
+    anchors: dict[str, tuple[str, str]]
+
+
+def split_reference(text: str) -> Reference:
+    """One page per ``## `` section; every GitHub anchor of the file mapped to its new place."""
+    intro, sections = split_sections(text, 2)
+    pages: list[ReferencePage] = []
+    used: set[str] = set()
+    for section in sections:
+        pages.append(ReferencePage(unique(slugify(section.title), used), section.title, []))
+
+    anchors: dict[str, tuple[str, str]] = {}
+    github_seen: set[str] = set()
+
+    def walk(page: str, lines: list[str], page_seen: set[str]) -> None:
+        for line, prose in zip(lines, outside_fences(lines), strict=True):
+            if not prose:
+                continue
+            raw = _RAW_ANCHOR.match(line)
+            if raw:
+                anchors[raw.group(1)] = (page, raw.group(1))
+                continue
+            match = _HEADING.match(line)
+            if match:
+                slug = slugify(match.group(2))
+                anchors[unique(slug, github_seen)] = (page, unique(slug, page_seen))
+
+    # GitHub numbers duplicates across the whole file, in document order; each page numbers its own.
+    index_seen: set[str] = set()
+    walk("", [line for line in intro if not line.startswith("# ")], index_seen)
+    title_line = next((line for line in intro if line.startswith("# ")), None)
+    if title_line:
+        anchors[unique(slugify(title_line[2:]), github_seen)] = ("", "")
+    for page, section in zip(pages, sections, strict=True):
+        page_seen: set[str] = set()
+        anchors[unique(slugify(section.title), github_seen)] = (page.slug, "")
+        unique(slugify(section.title), page_seen)
+        walk(page.slug, section.lines, page_seen)
+        page.lines = section.lines
+    return Reference(intro, pages, anchors)
+
+
+# ---------------------------------------------------------------------------
+# Links
+# ---------------------------------------------------------------------------
+
+
+class UnknownAnchor(ValueError):
+    pass
+
+
+def link_rewriter(reference: Reference, here: str):
+    """Rewrite a link for a page at *here* (a path under the site, like ``reference/x.md``).
+
+    Links to REFERENCE.md, README.md and SECURITY.md become site links. Any other link into the
+    repository becomes an absolute GitHub link, so files outside the page list stay off the site.
+    """
+    depth = here.count("/")
+    up = "../" * depth
+
+    def to_reference(anchor: str) -> str:
+        if not anchor:
+            return f"{up}reference/index.md"
+        if anchor not in reference.anchors:
+            raise UnknownAnchor(f"{here}: no heading in REFERENCE.md has the anchor #{anchor}")
+        page, local = reference.anchors[anchor]
+        target = f"{up}reference/{page or 'index'}.md"
+        return f"{target}#{local}" if local else target
+
+    def rewrite(target: str) -> str:
+        if target.startswith(BLOB):
+            target = target[len(BLOB) :]
+        elif re.match(r"^[a-z][a-z0-9+.-]*:", target):
+            return target  # an outside link (https:, mailto:)
+        elif target.startswith("#"):
+            if here.startswith("reference/"):
+                return to_reference(target[1:])
+            return target
+        path, _, anchor = target.partition("#")
+        path = path.removeprefix("./")
+        if path == "REFERENCE.md":
+            return to_reference(anchor)
+        if path == "README.md" and not anchor:
+            return f"{up}index.md"
+        if path == ".github/SECURITY.md":
+            return f"{up}security.md"
+        return BLOB + target.removeprefix("./")
+
+    return rewrite
+
+
+# ---------------------------------------------------------------------------
+# Release notes
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Release:
+    name: str  # "1.25.0" or "Unreleased"
+    heading: str  # the CHANGELOG heading, as written
+    lines: list[str]
+
+    @property
+    def slug(self) -> str:
+        return "unreleased" if self.name == "Unreleased" else self.name
+
+
+def releases(changelog: str) -> list[Release]:
+    """The CHANGELOG sections that get a page: "Unreleased" and every version from 1.25.0."""
+    _, sections = split_sections(changelog, 2)
+    out = []
+    for section in sections:
+        if section.title.strip().lower() == "unreleased":
+            out.append(Release("Unreleased", section.title, section.lines))
+            continue
+        match = _VERSION_HEADING.match(section.title)
+        if match and tuple(int(n) for n in match.groups()) >= FIRST_RELEASE_NOTES:
+            out.append(Release(".".join(match.groups()), section.title, section.lines))
+    return out
+
+
+def changelog_versions(changelog: str) -> set[str]:
+    _, sections = split_sections(changelog, 2)
+    return {
+        ".".join(m.groups()) for s in sections if (m := _VERSION_HEADING.match(s.title)) is not None
+    }
+
+
+def project_version() -> str:
+    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Generation
+# ---------------------------------------------------------------------------
+
+
+def _read(key: str) -> str:
+    return (ROOT / SOURCES[key]).read_text(encoding="utf-8")
+
+
+def _toctree(entries: list[str], caption: str | None = None, maxdepth: int = 1) -> list[str]:
+    head = ["```{toctree}", f":maxdepth: {maxdepth}"]
+    if caption:
+        head.append(f":caption: {caption}")
+    return [*head, "", *entries, "```", ""]
+
+
+def _page(lines: list[str]) -> str:
+    """Join a page, dropping the rule that separated it from the next section in its source."""
+    lines = list(lines)
+    while lines and lines[-1].strip() in ("", "---", "***", "___"):
+        lines.pop()
+    return "\n".join(lines).strip("\n") + "\n"
+
+
+def generate(dest: Path = SRC) -> dict[str, str]:
+    """Write every page under *dest*; return {site path: Markdown text}."""
+    reference = split_reference(_read("reference"))
+    pages: dict[str, str] = {}
+
+    def add(path: str, lines: list[str]) -> None:
+        lines = rewrite_links(raw_anchors_to_targets(lines), link_rewriter(reference, path))
+        pages[path] = _page(lines)
+
+    # Home and quick start, from the README.
+    readme_intro, readme_sections = split_sections(_read("readme"), 2)
+    readme_intro = [line for line in readme_intro if not line.startswith("<!-- mcp-name:")]
+    home = list(readme_intro)
+    quick = ["# Quick start", ""]
+    for section in readme_sections:
+        target = quick if section.title in QUICK_START_SECTIONS else home
+        target += [f"## {section.title}", *section.lines]
+    missing = [t for t in QUICK_START_SECTIONS if t not in {s.title for s in readme_sections}]
+    if missing:
+        raise SystemExit(f"README.md has no section {missing!r}; update QUICK_START_SECTIONS")
+    home += [
+        "",
+        *_toctree(
+            ["quick-start", "reference/index", "release-notes/index", "security"], maxdepth=1
+        ),
+    ]
+    add("index.md", home)
+    add("quick-start.md", quick)
+
+    # The reference, one page per section.
+    intro = [*reference.intro, "", "## Sections", ""]
+    intro += _toctree([page.slug for page in reference.pages], maxdepth=1)
+    add("reference/index.md", intro)
+    for page in reference.pages:
+        add(f"reference/{page.slug}.md", [f"# {page.title}", *shift_headings(page.lines, 1)])
+
+    # Release notes, one page per version from FIRST_RELEASE_NOTES.
+    found = releases(_read("changelog"))
+    first = ".".join(str(n) for n in FIRST_RELEASE_NOTES)
+    notes_index = [
+        "# Release notes",
+        "",
+        f"One page per release from {first}. Versions before {first} are in "
+        f"[CHANGELOG.md]({BLOB}CHANGELOG.md) on GitHub.",
+        "",
+        *_toctree([release.slug for release in found], maxdepth=1),
+    ]
+    add("release-notes/index.md", notes_index)
+    for release in found:
+        title = release.heading if release.name != "Unreleased" else "Unreleased"
+        add(f"release-notes/{release.slug}.md", [f"# {title}", *shift_headings(release.lines, 1)])
+
+    # Security, from the repository's security policy.
+    security = _read("security").splitlines()
+    add("security.md", security)
+
+    if dest.exists():
+        shutil.rmtree(dest)
+    for path, text in pages.items():
+        target = dest / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    return pages
+
+
+def build(strict: bool = True) -> int:
+    """Generate the pages and run Sphinx; warnings fail the build when *strict*."""
+    generate()
+    if HTML.exists():
+        shutil.rmtree(HTML)
+    cmd = [sys.executable, "-m", "sphinx", "-q", "-b", "html", "-c", str(WEBSITE), "--fresh-env"]
+    cmd += ["-d", str(DOCTREES)]
+    if strict:
+        cmd += ["-W", "--keep-going"]
+    cmd += [str(SRC), str(HTML)]
+    env = {**os.environ, "STRATA_DOCS_VERSION": project_version()}
+    return subprocess.run(cmd, env=env, check=False).returncode
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--generate-only", action="store_true", help="write the pages, no HTML")
+    args = parser.parse_args(argv)
+    if args.generate_only:
+        generate()
+        print(f"pages written to {SRC.relative_to(ROOT)}")
+        return 0
+    return build()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

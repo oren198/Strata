@@ -314,18 +314,45 @@ jobs:
       - name: Hermes suite
         run: /tmp/hermesenv/bin/python -m pytest integrations/hermes
 
+  # The docs can't fall behind the code (website/docs_checks.py): every CLI command, MCP tool and
+  # registered setting is in REFERENCE.md, the version has a CHANGELOG section and a release
+  # notes page, and the docs site builds strictly with working links and nothing from the files
+  # that stay off it. docs.yml builds and publishes the site itself.
+  docs:
+    name: docs checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: website/requirements.txt
+
+      - name: Install
+        run: |
+          pip install -r website/requirements.txt
+          pip install -e .
+
+      - name: Docs checks
+        run: python website/docs_checks.py
+
   # Single, stable status-check context required by the branch ruleset.
   # Succeeds only if every job it needs succeeded.
   ci:
     name: CI
-    needs: [test, wheel-smoke, windows-launch, hermes]
+    needs: [test, wheel-smoke, windows-launch, hermes, docs]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify matrix result
         run: |
-          if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.wheel-smoke.result }}" != "success" ] || [ "${{ needs.windows-launch.result }}" != "success" ] || [ "${{ needs.hermes.result }}" != "success" ]; then
-            echo "test: ${{ needs.test.result }}, wheel-smoke: ${{ needs.wheel-smoke.result }}, windows-launch: ${{ needs.windows-launch.result }}, hermes: ${{ needs.hermes.result }}"
+          if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.wheel-smoke.result }}" != "success" ] || [ "${{ needs.windows-launch.result }}" != "success" ] || [ "${{ needs.hermes.result }}" != "success" ] || [ "${{ needs.docs.result }}" != "success" ]; then
+            echo "test: ${{ needs.test.result }}, wheel-smoke: ${{ needs.wheel-smoke.result }}, windows-launch: ${{ needs.windows-launch.result }}, hermes: ${{ needs.hermes.result }}, docs: ${{ needs.docs.result }}"
             exit 1
           fi
           echo "All jobs passed."

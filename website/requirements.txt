@@ -1,0 +1,35 @@
+# The docs site's build tools, every package pinned (direct ones first, then what they pull in).
+# Python 3.13 or newer (Sphinx 9.2 needs it). Rebuild the list in a fresh venv with:
+#   pip install sphinx==X myst-parser==Y pydata-sphinx-theme==Z && pip freeze
+sphinx==9.2.0
+myst-parser==5.2.1
+pydata-sphinx-theme==0.25.0
+accessible-pygments==0.0.5
+alabaster==1.0.0
+babel==2.19.0
+beautifulsoup4==4.15.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+docutils==0.23.2
+idna==3.22
+imagesize==2.0.1
+Jinja2==3.1.6
+markdown-it-py==4.4.0
+MarkupSafe==3.0.4
+mdit-py-plugins==0.8.0
+mdurl==0.1.2
+packaging==26.4
+Pygments==2.21.1
+PyYAML==6.0.5
+requests==2.34.2
+roman-numerals==4.1.0
+snowballstemmer==3.2.1
+soupsieve==4.1.6
+sphinxcontrib-applehelp==2.0.0
+sphinxcontrib-devhelp==2.0.0
+sphinxcontrib-htmlhelp==2.1.0
+sphinxcontrib-jsmath==2.0.0
+sphinxcontrib-qthelp==2.0.0
+sphinxcontrib-serializinghtml==2.0.0
+typing_extensions==4.16.0
+urllib3==2.8.1
