@@ -27,11 +27,13 @@ import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from pydantic import AliasChoices, Field, PrivateAttr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
+from strata import file_settings, memory_settings
 from strata.judge_usage import parse_daily_token_cap
 from strata.session_state import DEFAULT_SESSION_IDLE_WINDOW_SECONDS
 
@@ -161,6 +163,53 @@ def resolve_judge(
         JUDGE_REASON_DEFAULT if is_default else JUDGE_REASON_OVERRIDE,
         judge_provider,
     )
+
+
+#: The Settings fields a running process re-reads when the project file changes.
+_REREAD = frozenset(k.name for k in file_settings.FILE_KEYS if k.field and not k.restart)
+
+
+def _config_for(env_file: object) -> Path | None:
+    """The project file of the project whose ``.env`` is *env_file* (the working directory's)."""
+    start = Path(env_file).parent if isinstance(env_file, str | Path) else None
+    return memory_settings.project_config_path(start)
+
+
+class _ProjectFileSource(PydanticBaseSettingsSource):
+    """The restart-only keys of ``.strata/config.toml`` (1.26), above the environment. The other
+    file keys are not here: :meth:`Settings.__getattribute__` reads them on each access."""
+
+    def __init__(
+        self,
+        settings_cls: type[BaseSettings],
+        given: Mapping[str, Any],
+        dotenv: PydanticBaseSettingsSource,
+    ) -> None:
+        super().__init__(settings_cls)
+        self.given = set(given)
+        self.env_file = getattr(dotenv, "env_file", None)
+
+    def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:  # noqa: ANN401
+        return None, field_name, False  # unused: __call__ builds the whole mapping
+
+    def __call__(self) -> dict[str, Any]:
+        path = _config_for(self.env_file)
+        file_settings.keys_in_file(path)
+        values: dict[str, Any] = {}
+        for name in ("manager_model", "judge_provider", "judge_base_url"):
+            spec = file_settings.BY_NAME[name]
+            # an explicit constructor argument, under either name, still wins
+            if self.given & {name, *spec.env}:
+                continue
+            if name == "judge_base_url":
+                value = file_settings.base_url_from_file(
+                    path, os.environ, file_settings.read_dotenv(self.env_file)
+                )
+            else:
+                value = file_settings.file_value(spec, path)[1]
+            if value is not None:
+                values[spec.env[0]] = value
+        return values
 
 
 def resolve_judge_from_env(env: Mapping[str, str]) -> ResolvedJudge:
@@ -312,6 +361,36 @@ class Settings(BaseSettings):
     )
 
     _resolved_judge: ResolvedJudge | None = PrivateAttr(default=None)
+    _given: frozenset[str] = PrivateAttr(default=frozenset())
+    _config_path: Path | None = PrivateAttr(default=None)
+
+    def __init__(self, **data: Any) -> None:  # noqa: ANN401
+        super().__init__(**data)
+        self._given = frozenset(data)
+        self._config_path = _config_for(data.get("_env_file", self.model_config.get("env_file")))
+
+    def __getattribute__(self, name: str) -> Any:  # noqa: ANN401
+        if name in _REREAD:
+            private = object.__getattribute__(self, "__pydantic_private__")
+            if private and private.get("_config_path") and name not in private["_given"]:
+                present, value = file_settings.file_value(
+                    file_settings.BY_NAME[name], private["_config_path"]
+                )
+                if present:
+                    return value
+        return super().__getattribute__(name)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        project = _ProjectFileSource(settings_cls, init_settings(), dotenv_settings)
+        return init_settings, project, env_settings, dotenv_settings, file_secret_settings
 
     @model_validator(mode="after")
     def _fallback_api_key(self) -> Settings:
