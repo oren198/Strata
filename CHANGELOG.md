@@ -11,6 +11,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A note that tightens an inherited rule by restating it could be declined: the judge was asked
   which directives the note replaces and could pick the inherited one. It is now asked only about
   the scope's own directives, and not at all when the scope has none (#278).
+- A correct first-hand report could be declined because the judge miscopied its quote from the
+  note. The judge is now asked once more for a quote that is not in the note. Setting:
+  `[judge] occurrence_reask` (default 1; 0 turns it off) (#295).
 
 ## 1.25.1 (2026-12-24)
 
