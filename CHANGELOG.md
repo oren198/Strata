@@ -43,8 +43,6 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - The Console opens on a new graph: arrows show which way knowledge flows, a Knowledge lens shows
   how much each scope holds, an Activity lens shows how recently it learned, and a click opens a
   panel beside the graph. The pages not rebuilt yet are under "Earlier pages" in the top bar (#288).
-- A Console action that fails keeps its confirmation open, with the typed reason and the server's
-  message, instead of only turning the button back on (#288).
 
 ## 1.25.1 (2026-12-24)
 
