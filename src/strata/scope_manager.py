@@ -15296,10 +15296,11 @@ class ScopeManager:
     ) -> list[relations.Touched]:
         """#295: ask once more for the quotes that are not in the note. A second quote must be
         verbatim, past tense, anchored and unmarked. Any failure keeps the first answer."""
+        allowed = memory_settings.read(self.config_path, memory_settings.OCCURRENCE_REASK)
         missing = relations.missed(answer, touched)
-        if not missing or not memory_settings.read(
-            self.config_path, memory_settings.OCCURRENCE_REASK
-        ):
+        deciding = relations.deciding(touched)
+        # under a decline relation the verdict cannot change: no call
+        if not allowed or not missing or deciding.relation in relations.STOPS:
             return touched
         self.occurrence_reask_counts["reasks_fired"] += 1
         rule_ids = [d[0] for d in shown]
