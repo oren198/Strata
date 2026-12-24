@@ -44,7 +44,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/integrations", "/.claude", "/.superpowers"]
+exclude = ["/integrations", "/.claude", "/.superpowers", "/website"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/strata"]

@@ -1,0 +1,16 @@
+# Commands, MCP tools and settings that the code has and REFERENCE.md does not name yet.
+# website/docs_checks.py allows exactly these, and fails when one of them gets documented (delete
+# its line then) or when a new gap appears. Shrink this list; never grow it to pass a check.
+# Format: <kind>: <name>, where kind is cli, tool or setting. Listed on 2026-12-24 (main 7df7453).
+cli: status
+cli: operator clear-end
+cli: operator evidence
+cli: operator evidence list
+cli: operator evidence seen
+cli: publication
+cli: publication show
+cli: publication bootstrap
+cli: fleet reemit
+tool: strata_publish
+tool: strata_withdraw
+tool: strata_list_scopes

@@ -1,0 +1,415 @@
+"""The docs checks CI runs, so the site and REFERENCE.md can't fall behind the code.
+
+    python website/docs_checks.py             # every check, the strict build included
+    python website/docs_checks.py --no-build  # only the checks that need no Sphinx
+
+1. Coverage: every CLI command, MCP tool and registered setting, read from the code, appears in
+   REFERENCE.md. Gaps that were already there are listed in website/known-gaps.txt.
+2. Version: the pyproject.toml version has a CHANGELOG.md section and a release notes page
+   ("Unreleased" is enough between releases).
+3. Site: the strict build passes, every link inside the site lands, no page carries text from a
+   file that must stay off the site, and no page loads anything from another host.
+
+Each failure names what is missing and where to add it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import docs_build as build  # noqa: E402  (next to this file)
+
+ROOT = build.ROOT
+KNOWN_GAPS = build.WEBSITE / "known-gaps.txt"
+
+
+@dataclass(frozen=True)
+class Item:
+    kind: str  # "cli", "tool" or "setting"
+    name: str
+
+    def __str__(self) -> str:
+        return f"{self.kind}: {self.name}"
+
+
+WHERE = {
+    "cli": "src/strata/__main__.py (_build_parser)",
+    "tool": "src/strata/mcp/server.py (@mcp.tool)",
+    "setting": "src/strata/memory_settings.py (register)",
+}
+HOW = {
+    "cli": "Name it as `strata {name}` in the REFERENCE.md section for its command group"
+    ' ("More commands" when there is none)',
+    "tool": "Name it as `{name}` in the REFERENCE.md section that describes what it does",
+    "setting": 'Add a row for `{name}` to the settings table under "Memory settings"'
+    ' in REFERENCE.md\'s "Configuration" section',
+}
+
+
+# ---------------------------------------------------------------------------
+# 1. Coverage
+# ---------------------------------------------------------------------------
+
+
+def cli_commands() -> list[list[str]]:
+    """Every visible command path of the `strata` CLI, from its parser."""
+    import argparse as ap  # noqa: PLC0415
+
+    from strata.__main__ import _build_parser  # noqa: PLC0415
+
+    def walk(parser: ap.ArgumentParser, prefix: list[str]):
+        for action in parser._actions:
+            if not isinstance(action, ap._SubParsersAction):
+                continue
+            visible = {c.dest for c in action._choices_actions if c.help != ap.SUPPRESS}
+            for name, sub in action.choices.items():
+                if name in visible:
+                    yield [*prefix, name]
+                    yield from walk(sub, [*prefix, name])
+
+    return list(walk(_build_parser(), []))
+
+
+def mcp_tools() -> list[str]:
+    import asyncio  # noqa: PLC0415
+
+    from strata.mcp.server import mcp  # noqa: PLC0415
+
+    return [tool.name for tool in asyncio.run(mcp.list_tools())]
+
+
+def settings() -> list[str]:
+    from strata.memory_settings import REGISTRY  # noqa: PLC0415
+
+    return list(REGISTRY)
+
+
+def _code_spans(paragraph: str) -> list[str]:
+    fenced = re.findall(r"^\s*```.*?^\s*```", paragraph, flags=re.M | re.S)
+    rest = re.sub(r"^\s*```.*?^\s*```", "", paragraph, flags=re.M | re.S)
+    return fenced + re.findall(r"`([^`\n]+)`", rest)
+
+
+def _word(name: str) -> re.Pattern[str]:
+    return re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])")
+
+
+def command_documented(path: list[str], reference: str) -> bool:
+    """`strata a b` appears, or `b` sits in a code span of a paragraph that names `strata a`.
+
+    The second form covers REFERENCE.md's lists, like "`strata fleet add-scope`, `reparent`".
+    """
+    if _word("strata " + " ".join(path)).search(reference):
+        return True
+    if len(path) < 2:
+        return False
+    parent = "strata " + " ".join(path[:-1])
+    leaf = _word(path[-1])
+    for paragraph in re.split(r"\n\s*\n", reference):
+        spans = _code_spans(paragraph)
+        if any(_word(parent).search(s) for s in spans) and any(leaf.search(s) for s in spans):
+            return True
+    return False
+
+
+def missing_from_reference(
+    reference: str,
+    commands: list[list[str]],
+    tools: list[str],
+    setting_names: list[str],
+) -> list[Item]:
+    missing = [Item("cli", " ".join(p)) for p in commands if not command_documented(p, reference)]
+    spans = " ".join(_code_spans(reference))
+    missing += [Item("tool", t) for t in tools if not _word(t).search(spans)]
+    missing += [Item("setting", s) for s in setting_names if not _word(s).search(spans)]
+    return missing
+
+
+def read_known_gaps(path: Path = KNOWN_GAPS) -> set[Item]:
+    gaps = set()
+    if not path.exists():
+        return gaps
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            kind, _, name = line.partition(":")
+            gaps.add(Item(kind.strip(), name.strip()))
+    return gaps
+
+
+def check_coverage(
+    reference: str | None = None,
+    commands: list[list[str]] | None = None,
+    tools: list[str] | None = None,
+    setting_names: list[str] | None = None,
+    known: set[Item] | None = None,
+) -> list[str]:
+    reference = reference if reference is not None else _source("reference")
+    missing = missing_from_reference(
+        reference,
+        commands if commands is not None else cli_commands(),
+        tools if tools is not None else mcp_tools(),
+        setting_names if setting_names is not None else settings(),
+    )
+    known = known if known is not None else read_known_gaps()
+    errors = []
+    for item in missing:
+        if item in known:
+            continue
+        name = f"strata {item.name}" if item.kind == "cli" else item.name
+        errors.append(
+            f"coverage: {item.kind} `{name}` (defined in {WHERE[item.kind]}) is not in "
+            f"REFERENCE.md. {HOW[item.kind].format(name=item.name)}."
+        )
+    for item in sorted(known - set(missing), key=str):
+        errors.append(
+            f"coverage: `{item}` is listed in website/known-gaps.txt but REFERENCE.md covers it "
+            "now (or the code no longer has it). Delete that line from website/known-gaps.txt."
+        )
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# 2. Version
+# ---------------------------------------------------------------------------
+
+
+def check_version(
+    version: str | None = None,
+    changelog: str | None = None,
+    pages: dict[str, str] | None = None,
+) -> list[str]:
+    version = version or build.project_version()
+    changelog = changelog if changelog is not None else _source("changelog")
+    names = {release.name for release in build.releases(changelog)}
+    if version in build.changelog_versions(changelog):
+        wanted = version
+    elif "Unreleased" in names:
+        wanted = "Unreleased"
+    else:
+        return [
+            f"version: pyproject.toml says {version}, but CHANGELOG.md has no "
+            f'"## {version} (YYYY-MM-DD)" section and no "## Unreleased" section. Add one of '
+            "them near the top of CHANGELOG.md, above the newest release."
+        ]
+    slug = "unreleased" if wanted == "Unreleased" else wanted
+    if pages is not None and f"release-notes/{slug}.md" not in pages:
+        return [
+            f"version: CHANGELOG.md has a {wanted!r} section but the site has no "
+            f"release-notes/{slug} page. Only versions from "
+            f"{'.'.join(map(str, build.FIRST_RELEASE_NOTES))} get a page: check the heading "
+            'reads like "## 1.2.3 (2026-01-31)" or "## Unreleased".'
+        ]
+    return []
+
+
+# ---------------------------------------------------------------------------
+# 3. Site: links, files kept off the site, nothing loaded from elsewhere
+# ---------------------------------------------------------------------------
+
+
+class _Page(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.ids: set[str] = set()
+        self.links: list[str] = []
+        self.loads: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {k: v or "" for k, v in attrs}
+        if "id" in values:
+            self.ids.add(values["id"])
+        if tag == "a" and "name" in values:
+            self.ids.add(values["name"])
+        if tag == "a" and "href" in values:
+            self.links.append(values["href"])
+        if tag in ("script", "img", "iframe", "source", "audio", "video") and values.get("src"):
+            self.loads.append(values["src"])
+        if tag == "link" and values.get("href"):
+            self.loads.append(values["href"])
+
+
+def _parse(path: Path) -> _Page:
+    page = _Page()
+    page.feed(path.read_text(encoding="utf-8"))
+    return page
+
+
+def _external(url: str) -> bool:
+    """A URL fetched from another host (``data:`` and ``#`` stay on the page)."""
+    return url.startswith("//") or urlsplit(url).scheme in ("http", "https", "ftp", "ws", "wss")
+
+
+def check_links(html: Path) -> list[str]:
+    """Every link from one site page to another lands on a page and an id that exist."""
+    pages = {p: _parse(p) for p in html.rglob("*.html")}
+    errors = []
+    for path, page in sorted(pages.items()):
+        for href in page.links:
+            if _external(href) or urlsplit(href).scheme:
+                continue
+            parts = urlsplit(href)
+            target = (path.parent / unquote(parts.path)).resolve() if parts.path else path
+            if target.is_dir():
+                target = target / "index.html"
+            rel = path.relative_to(html)
+            if not target.exists():
+                errors.append(f"links: {rel} links to {href}, which is not a page of the site.")
+                continue
+            if parts.fragment and target.suffix == ".html":
+                ids = pages[target].ids if target in pages else _parse(target).ids
+                if unquote(parts.fragment) not in ids:
+                    errors.append(
+                        f"links: {rel} links to {href}, but that page has no "
+                        f"#{parts.fragment}. Fix the anchor in the source the page is built from."
+                    )
+    return errors
+
+
+def check_no_loads_from_elsewhere(html: Path) -> list[str]:
+    """No script, style, font, image or frame comes from another host, and no analytics."""
+    errors = []
+    for path in sorted(html.rglob("*.html")):
+        for url in _parse(path).loads:
+            if _external(url):
+                errors.append(
+                    f"loads: {path.relative_to(html)} loads {url} from another host. The site "
+                    "loads nothing from elsewhere: vendor the file or drop it (website/conf.py)."
+                )
+    for path in sorted(html.rglob("*.css")):
+        for url in re.findall(r"url\(\s*['\"]?([^'\")]+)", path.read_text(encoding="utf-8")):
+            if _external(url):
+                errors.append(f"loads: {path.relative_to(html)} loads {url} from another host.")
+    tracker = re.compile(r"google-analytics|googletagmanager|gtag\(|plausible\.io|matomo")
+    for path in sorted([*html.rglob("*.html"), *html.rglob("*.js")]):
+        if tracker.search(path.read_text(encoding="utf-8", errors="replace")):
+            errors.append(f"loads: {path.relative_to(html)} has analytics code. Remove it.")
+    return errors
+
+
+def _normalise(line: str) -> str:
+    return " ".join(line.split())
+
+
+def never_published_files(root: Path = ROOT) -> list[Path]:
+    files = []
+    for entry in build.NEVER_PUBLISHED:
+        path = root / entry
+        if path.is_file():
+            files.append(path)
+        elif path.is_dir():
+            files += [p for p in path.rglob("*") if p.is_file()]
+    return files
+
+
+def check_kept_off_the_site(
+    pages: dict[str, str],
+    sources: dict[str, str] | None = None,
+    root: Path = ROOT,
+    html: Path | None = None,
+) -> list[str]:
+    """None of NEVER_PUBLISHED is a source, and no page carries a line of text from one of them."""
+    sources = sources if sources is not None else build.SOURCES
+    errors = []
+    published = []
+    for source in sources.values():
+        entry = next(
+            (e for e in build.NEVER_PUBLISHED if source == e or source.startswith(e + "/")), None
+        )
+        if entry:
+            errors.append(
+                f"kept off: {source} is in SOURCES (website/docs_build.py) but under {entry}, "
+                "which must never reach the site. Remove it from SOURCES."
+            )
+        else:
+            published.append(source)
+    # A line that a published source has itself is that source's text, not a leak: REFERENCE.md
+    # quotes ADR 0019's list of what stays open, for example.
+    allowed = set()
+    for source in published:
+        path = root / source
+        if path.exists():
+            allowed |= {_normalise(x) for x in path.read_text(encoding="utf-8").splitlines()}
+    private: dict[str, str] = {}
+    for path in never_published_files(root):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for line in text.splitlines():
+            key = _normalise(line)
+            if len(key) >= 60 and key not in allowed:
+                private.setdefault(key, str(path.relative_to(root)))
+    for page, text in sorted(pages.items()):
+        for line in text.splitlines():
+            origin = private.get(_normalise(line))
+            if origin:
+                errors.append(
+                    f"kept off: website page {page} has a line from {origin}, which must never "
+                    f"reach the site: {_normalise(line)[:80]!r}. Remove it from that page's source."
+                )
+    if html is not None:
+        expected = {str(Path(p).with_suffix(".html")) for p in pages} | {
+            "genindex.html",
+            "search.html",
+        }
+        built = {
+            str(p.relative_to(html))
+            for p in html.rglob("*.html")
+            if p.relative_to(html).parts[0] != "_static"
+        }
+        for extra in sorted(built - expected):
+            errors.append(
+                f"kept off: the build made {extra}, which is not in the page list. Every page "
+                "must come from website/docs_build.py's SOURCES."
+            )
+    return errors
+
+
+def _source(key: str) -> str:
+    return (ROOT / build.SOURCES[key]).read_text(encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--no-build", action="store_true", help="skip the Sphinx build checks")
+    args = parser.parse_args(argv)
+
+    errors = check_coverage()
+    try:
+        pages = build.generate()
+    except build.UnknownAnchor as exc:
+        print(f"FAIL links: {exc}. Fix the link in that source file, or the heading it points to.")
+        return 1
+    errors += check_version(pages=pages)
+    errors += check_kept_off_the_site(pages)
+    if not args.no_build:
+        if build.build() != 0:
+            errors.append(
+                "build: the strict Sphinx build failed (warnings above). Fix the source file the "
+                "warning names; pages under website/_build/src are cut from README.md, "
+                "REFERENCE.md, CHANGELOG.md and .github/SECURITY.md."
+            )
+        else:
+            errors += check_links(build.HTML)
+            errors += check_no_loads_from_elsewhere(build.HTML)
+            errors += check_kept_off_the_site(pages, html=build.HTML)
+    for error in dict.fromkeys(errors):
+        print(f"FAIL {error}")
+    if errors:
+        print(f"\n{len(dict.fromkeys(errors))} docs check(s) failed.")
+        return 1
+    print("docs checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

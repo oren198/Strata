@@ -1,0 +1,120 @@
+# The docs site (website/). Every pull request builds it strictly; only a published release or a
+# manual run publishes it, one folder per version on the gh-pages branch (website/docs_versions.py).
+#
+# The checks that keep the docs in step with the code (website/docs_checks.py) also run in ci.yml's
+# `docs` job, which the required "CI" gate waits for.
+
+name: Docs
+
+on:
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# Read-only by default. Only the publish job, which never runs on a pull request, may push.
+permissions:
+  contents: read
+
+concurrency:
+  # Builds of one PR replace each other; publishes queue, so two never write gh-pages at once.
+  group: docs-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build the site (strict)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: website/requirements.txt
+
+      - name: Install
+        run: |
+          pip install -r website/requirements.txt
+          pip install -e .
+
+      - name: A release publishes only its own version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python -c 'import sys; sys.path.insert(0, "website"); import docs_build; print(docs_build.project_version())')
+          if [ "$TAG" != "v$version" ]; then
+            echo "The release tag is $TAG but pyproject.toml at that tag says $version."
+            echo "Tag the commit whose pyproject.toml carries the version (docs/releasing.md)."
+            exit 1
+          fi
+
+      - name: Build and check
+        env:
+          # Only a published build gets the version switcher, which reads versions.json there.
+          STRATA_DOCS_BASE_URL: ${{ github.event_name != 'pull_request' && format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) || '' }}
+        run: python website/docs_checks.py
+
+      - name: Upload the site
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: website/_build/html
+          retention-days: 7
+
+  publish:
+    name: publish to gh-pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Download the site
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+
+      - name: Add this version to gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_URL: ${{ format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
+        run: |
+          set -eu
+          version=$(python -c 'import sys; sys.path.insert(0, "website"); import docs_build; print(docs_build.project_version())')
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git init -q pages
+          cd pages
+          git remote add origin "https://github.com/$REPO.git"
+          if git -c "http.https://github.com/.extraheader=$auth" fetch -q --depth 1 origin gh-pages; then
+            git checkout -q -b gh-pages FETCH_HEAD
+          else
+            git checkout -q --orphan gh-pages
+          fi
+          cd ..
+          python website/docs_versions.py deploy --site site --pages pages --version "$version" --base-url "$BASE_URL"
+          cd pages
+          git add -- "$version" versions.json index.html .nojekyll
+          if git diff --cached --quiet; then
+            echo "gh-pages already has this build of $version."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "docs: publish $version from ${GITHUB_SHA::7}"
+          git -c "http.https://github.com/.extraheader=$auth" push -q origin HEAD:gh-pages

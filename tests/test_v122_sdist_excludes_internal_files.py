@@ -24,7 +24,7 @@ INTERNAL = (".claude", ".superpowers")
 def test_the_root_pyproject_excludes_the_internal_agent_dirs_from_the_sdist() -> None:
     config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     sdist = config["tool"]["hatch"]["build"]["targets"]["sdist"]
-    assert sdist == {"exclude": ["/integrations", "/.claude", "/.superpowers"]}
+    assert sdist == {"exclude": ["/integrations", "/.claude", "/.superpowers", "/website"]}
 
 
 def test_the_wheel_target_is_unchanged() -> None:
