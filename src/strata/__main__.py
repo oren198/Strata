@@ -596,6 +596,10 @@ def cmd_start(args: argparse.Namespace) -> int:
             f"Strata Console (token required) → http://{shown_host}:{args.port}/ui/index.html#token={token}"
         )
         print("  Open that link; the token stays in your browser tab and is written to no file.")
+    from strata.config_report import judge_lines  # noqa: PLC0415
+
+    for line in judge_lines():
+        print(line)
     print()
     uvicorn.run(
         "strata.console_server:app",
@@ -2643,6 +2647,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # 14. Amendment intents recovery marked suspect (a summary version ahead of the expected one).
     # only, like the line above.
     checks.append(_check_suspect_intents(paths))
+    if paths is not None:
+        from strata.config_report import file_key_notes  # noqa: PLC0415
+
+        notes = file_key_notes()
+        if notes:
+            message = "\n    ".join(notes)
+            checks.append(Check(name="Config file", kind="soft", passed=True, message=message))
 
     return _run_preflight(checks)
 
@@ -6623,6 +6634,21 @@ def cmd_session_start_hook(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
+def cmd_config_show(args: argparse.Namespace) -> int:
+    """``strata config show [--json]``: every setting in effect and where it comes from."""
+    from strata import config_report  # noqa: PLC0415
+    from strata.project_config import ProjectConfigError  # noqa: PLC0415
+
+    try:
+        table = config_report.rows()
+    except ProjectConfigError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    print(json.dumps({"settings": table}, indent=2) if args.json else
+          config_report.format_rows(table))  # fmt: skip
+    return 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="strata",
@@ -6761,6 +6787,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_starts = sub.add_parser("scope-starts", help="When each scope started.")
     p_starts.add_argument("--json", action="store_true", help="Print as JSON.")
     p_starts.set_defaults(func=cmd_scope_starts)
+
+    p_config = sub.add_parser("config", help="The settings in effect.")
+    config_sub = p_config.add_subparsers(dest="config_command", required=True)
+    p_config_show = config_sub.add_parser(
+        "show", help="Every setting, its value and where it comes from."
+    )
+    p_config_show.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_config_show.set_defaults(func=cmd_config_show)
 
     p_status = sub.add_parser(
         "status",

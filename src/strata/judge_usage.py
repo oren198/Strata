@@ -127,7 +127,13 @@ def parse_daily_token_cap(value: object) -> int | None:
 
 
 def configured_daily_token_cap() -> int | None:
-    """The process cap. An explicit environment value wins over the cached settings."""
+    """The process cap: the project file's, else an explicit environment value, else the cached
+    settings."""
+    from strata import file_settings  # noqa: PLC0415
+
+    present, value = file_settings.config_value("judge_daily_token_cap")
+    if present:
+        return value
     if "STRATA_JUDGE_DAILY_TOKEN_CAP" in os.environ:
         return parse_daily_token_cap(os.environ.get("STRATA_JUDGE_DAILY_TOKEN_CAP"))
     try:
@@ -404,7 +410,14 @@ def cap_status_text(db_path: str | None, *, cap: int | None = None) -> str:
 
 def load_price_table() -> tuple[dict[str, tuple[float, float]] | None, str]:
     """Prices per model, per million tokens. ``None`` when no table is configured."""
-    path = os.environ.get("STRATA_JUDGE_PRICE_TABLE")
+    from strata import file_settings, memory_settings  # noqa: PLC0415
+
+    config = memory_settings.project_config_path()
+    present, path = file_settings.config_value("price_table", config)
+    if present:  # a relative path is relative to the project root, as the other paths are
+        path = str(config.parent.parent / path)
+    else:
+        path = os.environ.get("STRATA_JUDGE_PRICE_TABLE")
     if not path or not path.strip():
         return None, "No price table is set (STRATA_JUDGE_PRICE_TABLE); tokens only."
     file = Path(path)

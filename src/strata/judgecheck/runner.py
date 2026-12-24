@@ -146,6 +146,7 @@ class IsolatedEnv:
 @contextmanager
 def isolated_environment() -> Iterator[IsolatedEnv]:
     """A temp root for the run, with the engine's usage metering bound to a temp database."""
+    from strata import file_settings  # noqa: PLC0415
     from strata.judge_usage import bind_usage_db, unbind_usage_db  # noqa: PLC0415
     from strata.migrator import run_migrations  # noqa: PLC0415
 
@@ -161,7 +162,8 @@ def isolated_environment() -> Iterator[IsolatedEnv]:
         saved_cap = os.environ.get(cap_env)
         os.environ[cap_env] = ""
         try:
-            yield IsolatedEnv(root=root, usage_db=usage_db)
+            with file_settings.project_file_unread():  # nor the project's cap or keys
+                yield IsolatedEnv(root=root, usage_db=usage_db)
         finally:
             if saved_cap is None:
                 os.environ.pop(cap_env, None)
