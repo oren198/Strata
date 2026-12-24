@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Strata Console: design reference</title>
+  <link rel="stylesheet" href="atlas.css" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: var(--sp-5); background: var(--bg); color: var(--ink);
+      font: 15px/1.5 var(--font-sans);
+    }
+    .component > h2 { margin: 0; font: 600 17px/1.3 var(--font-mono); }
+    .rule { max-width: 90ch; margin: var(--sp-1) 0 var(--sp-3); }
+    .component { margin: 0 0 var(--sp-6); }
+    .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+    .mode { padding: var(--sp-4); border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); color: var(--ink); color-scheme: light; }
+    .mode.dark { color-scheme: dark; }
+    .state + .state { margin-top: var(--sp-5); }
+    .state > .name { margin: 0 0 var(--sp-2); color: var(--muted); font-size: 12.5px; }
+    .swatch { display: block; height: 28px; border: 1px solid var(--rule); border-radius: 6px; }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--sp-2); font: 12px var(--font-mono); }
+    @media (max-width: 900px) { .modes { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+
+  <script src="vendor/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z"></script>
+  <script src="vendor/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1"></script>
+  <script src="vendor/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y"></script>
+
+  <script src="store.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel" src="ds.jsx"></script>
+  <script type="text/babel">
+    // Every component of ds.jsx in every state, with one rule of use. The fleet here is invented.
+    const TOKENS = ["bg", "surface", "hi", "rule", "lane", "ink", "soft", "muted", "primary", "onp", "accent", "ok", "warn", "bad", "badbg"];
+    const nothing = () => {};
+
+    // Keeps what was picked, so tabs and chips can be tried here.
+    function Picked({ first, children }) {
+      const [active, setActive] = React.useState(first);
+      return children(active, setActive);
+    }
+
+    function OpenDialog() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <React.Fragment>
+          <button type="button" className="ds-btn" onClick={() => setOpen(true)}>Retire directive…</button>
+          {open && (
+            <DS.ConfirmDialog
+              title="Retire this directive"
+              before="Aisle 4 is closed to foot traffic while the crane runs."
+              after="It stops binding agents. The record keeps it."
+              needsReason
+              confirmLabel="Retire directive"
+              onConfirm={() => setOpen(false)}
+              onCancel={() => setOpen(false)}
+            />
+          )}
+        </React.Fragment>
+      );
+    }
+
+    const panelTabs = [
+      { id: "holds", label: "Holds" }, { id: "see", label: "Agents see" },
+      { id: "publishes", label: "Publishes" }, { id: "record", label: "Record" }, { id: "about", label: "About" },
+    ];
+    const scopeColumns = [
+      { key: "name", label: "Scope" },
+      { key: "layer", label: "Layer" },
+      { key: "state", label: "State", render: (row) => <DS.StateLabel state={row.tone}>{row.state}</DS.StateLabel> },
+    ];
+    const scopeRows = [
+      { id: "g_warehouse", name: "Warehouse", layer: "Departments", tone: "warn", state: "Stale" },
+      { id: "g_night", name: "Night shift", layer: "Teams", tone: "ok", state: "Fresh" },
+    ];
+    const lives = [
+      {
+        id: "g_warehouse", name: "Warehouse", color: "#c2703d", start: "2026-09-12", open: true,
+        children: [
+          { id: "d1", name: "Old racking", start: "2026-10-01", end: "2026-10-24", cause: "Superseded" },
+          { id: "d2", name: "Heavy pallets", start: "2026-11-20", end: "2026-12-12", cause: "Cause not recorded", fault: true },
+          { id: "d3", name: "Walkways", start: "2026-12-06" },
+        ],
+      },
+      { id: "g_dispatch", name: "Dispatch", color: "#2f8f83", start: "2026-08-02", children: [{ id: "d4", name: "Rest", start: "2026-11-14" }] },
+      { id: "g_billing", name: "Billing", color: "#8a5fb0", start: "2026-12-10" },
+      { id: "g_seasonal", name: "Seasonal store", start: "2026-09-22", end: "2026-12-01", cause: "Removed" },
+    ];
+
+    const REFERENCE = [
+      ["Tokens", "Colours come from these names only. --hi marks what is picked or pointed at; ok, warn, bad and badbg mean a state and nothing else.", [
+        ["colours", () => (
+          <div className="swatches">
+            {TOKENS.map((t) => <div key={t}><span className="swatch" style={{ background: `var(--${t})` }} />--{t}</div>)}
+          </div>
+        )],
+      ]],
+      ["PageHeader", "One at the top of each page: the page's name, and at most one sentence.", [
+        ["title and lede", () => <DS.PageHeader title="History" lede="What was declined, removed and added, in every scope." />],
+        ["title only", () => <DS.PageHeader title="Settings" />],
+        ["with an action", () => <DS.PageHeader title="Fleet"><button type="button" className="ds-btn">Add scope</button></DS.PageHeader>],
+      ]],
+      ["Panel", "What is open beside the graph. One at a time; closing it returns to the graph alone.", [
+        ["with tabs", () => (
+          <Picked first="holds">
+            {(active, pick) => (
+              <DS.Panel title="Warehouse" tabs={{ items: panelTabs, active, onPick: pick }} onClose={nothing}>
+                <DS.Explain>{`This is the "${panelTabs.find((t) => t.id === active).label}" tab.`}</DS.Explain>
+              </DS.Panel>
+            )}
+          </Picked>
+        )],
+        ["without tabs", () => <DS.Panel title="History of a directive" onClose={nothing}><p>Pallets over 800 kg go on the ground racks only.</p></DS.Panel>],
+      ]],
+      ["Tabs", "Parts of one thing. To narrow a list, use FilterChips.", [
+        ["one active", () => (
+          <Picked first="see">{(active, pick) => <DS.Tabs label="Parts of a scope" items={panelTabs} active={active} onPick={pick} />}</Picked>
+        )],
+      ]],
+      ["Section", "The heading carries the kind, so the rows inside carry no kind label. Start closed only what is rarely needed.", [
+        ["open", () => <DS.Section title="Directives" count={1}><p>Pallets are never left in a marked walkway.</p></DS.Section>],
+        ["closed", () => <DS.Section title="Retired" count={2} open={false}><p>Row B is reserved for the Christmas stock.</p></DS.Section>],
+        ["empty", () => <DS.Section title="Context" count={0} />],
+        ["inside another, no count", () => (
+          <DS.Section title="Warehouse, this scope"><DS.Section title="Directives" count={1}><p>Loading bays are swept at the end of every shift.</p></DS.Section></DS.Section>
+        )],
+      ]],
+      ["Table", "Rows that share the same facts. Use onRow only when a row opens something; the first column is then its button.", [
+        ["rows that open", () => <DS.Table columns={scopeColumns} rows={scopeRows} onRow={nothing} />],
+        ["rows to read", () => <DS.Table columns={scopeColumns} rows={scopeRows} />],
+        ["empty", () => <DS.Table columns={scopeColumns} rows={[]} empty="No scopes yet." />],
+      ]],
+      ["StateLabel", "The only way to show a state. Use a named state where there is one, so its words and colour are the same on every page.", [
+        ["with the page's own words", () => (
+          <DS.Table
+            columns={[{ key: "id", label: "state" }, { key: "shown", label: "Shown as", render: (r) => <DS.StateLabel state={r.id}>{r.shown}</DS.StateLabel> }]}
+            rows={[{ id: "ok", shown: "Fresh" }, { id: "warn", shown: "Stale" }, { id: "bad", shown: "Removed, cause not recorded" }, { id: "info", shown: "No memory yet" }]}
+          />
+        )],
+        ["named states, from ds-words.json", () => <Words group="states" show={(id) => <DS.StateLabel state={id} />} />],
+      ]],
+      ["KindTag", "Only where one list mixes kinds, such as search results. Inherited and received always name their source scope.", [
+        ["every kind, from ds-words.json", () => (
+          <Words group="kinds" show={(id) => <DS.KindTag kind={id} from={{ inherited: "Company", received: "Dispatch" }[id]} />} />
+        )],
+        ["source missing", () => <DS.KindTag kind="inherited" />],
+      ]],
+      ["FilterChips", "Narrows one list, one choice at a time. The first chip shows everything.", [
+        ["with counts", () => (
+          <Picked first="all">
+            {(active, pick) => (
+              <DS.FilterChips active={active} onPick={pick} items={[
+                { id: "all", label: "All" }, { id: "declined", label: "Declined", count: 3 },
+                { id: "removed", label: "Removed", count: 7 }, { id: "added", label: "Added", count: 0 },
+              ]} />
+            )}
+          </Picked>
+        )],
+        ["scopes, with their colours", () => (
+          <Picked first="g_warehouse">
+            {(active, pick) => (
+              <DS.FilterChips label="Scope" active={active} onPick={pick} items={[
+                { id: "all", label: "All scopes" }, { id: "g_warehouse", label: "Warehouse", color: "#c2703d" },
+                { id: "g_dispatch", label: "Dispatch", color: "#2f8f83" },
+              ]} />
+            )}
+          </Picked>
+        )],
+      ]],
+      ["LifeTimeline", "How long scopes and their directives lived. A bar runs to the edge while alive and is faded once gone.", [
+        ["alive, gone, open, closed, no colour set", () => <DS.LifeTimeline rows={lives} from="2026-09-01" to="2026-12-24" />],
+      ]],
+      ["Timeline", "The history of one directive, oldest first. A gap says that nothing is recorded; never guess a cause.", [
+        ["normal, fault, gap", () => (
+          <DS.Timeline steps={[
+            { type: "normal", title: "Sent by a Warehouse session", meta: "3 Dec, 10:41" },
+            { type: "fault", title: "Judgment failed", meta: "3 Dec, 10:42", text: "The judge's answer was cut off." },
+            { type: "normal", title: "Admitted by Warehouse's judge", meta: "3 Dec, 10:55" },
+            { type: "gap", title: "Removed, cause not recorded", meta: "Between 21 and 22 Dec", text: "No retirement or replacement is recorded." },
+          ]} />
+        )],
+      ]],
+      ["TextDiff", "Shown with any stored text whose sent text is known. It draws nothing when they are the same.", [
+        ["different", () => <DS.TextDiff sent="Loading bays are swept at the end of every shift." stored="Loading bays are swept at the end of every shift, per Company policy." />],
+        ["the same: nothing is drawn", () => <DS.TextDiff sent="Drivers rest 45 minutes." stored="Drivers rest 45 minutes." />],
+      ]],
+      ["Explain", "One or two plain sentences under a heading, for what a person can't tell from the page.", [
+        ["text", () => <DS.Explain>Counts sessions, not agents.</DS.Explain>],
+      ]],
+      ["EmptyState", "Fills a page or panel that has nothing yet, and says why. In a table or section, use their own empty text.", [
+        ["title and text", () => <DS.EmptyState title="Holds nothing of its own yet" text="A scope learns only what its agents send it." />],
+        ["title only", () => <DS.EmptyState title="Nothing needs you" />],
+      ]],
+      ["Loading", "While the first answer is on its way. Keep showing what is already there during a refresh.", [
+        ["loading", () => <DS.Loading />],
+      ]],
+      ["ErrorBar", "Across the top while the backend can't be reached. The page stays, and the bar says what may be out of date.", [
+        ["the whole page", () => <DS.ErrorBar />],
+        ["one part", () => <DS.ErrorBar what="the record" />],
+      ]],
+      ["ConfirmDialog", "Before anything that changes memory or the fleet: what is there now, and what will be. The button names the act.", [
+        ["before and after", () => (
+          <DS.ConfirmDialog inPlace title="Replace this directive" before="Gate 3 is the default exit." after="Gate 2 is the default exit." confirmLabel="Replace directive" />
+        )],
+        ["needs a reason", () => (
+          <DS.ConfirmDialog inPlace needsReason title="Retire this directive" before="Gate 2 is the default exit." after="It stops binding agents. The record keeps it." confirmLabel="Retire directive" />
+        )],
+        ["over the page", () => <OpenDialog />],
+      ]],
+      ["NeedsYouBadge", "One, in the top bar. It counts what waits for a person and opens that list.", [
+        ["several, one, none, not known", () => (
+          <div className="ds-actions">
+            <DS.NeedsYouBadge count={8} /><DS.NeedsYouBadge count={1} /><DS.NeedsYouBadge count={0} /><DS.NeedsYouBadge />
+          </div>
+        )],
+      ]],
+    ];
+
+    // One group of ds-words.json as a table: the key, how it is shown, and what it means.
+    function Words({ group, show }) {
+      const [words, setWords] = React.useState(null);
+      React.useEffect(() => { fetch("ds-words.json").then((r) => r.json()).then((w) => setWords(w[group])); }, [group]);
+      if (!words) return <DS.Loading />;
+      return (
+        <DS.Table
+          columns={[{ key: "id", label: "Name" }, { key: "shown", label: "Shown as", render: (r) => show(r.id) }, { key: "explain", label: "Meaning" }]}
+          rows={Object.keys(words).map((id) => ({ id, explain: words[id].explain }))}
+        />
+      );
+    }
+
+    function Reference() {
+      return (
+        <main>
+          <DS.PageHeader title="Strata Console: design reference" lede="Every shared component in every state, in light and dark, with its rule of use. The data is invented." />
+          {REFERENCE.map(([name, rule, states]) => (
+            <section className="component" key={name} id={name}>
+              <h2>{name}</h2>
+              <p className="rule">{rule}</p>
+              <div className="modes">
+                {["mode", "mode dark"].map((mode) => (
+                  <div className={mode} key={mode}>
+                    {states.map(([state, draw]) => <div className="state" key={state}><p className="name">{state}</p>{draw()}</div>)}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </main>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<Reference />);
+  </script>
+</body>
+</html>

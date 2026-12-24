@@ -21,6 +21,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - The Console works without internet access: React, Babel and the icons ship with the package,
   with their licences, and the page loads nothing from another site. It uses your system's fonts
   unless Inter Tight and JetBrains Mono are installed. The wheel grows by about 0.8 MB (#293).
+- The Console has one design system for the pages that 1.26 rebuilds: shared colours, components and
+  words, each shown in light and dark at `/ui/reference.html`. Today's pages look the same (#287).
 
 ## 1.25.1 (2026-12-24)
 

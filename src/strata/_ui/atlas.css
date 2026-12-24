@@ -3,31 +3,86 @@
    Tokens for typography + color, plus semantic CSS variables.
    ─────────────────────────────────────────────────────────────────────── */
 
+/* ── Design tokens ──────────────────────────────────────────────────── */
+/* The colours of every Console page, from the approved sketch (docs/design/console-1.26/style.css).
+   Light here, dark in the next block; both define the same names. New pages and ds.jsx use these.
+   The --at-* names below belong to the pages that are not rebuilt yet, and each is an alias where
+   its value is the token's.
+   Rules and examples: reference.html. */
 :root {
+  /* surface */
+  --bg:       #fafaf7;
+  --surface:  #ffffff;
+  --hi:       #f3efe1;
+  --rule:     #e7e5dd;
+  --lane:     #f5f4ee;
+  /* text */
+  --ink:      #0e1116;
+  --soft:     #3c4250;
+  --muted:    #626876;
+  /* action */
+  --primary:  #1a2438;
+  --onp:      #ffffff;
+  --accent:   #2563eb;
+  /* state */
+  --ok:       #0f7a4f;
+  --warn:     #8f5709;
+  --bad:      #bf3126;
+  --badbg:    #fbe9e7;
+}
+.dark {
+  --bg:       #12151b;
+  --surface:  #1a1f28;
+  --hi:       #2a2e35;
+  --rule:     #333a46;
+  --lane:     #171b23;
+  --ink:      #eef0f4;
+  --soft:     #c3c9d4;
+  --muted:    #9aa2b0;
+  --primary:  #dfe5f1;
+  --onp:      #12151b;
+  --accent:   #7fb0ff;
+  --ok:       #4cc38a;
+  --warn:     #e9b05c;
+  --bad:      #ff8d82;
+  --badbg:    #421f1c;
+}
+
+:root {
+  /* ── Spacing steps ───────────────────────────────────────────────── */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
   /* ── Atlas palette ───────────────────────────────────────────────── */
   /* Surfaces — warm off-white, NOT pure white. Distinguishes Atlas
      from generic shadcn/Vercel-style fintech UIs. */
-  --at-bg:           #fafaf7;   /* page background (warm off-white) */
-  --at-surface:      #ffffff;   /* card / nav / popover surface */
-  --at-highlight:    #f3efe1;   /* warm tint for chips, eyebrows, hover */
-  --at-rule:         #e7e5dd;   /* divider, card border */
+  --at-bg:           var(--bg);   /* page background (warm off-white) */
+  --at-surface:      var(--surface);   /* card / nav / popover surface */
+  --at-highlight:    var(--hi);   /* warm tint for chips, eyebrows, hover */
+  --at-rule:         var(--rule);   /* divider, card border */
   --at-rule-soft:    #f0eee5;   /* faint divider, pill border */
 
   /* Type colors — ink-navy, not pure black. Three weights. */
-  --at-ink:          #0e1116;   /* primary text */
-  --at-ink-soft:     #3c4250;   /* body / secondary */
-  --at-muted:        #6c7280;   /* tertiary, eyebrow, captions */
+  --at-ink:          var(--ink);   /* primary text */
+  --at-ink-soft:     var(--soft);   /* body / secondary */
+  /* "Differs" marks a value that is not its token's. It stays so that today's pages keep their look;
+     the task that replaces a page moves it to the token (#287). */
+  --at-muted:        #6c7280;   /* tertiary, eyebrow, captions (differs from --muted) */
 
   /* Brand — deep ink-navy with cool blue accent. */
-  --at-primary:      #1a2438;   /* CTAs, brand mark, active tab */
+  --at-primary:      var(--primary);   /* CTAs, brand mark, active tab */
   --at-primary-hover:#2a3550;
   --at-brand-tint:   #1f2a44;
-  --at-accent:       #3b82f6;   /* highlighted link, "Most popular" pill */
+  --at-accent:       #3b82f6;   /* highlighted link, "Most popular" pill (differs from --accent) */
 
   /* Semantic — bull/bear/warn. Always paired with a tint background. */
-  --at-bull:         #0f8e5b;
-  --at-bear:         #c8362a;
-  --at-warn:         #b87514;
+  --at-bull:         #0f8e5b;   /* differs from --ok */
+  --at-bear:         #c8362a;   /* differs from --bad */
+  --at-warn:         #b87514;   /* differs from --warn */
 
   /* ── Spacing & radii ─────────────────────────────────────────────── */
   --at-row-pad:      12px;
@@ -225,6 +280,8 @@
    becomes the accent blue (#3b82f6) — at low-light contrast the cool
    blue reads better than ink-navy. Source: globals.css. */
 .dark {
+  /* Every name here that has a token differs from the token's dark value, and stays until the task
+     that replaces a page moves that page to the token (#287). */
   --at-bg:           #0b0e14;
   --at-surface:      #11151c;
   --at-highlight:    #1a1f2a;
@@ -359,4 +416,156 @@
 .fleet-edit-textarea:focus {
   border-color: var(--at-primary);
   box-shadow: 0 0 0 3px rgba(26, 36, 56, 0.08);
+}
+
+/* ── Design system components (ds.jsx) ──────────────────────────────── */
+/* Colours come from the tokens above; only the shade behind an open dialog is written here. */
+
+.ds-title { font-size: 21px; line-height: 1.25; font-weight: 700; margin: 0; color: var(--ink); }
+.ds-muted { color: var(--muted); font-size: 13.5px; }
+p.ds-muted { margin: var(--sp-1) 0; }
+.ds-explain { max-width: 72ch; }
+.ds-spoken {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* One meaning per colour, everywhere: ok, warn, bad; info carries no colour. */
+.ds-tone-ok   { color: var(--ok); }
+.ds-tone-warn { color: var(--warn); }
+.ds-tone-bad  { color: var(--bad); }
+.ds-tone-info { color: var(--soft); }
+.ds-state { font-weight: 600; }
+.ds-kind {
+  display: inline-block; padding: 1px var(--sp-2);
+  border: 1px solid var(--rule); border-radius: 6px;
+  color: var(--soft); font-size: 12.5px;
+}
+.ds-dot { display: inline-block; flex: none; width: 12px; height: 12px; }
+
+.ds-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ds-btn {
+  padding: 6px var(--sp-3); border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--surface); color: var(--ink);
+  font: inherit; font-size: 14px; cursor: pointer;
+}
+.ds-btn:hover { background: var(--hi); }
+.ds-btn-primary, .ds-btn-primary:hover { background: var(--primary); border-color: var(--primary); color: var(--onp); }
+.ds-btn:disabled { opacity: .5; cursor: default; }
+.ds-link {
+  padding: 0; border: 0; background: none;
+  color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.ds-btn:focus-visible, .ds-link:focus-visible, .ds-tabs button:focus-visible, .ds-chips button:focus-visible,
+.ds-section-head:focus-visible, .ds-needs-you:focus-visible, .ds-life:focus-visible, .ds-life-name:focus-visible,
+.ds-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ds-tabs button:focus-visible, .ds-life-name:focus-visible { outline-offset: -2px; }
+
+.ds-page-header {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3);
+}
+
+.ds-panel {
+  padding: var(--sp-4); border: 1px solid var(--rule); border-radius: 14px;
+  background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1.5;
+}
+.ds-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+
+.ds-tabs { display: flex; margin-top: var(--sp-3); border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.ds-tabs button {
+  padding: var(--sp-2) 10px; border: 0; border-bottom: 2px solid transparent; background: none;
+  color: var(--soft); font: inherit; font-size: 14.5px; white-space: nowrap; cursor: pointer;
+}
+.ds-tabs button[aria-selected="true"] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 600; }
+
+.ds-section { margin-top: var(--sp-4); }
+.ds-section .ds-section { margin: var(--sp-3) 0 0 var(--sp-3); }
+.ds-section h3 { margin: 0; font-size: 15px; }
+.ds-section-head {
+  display: flex; align-items: baseline; gap: var(--sp-2); width: 100%;
+  padding: 0 0 var(--sp-1); border: 0; border-bottom: 1px solid var(--rule); background: none;
+  color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+}
+.ds-count { color: var(--muted); font-size: 14px; font-weight: 400; }
+.ds-section-mark { margin-left: auto; color: var(--muted); font-weight: 400; }
+
+.ds-table-wrap { overflow-x: auto; }
+.ds-table { width: 100%; border-collapse: collapse; color: var(--ink); font-size: 14px; }
+.ds-table th, .ds-table td {
+  padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--rule);
+  text-align: left; vertical-align: top;
+}
+.ds-table th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+.ds-row { cursor: pointer; }
+.ds-row:hover { background: var(--lane); }
+
+.ds-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ds-chips button {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 11px; border: 1px solid var(--rule); border-radius: 99px; background: none;
+  color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer;
+}
+.ds-chips button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--onp); }
+
+.ds-needs-you {
+  padding: 7px 14px; border: 0; border-radius: 99px; background: var(--badbg);
+  color: var(--bad); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.ds-needs-you.ds-quiet { background: var(--hi); color: var(--soft); }
+
+.ds-life { overflow-x: auto; padding-bottom: var(--sp-2); font-size: 14px; }
+.ds-life-row { display: flex; width: max-content; }
+.ds-life-name {
+  position: sticky; left: 0; z-index: 1; flex: none; width: 210px;
+  padding: 8px var(--sp-2) 8px 0; border: 0; background: var(--surface); color: var(--ink);
+  font: inherit; line-height: 17px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+button.ds-life-name { cursor: pointer; }
+.ds-life-child { padding: 5px var(--sp-2) 5px 14px; }
+.ds-life-track { display: block; flex: none; overflow: hidden; }
+.ds-life-track text { fill: var(--muted); font-size: 13px; }
+.ds-life-month { stroke: var(--rule); }
+.ds-life-gone { opacity: .45; }
+@media (max-width: 600px) { .ds-life-name { width: 120px; } }
+
+.ds-timeline { margin: var(--sp-3) 0; padding: 0; list-style: none; color: var(--ink); font-size: 15px; }
+.ds-timeline li { position: relative; padding: 0 0 var(--sp-3) var(--sp-5); border-left: 2px solid var(--rule); margin-left: 5px; }
+.ds-timeline li:last-child { padding-bottom: 0; }
+.ds-timeline li > span, .ds-timeline li > b { display: block; }
+.ds-timeline li::before {
+  content: ""; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--muted);
+}
+.ds-timeline .ds-step-fault::before { background: var(--bad); border-radius: 2px; }
+.ds-timeline .ds-step-fault > b { color: var(--bad); }
+.ds-timeline .ds-step-gap { border-left-style: dashed; border-left-color: var(--warn); }
+.ds-timeline .ds-step-gap::before { box-sizing: border-box; background: var(--surface); border: 2px solid var(--warn); }
+.ds-timeline .ds-step-gap > b { color: var(--warn); }
+
+.ds-diff { font-size: 14px; }
+.ds-diff p { margin: 0 0 var(--sp-1); }
+.ds-diff dl, .ds-dialog dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; }
+.ds-diff dt, .ds-dialog dt { color: var(--muted); }
+.ds-diff dd, .ds-dialog dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+.ds-diff del, .ds-diff ins { background: var(--badbg); color: var(--bad); }
+.ds-diff ins { text-decoration: underline; }
+
+.ds-empty { padding: var(--sp-5) var(--sp-4); color: var(--soft); text-align: center; }
+.ds-empty p { margin: 0; }
+.ds-empty .ds-empty-title { margin-bottom: var(--sp-1); color: var(--ink); font-size: 17px; font-weight: 700; }
+.ds-error-bar { padding: 9px 20px; background: var(--badbg); color: var(--bad); font-size: 14px; }
+
+.ds-dialog {
+  width: min(520px, 92vw); padding: 20px; border: 1px solid var(--rule); border-radius: 14px;
+  background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1.5;
+}
+.ds-dialog::backdrop { background: #0007; }
+.ds-dialog.ds-in-place { position: static; width: 100%; margin: 0; }
+.ds-dialog dl { margin: var(--sp-3) 0; }
+.ds-dialog-actions { justify-content: flex-end; margin-top: var(--sp-4); }
+.ds-field { display: block; font-size: 14px; font-weight: 600; }
+.ds-field input {
+  display: block; width: 100%; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400;
 }
