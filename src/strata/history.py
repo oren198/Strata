@@ -169,7 +169,8 @@ def removals(
                 "kind": "context_line",
                 "scope_id": old.scope_id,
                 "id": old.id,
-                "text": text,
+                "text": None,  # the old row never recorded what left; the note may
+                "note_text": text,  # have been only partly dropped
                 "rests_on": [old.contribution_id],
                 "version": old.summary_version,
                 "removed_by": "condense",
@@ -189,13 +190,18 @@ def removals(
 
 
 def format_removal(row: dict[str, Any]) -> str:
+    text = (
+        f"text not recorded (before 1.25); the note as sent: {row['note_text']}"
+        if row.get("before_125")
+        else f"text: {row['text']}"
+    )
     sources = ", ".join(i for i in row["rests_on"] if i != UNKNOWN_SOURCE) or "source not recorded"
     return (
         f"{row['created_at']} {row['scope_id']} v{row['version']} {row['kind']} {row['id']} "
         f"removed by {row['removed_by']}"
         + (f" ({row['ref']})" if row["ref"] else "")
         + (f": {row['reason']}" if row["reason"] else "")
-        + f"\n    rests on: {sources}\n    text: {row['text']}"
+        + f"\n    rests on: {sources}\n    {text}"
         + "".join(
             f"\n    beside {s['text']!r}: {s['closest_new']!r}"
             for s in row.get("sentences", [])
