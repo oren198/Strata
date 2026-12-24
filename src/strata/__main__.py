@@ -1106,6 +1106,7 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
     import json
 
     from strata import review_pass as _rp  # noqa: PLC0415
+    from strata.fingerprints import ItemTexts  # noqa: PLC0415
     from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
 
     try:
@@ -1135,7 +1136,14 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
             print(f"Review pass {sub_cmd}d in {path}.")
             return 0
         if sub_cmd == "reports":
-            if not _rp.dismiss_report(stores.record_store, args.report_id, reason=args.reason):
+            texts = ItemTexts(
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                fleet=stores.fleet_config,
+            )
+            if not _rp.dismiss_report(
+                stores.record_store, args.report_id, reason=args.reason, texts=texts
+            ):
                 print(
                     f"No open report {args.report_id!r} (or the reason was empty).",
                     file=sys.stderr,
@@ -1160,6 +1168,10 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
                     print(
                         f"  running: {info['running']['id']} since {info['running']['started_at']}"
                     )
+                print(
+                    f"  not raised again because you dismissed them: {info['suppressed']} "
+                    f"finding(s), {(info['last_pass'] or {}).get('suppressed', 0)} in the last pass"
+                )
             return 0
         judge = None if args.no_judge else _review_scope_manager()
         report = _rp.run(
@@ -1183,6 +1195,8 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
         f"Review pass {report['pass_id']}: {len(report['findings'])} finding(s), "
         f"{report['judge_calls']} judge call(s), cost {report['cost']}."
     )
+    if report["suppressed"]:
+        print(f"  not raised again because you dismissed them: {report['suppressed']}")
     for f in report["findings"]:
         ids = ", ".join(f["item_ids"])
         print(f"  [{f['kind']}] {f['scope_id'] or 'fleet'}: {ids} - {f['reason']}")
@@ -1268,6 +1282,34 @@ def cmd_scope_starts(args: argparse.Namespace) -> int:
     return _read_history(
         args, "scopes", lambda h, s: {"scopes": h.scope_starts(s.record_store, s.fleet_config)}
     )
+
+
+def cmd_attention(args: argparse.Namespace) -> int:
+    """``strata attention [--scope S] [--json]``: what needs the operator."""
+    import json
+
+    from strata import attention, memory_settings  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            report = attention.attention_report(
+                stores.record_store,
+                stores.summary_store,
+                stores.fleet_config,
+                config_path=memory_settings.project_config_path(),
+                scope_id=args.scope,
+            )
+        except attention.UnknownScope:
+            print(f"There is no scope {args.scope!r} in the fleet.", file=sys.stderr)
+            return 1
+    print(json.dumps(report, indent=2) if args.json else attention.format_attention(report))
+    return 0
 
 
 def cmd_digest(args: argparse.Namespace) -> int:
@@ -6743,6 +6785,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Print the keys strata_read_contribution returns, as JSON.",
     )
     p_contribution.set_defaults(func=cmd_contribution)
+
+    p_attention = sub.add_parser(
+        "attention", help="List what needs you: faults, and decisions that wait for you."
+    )
+    p_attention.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_attention.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_attention.set_defaults(func=cmd_attention)
 
     p_removals = sub.add_parser(
         "removals", help="List what left memory: directives and context lines, with the cause."

@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from strata import attention as _attention
 from strata import derived_metrics as _derived
 from strata import health as _health
 from strata import history as _history
@@ -55,6 +56,11 @@ def build_digest(
             "days": (now - start).days if since else days,
         },
         "automation": fleet.automation,
+        "needs_you": len(
+            _attention.attention_items(
+                record_store, summary_store, fleet, config_path=config_path, now=now
+            )
+        ),
         "rule_changes": _rule_changes(
             rows(_metrics.RULE_CHANGE), rows("directive_restored"), fleet
         ),
@@ -213,7 +219,7 @@ def _review_pass_section(conn: Any, lo: str) -> dict[str, Any]:  # noqa: ANN401
     pairs: dict[tuple[str, str], int] = {}
     for row in conn.execute(
         "SELECT kind, finding_scope FROM review_reports WHERE recipient_scope = 'operator' "
-        "AND created_at >= ?",
+        "AND state != 'suppressed' AND created_at >= ?",
         (lo,),
     ):
         scope = row["finding_scope"] or "fleet"
@@ -247,6 +253,7 @@ def format_digest(report: dict[str, Any]) -> str:
     lines = [
         f"Strata digest, {w['since'][:10]} to {w['until'][:10]} ({w['days']} days)",
         f"automation: {report['automation']}",
+        f"Needs you: {report['needs_you']} (strata attention lists them)",
         "",
     ]
     lines.append("What changed (rule changes by requester and effective level):")

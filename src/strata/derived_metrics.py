@@ -307,7 +307,7 @@ def m8_findings(conn: Any, scopes: Collection[str] | None, only: str | None) -> 
     out: dict[str, dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
     for pid, kind, scope, state in conn.execute(
         "SELECT pass_id, kind, finding_scope, state FROM review_reports "
-        "WHERE recipient_scope = 'operator' ORDER BY rowid"
+        "WHERE recipient_scope = 'operator' AND state != 'suppressed' ORDER BY rowid"
     ):
         if scope is None or _keep(scope, scopes, only):
             out[pid][f"{kind}/{scope or 'fleet'}"][state] += 1

@@ -322,6 +322,16 @@ ALERT_LIST_HIT = register(SettingSpec("alert_list_hit", "alerts", True, "bool"))
 #: The window ``strata digest`` covers when no ``--since`` is given.
 DIGEST_DAYS = register(SettingSpec("digest_days", "digest", 7, "int", minimum=1))
 
+# -- 1.26 S6a: what needs the operator (#289) ---------------------------------------------------
+
+#: A correction notice no session of its scope has read for this long is listed.
+UNDELIVERED_NOTICE_HOURS = register(
+    SettingSpec("undelivered_notice_hours", "alerts", 24, "int", minimum=1)
+)
+#: This many declines from one session in the last ``decline_run_hours`` are listed as one item.
+DECLINE_RUN_COUNT = register(SettingSpec("decline_run_count", "alerts", 3, "int", minimum=1))
+DECLINE_RUN_HOURS = register(SettingSpec("decline_run_hours", "alerts", 24, "int", minimum=1))
+
 # -- slice 2b: monitoring ----------------------------------------------------------------------
 
 MEMORY_HEALTH_FAILURES = register(

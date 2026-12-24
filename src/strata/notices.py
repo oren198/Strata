@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from strata import memory_settings as _settings
+from strata.perspective import _composes_as_input_change
 
 _logger = logging.getLogger(__name__)
 
@@ -136,6 +137,36 @@ def unacked_scopes(
             continue
         out.append(UnackedScope(scope_id, min(e.created_at for e in events)))
     return out
+
+
+def undelivered(
+    record_store: Any,  # noqa: ANN401
+    scope_ids: Sequence[str],
+    *,
+    config_path: Path | None,
+    now: datetime | None = None,
+) -> list[Any]:
+    """The change events in *scope_ids* that tell of a retired, superseded or restored directive,
+    are still owed to the scope's sessions, and have been delivered to NO session for longer than
+    ``undelivered_notice_hours``. Empty when ``acknowledgements`` is off (nothing then records a
+    delivery). Reads only."""
+    if not acknowledgements_on(config_path):
+        return []
+    hours = _settings.read(config_path, _settings.UNDELIVERED_NOTICE_HOURS)
+    before = (now or datetime.now(tz=UTC)) - timedelta(hours=hours)
+    owed = [
+        event
+        for scope_id in scope_ids
+        for event in record_store.list_change_events(scope_id=scope_id)
+        if event.kind in NOTICE_KINDS
+        and _composes_as_input_change(event, scope_id=scope_id)
+        and _utc(event.created_at) < before
+    ]
+    told = {
+        row["change_event_id"]
+        for row in record_store.list_notice_deliveries([event.id for event in owed])
+    }
+    return [event for event in owed if event.id not in told]
 
 
 def _utc(stamp: str) -> datetime:
