@@ -312,7 +312,11 @@ def test_a_condense_drop_from_before_125_is_listed(world: World) -> None:
         "condense",
         True,
     )
-    assert row["rests_on"] == [note] and row["text"] == world.store.get_contribution(note).content
+    sent = world.store.get_contribution(note).content
+    assert (row["rests_on"], row["text"], row["note_text"]) == ([note], None, sent)
+    assert f"text not recorded (before 1.25); the note as sent: {sent}" in history.format_removal(
+        row
+    )
     assert row["version"] > 0
 
 
