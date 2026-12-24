@@ -100,7 +100,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
-from strata import __version__, list_hit, relations
+from strata import __version__, history, list_hit, relations
 from strata import alerts as _alerts
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
@@ -5486,6 +5486,48 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     # GET /review/held: read-only (ADR 0018 D4). The held count, the age of the oldest, and each
     # held item across scopes. There is no write route for review; approve and reject are CLI only.
     # -----------------------------------------------------------------------
+
+    @application.get("/removals")
+    def get_removals(
+        scope: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """What left memory (#281), as ``strata removals --json`` prints it."""
+        try:
+            rows = history.removals(
+                record_store,
+                scope,
+                since,
+                until,
+                config_path=_memory_settings.project_config_path(),
+            )
+            return {"removals": rows}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"Not a date: {exc}") from exc
+
+    @application.get("/history/{item_id}")
+    def get_history(
+        item_id: str,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """One item's history (#291), as ``strata history <id> --json`` prints it."""
+        try:
+            return history.history_of(
+                item_id, record_store=record_store, summary_store=summary_store
+            )
+        except history.UnknownItem as exc:
+            raise HTTPException(status_code=404, detail=f"No item {item_id!r}") from exc
+
+    @application.get("/scope-starts")
+    def get_scope_starts(
+        request: Request, record_store: RecordStore = Depends(get_record_store)
+    ) -> dict:
+        """When each scope started, as ``strata scope-starts --json`` prints it."""
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        return {"scopes": history.scope_starts(record_store, fleet)}
 
     @application.get("/review/held")
     def get_review_held(

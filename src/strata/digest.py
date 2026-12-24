@@ -14,6 +14,7 @@ from typing import Any
 
 from strata import derived_metrics as _derived
 from strata import health as _health
+from strata import history as _history
 from strata import memory_settings as _settings
 from strata import metrics as _metrics
 from strata import notices as _notices
@@ -61,6 +62,7 @@ def build_digest(
         "declines": _declines(conn, lo),
         "health": {sid: _health_row(record_store, sid, config_path, now) for sid in scope_ids},
         "condense_drops": _condense_drops(rows(_metrics.KIND_CONTEXT_SHRINK)),
+        "removals": _history.removals(record_store, since=lo, config_path=config_path),
         "notice_restored": len(rows(_metrics.KIND_NOTICE_RESTORED)),
         "notice_holds": [
             {"id": h.id, "scope_id": h.scope_id, "reason": h.reason}
@@ -296,6 +298,8 @@ def format_digest(report: dict[str, Any]) -> str:
     lines.append(f"  notice lines re-inserted: {report['notice_restored']}")
     for h in report["notice_holds"]:
         lines.append(f"  notice hold {h['id']} ({h['scope_id']}): {h['reason']}")
+    lines += ["", "Removed:"]
+    lines += [f"  {_history.format_removal(r)}" for r in report["removals"]] or ["  nothing"]
     rp = report["review_pass"]
     lines += ["", "Review pass:"]
     if not rp["passes"] and not rp["cost"]["calls"]:

@@ -177,6 +177,10 @@ CANDIDATE_AGE_DAYS_SETTING = register(
 CANDIDATE_DISUSE_DAYS_SETTING = register(
     SettingSpec("candidate_disuse_days", "forgetting", 60, "int", minimum=1)
 )
+#: #227, display only: how alike a new sentence must be to be shown beside a dropped one.
+CLOSEST_SENTENCE_MIN = register(
+    SettingSpec("closest_sentence_min", "memory", 0.5, "float", minimum=0.0, maximum=1.0)
+)
 DATE_NEAR_DAYS_SETTING = register(SettingSpec("date_near_days", "forgetting", 7, "int", minimum=0))
 ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int", minimum=0))
 #: Whether an occurrence quote that is not in the note is asked for once more (#295).

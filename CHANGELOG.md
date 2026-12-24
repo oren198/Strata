@@ -7,6 +7,15 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Added
+- What left memory is listed: `strata removals`, `GET /removals` and a "Removed" section in the
+  digest, each directive and context line with what removed it. Beside each dropped sentence the
+  closest new sentence is shown, with no judgement about whether it says the same thing (setting
+  `[memory] closest_sentence_min`) (#281, #227).
+- `strata history <id>` and `GET /history/{id}`: what happened to one note or directive, with
+  gaps named where nothing recorded a cause (#291).
+- `strata scope-starts` and `GET /scope-starts`: when each scope started (#291).
+
 ### Fixed
 - A note that tightens an inherited rule by restating it could be declined: the judge was asked
   which directives the note replaces and could pick the inherited one. It is now asked only about
