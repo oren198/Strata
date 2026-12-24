@@ -13,6 +13,9 @@ Who is told: the operator gets everything; a scope gets findings about its own m
 between two siblings goes to their CLOSEST COMMON PARENT as a report holding exactly the two rules,
 the shared ancestor rule(s) and the publications each side relied on, never as a contribution.
 
+A finding the operator dismissed is not raised again while every text it is about is unchanged
+(#268): the pass files it as ``suppressed``, which is recorded and counted, never shown as open.
+
 It runs on a counter (every ``every`` completed judgments, OFF by default), as a detached
 subprocess after the judgment that triggered it, or on demand.
 """
@@ -35,6 +38,7 @@ from typing import Any
 from strata import alerts as _alerts
 from strata import memory_settings as _settings
 from strata import metrics as _metrics
+from strata.fingerprints import ItemTexts, fingerprint
 from strata.perspective import ancestor_directives
 from strata.publication import read_publication
 from strata.single_line import collapse
@@ -358,6 +362,12 @@ def status(store: Any, *, config_path: Path | None = None) -> dict[str, Any]:  #
         "SELECT id, started_at, finished_at, trigger, judge_calls, findings, error "
         "FROM review_passes WHERE finished_at IS NOT NULL ORDER BY rowid DESC LIMIT 1"
     ).fetchone()
+    suppressed = dict(
+        conn.execute(
+            "SELECT pass_id, COUNT(*) FROM review_reports WHERE recipient_scope = 'operator' "
+            "AND state = 'suppressed' GROUP BY pass_id"
+        ).fetchall()
+    )
     return {
         "enabled": _settings.read(cfg, _settings.REVIEW_PASS_ENABLED),
         "every": every,
@@ -367,7 +377,8 @@ def status(store: Any, *, config_path: Path | None = None) -> dict[str, Any]:  #
         "running": dict(zip(("id", "started_at", "pid"), running, strict=True))
         if running
         else None,
-        "last_pass": dict(last) if last else None,
+        "last_pass": {**dict(last), "suppressed": suppressed.get(last["id"], 0)} if last else None,
+        "suppressed": sum(suppressed.values()),
     }
 
 
@@ -889,10 +900,13 @@ def _add_report(
     finding_scope: str | None,
     reason: str | None,
     payload: dict[str, Any] | None,
+    state: str = "open",
+    fingerprint: str | None = None,
 ) -> None:
     conn.execute(
         "INSERT INTO review_reports (id, pass_id, recipient_scope, kind, item_ids_json, "
-        "finding_scope, reason, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "finding_scope, reason, payload_json, state, fingerprint) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             _new_id("rr"),
             pass_id,
@@ -902,6 +916,8 @@ def _add_report(
             finding_scope,
             reason,
             json.dumps(payload) if payload is not None else None,
+            state,
+            fingerprint,
         ),
     )
 
@@ -923,12 +939,58 @@ def add_operator_report(
         )  # fmt: skip
 
 
-def _file(store: Any, pass_id: str, findings: list[dict[str, Any]]) -> None:  # noqa: ANN401
+def report_fingerprint(row: Any, texts: ItemTexts) -> str:  # noqa: ANN401
+    """The fingerprint of the ``review_reports`` *row*: the stored one, or for a row filed before
+    1.26 the one its ids give now (a clash report holds the texts it was filed with)."""
+    if row["fingerprint"]:
+        return row["fingerprint"]
+    involved = texts.of(json.loads(row["item_ids_json"] or "[]"))
+    kind = row["kind"]
+    if row["payload_json"]:
+        payload = json.loads(row["payload_json"])
+        filed = [*payload.get("rules", []), *payload.get("ancestor", [])]
+        involved.update({r["id"]: r["text"] for r in filed if r["id"] in involved})
+        kind = "contradiction" if kind == "sibling_clash" else kind  # the parent's copy of one
+    return fingerprint(kind, involved)
+
+
+def dismissed_fingerprints(store: Any, texts: ItemTexts) -> set[tuple[str, str]]:  # noqa: ANN401
+    """``(recipient, fingerprint)`` of every report the operator dismissed."""
+    rows = store._conn.execute(  # noqa: SLF001
+        "SELECT recipient_scope, kind, item_ids_json, payload_json, fingerprint "
+        "FROM review_reports WHERE state = 'dismissed'"
+    ).fetchall()
+    return {(row["recipient_scope"], report_fingerprint(row, texts)) for row in rows}
+
+
+def _backfill(conn: sqlite3.Connection, texts: ItemTexts, report_id: str | None = None) -> None:
+    """Store the fingerprint of the rows filed before 1.26 (of one row, with *report_id*)."""
+    only = "AND id = ?" if report_id else ""
+    rows = conn.execute(
+        "SELECT id, kind, item_ids_json, payload_json, fingerprint FROM review_reports "
+        f"WHERE fingerprint IS NULL AND pass_id != 'list_hit' {only}",  # noqa: S608
+        (report_id,) if report_id else (),
+    ).fetchall()
+    conn.executemany(
+        "UPDATE review_reports SET fingerprint = ? WHERE id = ?",
+        [(report_fingerprint(row, texts), row["id"]) for row in rows],
+    )
+
+
+def _file(
+    store: Any,  # noqa: ANN401
+    pass_id: str,
+    findings: list[dict[str, Any]],
+    texts: ItemTexts,
+) -> int:
     """File every finding through the existing acts and record each report. No directive, summary
-    or contribution is written."""
+    or contribution is written. A finding the operator dismissed, about the same texts, is recorded
+    as ``suppressed`` and leaves *findings*; the return value counts those."""
     conn = store._conn  # noqa: SLF001
     seen_clashes: set[frozenset[str]] = set()
     with conn:
+        _backfill(conn, texts)
+        dismissed = dismissed_fingerprints(store, texts)
         for f in findings:
             route = f["route"]
             payload = f.get("payload")
@@ -938,23 +1000,32 @@ def _file(store: Any, pass_id: str, findings: list[dict[str, Any]]) -> None:  # 
                     f["duplicate"] = True
                     continue
                 seen_clashes.add(key)
+            mark = fingerprint(f["kind"], texts.of(f["item_ids"]))
+
+            def state(recipient: str, mark: str = mark) -> str:
+                known = {("operator", mark), (recipient, mark)} & dismissed
+                return "suppressed" if known else "open"
+
+            f["suppressed"] = state("operator") == "suppressed"
             _add_report(
                 conn, pass_id, "operator", f["kind"], f["item_ids"],
                 finding_scope=f["scope_id"], reason=f["reason"], payload=payload,
+                state=state("operator"), fingerprint=mark,
             )  # fmt: skip
             if route["parent"]:
                 _add_report(
                     conn, pass_id, route["parent"], "sibling_clash", f["item_ids"],
                     finding_scope=route["parent"], reason=None, payload=payload,
+                    state=state(route["parent"]), fingerprint=mark,
                 )  # fmt: skip
             elif f["scope_id"] is not None:
                 _add_report(
                     conn, pass_id, f["scope_id"], f["kind"], f["item_ids"],
                     finding_scope=f["scope_id"], reason=f.get("scope_reason", f["reason"]),
-                    payload=None,
+                    payload=None, state=state(f["scope_id"]), fingerprint=mark,
                 )  # fmt: skip
     for f in findings:
-        if f.get("duplicate"):
+        if f.get("duplicate") or f["suppressed"]:
             continue
         target = f.get("target")
         if target and f["route"]["scope"]:
@@ -965,7 +1036,12 @@ def _file(store: Any, pass_id: str, findings: list[dict[str, Any]]) -> None:  # 
                 evidence_ids=f["item_ids"],
                 note=f.get("scope_note") or f"Review pass ({f['kind']}): {f['reason']}",
             )
-    findings[:] = [f for f in findings if not f.get("duplicate")]
+    suppressed = sum(1 for f in findings if f.get("suppressed"))
+    kept = [f for f in findings if not f.get("duplicate") and not f["suppressed"]]
+    for f in kept:
+        del f["suppressed"]
+    findings[:] = kept
+    return suppressed
 
 
 # -- delivery: the report reaches its recipient (ADR 0020 D5) ------------------------------------
@@ -1019,9 +1095,16 @@ def reports_block(
     return {"count": len(items), "items": items}
 
 
-def dismiss_report(store: Any, report_id: str, *, reason: str) -> bool:  # noqa: ANN401
+def dismiss_report(
+    store: Any,  # noqa: ANN401
+    report_id: str,
+    *,
+    reason: str,
+    texts: ItemTexts | None = None,
+) -> bool:
     """The operator closes an open report, with a reason. ``False`` when there is no such open
-    report or no reason."""
+    report or no reason. Its fingerprint stays, so a later pass does not raise the same finding
+    again; *texts* lets a report filed before 1.26 get its fingerprint now."""
     reason = collapse(reason or "").strip()
     if not reason:
         return False
@@ -1032,6 +1115,8 @@ def dismiss_report(store: Any, report_id: str, *, reason: str) -> bool:  # noqa:
             "dismissed_reason = ? WHERE id = ? AND state = 'open'",
             (reason, report_id),
         ).rowcount
+        if done and texts is not None:
+            _backfill(conn, texts, report_id)
     return done == 1
 
 
@@ -1069,7 +1154,8 @@ def run(  # noqa: PLR0913
         if pass_id is None:
             return {
                 "pass_id": None, "trigger": trigger, "error": "another review pass is running",
-                "findings": [], "judge_calls": 0, "skipped": [], "scopes": [], "cost": {},
+                "findings": [], "suppressed": 0, "judge_calls": 0, "skipped": [], "scopes": [],
+                "cost": {},
             }  # fmt: skip
     else:  # claimed by the process that started this one: it is now ours
         with store._conn:  # noqa: SLF001
@@ -1084,7 +1170,7 @@ def run(  # noqa: PLR0913
         else _settings.read(cfg, _settings.REVIEW_PASS_MAX_JUDGE_CALLS)
     )
     findings: list[dict[str, Any]] = []
-    calls, skipped, error = 0, [], None
+    calls, skipped, error, suppressed = 0, [], None, 0
     try:
         findings += lost_rules(store, fleet, summary_store)
         findings += stuck_items(store, now, cfg)
@@ -1109,7 +1195,8 @@ def run(  # noqa: PLR0913
                     if routed is not None:
                         findings.append(routed)
         findings = _merge_clashes(findings, store, fleet, summary_store)
-        _file(store, pass_id, findings)
+        texts = ItemTexts(record_store=store, summary_store=summary_store, fleet=fleet)
+        suppressed = _file(store, pass_id, findings, texts)
     except Exception as exc:  # noqa: BLE001
         error = f"{type(exc).__name__}: {exc}"
         _logger.warning("review pass failed", exc_info=True)
@@ -1126,6 +1213,7 @@ def run(  # noqa: PLR0913
         "judge_calls": calls,
         "skipped": skipped,
         "findings": findings,
+        "suppressed": suppressed,
         "cost": _cost(store, started),
         "error": error,
     }
