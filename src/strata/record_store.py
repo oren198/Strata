@@ -1566,6 +1566,14 @@ class RecordStore:
         ).fetchall()
         return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
+    def list_acting_on(self, contribution_id: str) -> list[Contribution]:
+        """The contributions that report acting on *contribution_id*, oldest first."""
+        rows = self._conn.execute(
+            "SELECT id FROM contributions WHERE acted_on = ? ORDER BY created_at, rowid",
+            (contribution_id,),
+        ).fetchall()
+        return [self._fetch_contribution(row["id"]) for row in rows]
+
     def get_contribution(self, contribution_id: str) -> Contribution | None:
         """Return the contribution with *contribution_id*, or ``None`` if absent.
 
@@ -2459,6 +2467,25 @@ class RecordStore:
                     (removed_by, ref, reason, json.dumps(dropped), row["id"]),
                 )
         return self.list_context_line_drops(scope_id=scope_id, version=version)
+
+    def list_removed_lines(self, *, scope_id: str | None = None) -> list[dict[str, Any]]:
+        """Context-line drop rows of one scope, or of every scope, each naming its scope; oldest
+        first."""
+        ids = (
+            [scope_id]
+            if scope_id is not None
+            else [
+                r[0]
+                for r in self._conn.execute(
+                    "SELECT DISTINCT scope_id FROM context_line_drops ORDER BY scope_id"
+                )
+            ]
+        )
+        return [
+            {"scope_id": sid, **row}
+            for sid in ids
+            for row in self.list_context_line_drops(scope_id=sid)
+        ]
 
     def list_context_line_drops(
         self, *, scope_id: str, version: int | None = None

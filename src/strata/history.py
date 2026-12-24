@@ -1,0 +1,334 @@
+"""#291, #281: what left memory, what happened to one item, and when a scope started.
+
+Reads only. Every answer comes from rows the engine already wrote; where no row records a cause or
+a date, the answer says so and never guesses."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from strata import memory_settings
+from strata.note_status import summary_membership
+from strata.record_store import UNKNOWN_SOURCE, verdict_admits
+from strata.summary_store import Directive, parse_rendered
+from strata.supersedes import supersedes_ids
+
+if TYPE_CHECKING:
+    from strata.record_store import RecordStore
+    from strata.summary_store import SummaryStore
+
+_STAMP = "%Y-%m-%d %H:%M:%S"
+#: the writes that name themselves; "rewrite" is a write that did not say what it did
+_UNEXPLAINED = frozenset({"rewrite", "unexplained"})
+
+
+class UnknownItem(LookupError):
+    """No contribution or directive has this id."""
+
+
+def parse_when(value: str | None, *, end_of_day: bool = False) -> str | None:
+    """*value* (an ISO date or date-time) as the record's UTC stamp; ``None`` for no bound.
+    A date alone covers the whole day. Raises :class:`ValueError` for anything else."""
+    if value is None or not value.strip():
+        return None
+    text = value.strip()
+    when = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if when.tzinfo is not None:
+        when = when.astimezone(UTC)
+    if end_of_day and len(text) == 10:
+        when = when.replace(hour=23, minute=59, second=59)
+    return when.strftime(_STAMP)
+
+
+def _stored_directive(
+    record_store: RecordStore, scope_id: str, directive_id: str, version: int | None = None
+) -> str | None:
+    """The stored text of a directive that left: its retirement row, else the snapshot before the
+    write that dropped it, else what was sent."""
+    retirement = record_store.retirement_for_directive(directive_id, scope_id=scope_id)
+    if retirement is not None:
+        kept = record_store.retired_directive_json(retirement.id)
+        if kept is not None:
+            return Directive.model_validate_json(kept).content
+    if version is not None:
+        rendered = record_store.get_summary_snapshot(scope_id, version - 1)
+        if rendered is not None:
+            for directive in parse_rendered(rendered).directives:
+                if directive.id == directive_id:
+                    return directive.content
+    sent = record_store.get_contribution(directive_id)
+    return None if sent is None else sent.content
+
+
+def _sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?])\s+|\n", text)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _words(sentence: str) -> set[str]:
+    return set(re.findall(r"\w+", sentence.casefold()))
+
+
+def closest_sentences(dropped: str, new: list[str], minimum: float) -> list[dict[str, str | None]]:
+    """For each sentence of *dropped*, the most alike sentence of *new* (shared words, Dice), or
+    ``None`` below *minimum*. It only picks a neighbour for the reader to compare: it never says
+    the content survived (#227: a mechanical reworded/absent label was measured wrong about 4
+    times in 10, on same-value subject swaps)."""
+    out: list[dict[str, str | None]] = []
+    for sentence in _sentences(dropped):
+        words = _words(sentence)
+        best, score = None, 0.0
+        for candidate in new:
+            other = _words(candidate)
+            alike = 2 * len(words & other) / ((len(words) + len(other)) or 1)
+            if alike > score:
+                best, score = candidate, alike
+        out.append({"text": sentence, "closest_new": best if score >= minimum else None})
+    return out
+
+
+def _new_sentences(record_store: RecordStore, scope_id: str, version: int) -> list[str]:
+    """The sentences the write of *version* brought in; empty when its snapshot is gone."""
+    after = record_store.get_summary_snapshot(scope_id, version)
+    if after is None:
+        return []
+    before = record_store.get_summary_snapshot(scope_id, version - 1)
+    old = set() if before is None else set(_sentences(parse_rendered(before).context))
+    return [s for s in _sentences(parse_rendered(after).context) if s not in old]
+
+
+def removals(
+    record_store: RecordStore,
+    scope_id: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    *,
+    config_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Every directive and context line that left a summary and has a row, oldest first;
+    fleet-wide when *scope_id* is ``None``."""
+    low, high = parse_when(since), parse_when(until, end_of_day=True)
+    minimum = memory_settings.read(config_path, memory_settings.CLOSEST_SENTENCE_MIN)
+    rows: list[dict[str, Any]] = []
+    for drop in record_store.list_directive_drops(scope_id=scope_id):
+        retirement = record_store.retirement_for_directive(
+            drop.directive_id, scope_id=drop.scope_id
+        )
+        rows.append(
+            {
+                "kind": "directive",
+                "scope_id": drop.scope_id,
+                "id": drop.directive_id,
+                "text": _stored_directive(
+                    record_store, drop.scope_id, drop.directive_id, drop.summary_version
+                ),
+                "rests_on": [drop.directive_id],
+                "version": drop.summary_version,
+                "removed_by": drop.path,
+                "ref": drop.cause_id,
+                "reason": None if retirement is None else retirement.reason,
+                "created_at": drop.created_at,
+            }
+        )
+    for line in record_store.list_removed_lines(scope_id=scope_id):
+        rows.append(
+            {
+                "kind": "context_line",
+                "scope_id": line["scope_id"],
+                "id": line["line_id"],
+                "text": line["text"],
+                "rests_on": line["rests_on"],
+                "version": line["version"],
+                "removed_by": line["removed_by"],
+                "ref": line["ref"],
+                "reason": line["reason"],
+                "created_at": line["created_at"],
+                "sentences": closest_sentences(
+                    line["text"],
+                    _new_sentences(record_store, line["scope_id"], line["version"]),
+                    minimum,
+                ),
+            }
+        )
+    rows = [
+        r
+        for r in rows
+        if (low is None or r["created_at"] >= low) and (high is None or r["created_at"] <= high)
+    ]
+    return sorted(rows, key=lambda r: (r["created_at"], r["scope_id"], r["version"]))
+
+
+def format_removal(row: dict[str, Any]) -> str:
+    sources = ", ".join(i for i in row["rests_on"] if i != UNKNOWN_SOURCE) or "source not recorded"
+    return (
+        f"{row['created_at']} {row['scope_id']} v{row['version']} {row['kind']} {row['id']} "
+        f"removed by {row['removed_by']}"
+        + (f" ({row['ref']})" if row["ref"] else "")
+        + (f": {row['reason']}" if row["reason"] else "")
+        + f"\n    rests on: {sources}\n    text: {row['text']}"
+        + "".join(
+            f"\n    beside {s['text']!r}: {s['closest_new']!r}"
+            for s in row.get("sentences", [])
+            if s["closest_new"]
+        )
+    )
+
+
+def history_of(
+    item_id: str, *, record_store: RecordStore, summary_store: SummaryStore
+) -> dict[str, Any]:
+    """The ordered steps of one contribution or directive. ``complete`` is False when the item
+    left memory and no act records why; that is a ``gap`` step. ``in_summary`` is ``None`` when
+    the record cannot say."""
+    sent = record_store.get_contribution(item_id)
+    if sent is None:
+        raise UnknownItem(item_id)
+    scope_id = sent.scope_id
+    steps: list[dict[str, Any]] = [
+        {
+            "step": "sent",
+            "at": sent.created_at,
+            "by": sent.contributor.scope_id,
+            "text": sent.content,
+            "classification": sent.proposed_classification,
+        }
+    ]
+
+    def add(step: str, at: str | None, **facts: Any) -> None:  # noqa: ANN401
+        steps.append({"step": step, "at": at, **facts})
+
+    judgment = record_store.get_judgment(item_id)
+    admitted = False
+    if judgment is not None:
+        admitted = verdict_admits(judgment.decision) and judgment.disposition in (None, "approved")
+        add(
+            "judged",
+            judgment.created_at,
+            decision=judgment.decision,
+            reason=judgment.notes,
+            by=judgment.judged_by,
+            disposition=judgment.disposition,
+        )
+
+    summary = summary_store.read(scope_id)
+    current = {d.id: d for d in (summary.directives if summary is not None else [])}
+    in_summary: bool | None = None
+    if admitted:
+        membership = summary_membership(
+            scope_id, record_store=record_store, summary_store=summary_store
+        )
+        in_summary = membership.in_summary(item_id, judgment.decision)  # type: ignore[union-attr]
+
+    directive_drops = record_store.list_directive_drops(scope_id=scope_id, directive_id=item_id)
+    lines = record_store.list_removed_lines(scope_id=scope_id)
+    line_drops = [line for line in lines if item_id in line["dropped_ids"]]
+
+    # what was stored, when it is not what was sent
+    stored: list[str] = []
+    if judgment is not None and judgment.decision == "accept_as_directive" and admitted:
+        if item_id in current:
+            stored = [current[item_id].content]
+        else:
+            version = directive_drops[0].summary_version if directive_drops else None
+            text = _stored_directive(record_store, scope_id, item_id, version)
+            stored = [text] if text is not None else []
+    elif admitted:
+        held = [
+            r.text for r in record_store.current_context_lines(scope_id) if item_id in r.rests_on
+        ]
+        stored = held + [line["text"] for line in line_drops]
+    for text in dict.fromkeys(stored):
+        if text.strip() != sent.content.strip():
+            add("stored", judgment.created_at, text=text)  # type: ignore[union-attr]
+
+    for other in record_store.list_contributions(scope_id=scope_id):
+        if item_id not in supersedes_ids(other.supersedes):
+            continue
+        verdict = record_store.get_judgment(other.id)
+        if verdict is not None and verdict_admits(verdict.decision):
+            add("superseded", verdict.created_at, by=other.contributor.scope_id, ref=other.id)
+
+    retirement = record_store.retirement_for_directive(item_id, scope_id=scope_id)
+    if retirement is not None:
+        add(
+            "lapsed" if retirement.cause == "date_lapse" else "retired",
+            retirement.created_at,
+            by=retirement.retired_by,
+            reason=retirement.reason,
+            ref=retirement.id,
+        )
+        restored = record_store.restoration_of(retirement.id)
+        if restored is not None:
+            add("restored", restored[0], by=restored[1], ref=retirement.id)
+
+    for drop in directive_drops:
+        if drop.path in _UNEXPLAINED:
+            add("gap", drop.created_at, reason="removed; nothing records why", ref=drop.id)
+        else:
+            add("dropped", drop.created_at, by=drop.path, ref=drop.cause_id)
+    for line in line_drops:
+        if line["removed_by"] in _UNEXPLAINED:
+            add("gap", line["created_at"], reason="removed; nothing records why", ref=line["id"])
+        else:
+            add(
+                "dropped",
+                line["created_at"],
+                by=line["removed_by"],
+                ref=line["ref"],
+                reason=line["reason"],
+            )
+
+    left = {"superseded", "retired", "lapsed", "dropped", "gap"}
+    if in_summary is False and not left & {s["step"] for s in steps}:
+        add("gap", None, reason="not in the summary; nothing records when it left or why")
+
+    for outcome in record_store.list_acting_on(item_id):
+        add("outcome", outcome.created_at, by=outcome.contributor.scope_id, ref=outcome.id,
+            text=outcome.content)  # fmt: skip
+
+    # oldest first; a step with no date goes last, and ties keep the order above
+    steps.sort(key=lambda s: (s["at"] is None, s["at"] or ""))
+    return {
+        "id": item_id,
+        "scope_id": scope_id,
+        "in_summary": in_summary,
+        "complete": not any(s["step"] == "gap" for s in steps),
+        "steps": steps,
+    }
+
+
+def format_history(history: dict[str, Any]) -> str:
+    lines = [f"{history['id']} ({history['scope_id']})"]
+    for step in history["steps"]:
+        facts = [f"{k} {step[k]}" for k in ("decision", "by", "ref") if step.get(k)]
+        lines.append(f"  {step['at'] or 'no date'}  {step['step']}  {', '.join(facts)}".rstrip())
+        for key in ("text", "reason"):
+            if step.get(key):
+                lines.append(f"      {key}: {step[key]}")
+    if not history["complete"]:
+        lines.append("  Incomplete: part of this history was not recorded.")
+    return "\n".join(lines)
+
+
+def scope_starts(record_store: RecordStore, fleet: Any) -> list[dict[str, Any]]:  # noqa: ANN401
+    """When each scope of the fleet started: the fleet change that added it, else its first
+    note's date (``source`` says which); both ``None`` for a scope with neither."""
+    added: dict[str, str] = {}
+    for act in record_store.list_fleet_structure_acts():
+        if act.change_type != "add_scope":
+            continue
+        for scope_id, after in act.after_topology.items():
+            if after is not None and act.before_topology.get(scope_id) is None:
+                added[scope_id] = act.created_at  # acts are oldest first: the latest add wins
+    out = []
+    for scope in fleet.scopes:
+        if scope.id in added:
+            started, source = added[scope.id], "fleet change"
+        else:
+            first = record_store.list_contributions(scope_id=scope.id, limit=1)
+            started, source = (first[0].created_at, "first note") if first else (None, None)
+        out.append({"scope_id": scope.id, "started_at": started, "source": source})
+    return out

@@ -1199,6 +1199,77 @@ def _alerts_wait() -> None:
     _alerts.wait_for_commands()
 
 
+def _read_history(args: argparse.Namespace, key: str, read) -> int:  # noqa: ANN001
+    """Run one history read and print it: as JSON, or through *key*'s text form."""
+    import json
+
+    from strata import history  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            data = read(history, stores)
+        except history.UnknownItem:
+            print(f"No item {args.item_id!r}.", file=sys.stderr)
+            return 1
+        except ValueError as exc:
+            print(f"Not a date: {exc}", file=sys.stderr)
+            return 1
+    if args.json:
+        print(json.dumps(data, indent=2))
+    elif key == "history":
+        print(history.format_history(data))
+    elif key == "removals":
+        print("\n".join(history.format_removal(r) for r in data[key]) or "Nothing was removed.")
+    else:
+        for row in data[key]:
+            since = f"{row['started_at']} ({row['source']})" if row["source"] else "not recorded"
+            print(f"{row['scope_id']}  {since}")
+    return 0
+
+
+def cmd_removals(args: argparse.Namespace) -> int:
+    """``strata removals [--scope S] [--since D] [--until D] [--json]``."""
+    from strata import memory_settings  # noqa: PLC0415
+
+    return _read_history(
+        args,
+        "removals",
+        lambda h, s: {
+            "removals": h.removals(
+                s.record_store,
+                args.scope,
+                args.since,
+                args.until,
+                config_path=memory_settings.project_config_path(),
+            )
+        },
+    )
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    """``strata history <id> [--json]``."""
+    return _read_history(
+        args,
+        "history",
+        lambda h, s: h.history_of(
+            args.item_id, record_store=s.record_store, summary_store=s.summary_store
+        ),
+    )
+
+
+def cmd_scope_starts(args: argparse.Namespace) -> int:
+    """``strata scope-starts [--json]``."""
+    return _read_history(
+        args, "scopes", lambda h, s: {"scopes": h.scope_starts(s.record_store, s.fleet_config)}
+    )
+
+
 def cmd_digest(args: argparse.Namespace) -> int:
     """``strata digest [--since DATE] [--json]`` — one read-only report for the operator."""
     import json
@@ -6672,6 +6743,24 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Print the keys strata_read_contribution returns, as JSON.",
     )
     p_contribution.set_defaults(func=cmd_contribution)
+
+    p_removals = sub.add_parser(
+        "removals", help="List what left memory: directives and context lines, with the cause."
+    )
+    p_removals.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_removals.add_argument("--since", default=None, help="From this date, YYYY-MM-DD.")
+    p_removals.add_argument("--until", default=None, help="Up to this date, YYYY-MM-DD.")
+    p_removals.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_removals.set_defaults(func=cmd_removals)
+
+    p_history = sub.add_parser("history", help="What happened to one note or directive.")
+    p_history.add_argument("item_id", help="A contribution or directive id (c_...).")
+    p_history.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_history.set_defaults(func=cmd_history)
+
+    p_starts = sub.add_parser("scope-starts", help="When each scope started.")
+    p_starts.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_starts.set_defaults(func=cmd_scope_starts)
 
     p_status = sub.add_parser(
         "status",
