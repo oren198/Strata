@@ -1866,7 +1866,11 @@ server (project config wins):
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
 
-A local `.env` file is loaded automatically for every name above.
+A local `.env` file is loaded automatically for the names above, except these,
+which are read from the process environment only: `STRATA_AGENT_SCOPE`,
+`STRATA_AGENT_SKILL`, `STRATA_AGENT_SESSION_ID`, `STRATA_JUDGE_PRICE_TABLE`,
+`STRATA_FRESHNESS_STRICT`, `STRATA_EVALUATOR_MODEL` and `XDG_STATE_HOME` (the
+folder `strata judge-check` saves its report under).
 
 > `STRATA_BACKEND_URL` was **removed in 1.5.0**. The CLI inspection commands
 > (`scopes` / `summary` / `record`) now read the record and summary stores
