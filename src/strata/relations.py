@@ -4,7 +4,7 @@ touches; these pure rules say what follows. No word lists."""
 from __future__ import annotations
 
 from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 #: what the judge is offered, weakest first: with several rules, the later one wins
 RELATIONS: tuple[str, ...] = (
@@ -129,6 +129,39 @@ def read(
     if occurrence is not None and not in_past_tense(occurrence):
         occurrence = None
     return [Touched(rule_id if rule_id in rule_ids else None, relation, claimed, occurrence)]
+
+
+def missed(answer: object, touched: list[Touched]) -> list[str]:
+    """Rules of a ``rules`` answer that report an occurrence whose quote is not in the note."""
+    if not (isinstance(answer, dict) and isinstance(answer.get("rules"), list)):
+        return []
+    return list(
+        dict.fromkeys(
+            t.rule_id
+            for t in touched
+            if t.rule_id and (t.claimed or t.relation == DEPARTED) and t.occurrence is None
+        )
+    )
+
+
+def requoted(
+    touched: list[Touched],
+    second: list[Touched],
+    rule_ids: Collection[str],
+    keeps: Callable[[str, str], bool],
+) -> list[Touched]:
+    """*touched* with the second answer applied to *rule_ids*: a withdrawn claim, or a quote
+    ``keeps(rule_id, quote)`` accepts. The relation stays the first answer's."""
+    again = {t.rule_id: t for t in second}
+    result = []
+    for rule in touched:
+        new = again.get(rule.rule_id) if rule.rule_id in rule_ids else None
+        if new is not None and not new.claimed:
+            rule = replace(rule, claimed=False, occurrence=None)
+        elif new is not None and new.occurrence is not None and keeps(rule.rule_id, new.occurrence):
+            rule = replace(rule, occurrence=new.occurrence)
+        result.append(rule)
+    return result
 
 
 def deciding(touched: list[Touched]) -> Touched | None:

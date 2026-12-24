@@ -68,7 +68,7 @@ from typing import Any, Literal, Protocol, TypeVar
 import anthropic
 from pydantic import BaseModel, Field
 
-from strata import context_ops, memory_settings, relations, verdict_questions
+from strata import context_ops, judge_usage, memory_settings, relations, verdict_questions
 from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.forgetting import validate_ends
@@ -11269,6 +11269,8 @@ class ScopeManager:
         # directives) and the extra judge calls it made. Counters only; nothing reads them in
         # the engine.
         self.attribution_reask_counts: dict[str, int] = {"accepts_checked": 0, "reasks_fired": 0}
+        #: #295: relation calls asked again for an occurrence quote
+        self.occurrence_reask_counts: dict[str, int] = {"reasks_fired": 0}
         # ADR 0020 D16: cited contributions the judge declined for a missing citation (slice 1i)
         self.cited_decline_counts: dict[str, int] = {"reasks_fired": 0, "declined_twice": 0}
         #: 1.25 B2: verdicts that sent ``new_context`` instead of ``context_ops``
@@ -15219,7 +15221,8 @@ class ScopeManager:
             )
         answer: dict = {}
         failure: str | None = None
-        try:
+
+        def ask(message: str) -> dict:
             response = self._reask_create(
                 model=self._model,
                 max_tokens=600,
@@ -15236,10 +15239,13 @@ class ScopeManager:
                     "name": tool["name"],
                     "disable_parallel_tool_use": True,
                 },
-                messages=[{"role": "user", "content": user_message}],
+                messages=[{"role": "user", "content": message}],
             )
             block = self._extract_tool_use_block(response)
-            answer = block.input if isinstance(block.input, dict) else {}
+            return block.input if isinstance(block.input, dict) else {}
+
+        try:
+            answer = ask(user_message)
         except InheritedReaskUnavailable:
             raise
         except Exception as exc:  # noqa: BLE001 — any slip is the unreadable-answer case
@@ -15249,7 +15255,13 @@ class ScopeManager:
             raise InheritedReaskUnavailable(
                 f"relation answer unreadable ({failure}); nothing was decided on it"
             )
-        chosen, rule = self._deciding_rule(answer, contribution.content, shown)
+        content = contribution.content
+        touched = relations.read(answer, content, [d[0] for d in shown], _has_past_tense)
+        if touched is not None:
+            touched = self._requote(
+                answer, touched, content, shown, lambda line: ask(f"{user_message}\n{line}")
+            )
+        chosen, rule = self._deciding_rule(answer, content, shown, touched)
         verdict, reason = relations.context_verdict(rule)
         occurrence = rule.occurrence if rule is not None else None
         marker = _exception_marker(
@@ -15274,13 +15286,54 @@ class ScopeManager:
             "reason": reason,
         }
 
+    def _requote(
+        self,
+        answer: dict,
+        touched: list[relations.Touched],
+        content: str,
+        shown: Sequence[tuple[str, str, str]],
+        ask_again: Callable[[str], dict],
+    ) -> list[relations.Touched]:
+        """#295: ask once more for the quotes that are not in the note. A second quote must be
+        verbatim, past tense, anchored and unmarked. Any failure keeps the first answer."""
+        allowed = memory_settings.read(self.config_path, memory_settings.OCCURRENCE_REASK)
+        missing = relations.missed(answer, touched)
+        deciding = relations.deciding(touched)
+        # under a decline relation the verdict cannot change: no call
+        if not allowed or not missing or deciding.relation in relations.STOPS:
+            return touched
+        self.occurrence_reask_counts["reasks_fired"] += 1
+        rule_ids = [d[0] for d in shown]
+        texts = {d[0]: d[2] for d in shown}
+        line = f"Your occurrence for {', '.join(missing)} {judge_usage.OCCURRENCE_REASK_TAIL}"
+        try:
+            second = relations.read(ask_again(line), content, rule_ids, _has_past_tense)
+        except Exception:  # noqa: BLE001 — the first answer stands
+            _logger.warning("occurrence re-ask failed; the first answer stands", exc_info=True)
+            return touched
+        if second is None:
+            return touched
+
+        def keeps(rule_id: str, quote: str) -> bool:
+            return bool(
+                _has_past_tense(quote)
+                and _SPECIFICITY_ANCHOR_RE.search(quote)
+                and _exception_marker(quote, texts[rule_id]) is None
+            )
+
+        return relations.requoted(touched, second, missing, keeps)
+
     @staticmethod
     def _deciding_rule(
-        answer: dict, content: str, shown: Sequence[tuple[str, str, str]]
+        answer: dict,
+        content: str,
+        shown: Sequence[tuple[str, str, str]],
+        touched: list[relations.Touched] | None = None,
     ) -> tuple[tuple[str, str, str], relations.Touched | None]:
         """The strictest rule the answer names (with its row), or the first shown one.
         An answer that cannot be read decides nothing: the item waits (Q2 of B5)."""
-        touched = relations.read(answer, content, [d[0] for d in shown], _has_past_tense)
+        if touched is None:
+            touched = relations.read(answer, content, [d[0] for d in shown], _has_past_tense)
         if touched is None:
             raise InheritedReaskUnavailable("relation answer unreadable; nothing was decided on it")
         rule = relations.deciding(touched)
