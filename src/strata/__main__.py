@@ -3699,7 +3699,7 @@ def cmd_publication_bootstrap(args: argparse.Namespace) -> int:
                 scope_manager=manager,
                 publication_max_words=settings.publication_max_words,
             )
-        except ValueError as exc:
+        except (ValueError, RuntimeError) as exc:
             print(str(exc), file=sys.stderr)
             return 1
 

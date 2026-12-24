@@ -25,6 +25,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   `[judge] occurrence_reask` (default 1; 0 turns it off) (#295).
 - Two processes writing to one scope at the same moment could record the same size alert twice
   (#283).
+- `strata publication bootstrap <scope_id>` with no judge key now prints a plain message and exits
+  1 without writing to the store, instead of ending in a Python traceback (#297).
 
 ### Changed
 - The Console works without internet access: React, Babel and the icons ship with the package,
