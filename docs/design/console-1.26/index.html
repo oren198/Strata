@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strata Console 1.26 sketches</title>
+<link rel="stylesheet" href="style.css"></head><body>
+<div class="sk"><b>Sketch: invented fleet, not real data.</b><button data-a="try:features">All features, old and new</button><button data-a="try:scope">A scope</button><button data-a="try:dir">Who a directive binds</button><button data-a="try:search">Search</button><button data-a="try:hist">A vanished directive</button><button data-a="try:quiet">A quiet day</button><button data-a="try:big">40 scopes</button></div>
+<div class="top"><span class="brand">Strata</span><span class="op">operator</span><nav><button data-a="page:graph">Graph</button><button data-a="page:history">History</button><button data-a="page:health">Health</button><button data-a="page:fleet">Fleet</button><button data-a="page:settings">Settings</button></nav><form id="sf"><input id="q" type="search" aria-label="Search all scopes" placeholder="Which scope knows about…?"></form><button class="need" id="need" data-a="need"></button><button class="btn" data-a="mode" aria-label="Dark or light">◐</button></div>
+<div class="warnbar" id="off" hidden>Can't reach the Strata backend at http://127.0.0.1:8000. Check that strata start is running. Trying again every 5 seconds; what you see may be out of date.</div>
+<main id="main"></main><dialog id="dlg"></dialog>
+<script src="data.js"></script><script src="more.js"></script><script src="features.js"></script><script src="app.js"></script></body></html>
