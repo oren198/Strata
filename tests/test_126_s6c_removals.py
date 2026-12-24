@@ -16,7 +16,13 @@ from strata.operator import operator_retire
 from strata.summary_store import ScopeSummary
 from tests.test_125_b2_context_ops import Judge, _admit
 from tests.test_125_b2_context_ops import world as world  # noqa: PLC0414 — the fixture
-from tests.test_125_b3_line_drops import _pending
+from tests.test_125_b3_line_drops import (
+    _condense,
+    _condensed,
+    _line,
+    _pending,
+    _words_world,
+)
 from tests.test_v125_note_status import SCOPE, World
 
 pytestmark = pytest.mark.usefixtures("relation_stub")
@@ -282,3 +288,50 @@ def test_the_cli_and_http_answers_are_equal(
         assert http.get("/removals?since=yesterday").status_code == 422
     assert main(["history", "c_nope"]) == 1
     assert main(["removals", "--since", "yesterday"]) == 1
+
+
+def _condensed_before_125(world: World) -> tuple[str, str]:
+    """A condense drop as an upgraded store holds it: a ``cd_`` row and no line row."""
+    _, note = _words_world(world)
+    gone = _line(world, "beta beta beta beta")
+    _condense(
+        world,
+        lambda _t: _condensed({"op": "remove", "line_id": gone, "reason": "x"}, dropped=[note]),
+    )
+    world.store._conn.execute("DELETE FROM context_line_drops")
+    (old,) = world.store.list_condensation_drops(scope_id=SCOPE)
+    return old.id, note
+
+
+def test_a_condense_drop_from_before_125_is_listed(world: World) -> None:
+    old, note = _condensed_before_125(world)
+    (row,) = history.removals(world.store)
+    assert (row["kind"], row["id"], row["removed_by"], row["before_125"]) == (
+        "context_line",
+        old,
+        "condense",
+        True,
+    )
+    assert row["rests_on"] == [note] and row["text"] == world.store.get_contribution(note).content
+    assert row["version"] > 0
+
+
+def test_each_drop_is_listed_once_when_both_kinds_of_row_exist(world: World) -> None:
+    old, _ = _condensed_before_125(world)
+    keep = _line(world, "alpha alpha alpha alpha")
+    _condense(world, lambda _t: _condensed({"op": "remove", "line_id": keep, "reason": "y"}))
+    rows = history.removals(world.store)
+    assert sorted(r["id"] for r in rows) == sorted([old, keep])
+    # a 1.25 condense writes both a line row and a cd_ row: only the line row is listed
+    assert [r["before_125"] for r in rows if r["id"] == keep] == [False]
+
+
+def test_a_dropped_sentence_has_no_neighbour_when_a_snapshot_is_gone(world: World) -> None:
+    _before_125(world)
+    _by_judge(world, f"{SWAPPED}\nThe loading bay shuts at six.")
+    (row,) = history.removals(world.store)
+    world.store._conn.execute(
+        "DELETE FROM summary_snapshots WHERE version = ?", (row["version"] - 1,)
+    )
+    (row,) = history.removals(world.store)
+    assert row["sentences"][0]["closest_new"] is None
