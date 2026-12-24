@@ -11,6 +11,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A note that tightens an inherited rule by restating it could be declined: the judge was asked
   which directives the note replaces and could pick the inherited one. It is now asked only about
   the scope's own directives, and not at all when the scope has none (#278).
+- `strata publication bootstrap <scope_id>` with no judge key now prints a plain message and exits
+  1 without writing to the store, instead of ending in a Python traceback (#297).
 
 ## 1.25.1 (2026-12-24)
 
