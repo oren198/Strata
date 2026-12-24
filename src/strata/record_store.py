@@ -1916,7 +1916,9 @@ class RecordStore:
         ids listed in an alert (the caller picks how many)."""
         written: list[str] = []
         try:
-            with self._conn:
+            # The state is read under the write lock: two processes that both read it first would
+            # each record the same crossing (#283).
+            with self._own_or_nested_transaction():
                 for level, limit, kind in (
                     ("warn", warn, "directive_size_warn"),
                     ("alert", alert, "directive_size_alert"),
