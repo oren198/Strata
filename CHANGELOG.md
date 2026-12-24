@@ -14,6 +14,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A correct first-hand report could be declined because the judge miscopied its quote from the
   note. The judge is now asked once more for a quote that is not in the note. Setting:
   `[judge] occurrence_reask` (default 1; 0 turns it off) (#295).
+- Two processes writing to one scope at the same moment could record the same size alert twice
+  (#283).
 
 ## 1.25.1 (2026-12-24)
 
