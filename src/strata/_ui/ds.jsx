@@ -1,0 +1,546 @@
+// ─────────────────────────────────────────────────────────────────────
+// Strata · design system. The shared components of every Console page, on window.DS.
+//
+// Rules: reference.html shows each component in every state, with its rule of use. The look is in
+// atlas.css (the .ds-* classes, tokens only); the words for states and kinds are in ds-words.json.
+// No colour and no inline style belongs in this file. A page loads store.js before it.
+//
+// Wrapped in a function because the pages' scripts share one global scope, where scope-detail.jsx
+// already has a Panel.
+// ─────────────────────────────────────────────────────────────────────
+
+(function () {
+  const TONES = ["ok", "warn", "bad", "info"];
+  const DAY_MS = 86400000;
+
+  // ── Words ──────────────────────────────────────────────────────────
+  // Fetched once, when the first label is shown. Until then, or if the file can't be read, a label
+  // shows its own key ("declined" → "Declined").
+  let words = null;
+  let asked = false;
+  const waiting = new Set();
+
+  function askForWords(onChange) {
+    waiting.add(onChange);
+    if (!asked) {
+      asked = true;
+      window.strataFetch("ds-words.json")
+        .then((resp) => {
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return resp.json();
+        })
+        .then((body) => {
+          words = body;
+          waiting.forEach((tell) => tell());
+        })
+        .catch((err) => console.warn("Strata: could not load ds-words.json.", err));
+    }
+    return () => waiting.delete(onChange);
+  }
+
+  function useWord(group, key) {
+    const loaded = React.useSyncExternalStore(askForWords, () => words);
+    const known = loaded && loaded[group] && loaded[group][key];
+    if (known) return known;
+    const plain = String(key || "").replace(/_/g, " ");
+    return { label: plain.charAt(0).toUpperCase() + plain.slice(1), explain: undefined };
+  }
+
+  // ── Small pieces used below, not exported ──────────────────────────
+  function Dot({ color }) {
+    return (
+      <svg className="ds-dot" viewBox="0 0 12 12" aria-hidden="true">
+        <circle cx="6" cy="6" r="6" fill={color} />
+      </svg>
+    );
+  }
+
+  function classes(...names) {
+    return names.filter(Boolean).join(" ");
+  }
+
+  // ── Page and panel ─────────────────────────────────────────────────
+  function PageHeader({ title, lede, children }) {
+    return (
+      <header className="ds-page-header">
+        <div>
+          <h1 className="ds-title">{title}</h1>
+          {lede && <p className="ds-muted">{lede}</p>}
+        </div>
+        {children && <div className="ds-actions">{children}</div>}
+      </header>
+    );
+  }
+
+  // items: [{ id, label }]. Left, Right, Home and End move between tabs. `idBase` ties the tabs to
+  // the element they control; Panel sets it.
+  function Tabs({ items, active, onPick, label, idBase }) {
+    const refs = React.useRef({});
+    function onKeyDown(ev) {
+      const at = items.findIndex((t) => t.id === active);
+      const to = {
+        ArrowRight: (at + 1) % items.length,
+        ArrowLeft: (at - 1 + items.length) % items.length,
+        Home: 0,
+        End: items.length - 1,
+      }[ev.key];
+      if (to === undefined) return;
+      ev.preventDefault();
+      const next = items[to].id;
+      if (refs.current[next]) refs.current[next].focus();
+      if (onPick) onPick(next);
+    }
+    return (
+      <div className="ds-tabs" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+        {items.map((t) => (
+          <button
+            key={t.id}
+            ref={(el) => { refs.current[t.id] = el; }}
+            type="button"
+            role="tab"
+            id={idBase && `${idBase}-${t.id}`}
+            aria-controls={idBase && `${idBase}-body`}
+            aria-selected={t.id === active}
+            tabIndex={t.id === active ? 0 : -1}
+            onClick={() => onPick && onPick(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  // tabs: the props of Tabs, { items, active, onPick }.
+  function Panel({ title, tabs, onClose, children }) {
+    const base = React.useId();
+    return (
+      <aside className="ds-panel" aria-labelledby={`${base}-title`}>
+        <div className="ds-panel-head">
+          <h2 className="ds-title" id={`${base}-title`}>{title}</h2>
+          {onClose && (
+            <button type="button" className="ds-btn" aria-label="Close" onClick={onClose}>✕</button>
+          )}
+        </div>
+        {tabs && <Tabs label="Parts of this panel" {...tabs} idBase={base} />}
+        {tabs ? (
+          <div role="tabpanel" id={`${base}-body`} aria-labelledby={`${base}-${tabs.active}`}>
+            {children}
+          </div>
+        ) : children}
+      </aside>
+    );
+  }
+
+  // The heading carries the kind of its rows ("Directives"), so the rows carry no kind label.
+  // `open` is how the section starts; the person opens and closes it from there.
+  function Section({ title, count, open = true, children }) {
+    const [shown, setShown] = React.useState(open);
+    React.useEffect(() => setShown(open), [open]);
+    const body = React.useId();
+    return (
+      <section className="ds-section">
+        <h3>
+          <button
+            type="button"
+            className="ds-section-head"
+            aria-expanded={shown}
+            aria-controls={body}
+            onClick={() => setShown(!shown)}
+          >
+            <span>{title}</span>
+            {typeof count === "number" && <span className="ds-count">{count}</span>}
+            <span className="ds-section-mark" aria-hidden="true">{shown ? "–" : "+"}</span>
+          </button>
+        </h3>
+        <div id={body} hidden={!shown}>
+          {React.Children.count(children) ? children : <p className="ds-muted">None.</p>}
+        </div>
+      </section>
+    );
+  }
+
+  // ── Lists ──────────────────────────────────────────────────────────
+  // columns: [{ key, label, render(row)? }]. With onRow, the first column is a button, so a row can
+  // be opened from the keyboard; a click elsewhere in the row does the same, except on a control.
+  function Table({ columns, rows, onRow, empty = "None." }) {
+    function onRowClick(ev, row) {
+      const control = ev.target.closest("a, button, input, select, textarea, label");
+      if (control && !control.classList.contains("ds-row-open")) return;
+      onRow(row);
+    }
+    return (
+      <div className="ds-table-wrap">
+        <table className="ds-table">
+          <thead>
+            <tr>{columns.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={columns.length} className="ds-muted">{empty}</td></tr>
+            )}
+            {rows.map((row, i) => (
+              <tr
+                key={row.id === undefined ? i : row.id}
+                className={onRow && "ds-row"}
+                onClick={onRow && ((ev) => onRowClick(ev, row))}
+              >
+                {columns.map((c, n) => {
+                  const cell = c.render ? c.render(row) : row[c.key];
+                  return (
+                    <td key={c.key}>
+                      {onRow && n === 0
+                        ? <button type="button" className="ds-link ds-row-open">{cell}</button>
+                        : cell}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  // items: [{ id, label, count?, color? }]. `color` is a scope's own colour.
+  function FilterChips({ items, active, onPick, label = "Filter" }) {
+    return (
+      <div className="ds-chips" role="group" aria-label={label}>
+        {items.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            aria-pressed={c.id === active}
+            onClick={() => onPick && onPick(c.id)}
+          >
+            {c.color && <Dot color={c.color} />}
+            {c.label}
+            {typeof c.count === "number" && ` ${c.count}`}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  // ── Labels ─────────────────────────────────────────────────────────
+  // state: ok | warn | bad | info, with the words as children; or a state named in ds-words.json
+  // ("declined"), which brings its own words and tone.
+  function StateLabel({ state, children }) {
+    const word = useWord("states", state);
+    const tone = word.tone || (TONES.includes(state) ? state : "info");
+    return (
+      <span className={`ds-state ds-tone-${tone}`} title={children ? undefined : word.explain}>
+        {children || word.label}
+      </span>
+    );
+  }
+
+  // kind: directive | inherited | operator | context | received. Only for lists that mix kinds.
+  // Inherited and received always name their source scope, or say that it is missing.
+  function KindTag({ kind, from }) {
+    const word = useWord("kinds", kind);
+    const sourced = kind === "inherited" || kind === "received";
+    return (
+      <span className="ds-kind" title={word.explain}>
+        {word.label}
+        {sourced && (from ? ` from ${from}` : <span className="ds-tone-bad"> from an unnamed scope</span>)}
+      </span>
+    );
+  }
+
+  function NeedsYouBadge({ count, onClick }) {
+    const known = typeof count === "number";
+    const some = known && count > 0;
+    return (
+      <button
+        type="button"
+        className={classes("ds-needs-you", !some && "ds-quiet")}
+        onClick={onClick}
+      >
+        {!known ? "Needs you: not known" : some ? `${count} ${count === 1 ? "needs" : "need"} you` : "Nothing needs you"}
+      </button>
+    );
+  }
+
+  // ── Time ───────────────────────────────────────────────────────────
+  const PX_PER_DAY = 16;
+  const MIN_BAR = 6;
+  const ROW_HEIGHT = 34;
+  const CHILD_HEIGHT = 44;
+
+  // Days are UTC, as the record's times are.
+  function dayText(ms) {
+    const d = new Date(ms);
+    const firstOfYear = d.getUTCMonth() === 0 && d.getUTCDate() === 1;
+    return d.toLocaleDateString(undefined, {
+      day: "numeric", month: "short", year: firstOfYear ? "numeric" : undefined, timeZone: "UTC",
+    });
+  }
+
+  // The 1st and 15th of each month between two times.
+  function ticksBetween(from, to) {
+    const ticks = [];
+    const d = new Date(from);
+    for (let y = d.getUTCFullYear(), m = d.getUTCMonth(); Date.UTC(y, m, 1) <= to; m += 1) {
+      [1, 15].forEach((day) => {
+        const at = Date.UTC(y, m, day);
+        if (at >= from && at <= to) ticks.push({ at, month: day === 1 });
+      });
+    }
+    return ticks;
+  }
+
+  function lifeNote(row) {
+    return row.end ? `${row.cause || "Ended"}, ${dayText(Date.parse(row.end))}` : `Since ${dayText(Date.parse(row.start))}`;
+  }
+
+  function LifeTrack({ row, color, child, span }) {
+    const { from, to, width, ticks } = span;
+    const height = child ? CHILD_HEIGHT : ROW_HEIGHT;
+    const bar = child ? 8 : 12;
+    const x = (ms) => ((ms - from) / DAY_MS) * PX_PER_DAY;
+    const start = Date.parse(row.start);
+    const end = row.end ? Date.parse(row.end) : null;
+    const drawn = Number.isFinite(start) && start <= to && (end === null || end >= from);
+    // A bar that runs past an edge of the window is cut there, so it has no rounded end.
+    const left = drawn ? Math.max(x(start), -MIN_BAR) : 0;
+    const right = end === null || end > to ? width + MIN_BAR : x(end);
+    return (
+      <svg className="ds-life-track" width={width} height={height} role="img" aria-label={`${row.name}: ${lifeNote(row)}`}>
+        <title>{`${row.name}: ${lifeNote(row)}`}</title>
+        {ticks.filter((t) => t.month).map((t) => (
+          <line key={t.at} className="ds-life-month" x1={x(t.at)} x2={x(t.at)} y1="0" y2={height} />
+        ))}
+        {drawn && (
+          <rect
+            className={end === null ? undefined : "ds-life-gone"}
+            x={left}
+            y={(height - bar) / 2}
+            width={Math.max(MIN_BAR, right - left)}
+            height={bar}
+            rx="4"
+            fill={color || "var(--muted)"}
+          />
+        )}
+      </svg>
+    );
+  }
+
+  function LifeRow({ row, span }) {
+    const kids = row.children || [];
+    const [open, setOpen] = React.useState(!!row.open);
+    return (
+      <React.Fragment>
+        <div className="ds-life-row">
+          {kids.length ? (
+            <button type="button" className="ds-life-name" aria-expanded={open} title={row.name} onClick={() => setOpen(!open)}>
+              <b>{row.name}</b> <span className="ds-muted" aria-hidden="true">{open ? "–" : "+"}</span>
+            </button>
+          ) : (
+            <div className="ds-life-name" title={row.name}><b>{row.name}</b></div>
+          )}
+          <LifeTrack row={row} color={row.color} span={span} />
+        </div>
+        {open && kids.map((kid) => (
+          <div className="ds-life-row" key={kid.id}>
+            <div className="ds-life-name ds-life-child" title={kid.name}>
+              {kid.name}
+              <br />
+              <span className={kid.fault ? "ds-tone-bad" : "ds-muted"}>{lifeNote(kid)}</span>
+            </div>
+            <LifeTrack row={kid} color={kid.color || row.color} child span={span} />
+          </div>
+        ))}
+      </React.Fragment>
+    );
+  }
+
+  // rows: [{ id, name, color, start, end?, cause?, open?, children? }], one per scope; children are
+  // its directives in the same shape, plus `fault` for an end that nothing explains. No `end` means
+  // still alive. Times are ISO dates. Opens scrolled to the newest day.
+  function LifeTimeline({ rows, from, to }) {
+    const scroller = React.useRef(null);
+    React.useEffect(() => {
+      if (scroller.current) scroller.current.scrollLeft = scroller.current.scrollWidth;
+    }, [from, to]);
+    const start = Date.parse(from);
+    const end = Date.parse(to);
+    const span = {
+      from: start, to: end, width: ((end - start) / DAY_MS) * PX_PER_DAY, ticks: ticksBetween(start, end),
+    };
+    return (
+      <div className="ds-life" ref={scroller} tabIndex="0" role="group" aria-label="Timeline, scrolls sideways">
+        <div className="ds-life-row">
+          <div className="ds-life-name" />
+          <svg className="ds-life-track" width={span.width} height={24} aria-hidden="true">
+            {span.ticks.map((t) => (
+              <text key={t.at} x={((t.at - start) / DAY_MS) * PX_PER_DAY} y="16">{dayText(t.at)}</text>
+            ))}
+          </svg>
+        </div>
+        {rows.map((row) => <LifeRow key={row.id} row={row} span={span} />)}
+      </div>
+    );
+  }
+
+  // steps: [{ type: normal | fault | gap, title, meta?, text? }], oldest first. A gap is a change
+  // that nothing in the record explains.
+  function Timeline({ steps }) {
+    const spoken = { fault: "Fault: ", gap: "Gap in the record: " };
+    return (
+      <ol className="ds-timeline">
+        {steps.map((step, i) => (
+          <li key={step.id === undefined ? i : step.id} className={`ds-step-${step.type || "normal"}`}>
+            <b>
+              {spoken[step.type] && <span className="ds-spoken">{spoken[step.type]}</span>}
+              {step.title}
+            </b>
+            {step.meta && <span className="ds-muted">{step.meta}</span>}
+            {step.text && <span>{step.text}</span>}
+          </li>
+        ))}
+      </ol>
+    );
+  }
+
+  // ── Text ───────────────────────────────────────────────────────────
+  // The words two texts share at the start and at the end, and what differs between them.
+  function splitDifference(a, b) {
+    const x = a.split(/(\s+)/);
+    const y = b.split(/(\s+)/);
+    const most = Math.min(x.length, y.length);
+    let head = 0;
+    while (head < most && x[head] === y[head]) head += 1;
+    let tail = 0;
+    while (tail < most - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail += 1;
+    const cut = (t) => [
+      t.slice(0, head).join(""), t.slice(head, t.length - tail).join(""), t.slice(t.length - tail).join(""),
+    ];
+    return [cut(x), cut(y)];
+  }
+
+  // Renders nothing when the texts are the same, or when one of them is not known.
+  function TextDiff({ sent, stored }) {
+    if (typeof sent !== "string" || typeof stored !== "string" || sent === stored) return null;
+    const [was, is] = splitDifference(sent, stored);
+    return (
+      <div className="ds-diff">
+        <p className="ds-tone-bad">Stored text differs from what was sent</p>
+        <dl>
+          <dt>Sent</dt>
+          <dd>{was[0]}{was[1] && <del>{was[1]}</del>}{was[2]}</dd>
+          <dt>Stored</dt>
+          <dd>{is[0]}{is[1] && <ins>{is[1]}</ins>}{is[2]}</dd>
+        </dl>
+      </div>
+    );
+  }
+
+  function Explain({ children }) {
+    return <p className="ds-muted ds-explain">{children}</p>;
+  }
+
+  // ── Empty, loading, broken ─────────────────────────────────────────
+  function EmptyState({ title, text }) {
+    return (
+      <div className="ds-empty">
+        <p className="ds-empty-title">{title}</p>
+        {text && <p>{text}</p>}
+      </div>
+    );
+  }
+
+  function Loading() {
+    return <p className="ds-muted" role="status">Loading…</p>;
+  }
+
+  // what: the part of the page that may be out of date ("the record"). Needs store.js on the page.
+  function ErrorBar({ what = "what you see" }) {
+    const store = window.STRATA_STORE;
+    return (
+      <div className="ds-error-bar" role="alert">
+        Can't reach the Strata backend at {store.getApiBase()}. Check that <code>strata start</code> is running.
+        Trying again every {store.REFRESH_INTERVAL_MS / 1000} seconds; {what} may be out of date.
+      </div>
+    );
+  }
+
+  // ── Confirming ─────────────────────────────────────────────────────
+  // Shown for as long as it is rendered. onConfirm gets the reason ("" when none is asked for); the
+  // button stays off until it settles. onCancel is called on Cancel and on Escape.
+  // `inPlace` draws it in the page instead of over it (reference.html).
+  function ConfirmDialog({
+    title, before, after, needsReason, onConfirm, onCancel, confirmLabel = "Confirm", inPlace,
+  }) {
+    const ref = React.useRef(null);
+    const heading = React.useId();
+    const [reason, setReason] = React.useState("");
+    const [busy, setBusy] = React.useState(false);
+    React.useEffect(() => {
+      const dialog = ref.current;
+      if (!inPlace && dialog && !dialog.open) dialog.showModal();
+    }, [inPlace]);
+
+    function cancel() {
+      if (!inPlace) ref.current.close(); // which calls onCancel, as Escape does
+      else if (onCancel) onCancel();
+    }
+
+    const ready = !busy && (!needsReason || reason.trim() !== "");
+    function submit(ev) {
+      ev.preventDefault();
+      if (!ready) return;
+      setBusy(true);
+      new Promise((done) => done(onConfirm && onConfirm(reason.trim()))).finally(() => setBusy(false));
+    }
+
+    return (
+      <dialog
+        ref={ref}
+        className={classes("ds-dialog", inPlace && "ds-in-place")}
+        open={inPlace ? true : undefined}
+        aria-labelledby={heading}
+        onClose={onCancel}
+      >
+        <form onSubmit={submit}>
+          <h2 className="ds-title" id={heading}>{title}</h2>
+          <dl>
+            {before && <React.Fragment><dt>Now</dt><dd>{before}</dd></React.Fragment>}
+            {after && <React.Fragment><dt>After</dt><dd>{after}</dd></React.Fragment>}
+          </dl>
+          {needsReason && (
+            <label className="ds-field">
+              Reason (required)
+              <input type="text" value={reason} onChange={(ev) => setReason(ev.target.value)} />
+            </label>
+          )}
+          <div className="ds-actions ds-dialog-actions">
+            <button type="button" className="ds-btn" onClick={cancel}>Cancel</button>
+            <button type="submit" className="ds-btn ds-btn-primary" disabled={!ready}>{confirmLabel}</button>
+          </div>
+        </form>
+      </dialog>
+    );
+  }
+
+  window.DS = {
+    PageHeader,
+    Panel,
+    Tabs,
+    Section,
+    Table,
+    StateLabel,
+    KindTag,
+    FilterChips,
+    LifeTimeline,
+    Timeline,
+    TextDiff,
+    Explain,
+    EmptyState,
+    Loading,
+    ErrorBar,
+    ConfirmDialog,
+    NeedsYouBadge,
+  };
+})();

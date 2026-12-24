@@ -38,7 +38,7 @@
     }
   }
   // Inside this file `fetch` is this function, so every call below carries the token; the page's
-  // other script (fleet-edit.jsx) calls window.strataFetch. Without a token it is the plain fetch.
+  // other scripts call window.strataFetch. Without a token it is the plain fetch.
   const nativeFetch = window.fetch ? window.fetch.bind(window) : undefined;
   function fetch(url, options) {
     const token = consoleToken();

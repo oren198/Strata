@@ -1908,6 +1908,9 @@ src/strata/              # Python backend package
     index.html           # Entry point; served at /ui/index.html
     app.jsx              # Root app, backend polling, read-only state
     atoms.jsx            # Shared UI atoms (Icon, Field, Toast, Modal …)
+    ds.jsx               # Design system components, on window.DS
+    ds-words.json        # The label and explanation of each state and kind
+    reference.html       # Every ds.jsx component in every state; served at /ui/reference.html
     graph.jsx            # Force-directed scope graph
     scope-detail.jsx     # Scope drill-in: backend summary + scope info
     settings.jsx         # Settings screen (display prefs + fleet read-only view)
