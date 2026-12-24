@@ -288,6 +288,32 @@ jobs:
       - name: MCP round trip (register, stdio, fleet change, export-fleet)
         run: python scripts/ci_mcp_roundtrip.py
 
+  # The Hermes plugin's own suite (integrations/hermes), against THIS tree's engine. The plugin
+  # starts strata-mcp with a filtered environment, so the server imports whatever is installed:
+  # the first step prints both engines and fails unless they are this checkout's.
+  hermes:
+    name: hermes plugin (py3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install this tree's engine into a fresh venv
+        run: |
+          python -m venv /tmp/hermesenv
+          /tmp/hermesenv/bin/pip install -e ".[dev]"
+
+      - name: Engine under test
+        run: /tmp/hermesenv/bin/python -m pytest integrations/hermes/tests/test_engine_under_test.py -s -v
+
+      - name: Hermes suite
+        run: /tmp/hermesenv/bin/python -m pytest integrations/hermes
+
   # The docs can't fall behind the code (website/docs_checks.py): every CLI command, MCP tool and
   # registered setting is in REFERENCE.md, the version has a CHANGELOG section and a release
   # notes page, and the docs site builds strictly with working links and nothing from the files
@@ -316,17 +342,17 @@ jobs:
         run: python website/docs_checks.py
 
   # Single, stable status-check context required by the branch ruleset.
-  # Succeeds only if every matrix leg of `test` succeeded.
+  # Succeeds only if every job it needs succeeded.
   ci:
     name: CI
-    needs: [test, wheel-smoke, windows-launch, docs]
+    needs: [test, wheel-smoke, windows-launch, hermes, docs]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify matrix result
         run: |
-          if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.wheel-smoke.result }}" != "success" ] || [ "${{ needs.windows-launch.result }}" != "success" ] || [ "${{ needs.docs.result }}" != "success" ]; then
-            echo "test: ${{ needs.test.result }}, wheel-smoke: ${{ needs.wheel-smoke.result }}, windows-launch: ${{ needs.windows-launch.result }}, docs: ${{ needs.docs.result }}"
+          if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.wheel-smoke.result }}" != "success" ] || [ "${{ needs.windows-launch.result }}" != "success" ] || [ "${{ needs.hermes.result }}" != "success" ] || [ "${{ needs.docs.result }}" != "success" ]; then
+            echo "test: ${{ needs.test.result }}, wheel-smoke: ${{ needs.wheel-smoke.result }}, windows-launch: ${{ needs.windows-launch.result }}, hermes: ${{ needs.hermes.result }}, docs: ${{ needs.docs.result }}"
             exit 1
           fi
           echo "All jobs passed."

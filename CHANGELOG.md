@@ -5,6 +5,18 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+## 1.25.1 (2026-12-24)
+
+A patch release: several sessions opening a store from an earlier version at the same moment now all start.
+
+### Fixed
+- Several sessions opening a store from an earlier version at the same moment could fail to
+  start; no data was lost. How long one waits for another is `STRATA_MIGRATION_LOCK_TIMEOUT_S`
+  (default 30).
+
+### Changed
+- Hermes plugin 0.3.3: requires strata-mem 1.25.1.
+
 ## 1.25.0 (2026-12-23)
 
 The judge answers, the engine writes (ADR 0021): line-level context edits with ids and drop rows, a relation classifier in place of the word lists, operator-rule restatement answers, judge-set expiries, and batch conflict splitting. Batching is now opt-in: each queued note is judged on its own by default.

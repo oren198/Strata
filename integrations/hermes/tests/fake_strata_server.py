@@ -7,8 +7,11 @@ judge admitted. Storage paths come from the environment.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 
+import strata
 import strata.mcp.server as server
 from strata.scope_manager import ScopeManagerJudgment
 from strata.summary_store import ScopeSummary
@@ -33,5 +36,9 @@ class ScriptedJudge:
         )
 
 
+# which engine this process really imported, for test_engine_under_test.py; cwd is the scratch store
+Path("engine_under_test.json").write_text(
+    json.dumps({"version": strata.__version__, "path": strata.__file__}), encoding="utf-8"
+)
 server._build_scope_manager = lambda: ScriptedJudge()  # noqa: SLF001
 server.main()

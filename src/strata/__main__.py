@@ -7534,7 +7534,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 0
-    return args.func(args)
+    from strata.migrator import MigrationLockTimeout  # noqa: PLC0415
+
+    try:
+        return args.func(args)
+    except MigrationLockTimeout as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

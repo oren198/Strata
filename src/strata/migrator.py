@@ -27,8 +27,55 @@ Vocabulary follows CONTEXT.md.
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
+import time
+from collections.abc import Iterator
 from pathlib import Path
+
+from strata.settings import get_settings
+
+#: SQLite's primary result codes for "someone else holds it".
+_SQLITE_BUSY, _SQLITE_LOCKED = 5, 6
+
+
+class MigrationLockTimeout(sqlite3.OperationalError):
+    """Another process held the store for longer than ``migration_lock_timeout_s``."""
+
+
+@contextlib.contextmanager
+def _lock_timeout_named(seconds: float) -> Iterator[None]:
+    """Turn SQLite's "database is locked" into one line that says what to do."""
+    try:
+        yield
+    except sqlite3.OperationalError as exc:
+        if not _is_locked(exc):
+            raise
+        raise MigrationLockTimeout(
+            f"The Strata store stayed locked by another process for {seconds:g}s (it may be "
+            "upgrading it); no memory was lost, start again."
+        ) from exc
+
+
+def _is_locked(exc: sqlite3.OperationalError) -> bool:
+    return (getattr(exc, "sqlite_errorcode", 0) & 0xFF) in (_SQLITE_BUSY, _SQLITE_LOCKED)
+
+
+def _set_wal(conn: sqlite3.Connection, seconds: float) -> None:
+    """Switch to WAL, waiting for another process doing the same.
+
+    SQLite can report "locked" for this statement at once, without its busy wait, so the wait
+    is here.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if not _is_locked(exc) or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.05)
 
 
 def _default_migrations_dir() -> Path:
@@ -161,12 +208,17 @@ def run_migrations(db_path: str, *, migrations_dir: Path | None = None) -> list[
                         for tests; otherwise leave None and the project's
                         ``migrations/`` is used.
 
+    Several processes may call this on one store at once: each file is applied under the
+    write lock, and a process that finds it already applied skips it.
+
     Returns:
         The list of migration filenames applied during this call, in the
         order they were applied. Empty list if nothing was pending.
 
     Raises:
         FileNotFoundError: If *migrations_dir* doesn't exist.
+        MigrationLockTimeout: If another process held the store for longer than the
+            ``migration_lock_timeout_s`` setting.
         sqlite3.Error: If applying any migration fails. The migration script
             and its ``_migrations`` tracking row execute in one explicit
             transaction, so a failure rolls back *both*: the DB is left
@@ -182,43 +234,56 @@ def run_migrations(db_path: str, *, migrations_dir: Path | None = None) -> list[
     if not sql_files:
         return []
 
+    seconds = get_settings().migration_lock_timeout_s
     conn = sqlite3.connect(db_path)
     try:
-        # WAL is set once here rather than per connection: journal_mode is
-        # persistent in the database file, and re-issuing it on live
-        # connections can require exclusive access (issue #39).
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA foreign_keys = ON")
-        _ensure_migrations_table(conn)
-        already_applied = _applied_migration_names(conn)
-        pending = [f for f in sql_files if f.name not in already_applied]
-        if not pending:
-            return []
-
-        applied: list[str] = []
-        for migration_file in pending:
-            sql = migration_file.read_text(encoding="utf-8")
-            statements = _statements_for_migration(sql)
-
-            # One real transaction per file: the script's statements AND the
-            # tracking INSERT commit together, or neither does. `conn.execute`
-            # doesn't implicitly open a transaction for DDL (only for
-            # INSERT/UPDATE/DELETE/REPLACE under the legacy transaction
-            # handling this module relies on — see py311 sqlite3 docs), so we
-            # open the transaction explicitly rather than depending on that.
-            conn.execute("BEGIN")
-            try:
-                for statement in statements:
-                    conn.execute(statement)
-                conn.execute(
-                    "INSERT INTO _migrations (name) VALUES (?)",
-                    (migration_file.name,),
-                )
-            except BaseException:
-                conn.rollback()
-                raise
-            conn.commit()
-            applied.append(migration_file.name)
-        return applied
+        with _lock_timeout_named(seconds):
+            return _apply_pending(conn, sql_files, seconds)
     finally:
         conn.close()
+
+
+def _apply_pending(conn: sqlite3.Connection, sql_files: list[Path], seconds: float) -> list[str]:
+    # before anything that can meet another process's lock
+    conn.execute(f"PRAGMA busy_timeout = {int(seconds * 1000)}")
+    # WAL is set once here rather than per connection: journal_mode is
+    # persistent in the database file, and re-issuing it on live
+    # connections can require exclusive access (issue #39).
+    _set_wal(conn, seconds)
+    conn.execute("PRAGMA foreign_keys = ON")
+    _ensure_migrations_table(conn)
+    already_applied = _applied_migration_names(conn)
+    pending = [f for f in sql_files if f.name not in already_applied]
+    if not pending:
+        return []
+
+    applied: list[str] = []
+    for migration_file in pending:
+        sql = migration_file.read_text(encoding="utf-8")
+        statements = _statements_for_migration(sql)
+
+        # One real transaction per file: the script's statements AND the
+        # tracking INSERT commit together, or neither does. `conn.execute`
+        # doesn't implicitly open a transaction for DDL (only for
+        # INSERT/UPDATE/DELETE/REPLACE under the legacy transaction
+        # handling this module relies on — see py311 sqlite3 docs), so we
+        # open the transaction explicitly rather than depending on that.
+        # IMMEDIATE takes the write lock first, so what is read next cannot change under us:
+        # the list read above was read without it.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if migration_file.name in _applied_migration_names(conn):
+                conn.rollback()
+                continue
+            for statement in statements:
+                conn.execute(statement)
+            conn.execute(
+                "INSERT INTO _migrations (name) VALUES (?)",
+                (migration_file.name,),
+            )
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
+        applied.append(migration_file.name)
+    return applied
