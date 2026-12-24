@@ -449,6 +449,10 @@ env vars needed, and it applies pending migrations itself on first use — there
 is nothing separate to start. If binding is ambiguous (2+ scopes and none
 chosen) or wrong (scope unknown, skill not permitted), the server exits
 immediately with an actionable message.
+If another process holds the store for longer than
+`STRATA_MIGRATION_LOCK_TIMEOUT_S` (usually one upgrading it), the server
+stays up without memory, and every memory tool answers with one line saying
+why; restart `strata-mcp` once the other process is done.
 
 Want to look at memory in a browser instead of (or alongside) working in
 your harness? Run `strata start` — see [Console](#console). It's optional and
@@ -857,7 +861,7 @@ nothing is claimed for them.
    optional judge key, saves the answers in the profile's own `.env`, and asks "Use 'strata' as the
    memory provider now?". Answer `y`.
 
-That is all. The Strata engine (`strata-mem` 1.25.0, pinned exactly) is downloaded from PyPI the
+That is all. The Strata engine (`strata-mem` 1.25.1, pinned exactly) is downloaded from PyPI the
 first time the profile starts a chat, by Hermes's own package manager into a side environment under
 the profile's Hermes home, so it never meets Hermes's own `mcp`. The first chat is slower for that
 reason: in the test it took 35 s with the engine download included (the Hermes installer itself took
