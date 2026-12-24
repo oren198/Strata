@@ -14,6 +14,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   `decline_run_count` and `decline_run_hours` (#289).
 - The review pass doesn't raise a finding again after you dismissed it, until the text of an item
   it is about changes. `strata review-pass status` counts what it left out (#268).
+- `.strata/config.toml` can set the judge model, provider, address, daily token cap, batch cap and
+  price table, the word budgets and windows, the page size and two timeouts, and the evaluator
+  model. The file wins where it has the key; an install that sets none of them behaves as before.
+  A key already written under one of these names, ignored until now, takes effect: `strata doctor`
+  lists it. A file `base_url` is used only when no judge key is set and nothing else names an
+  address. `strata config show` prints every setting with its source.
 - What left memory is listed: `strata removals`, `GET /removals` and a "Removed" section in the
   digest, each directive and context line with what removed it. Beside each dropped sentence the
   closest new sentence is shown, with no judgement about whether it says the same thing (setting
