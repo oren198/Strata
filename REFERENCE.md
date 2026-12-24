@@ -1911,6 +1911,7 @@ src/strata/              # Python backend package
     tweaks-panel.jsx     # Floating tweaks panel
     store.js             # API client (fetch /scopes, /scopes/{id}/summary)
     atlas.css            # Atlas design system tokens + component classes
+    vendor/              # React, Babel and Lucide as published, with their licences
   project_config.py      # .strata/config.toml walk-up loader (ADR 0005 Decision 2)
 .claude/
   skills/

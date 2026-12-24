@@ -17,6 +17,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - Two processes writing to one scope at the same moment could record the same size alert twice
   (#283).
 
+### Changed
+- The Console works without internet access: React, Babel and the icons ship with the package,
+  with their licences, and the page loads nothing from another site. It uses your system's fonts
+  unless Inter Tight and JetBrains Mono are installed. The wheel grows by about 0.8 MB (#293).
+
 ## 1.25.1 (2026-12-24)
 
 A patch release: several sessions opening a store from an earlier version at the same moment now all start.
