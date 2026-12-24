@@ -833,12 +833,6 @@ def _another_process_migrates_first(db: str, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(migrator, "_applied_migration_names", read_then_lose)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=sqlite3.OperationalError,
-    reason="run_migrations reads the applied names before it holds a lock, so when two processes "
-    "open an old store at once, one of them fails with 'table summary_snapshots already exists'",
-)
 def test_two_processes_open_the_old_store_at_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
