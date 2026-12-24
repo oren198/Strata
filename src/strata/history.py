@@ -91,12 +91,13 @@ def closest_sentences(dropped: str, new: list[str], minimum: float) -> list[dict
 
 
 def _new_sentences(record_store: RecordStore, scope_id: str, version: int) -> list[str]:
-    """The sentences the write of *version* brought in; empty when its snapshot is gone."""
+    """The sentences the write of *version* brought in; empty unless both its snapshot and the
+    one before are kept."""
     after = record_store.get_summary_snapshot(scope_id, version)
-    if after is None:
-        return []
     before = record_store.get_summary_snapshot(scope_id, version - 1)
-    old = set() if before is None else set(_sentences(parse_rendered(before).context))
+    if after is None or before is None:
+        return []
+    old = set(_sentences(parse_rendered(before).context))
     return [s for s in _sentences(parse_rendered(after).context) if s not in old]
 
 
@@ -133,7 +134,12 @@ def removals(
                 "created_at": drop.created_at,
             }
         )
-    for line in record_store.list_removed_lines(scope_id=scope_id):
+    lines = record_store.list_removed_lines(scope_id=scope_id)
+
+    def neighbours(text: str, scope: str, version: int) -> list[dict[str, str | None]]:
+        return closest_sentences(text, _new_sentences(record_store, scope, version), minimum)
+
+    for line in lines:
         rows.append(
             {
                 "kind": "context_line",
@@ -146,11 +152,32 @@ def removals(
                 "ref": line["ref"],
                 "reason": line["reason"],
                 "created_at": line["created_at"],
-                "sentences": closest_sentences(
-                    line["text"],
-                    _new_sentences(record_store, line["scope_id"], line["version"]),
-                    minimum,
-                ),
+                "sentences": neighbours(line["text"], line["scope_id"], line["version"]),
+                "before_125": False,
+            }
+        )
+    # A condense drop from before 1.25 has its cd_ row only. A write that has line rows is
+    # listed by them, so its cd_ rows are the same drops again.
+    by_lines = {(line["scope_id"], line["version"]) for line in lines}
+    for old in record_store.list_condensation_drops(scope_id=scope_id):
+        if (old.scope_id, old.summary_version) in by_lines:
+            continue
+        note = record_store.get_contribution(old.contribution_id)
+        text = "" if note is None else note.content
+        rows.append(
+            {
+                "kind": "context_line",
+                "scope_id": old.scope_id,
+                "id": old.id,
+                "text": text,
+                "rests_on": [old.contribution_id],
+                "version": old.summary_version,
+                "removed_by": "condense",
+                "ref": None,
+                "reason": None,
+                "created_at": old.created_at,
+                "sentences": neighbours(text, old.scope_id, old.summary_version),
+                "before_125": True,
             }
         )
     rows = [

@@ -318,12 +318,23 @@ def test_a_condense_drop_from_before_125_is_listed(world: World) -> None:
 
 def test_each_drop_is_listed_once_when_both_kinds_of_row_exist(world: World) -> None:
     old, _ = _condensed_before_125(world)
-    keep = _line(world, "alpha alpha alpha alpha")
-    _condense(world, lambda _t: _condensed({"op": "remove", "line_id": keep, "reason": "y"}))
+    more = "delta delta delta delta"  # over the budget again, so the condenser runs
+    Judge(world, lambda _t, new: _admit({"op": "add", "text": more, "rests_on": [new]})).contribute(
+        more
+    )
+    first = _line(world, "alpha alpha alpha alpha")
+    (note,) = next(
+        r.rests_on for r in world.store.current_context_lines(SCOPE) if r.line_id == first
+    )
+    _condense(
+        world,
+        lambda _t: _condensed({"op": "remove", "line_id": first, "reason": "y"}, dropped=[note]),
+    )
+    # the 1.25 condense wrote both a line row and a cd_ row: only the line row is listed
+    assert len(world.store.list_condensation_drops(scope_id=SCOPE)) == 2
     rows = history.removals(world.store)
-    assert sorted(r["id"] for r in rows) == sorted([old, keep])
-    # a 1.25 condense writes both a line row and a cd_ row: only the line row is listed
-    assert [r["before_125"] for r in rows if r["id"] == keep] == [False]
+    assert sorted(r["id"] for r in rows) == sorted([old, first])
+    assert [r["before_125"] for r in rows if r["id"] == first] == [False]
 
 
 def test_a_dropped_sentence_has_no_neighbour_when_a_snapshot_is_gone(world: World) -> None:
