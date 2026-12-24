@@ -12,6 +12,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   which directives the note replaces and could pick the inherited one. It is now asked only about
   the scope's own directives, and not at all when the scope has none (#278).
 
+### Changed
+- The Console works without internet access: React, Babel and the icons ship with the package,
+  with their licences, and the page loads nothing from another site. It uses your system's fonts
+  unless Inter Tight and JetBrains Mono are installed. The wheel grows by about 0.8 MB (#293).
+
 ## 1.25.1 (2026-12-24)
 
 A patch release: several sessions opening a store from an earlier version at the same moment now all start.
