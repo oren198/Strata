@@ -1147,9 +1147,11 @@ Both replies carry `act_id` and `judgment`, which holds `decision` (`accept` or
 `strata_publish`, `act_id` is the id of the published item. An accepted publish
 or withdrawal is a change event for the scope's readers.
 
-**The word budget.** A publication holds up to 500 words by default. An item
-that would take it over is declined without asking the judge, and the reason
-says to withdraw something first.
+**The word budget.** A publication holds up to 500 words by default;
+`STRATA_PUBLICATION_MAX_WORDS` changes that
+([Environment variables](#environment-variables)). An item that would take it
+over is declined without asking the judge, and the reason says to withdraw
+something first.
 
 **From the terminal.** `strata publication` has two subcommands:
 
@@ -1956,6 +1958,10 @@ server (project config wins):
 | `STRATA_JUDGE_PRICE_TABLE` | (unset) | Path to a JSON object keyed by model id, each value `{"input_per_million": <number>, "output_per_million": <number>}`. Used only when reporting cost. No entry for a model means that row stays tokens-only. |
 | `STRATA_MIGRATION_LOCK_TIMEOUT_S` | `30` | Seconds that opening the store (`strata-mcp`, `strata start`, `strata migrate`, the other commands and the embedded API) waits for another process that holds it, usually one upgrading it. After that it stops with one line saying so. A `strata-mcp` session then stays up without memory until it is restarted. A value that is not a positive number means `30`. |
 | `STRATA_JUDGMENT_BATCH_CAP` | `1` | How many contributions to one scope, queued in one process while a judgment runs, one judge call may carry (an integer, at least 1). `1` judges every contribution on its own. Batched judgment is not verdict-equivalent to single judgment (see the judge limits). A refresh after an upstream change (`strata refresh`, `strata launch`, the MCP server's drain-on-read) judges all of a scope's pending change notices in one call whatever this is set to. |
+| `STRATA_PUBLICATION_MAX_WORDS` | `500` | The word budget for a scope's [publication](#publications): the words of all its published items together (an integer, at least 1). Checked when an item is offered for publishing. Lowering it never withdraws an item that is already published. |
+| `STRATA_RECENCY_WINDOW_SIZE` | `20` | How many of a scope's newest contributions the judge sees when it judges a contribution or refreshes a summary (an integer, at least 1). Raise it when judgment needs more of the record in view; lower it to shrink the prompt. |
+| `STRATA_WINDOW_VERBATIM_TAIL` | `3` | How many of the newest contributions in that window keep their full text (an integer, 0 or more). Older ones are shown as one short digest row each. |
+| `STRATA_RECORD_PAGE_SIZE` | `20` | How many contributions one page of a record read carries when the reader gives no limit of its own (an integer, at least 1). The rest is one cursor away. |
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
 

@@ -1,4 +1,14 @@
-# Commands, MCP tools and settings that the code has and REFERENCE.md does not name yet.
-# website/docs_checks.py allows exactly these, and fails when one of them gets documented (delete
-# its line then) or when a new gap appears. Shrink this list; never grow it to pass a check.
-# Format: <kind>: <name>, where kind is cli, tool or setting. Listed on 2026-12-24 (main 7df7453).
+# Commands, MCP tools, settings and environment variables that the code has and REFERENCE.md does
+# not describe yet. website/docs_checks.py allows exactly these, and fails when one of them gets
+# documented (delete its line then) or when a new gap appears. Shrink this list; never grow it to
+# pass a check.
+# Format: <kind>: <name>, where kind is cli, tool, setting or env. Listed on 2026-12-24.
+
+# Found when the check began to cover environment variables; which of them users should see is
+# still to be decided.
+env: COMSPEC
+env: STRATA_CONSOLE_ALLOWED_HOSTS
+env: STRATA_CONSOLE_TOKEN
+env: STRATA_EVALUATOR_LOCK_TOKEN
+env: STRATA_SUMMARY_MAX_WORDS
+env: XDG_STATE_HOME
