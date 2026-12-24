@@ -250,3 +250,19 @@ def test_a_second_quote_of_a_real_one_off_is_a_labelled_departure(path: str) -> 
     run = Run(path, ONE_OFF, [_departed(WRONG), _departed(ONE_OFF)])
     assert run.outcome["verdict"] == "departure_report"
     assert run.decision == "accept_as_context"
+
+
+@pytest.mark.parametrize("stop", ["loosens", "carves_exception"])
+@pytest.mark.parametrize("where", ["the-missed-rule", "another-rule"])
+def test_a_miss_under_a_deciding_decline_relation_makes_no_second_call(
+    path: str, stop: str, where: str
+) -> None:
+    rows = (
+        [_row("c_cold01", stop, WRONG)]
+        if where == "the-missed-rule"
+        else [_row("c_log01", stop, claimed=False), _row("c_cold01", "departed", WRONG)]
+    )
+    run = Run(path, EVENT, [rows])
+    assert run.outcome["verdict"] == "decline"
+    assert len(run.relation_calls) == 1
+    assert run.manager.occurrence_reask_counts["reasks_fired"] == 0
