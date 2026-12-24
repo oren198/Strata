@@ -223,7 +223,7 @@
     // One group of ds-words.json as a table: the key, how it is shown, and what it means.
     function Words({ group, show }) {
       const [words, setWords] = React.useState(null);
-      React.useEffect(() => { fetch("ds-words.json").then((r) => r.json()).then((w) => setWords(w[group])); }, [group]);
+      React.useEffect(() => { window.strataFetch("ds-words.json").then((r) => r.json()).then((w) => setWords(w[group])); }, [group]);
       if (!words) return <DS.Loading />;
       return (
         <DS.Table

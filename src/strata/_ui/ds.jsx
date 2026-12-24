@@ -3,7 +3,7 @@
 //
 // Rules: reference.html shows each component in every state, with its rule of use. The look is in
 // atlas.css (the .ds-* classes, tokens only); the words for states and kinds are in ds-words.json.
-// No colour and no inline style belongs in this file.
+// No colour and no inline style belongs in this file. A page loads store.js before it.
 //
 // Wrapped in a function because the pages' scripts share one global scope, where scope-detail.jsx
 // already has a Panel.
@@ -24,7 +24,7 @@
     waiting.add(onChange);
     if (!asked) {
       asked = true;
-      fetch("ds-words.json")
+      window.strataFetch("ds-words.json")
         .then((resp) => {
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           return resp.json();
