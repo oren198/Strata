@@ -230,9 +230,9 @@ def test_a_held_condensation_is_read_on_the_page_and_decided_from_there() -> Non
     item["ids"] = ["hc_1"]
     item["actions"].insert(0, {"label": "Read it", "cli": "strata operator review show hc_1"})
     held = {
-        "id": "hc_1", "reason": "Too much was dropped.", "old_words": 900, "new_words": 20,
+        "id": "hc_1", "reason": "900 -> 20 words (rule A)", "old_words": 900, "new_words": 20,
         "current_context": "The old long text.", "proposed_context": "The short text.",
-        "dropped_note_ids": ["c_9"],
+        "dropped_note_ids": ["c_9"], "dropped_notes": [{"id": "c_9", "text": "The host moved."}],
     }  # fmt: skip
     out = _page(
         """
@@ -250,7 +250,14 @@ def test_a_held_condensation_is_read_on_the_page_and_decided_from_there() -> Non
         held=held,
     )
 
-    for words in ("Too much was dropped.", "The old long text.", "The short text.", "c_9"):
+    for words in (
+        "The new version is much shorter: 20 words instead of 900.",
+        "The host moved.",
+        "The old long text.",
+        "The short text.",
+        "c_9",
+    ):
         assert words in out["view"]
     assert (out["commands"], out["left"]) == (0, 0)
     assert out["posted"] == [{"fingerprint": "held", "action": "held_approve"}]
+    assert "rule A" not in out["view"]

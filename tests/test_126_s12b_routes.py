@@ -160,6 +160,7 @@ def test_a_held_condensation_can_be_read(tmp_path: Path, monkeypatch: pytest.Mon
 
     assert shown["id"] == row.id and shown["proposed_context"] == row.new_context
     assert shown["current_context"] == w.context() and shown["reason"] == row.reason
+    assert [n["id"] for n in shown["dropped_notes"]] == list(row.dropped_note_ids)
     assert missing.status_code == 404
     assert _status(row.contribution_ids[0]) == 404  # a note, not a held condensation
     w.close()

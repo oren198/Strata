@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from strata import attention
 from strata.app import create_app
+from strata.operator import operator_supersede_item
 from strata.settings import Settings, get_settings
 from tests.test_126_s6a_attention import (
     _directive,
@@ -324,3 +325,23 @@ def test_a_report_about_a_retired_rule_says_so_and_names_it(world: World, http: 
     assert rule_text in item["what"] and "already retired" in item["what"]
     assert "Only you can change" not in item["why"] and item["scope_id"] == "g_org"
     assert [a.get("run") for a in item["actions"]] == ["mark_seen"]
+
+
+def test_a_report_about_a_replaced_rule_says_replaced(world: World, http: TestClient) -> None:
+    mine = _operator_rule(world)
+    _note(world, "c_report", "No.", decision="accept_as_context")
+    world.store.append_operator_evidence(
+        operator_item_id=mine, raised_from="c_report", reporter=_reporter(), content="Too strict."
+    )
+    operator_supersede_item(
+        "g_org",
+        mine,
+        "Deploy any day.",
+        record_store=world.store,
+        summaries_dir=world.summaries.summaries_dir,
+        fleet=world.fleet,
+    )
+
+    (item,) = _items(http, "operator_report")
+
+    assert "already replaced" in item["what"]

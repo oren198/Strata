@@ -14,7 +14,9 @@ from fastapi.testclient import TestClient
 from strata.__main__ import main
 from strata.app import create_app
 from strata.console_guard import protect_console
+from strata.fleet_config import FleetConfig
 from strata.settings import get_settings
+from strata.skill_folders import skill_list
 from tests.test_console_graph_shell import _harbour, _node
 from tests.test_fleet_changes import _FLEET
 
@@ -135,3 +137,39 @@ def test_the_page_shows_skills_applied_changes_and_the_file_and_warns_before_los
     assert "Own directive X governs Y." in out["text"]
     assert "p_1" not in out["text"]  # an agent's request is in Needs you only
     assert (out["asked"], out["still"]) == (1, 1)
+
+
+@pytest.mark.parametrize(
+    ("front", "said"),
+    [
+        ("description: >-\n  Writes code\n  and tests.", "Writes code and tests."),
+        ('description: "Quoted."', "Quoted."),
+        ("description: [unclosed", ""),
+        ("name: dev", ""),
+    ],
+)
+def test_a_description_is_read_from_the_frontmatter(project: Path, front: str, said: str) -> None:
+    path = project / ".claude" / "skills" / "dev" / "SKILL.md"
+    path.write_text(f"---\n{front}\n---\nbody\n", encoding="utf-8")
+
+    rows = skill_list(FleetConfig.load(project / "fleet.yaml"))["skills"]
+
+    assert next(r["description"] for r in rows if r["name"] == "dev") == said
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_scopes_that_allow_any_skill_are_one_line_and_the_headings_are_sections() -> None:
+    out = _node(
+        OPEN.replace("any_skill: []", 'any_skill: ["hq", "dock"]')
+        + """
+        const heads = page.all(".ds-section-head span").map((n) => n.textContent);
+        return { text: page.root.textContent, heads, h1: page.all("h1").map((n) => n.textContent) };
+        """,
+        world={**_harbour(), "skills": _expected()[:1], "acts": [], "pending": []},
+    )
+
+    names = {s["id"]: s["name"] for s in _harbour()["scopes"]}
+    assert f"{names['hq']} and {names['dock']} allow any skill" in out["text"]
+    for head in ("Scopes", "Skills", "Applied changes", "Fleet file"):
+        assert head in out["heads"]
+    assert "Edit fleet" not in out["h1"]
