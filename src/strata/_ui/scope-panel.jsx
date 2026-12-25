@@ -257,6 +257,15 @@
     return <React.Fragment>{out}{letters.slice(at).join("")}</React.Fragment>;
   }
 
+  // The groups that /search cut to its newest results: how many are shown, of how many. One text that
+  // reaches several scopes counts once for each of them.
+  const IN_GROUP = {
+    held: "matches in what scopes hold", received: "in what they read from others", record: "only in the record",
+  };
+  function cutGroups(body) {
+    return Object.keys(IN_GROUP).filter((name) => body[name].length < body.counts[name]);
+  }
+
   const STANDS = {
     waiting: "Waiting for the judge", judge_failed: "The judge failed on it", held: "Held for your review",
     rejected: "Turned down in review", lapsed: "Lapsed while it was held", declined: "Declined",
@@ -275,8 +284,10 @@
         <p className="ds-muted">{where}</p>
       </li>
     );
-    const group = (title, rows, draw) => rows.length > 0 && (
-      <DS.Section title={title} count={rows.length}>
+    // from: the server's groups that the rows come from. With one of them cut, their number is not known.
+    const cut = found.body ? cutGroups(found.body) : [];
+    const group = (title, rows, draw, from = []) => rows.length > 0 && (
+      <DS.Section title={title} count={from.some((name) => cut.includes(name)) ? undefined : rows.length}>
         <Long key={found.query} items={rows}>{draw}</Long>
       </DS.Section>
     );
@@ -288,6 +299,13 @@
           {found.error && <DS.MessageBar title="Could not search.">{found.error}</DS.MessageBar>}
           {!found.error && !found.body && <DS.Loading />}
           {nothing && <p>No scope holds, publishes or has a record of anything about this.</p>}
+          {cut.length > 0 && (
+            <p>
+              There are too many matches to show, so these are the newest:{" "}
+              {cut.map((name) => `${formatNumber(found.body[name].length)} of ${formatNumber(found.body.counts[name])} ${IN_GROUP[name]}`).join(", ")}.
+              {" "}Add a word to find fewer.
+            </p>
+          )}
           {all && (
             <React.Fragment>
               {group("Scopes", found.scopes, (s) => (
@@ -302,20 +320,24 @@
                   r,
                   [
                     r.kind === "operator_directive" ? `Set by you, the operator, at ${nameOf(state, r.source_scope_id)}` : `Set in ${nameOf(state, r.source_scope_id)}`,
-                    others > 0 && `also binds ${plural(others, "scope")}`,
+                    others > 0 && `also binds ${cut.includes("received") ? "at least " : ""}${plural(others, "scope")}`,
                   ].filter(Boolean).join(" · "),
                   () => onOpen(r.source_scope_id, { directive: { id: r.id, subject: r.subject, scopeId: r.source_scope_id } }),
                 );
-              })}
-              {group("Context", all.context, (r) => row(r, `In ${r.scope}`, () => onOpen(r.scope_id)))}
+              }, ["held", "received"])}
+              {group("Context", all.context, (r) => row(r, `In ${r.scope}`, () => onOpen(r.scope_id)), ["held"])}
               {group("Published", all.published, (r) => (
-                row(r, `Published by ${r.source_scope} · read by ${plural(r.reaches.length, "scope")}`, () => onOpen(r.source_scope_id, { tab: "publishes" }))
-              ))}
+                row(
+                  r,
+                  `Published by ${r.source_scope} · read by ${cut.includes("received") ? "at least " : ""}${plural(r.reaches.length, "scope")}`,
+                  () => onOpen(r.source_scope_id, { tab: "publishes" }),
+                )
+              ), ["received"])}
               {group("Only in the record: agents do not see these", all.record, (r) => row(
                 r,
                 <React.Fragment>{STANDS[r.state] || r.state} · {r.scope} · <When at={r.created_at} /></React.Fragment>,
                 () => onOpen(r.scope_id, { tab: "record", entry: r.id }),
-              ))}
+              ), ["record"])}
             </React.Fragment>
           )}
         </div>

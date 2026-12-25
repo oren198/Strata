@@ -61,6 +61,7 @@ function App() {
   const [tab, setTab] = React.useState("graph"); // graph | scope | settings | an earlier page
   const [visit, setVisit] = React.useState(0); // counts page openings, so that each starts fresh
   const [openScopeId, setOpenScopeId] = React.useState(null);
+  const [openPart, setOpenPart] = React.useState(undefined); // what of that scope the graph page opens first
   const [expandSummaryId, setExpandSummaryId] = React.useState(null);
   const [toast, setToast] = React.useState(null);
   const [fleetEditDirty, setFleetEditDirty] = React.useState(false);
@@ -70,20 +71,21 @@ function App() {
   // next. In-app navigation guard for the fleet editor (D1): leaving "fleet-edit"
   // with an unsaved textarea edit asks first. No beforeunload reliance —
   // this only guards navigation the app itself controls.
-  function openPage(nextTab, scopeId = null, nextQuery = "") {
+  function openPage(nextTab, scopeId = null, { part, query: nextQuery = "" } = {}) {
     if (tab === "fleet-edit" && nextTab !== "fleet-edit" && fleetEditDirty) {
       const proceed = window.confirm("You have unsaved fleet edits. Leave without saving?");
       if (!proceed) return;
     }
     setTab(nextTab);
     setOpenScopeId(scopeId);
+    setOpenPart(part);
     setQuery(nextQuery);
     setVisit((n) => n + 1);
   }
   const openScope = (id) => openPage("graph", id); // beside the graph
   function search(text) {
     if (tab === "graph") setQuery(text);
-    else openPage("graph", null, text);
+    else openPage("graph", null, { query: text });
   }
 
   // Dark mode.
@@ -163,6 +165,7 @@ function App() {
             needs={needs}
             onOption={(key, value) => dispatch({ type: "set_option", key, value })}
             start={openScopeId}
+            startPart={openPart}
             query={query}
             onQuery={setQuery}
             onEditFleet={() => openPage("fleet-edit")}
@@ -210,7 +213,7 @@ function App() {
             attention={attention}
             scopes={state.scopes}
             onFlash={flash}
-            onOpenRecord={(id) => openPage("record", id)}
+            onOpenRecord={(id) => openPage("graph", id, { part: { tab: "record" } })}
           />
         )}
 

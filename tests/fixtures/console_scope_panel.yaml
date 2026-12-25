@@ -393,9 +393,13 @@
 /scopes/night/declines?limit=1: *no_declines
 /scopes/office/declines?limit=1: *no_declines
 
+/attention: {count: 0, items: [], judge_worded: []}
+
 /search?q=gate:
   query: gate
   scope_id: null
+  limit: 100
+  counts: {held: 2, received: 4, record: 1}
   held:
   - {scope_id: dock, scope: Dock, id: c_gate, kind: directive, subject: Gate 3, subject_marks: [[0, 4]], snippet: Unload cold goods at gate 3 only., marks: [[21, 25]]}
   - {scope_id: dock, scope: Dock, id: cl_1, kind: context, subject: Gate 3, subject_marks: [[0, 4]], snippet: Gate 3 has the only cold store with a working door., marks: [[0, 4]]}
@@ -406,4 +410,4 @@
   - {scope_id: office, scope: Office, id: pub_cold, kind: publication, subject: Gate 3, subject_marks: [[0, 4]], snippet: Send cold goods to gate 3., marks: [[19, 23]], source_scope_id: dock, source_scope: Dock}
   record:
   - {scope_id: dock, scope: Dock, id: c_held, kind: directive, subject: Storms, subject_marks: [], snippet: Close gate 1 during storms., marks: [[6, 10]], state: held, created_at: "2026-12-24T10:00:00Z"}
-/search?q=zebra: {query: zebra, scope_id: null, held: [], received: [], record: []}
+/search?q=zebra: {query: zebra, scope_id: null, limit: 100, counts: {held: 0, received: 0, record: 0}, held: [], received: [], record: []}

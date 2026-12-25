@@ -92,7 +92,8 @@ parts with each other. They are not a tokenizer's count or a cost.
 The box in the top bar searches every scope: directives, context, what is
 published, and notes that are only in the record. Results are grouped, each
 group with its count, and the scopes that hold a match are filled on the
-graph. A query needs at least two characters.
+graph. A query has 2 to 200 characters. A word that matches a great deal
+shows the newest results of each kind, and says how many there are.
 
 ## Turned down
 

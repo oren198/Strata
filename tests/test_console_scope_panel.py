@@ -752,6 +752,24 @@ def test_the_search_covers_every_scope_and_shows_the_scopes_on_the_graph(answers
     assert out["asked"] == 1
 
 
+def test_a_search_that_finds_too_much_says_what_it_shows(answers: Any) -> None:
+    answers["/search?q=gate"]["counts"] = {"held": 2, "received": 9000, "record": 620}
+    out = _console(answers, """await search("gate"); return { text: panel(), titles: titles() };""")
+    assert (
+        "these are the newest: 4 of 9,000 in what they read from others, 1 of 620 only in the "
+        "record. Add a word to find fewer."
+    ) in out["text"]
+    # a number beside a group would be taken for all that there is
+    assert [t.rstrip("–+") for t in out["titles"]] == [
+        "Scopes1",
+        "Directives",
+        "Context1",
+        "Published",
+        "Only in the record: agents do not see these",
+    ]
+    assert "also binds at least 1 scope" in out["text"]
+
+
 def test_a_result_opens_the_part_of_the_scope_where_it_is(answers: Any) -> None:
     out = _console(
         answers,
@@ -795,6 +813,23 @@ def test_a_search_with_no_results_or_no_answer_says_so(answers: Any) -> None:
     assert (out["after"], out["query"]) == (0, "")
 
 
+def test_needs_you_leads_to_the_record_of_a_scope(answers: Any) -> None:
+    answers["/settings"] = {"settings": []}
+    answers["/attention"] = {"count": 1, "judge_worded": [], "items": [{
+        "kind": "waiting", "group": "waiting", "scope_id": "dock", "ids": ["c_door"],
+        "what": "A note in dock waits.", "why": "Nothing judged it.", "actions": [],
+        "created_at": "2026-12-24T10:00:00Z", "fingerprint": "f1",
+    }]}  # fmt: skip
+    out = _console(
+        answers,
+        """await press("1 needs you");
+        await press("Open the record");
+        return { title: page.text(".ds-panel .ds-title"),
+          tab: page.text('[role="tab"][aria-selected="true"]') };""",
+    )
+    assert out == {"title": "Dock", "tab": "Record"}
+
+
 # -- against the real server -----------------------------------------------------------------------
 
 
@@ -818,7 +853,7 @@ async def test_agents_see_is_word_for_word_what_the_mcp_server_gives_an_agent(
     with TestClient(create_app(settings=get_settings())) as http:
         listed = http.get("/scopes").json()["scopes"]
         parts = ["summary", "knowledge", "perspective", "retirement-candidates"]
-        paths = ["/scopes", "/staleness", f"/removals?scope={scope}"]
+        paths = ["/scopes", "/staleness", "/attention", f"/removals?scope={scope}"]
         paths += [f"/scopes/{s['id']}/{part}" for s in listed for part in parts]
         paths += [f"/scopes/{s['id']}/operator-evidence?all=true" for s in listed]
         real = {path: http.get(path).json() for path in paths}
@@ -868,6 +903,7 @@ def test_the_invented_answers_have_the_shape_of_the_real_ones(
     asked = {
         "/scopes": "/scopes",
         "/staleness": "/staleness",
+        "/attention": "/attention",
         "/scopes/dock/summary": "/scopes/g_till/summary",
         "/scopes/dock/knowledge": "/scopes/g_till/knowledge",
         "/scopes/dock/perspective": "/scopes/g_site/perspective",
