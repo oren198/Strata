@@ -2553,6 +2553,22 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     )
                 )
 
+    # A setting a scope overrides that is ignored, or large enough to cost something (#306).
+    if fleet_config is not None:
+        from strata.scope_settings import cautions, problems  # noqa: PLC0415
+
+        for scope in fleet_config.active_scopes():
+            found = problems(scope) + cautions(scope)
+            if found:
+                checks.append(
+                    Check(
+                        name=f"Scope settings ({scope.id})",
+                        kind="soft",
+                        passed=False,
+                        message="; ".join(found),
+                    )
+                )
+
     if _judge_key_visible(project_root):
         checks.append(
             Check(
@@ -7681,6 +7697,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_fleet_automation.add_argument("level", choices=["auto", "supervised", "manual"])
     p_fleet_automation.set_defaults(func=cmd_fleet)
+    p_fleet_set = fleet_sub.add_parser(
+        "set", help="Set a setting for one scope (summary_max_words)."
+    )
+    p_fleet_set.add_argument("scope_id")
+    p_fleet_set.add_argument("key")
+    p_fleet_set.add_argument("value", nargs="?")
+    p_fleet_set.add_argument(
+        "--unset", action="store_true", help="Go back to the fleet-wide value."
+    )
+    p_fleet_set.set_defaults(func=cmd_fleet)
     p_fleet_describe = fleet_sub.add_parser("describe", help="Set a scope's description.")
     p_fleet_describe.add_argument("scope_id")
     p_fleet_describe.add_argument("--description", required=True)

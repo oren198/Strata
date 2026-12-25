@@ -41,6 +41,8 @@ from strata.ids import check_added_ids as _id_report
 from strata.ids import check_new_id
 from strata.operator import record_fleet_structure_act
 from strata.record_store import FleetChangeProposal, RecordStore
+from strata.scope_settings import OVERRIDABLE, caution, refusal, scope_setting
+from strata.settings import get_settings
 from strata.single_line import collapse, collapse_noting
 
 _logger = logging.getLogger("strata.fleet_changes")
@@ -53,6 +55,7 @@ ChangeType = Literal[
     "remove_edge",
     "describe",
     "set_automation",
+    "set_setting",
 ]
 
 CHANGE_TYPES: tuple[str, ...] = (
@@ -63,6 +66,7 @@ CHANGE_TYPES: tuple[str, ...] = (
     "remove_edge",
     "describe",
     "set_automation",
+    "set_setting",
 )
 
 FLAG_WIDENS = "widens the proposer's own reach"
@@ -102,6 +106,7 @@ _PAYLOAD_FIELDS: dict[str, frozenset[str]] = {
     "remove_edge": frozenset({"from", "to"}),
     "describe": frozenset({"scope_id", "description"}),
     "set_automation": frozenset({"level"}),
+    "set_setting": frozenset({"scope_id", "key", "value"}),
 }
 
 
@@ -228,6 +233,8 @@ def owner_scope(fleet: FleetConfig, change: FleetChange) -> str | None:
         return _lca(fleet, [payload["from"], payload["to"]])
     if change.change_type == "set_automation":
         return None  # a fleet-wide level belongs to the operator alone
+    if change.change_type == "set_setting":
+        return None  # it changes what the judge costs, so the operator alone decides
     raise FleetChangeError("invalid_change", f"Unknown change type {change.change_type!r}.")
 
 
@@ -511,6 +518,16 @@ def _normalize_payload(change_type: str, payload: dict) -> dict:
                 f"automation level {level!r} is not one of {', '.join(AUTOMATION_LEVELS)}.",
             )
         return {"level": level}
+    if change_type == "set_setting":
+        key = _require_str(payload, "key")
+        if "value" not in payload:
+            raise FleetChangeError("invalid_change", "set_setting requires value (null unsets).")
+        value = payload["value"]
+        # an unset names a real setting too; the limit stands in for a value
+        why = refusal(key, 1 if value is None and key in OVERRIDABLE else value)
+        if why is not None:
+            raise FleetChangeError("invalid_change", f"{why}.")
+        return {"scope_id": _require_str(payload, "scope_id"), "key": key, "value": value}
     if "description" not in payload:
         raise FleetChangeError("invalid_change", "describe requires description.")
     return {
@@ -642,6 +659,10 @@ def _label_notices(change: FleetChange) -> tuple[str, ...]:
         collapse_noting(change.payload.get("name"), "name", notes)
     if change.change_type in ("add_scope", "describe"):
         collapse_noting(change.payload.get("description"), "description", notes)
+    if change.change_type == "set_setting":
+        sentence = caution(change.payload["key"], change.payload["value"])
+        if sentence is not None:
+            notes.append(sentence)
     return tuple(notes)
 
 
@@ -758,6 +779,8 @@ def _transform(raw: dict, change: FleetChange) -> dict:
     if kind == "set_automation":
         raw["automation"] = change.payload["level"]
         return raw
+    if kind == "set_setting":
+        return _transform_set_setting(raw, **change.payload)
     return _transform_describe(raw, change.payload["scope_id"], change.payload["description"])
 
 
@@ -875,6 +898,24 @@ def _transform_remove_edge(raw: dict, reader: str, source: str) -> dict:
     return raw
 
 
+def _transform_set_setting(raw: dict, scope_id: str, key: str, value: int | None) -> dict:
+    for entry in raw["scopes"]:
+        if isinstance(entry, dict) and entry.get("id") == scope_id:
+            current = entry.get("settings")
+            settings = dict(current) if isinstance(current, dict) else {}
+            if value is None:
+                settings.pop(key, None)
+            else:
+                settings[key] = value
+            entry.pop(key, None)  # a flat one did nothing; do not leave two
+            if settings:
+                entry["settings"] = settings
+            else:
+                entry.pop("settings", None)
+            return raw
+    raise FleetChangeError("unknown_scope", f"No scope {scope_id}.")
+
+
 def _transform_describe(raw: dict, scope_id: str, description: str | None) -> dict:
     description = collapse(description)  # one line (spec 03a)
     for entry in raw["scopes"]:
@@ -949,7 +990,7 @@ def _touched_scope_ids(fleet: FleetConfig, change: FleetChange) -> list[str]:
         return [payload["id"]]
     if change.change_type in ("remove_scope", "reparent", "describe"):
         return [payload["scope_id"]]
-    if change.change_type == "set_automation":
+    if change.change_type in ("set_automation", "set_setting"):
         return []
     return [payload["from"], payload["to"]]
 
@@ -1043,6 +1084,14 @@ def _show(fleet: FleetConfig) -> int:
     print(f"automation: {fleet.automation}")
     for scope in fleet.scopes:
         print(f"  {scope.id}: {fleet.effective_automation(scope.id)}")
+    settings = get_settings()
+    fleet_set = "summary_max_words" in settings.model_fields_set
+    print("summary_max_words:")
+    for scope in fleet.scopes:
+        value, source = scope_setting(
+            scope, "summary_max_words", settings.summary_max_words, fleet_set=fleet_set
+        )
+        print(f"  {scope.id}: {value} ({source})")
     return 0
 
 
@@ -1072,6 +1121,15 @@ def _change_from_cli(args: object, command: str | None) -> FleetChange:
         return parse_change("remove_edge", {"from": args.edge_from, "to": args.edge_to})
     if command == "set-automation":
         return parse_change("set_automation", {"level": args.level})
+    if command == "set":
+        if (args.value is None) != args.unset:
+            raise FleetChangeError("invalid_change", "Give a value or --unset, not both.")
+        value: object = args.value
+        if isinstance(value, str) and value.strip().isdigit():
+            value = int(value)
+        return parse_change(
+            "set_setting", {"scope_id": args.scope_id, "key": args.key, "value": value}
+        )
     if command == "describe":
         return parse_change(
             "describe",

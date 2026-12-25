@@ -231,7 +231,8 @@ _LIMIT_EXCEPTION_WORDS = (
 )
 _LIMIT_SMALL_MEMORY_NOTICE = "If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25."  # noqa: E501 - verbatim text
 _LIMIT_CONDENSE = "When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25."  # noqa: E501 - verbatim text
-_LIMIT_BUDGET = "A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25."  # noqa: E501 - verbatim text
+_LIMIT_BUDGET = "A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. From 1.26 one scope can have its own budget: `strata fleet set <scope> summary_max_words <words>`."  # noqa: E501 - verbatim text
+_LIMIT_BUDGET_1_24 = "A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25."  # noqa: E501 - verbatim text
 _OFF_REVIEW = "The review pass is OFF by default; turn it on with `strata review-pass enable`."
 _OFF_CONDENSE = (
     "Condense-first is OFF by default (opt-in): set `condense_enabled = true` in "
@@ -263,7 +264,8 @@ def test_the_condense_limit_is_stated_once() -> None:
 
 
 def test_the_over_budget_limit_is_stated() -> None:
-    _in_every_place(_LIMIT_BUDGET, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+    _in_every_place(_LIMIT_BUDGET, ("REFERENCE", "README"))
+    _in_every_place(_LIMIT_BUDGET_1_24, ("CHANGELOG 1.24.0",))
 
 
 def test_the_review_pass_is_stated_off_by_default_next_to_the_limits() -> None:

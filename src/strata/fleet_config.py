@@ -37,7 +37,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 try:
     import fcntl
@@ -46,6 +46,8 @@ except ImportError:  # pragma: no cover — Windows has no fcntl
 
 import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+
+from strata.scope_settings import OVERRIDABLE
 
 # ---------------------------------------------------------------------------
 # Error
@@ -199,6 +201,20 @@ class Scope(BaseModel):
     """The scope's human review LEVEL (ADR 0018, #126). ``0`` (the default) is off and changes
     nothing. ``1``: every directive change by a delegated party is held for the operator. Any
     other value is refused at load; an unknown level never falls back to 0 or 1."""
+
+    settings: Any = None
+    """Per-scope overrides (#306), read only through :mod:`strata.scope_settings`. Any value
+    loads: one that is not accepted is ignored there, with a warning."""
+    flat_settings: tuple[str, ...] = Field(default=(), exclude=True)
+    """Overridable setting names written on the scope itself, where they do nothing."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _note_flat_settings(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        flat = tuple(key for key in OVERRIDABLE if key in data)
+        return {**data, "flat_settings": flat}
 
     @field_validator("human_review", mode="before")
     @classmethod
