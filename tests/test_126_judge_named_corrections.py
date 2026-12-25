@@ -137,7 +137,9 @@ def test_stats_count_it_as_superseded_and_never_as_forgetting(tmp_path: Path) ->
     w = World(tmp_path)
     old = _own_rule(w, "Sign every tag.")
     _propose(w, _answer(ids=(old,)), content="Sign every second tag.")
-    counts = derived_metrics.m4_rules(w.store._conn, w.fleet, w.summaries)["scopes"]["g_org"]
+    counts = derived_metrics.m4_rules(w.store._conn, w.fleet, w.summaries, None, None)["scopes"][
+        "g_org"
+    ]
     assert (counts["superseded"], counts["retired"], counts["lapsed"]) == (1, 0, 0)
     forgot = forgetting_metrics(w.store, scope_ids=["g_org"])
     assert [forgot[k] for k in ("lapses", "releases", "retractions", "condition_judged")] == [0] * 4
@@ -309,7 +311,7 @@ def test_a_held_correction_retires_nothing_until_approved(tmp_path: Path, level:
     if level != "review":
         path = tmp_path / "fleet.yaml"
         raw = yaml.safe_load(path.read_text())
-        raw["scopes"][0]["automation"] = level
+        raw["automation"] = level
         path.write_text(yaml.dump(raw))
         w.fleet = FleetConfig.load(path)
     outcome, _ = _propose(w, _answer())
@@ -356,3 +358,10 @@ def test_the_freshness_check_marks_what_it_drafts(
     with RecordStore(paths["db"]) as rs:
         (note,) = rs.list_contributions(scope_id="g_root")
         assert rs.drafted_by(note.id) == "freshness" and note.received_via is None
+
+
+def test_a_judge_cannot_claim_the_engines_mark_on_an_op(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    forged = [{"op": "append"}, {"op": "supersede", "id": "c_suite", "judge_named": True}]
+    _propose(w, _answer(None, (), directive_ops=forged, replaces=[]))
+    assert _rules(w)["c_suite"] == SUITE and w.store.retirement_for_directive("c_suite") is None

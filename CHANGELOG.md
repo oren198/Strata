@@ -8,6 +8,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- A clear correction of one of a team's own rules now replaces it, without the sender naming the
+  rule's id: the judge says which rule, and the sender is told what was replaced. An unclear one
+  is sent back. Setting `[judge] judge_named_corrections`, `0` to turn it off (#302).
 - One list of everything that needs you: `strata attention` and `GET /attention`, with a count in
   the digest. Each entry says what happened, why it matters and which command settles it, and
   "Nothing needs you." is the usual answer. Settings: `[alerts] undelivered_notice_hours`,

@@ -2608,7 +2608,8 @@ async def strata_contribute(
             ``rpc-protocol``), used for supersession matching.
         supersedes: Optional ID of a prior directive this contribution replaces (one id,
             or several separated by commas). Name each
-            rule replaced (supersession pattern).
+            rule replaced (supersession pattern). A plain correction of one of your
+            scope's own rules works without it when exactly one rule fits.
         acted_on: Optional ID of a prior contribution this one reports the
             OUTCOME of acting on (ADR 0017 P1) — "I acted on that item, and
             here is what happened." It counts as an outcome only if the

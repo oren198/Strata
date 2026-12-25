@@ -1014,6 +1014,7 @@ def _submit_judged_contribution(
             window_verbatim_tail=settings.window_verbatim_tail,
             recency_window_size=settings.recency_window_size,
             batch_cap=settings.judgment_batch_cap,
+            drafted_by="freshness",
         )
     return outcome.decision
 

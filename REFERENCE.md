@@ -1423,6 +1423,17 @@ The same four keys are on the other by-id reads, from the same code (`strata.not
 
 There is no separate record of a judge dropping a context note outside a condensation: `condensation_drops` is the record the engine keeps for context. A directive that left a summary before 1.25 B3 has only its retirement row, if any; one replaced by a supersede then has no row of its own, so it shows `in_summary: false` with `dropped_by: null`.
 
+### How a correction replaces a rule (1.26)
+
+A session of the scope can correct one of the scope's own rules without naming its id. The judge says which rule the note is about; the engine checks that it is a current rule of that scope, replaces it with the note in the sender's own words (a leading `Correction:` label is left out), and tells the sender which rule went.
+
+- One rule fits and the judge admits the note: replaced. The history of the old rule says `Superseded by <session>'s correction <id>; referent identified by the judge`. A session of the scope can restore it; the correcting rule stays until someone retires it.
+- Two or more rules fit, or the note presents itself as a change without saying which rule or what: declined, with the ids to resubmit with `supersedes`.
+- No rule fits, or only an inherited or operator rule does: judged like any other note. An inherited rule is never replaced from below.
+- Not offered for a note that already names `supersedes`, a report on `acted_on`, an HTTP contribution, a note drafted by the freshness check, a batch or a refresh. Under `supervised`, `manual` or `human_review` the replacement is held for review.
+
+The judge's own decline is never turned into a replacement. `[judge] judge_named_corrections = 0` turns this off.
+
 ### Directive drops (`directive_drops`, 1.25)
 
 Every summary write compares the directive ids before and after it, and writes one `directive_drops` row (migration 0042) for each directive that left, whatever made the write: a judge or batch verdict, a refresh, a condense, a restore, an operator or Console edit, or a date lapse. A directive that stays writes nothing. The rows are written by the one summary write point (`SummaryStore.write`), beside the summary file and best effort: a failure is logged and never fails the write. Rows are never changed or removed.
@@ -1623,6 +1634,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `directive_warn_words` | `[memory]` | 300 | 1 | A scope's OWN directives crossing this many words write one `directive_size_warn` row. |
 | `directive_alert_words` | `[memory]` | 400 | 1 | Crossing this writes one `directive_size_alert` row listing the oldest own directives. Must be greater than `directive_warn_words`; if it is not, one warning and both fall back to their defaults. |
 | `alert_oldest_listed` | `[memory]` | 5 | 0 | How many of the oldest own directive ids a size alert lists (0 lists none). |
+| `judge_named_corrections` | `[judge]` | 1 | 0 | A note of the scope's own session that corrects one of its rules replaces that rule, the judge naming which ([How a correction replaces a rule](#how-a-correction-replaces-a-rule-126)). `0` turns it off, and the judge is not asked. |
 | `metrics_retention_days` | `[metrics]` | 90 | 0 | Metrics rows older than this are purged at a write, at most once an hour. 0 keeps everything. |
 | `candidate_age_days` | `[forgetting]` | 90 | 1 | A directive older than this opens an `age` retirement candidate. |
 | `candidate_disuse_days` | `[forgetting]` | 60 | 1 | A directive not acted on for this long opens a `disuse` retirement candidate. |

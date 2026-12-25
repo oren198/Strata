@@ -19,6 +19,8 @@ from collections.abc import Collection, Iterable
 from datetime import datetime
 from typing import Any
 
+from strata.corrections import CORRECTION_RETIRED_BY
+
 #: the window and stamp format: judge_usage and the metrics rows use both 'T' and ' ' separators
 _STAMP = "%Y-%m-%d %H:%M:%S"
 
@@ -195,14 +197,13 @@ def m4_rules(
     ):
         if _keep(scope, scopes, only):
             admitted[scope].append(cid)
-    retired = {
-        r[0]: r[1]
-        for r in conn.execute("SELECT directive_id, cause FROM retirements")  # noqa: S608
-    }
+    rows = conn.execute("SELECT directive_id, cause, retired_by FROM retirements").fetchall()  # noqa: S608
+    retired = {r[0]: r[1] for r in rows if r[2] != CORRECTION_RETIRED_BY}
     superseded = {
         r[0]
         for r in conn.execute("SELECT supersedes FROM contributions WHERE supersedes IS NOT NULL")
     }
+    superseded |= {r[0] for r in rows if r[2] == CORRECTION_RETIRED_BY}
     lost: Counter = Counter()
     for f in review_pass.lost_rules(_Shim(conn), fleet, summaries):
         lost[f["scope_id"]] += len(f["item_ids"])

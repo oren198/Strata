@@ -1487,6 +1487,20 @@ class RecordStore:
         )
         return contribution_id
 
+    def mark_drafted(self, contribution_id: str, drafted_by: str) -> None:
+        """#302: say that a model drafted this contribution's text."""
+        with self._own_or_nested_transaction():
+            self._conn.execute(
+                "INSERT OR IGNORE INTO machine_drafted (contribution_id, drafted_by) VALUES (?, ?)",
+                (contribution_id, drafted_by),
+            )
+
+    def drafted_by(self, contribution_id: str) -> str | None:
+        row = self._conn.execute(
+            "SELECT drafted_by FROM machine_drafted WHERE contribution_id = ?", (contribution_id,)
+        ).fetchone()
+        return row["drafted_by"] if row is not None else None
+
     def list_contributions(
         self,
         *,

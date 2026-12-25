@@ -11,6 +11,8 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping, Sequence
 
+from strata import corrections
+
 UNNAMED_REPLACEMENT_ASK = (
     "Fill `replaces` with the ids of the directives this note contradicts or replaces (an empty "
     "list if none), and resubmit your verdict."
@@ -33,7 +35,12 @@ def _field(ids: Sequence[str], description: str) -> dict:
     }
 
 
-def with_questions(tool: dict, operator_ids: Sequence[str], directive_ids: Sequence[str]) -> dict:
+def with_questions(
+    tool: dict,
+    operator_ids: Sequence[str],
+    directive_ids: Sequence[str],
+    correction_ids: Sequence[str] = (),
+) -> dict:
     """*tool* plus the questions this call can answer (single: top level; batch: per verdict)."""
     fields = {}
     if operator_ids:
@@ -55,6 +62,8 @@ def with_questions(tool: dict, operator_ids: Sequence[str], directive_ids: Seque
             directive_ids,
             "The directives this contribution contradicts or replaces. Empty if none.",
         )
+    if correction_ids:
+        fields["correction"] = corrections.field(correction_ids)
     if not fields:
         return tool
     tool = copy.deepcopy(tool)
@@ -84,4 +93,5 @@ def answers(raw: Mapping) -> dict:
         ),
         # a null is an answer ("none"); only a missing key is an older judge
         "replaces": ids(raw["replaces"]) if "replaces" in raw else None,
+        "correction": corrections.answer(raw.get("correction")),
     }

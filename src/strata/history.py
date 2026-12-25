@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from strata import memory_settings
+from strata.corrections import CORRECTION_RETIRED_BY
 from strata.note_status import summary_membership
 from strata.record_store import UNKNOWN_SOURCE, verdict_admits
 from strata.summary_store import Directive, parse_rendered
@@ -285,7 +286,20 @@ def history_of(
             add("superseded", verdict.created_at, by=other.contributor.scope_id, ref=other.id)
 
     retirement = record_store.retirement_for_directive(item_id, scope_id=scope_id)
-    if retirement is not None:
+    if retirement is not None and retirement.retired_by == CORRECTION_RETIRED_BY:
+        # #302: the sender acted; the judge only said which rule the correction was about
+        sent_by = record_store.get_contribution(retirement.evidence_contribution_id)
+        add(
+            "superseded",
+            retirement.created_at,
+            by=sent_by.contributor.scope_id,
+            ref=sent_by.id,
+            reason=retirement.reason,
+        )
+        restored = record_store.restoration_of(retirement.id)
+        if restored is not None:
+            add("restored", restored[0], by=restored[1], ref=retirement.id)
+    elif retirement is not None:
         add(
             "lapsed" if retirement.cause == "date_lapse" else "retired",
             retirement.created_at,

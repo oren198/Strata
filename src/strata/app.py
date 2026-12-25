@@ -122,6 +122,7 @@ from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.context_ops import PLAN_KEY as _PLAN_KEY
 from strata.context_ops import REMOVED_KEY as _REMOVED_KEY
 from strata.context_ops import lines_for
+from strata.corrections import CORRECTION_RETIRED_BY, NOTE_OPENER, shadow_guards
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
@@ -787,7 +788,8 @@ def _takes_kwarg(method: object, name: str) -> bool:
 
 
 class _AnyJudge:
-    """The judge object, calling it without ``context_lines`` when it can't take it (1.25 B2).
+    """The judge object, calling it without ``context_lines`` (1.25 B2) or ``may_correct``
+    (#302) when it can't take them.
 
     A judge object may be a stand-in or a user's wrapper with an older signature: it is then
     called exactly as before. A wrapper that takes ``**kwargs`` and forwards them to an older
@@ -807,15 +809,18 @@ class _AnyJudge:
 
     def _call(self, name: str, kwargs: dict) -> Any:
         method = getattr(self._judge, name)
-        if "context_lines" in kwargs and not _takes_kwarg(method, "context_lines"):
-            del kwargs["context_lines"]
-        try:
-            return method(**kwargs)
-        except TypeError as exc:
-            if "context_lines" not in kwargs or "'context_lines'" not in str(exc):
-                raise
-            del kwargs["context_lines"]
-            return method(**kwargs)
+        newer = ("context_lines", "may_correct")
+        for key in newer:
+            if key in kwargs and not _takes_kwarg(method, key):
+                del kwargs[key]
+        while True:
+            try:
+                return method(**kwargs)
+            except TypeError as exc:
+                refused = next((k for k in newer if k in kwargs and f"'{k}'" in str(exc)), None)
+                if refused is None:
+                    raise
+                del kwargs[refused]
 
 
 def _context_item_facts(
@@ -1990,6 +1995,45 @@ def _record_condense_note(
         _logger.exception("could not record the condense note for %s", scope_id)
 
 
+def _told_of_correction(judgment: ScopeManagerJudgment) -> str:
+    """The reasoning the sender gets: the judge's, plus the engine's note of a replaced rule."""
+    told = [f" [{n}]" for n in judgment.engine_notes if f"[{n}".startswith(NOTE_OPENER)]
+    return "".join([judgment.reasoning, *told])
+
+
+def _name_correction(
+    judgment: ScopeManagerJudgment,
+    previous_summary: ScopeSummary | None,
+    contribution: Contribution,
+    record_store: RecordStore,
+) -> ScopeManagerJudgment:
+    """#302: say on the judgment, and to the sender, which rule a correction replaced; record what
+    the two shadow guards would have done."""
+    replaced = [op.id for op in judgment.directive_ops if op.judge_named and op.op == "supersede"]
+    if not replaced or judgment.decision == "decline" or previous_summary is None:
+        return judgment
+    rule = next((d for d in previous_summary.directives if d.id == replaced[0]), None)
+    if rule is None:
+        return judgment
+    seen = shadow_guards(contribution.content, rule.content)
+    note = (
+        f"{NOTE_OPENER[1:]}{rule.id} ({rule.content!r}) by {contribution.contributor.session_id}; "
+        f"referent identified by the judge. Shadow guards: old value {seen['old_value']}, "
+        f"subject {seen['subject']}"
+    )
+    event = _MetricEvent(
+        "correction_guard_shadow",
+        scope_id=contribution.scope_id,
+        detail={"contribution_id": contribution.id, "replaced_id": rule.id, **seen},
+    )
+    return judgment.model_copy(
+        update={
+            "engine_notes": [*judgment.engine_notes, note],
+            "metric_events": [*judgment.metric_events, event],
+        }
+    )
+
+
 def _judge_and_record(
     *,
     contribution: Contribution,
@@ -2157,6 +2201,15 @@ def _judge_and_record(
     adopted_proposal = _resolve_adopted_proposal(contribution, record_store=record_store)
     if adopted_proposal is not None:
         judge_kwargs["adopted_proposal"] = adopted_proposal
+    # #302: a correction acts by the sender's authority: a session of this scope, writing its own
+    # words. The kwarg appears only then, and never for an HTTP or model-drafted contribution.
+    if (
+        contribution.contributor.scope_id == scope.id
+        and contribution.received_via is None
+        and record_store.drafted_by(contribution.id) is None
+        and _takes_kwarg(scope_manager.judge, "may_correct")
+    ):
+        judge_kwargs["may_correct"] = True
     if condense_failure is None and not condense_ran:
         _reset_call_log(scope_manager)
     try:
@@ -2185,6 +2238,7 @@ def _judge_and_record(
             hop=hop,
             **judge_kwargs,
         )
+        judgment = _name_correction(judgment, inputs.current_summary, contribution, record_store)
         _check_context_write(
             judgment,
             scope=scope,
@@ -2275,7 +2329,7 @@ def _judge_and_record(
         return ContributionOutcome(
             contribution_id=contribution.id,
             decision=judgment.decision,
-            reasoning=judgment.reasoning,
+            reasoning=_told_of_correction(judgment),
             summary_updated=False,
             watermark_before=watermark_before,
             watermark_after=_scope_watermark(
@@ -2516,7 +2570,7 @@ def _judge_and_record(
     return ContributionOutcome(
         contribution_id=contribution.id,
         decision=judgment.decision,
-        reasoning=judgment.reasoning,
+        reasoning=_told_of_correction(judgment),
         summary_updated=summary_updated,
         watermark_before=watermark_before,
         watermark_after=watermark_after,
@@ -2873,6 +2927,31 @@ def _amendment_plan(
                 "directive_json": held.model_dump_json() if held is not None else None,
             }
         )
+    # #302: a rule a correction replaced gets its own row, so it can be restored and the history
+    # says who replaced it. It is a supersession: nothing counts it as forgetting.
+    for op in getattr(judgment, "directive_ops", ()):
+        if not (op.judge_named and op.op == "supersede"):
+            continue
+        held = next((d for d in previous_summary.directives if d.id == op.id), None)
+        sender = record_store.get_contribution(judged_contribution_ids[0])
+        if held is None or sender is None:
+            continue
+        resolved.append(
+            {
+                "directive_id": op.id,
+                "reason": (
+                    f"Superseded by {sender.contributor.session_id}'s correction {sender.id}; "
+                    "referent identified by the judge"
+                ),
+                "changed_circumstance": None,
+                "retired_by": CORRECTION_RETIRED_BY,
+                "extra": {
+                    "actor_session_id": sender.contributor.session_id,
+                    "evidence_contribution_id": sender.id,
+                },
+                "directive_json": held.model_dump_json(),
+            }
+        )
     return {
         "judged_ids": list(judged_contribution_ids),
         "change_ids": list(change_ids),
@@ -2920,7 +2999,7 @@ def _apply_amendment_effects(
         record_store.append_retirement(
             scope_id=scope.id,
             directive_id=item["directive_id"],
-            retired_by="scope-manager",
+            retired_by=item.get("retired_by", "scope-manager"),
             reason=item["reason"],
             changed_circumstance=item["changed_circumstance"],
             intent_id=intent_id,
@@ -4097,6 +4176,7 @@ def run_contribution(
     ends: Mapping[str, object] | None = None,
     fulfils: str | None = None,
     received_via: str | None = None,
+    drafted_by: str | None = None,
 ) -> ContributionOutcome:
     """Append a contribution to the record and get it judged (ADR 0011 D3).
 
@@ -4171,6 +4251,8 @@ def run_contribution(
             fulfils=fulfils,
             received_via=received_via,
         )
+        if drafted_by is not None:  # before it is queued, so whoever drains it sees the mark
+            record_store.mark_drafted(contribution.id, drafted_by)
         _alerts.on_engine_event(record_store)  # a contribution is an engine event
         ticket = queue.enqueue(contribution.id, contribution)
 

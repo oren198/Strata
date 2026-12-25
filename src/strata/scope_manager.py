@@ -68,7 +68,14 @@ from typing import Any, Literal, Protocol, TypeVar
 import anthropic
 from pydantic import BaseModel, Field
 
-from strata import context_ops, judge_usage, memory_settings, relations, verdict_questions
+from strata import (
+    context_ops,
+    corrections,
+    judge_usage,
+    memory_settings,
+    relations,
+    verdict_questions,
+)
 from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.forgetting import validate_ends
@@ -1840,6 +1847,8 @@ class DirectiveOp(BaseModel):
     """
 
     op: Literal["append", "publish", "supersede", "retire"]
+    judge_named: bool = False
+    """#302: set by the engine, never by the judge: this op pair is a correction."""
     content: str | None = None
     """``publish`` only: the directive text, in the judge's words."""
 
@@ -2858,7 +2867,8 @@ def _authority_gate(
             mode == "ordinary"
             and owner is not None
             and owner.contributor.scope_id == scope.id
-            and target in (*supersedes_ids(owner.supersedes), owner.fulfils)
+            # #302: a correction the engine checked: the sender's act, the judge naming it
+            and (op.judge_named or target in (*supersedes_ids(owner.supersedes), owner.fulfils))
         )
         if named:
             if op.op == "retire" and not (op.changed_circumstance or "").strip():
@@ -2954,6 +2964,8 @@ def _mint_directive(op: DirectiveOp, contribution: Contribution) -> Directive:
         end, set_by = judged, f"{JUDGE_SET_BY}{contribution.id}"
     if op.op == "append":
         content = contribution.content
+        if op.judge_named:
+            content = corrections.stored_text(content)
         subject = contribution.subject
     else:
         content = op.content or ""
@@ -3129,6 +3141,8 @@ class _AmendmentJudgment(BaseModel):
     """1.25 B4: operator directives the judge says the contribution restates."""
     replaces: list[str] | None = None
     """1.25 B4: directives the judge says it contradicts or replaces; ``None`` when not asked."""
+    correction: dict[str, Any] | None = None
+    """#302: the judge's ``correction`` answer (``status``, ``ids``)."""
     new_context_fallback: bool = False
     """What the engine repaired about the judge's PROTOCOL, not its judgment.
 
@@ -5221,6 +5235,7 @@ def strip_record_only_notes(notes: str) -> str:
 #: the function that writes it. A later judge must not read them: the engine's own decline wording
 #: on a same-subject note a moment earlier is authoritative-looking, and judges copy it.
 _ENGINE_NOTE_OPENERS: tuple[str, ...] = (
+    corrections.NOTE_OPENER,  # a rule replaced by a correction (#302)
     "[inherited relation: ",  # classify_inherited_context / its batch twin (protocol note)
     "[directive relation: ",  # classify_inherited_directive / its batch twin (protocol note)
     "[Declined: ",  # _inherited_relation_note: decline, decline_unspecific, licence decline
@@ -6272,6 +6287,53 @@ def _declined_by_answer(judgment: ScopeManagerJudgment, reason: str) -> ScopeMan
     )
 
 
+def _apply_correction(
+    judgment: ScopeManagerJudgment,
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    contribution: Contribution,
+) -> ScopeManagerJudgment:
+    """#302: act on the judge's ``correction`` answer. Only an admit is acted on: a decline is
+    never turned into a replacement."""
+    found = judgment.correction
+    if found is None or not verdict_admits(judgment.decision):
+        return judgment
+    own = _own_ids(current_summary)
+    status, ids = found["status"], found["ids"]
+    if any(i not in own for i in ids):
+        return judgment
+    if status == "several" and len(ids) > 1:
+        return _declined_by_answer(judgment, verdict_questions.replaced_without_naming_reason(ids))
+    if status == "unspecified":
+        return _declined_by_answer(judgment, corrections.UNSPECIFIED_REASON)
+    if status != "one" or len(ids) != 1 or judgment.decision != "accept_as_directive":
+        return judgment
+    (target,) = ids
+    also = {i for i in judgment.replaces or () if i in own} | {
+        _op_target_id(op) for op in judgment.directive_ops if _op_target_id(op) in own
+    }
+    if also - {target}:
+        return judgment
+    ops = [
+        DirectiveOp(op="append", judge_named=True),
+        DirectiveOp(op="supersede", id=target, judge_named=True),
+    ]
+    return judgment.model_copy(
+        update={
+            "directive_ops": ops,
+            "replaces": [i for i in judgment.replaces or () if i != target],
+            "new_summary": _apply_amendment(
+                scope=scope,
+                current_summary=current_summary,
+                contribution=contribution,
+                ops=ops,
+                new_context=judgment.new_context,
+            ),
+        }
+    )
+
+
 def _apply_answers(
     judgment: ScopeManagerJudgment,
     *,
@@ -6360,6 +6422,9 @@ def _apply_answers(
             )
         elif uncited:
             return _declined_by_answer(judgment, ungiven_operator_reason(uncited))
+    judgment = _apply_correction(
+        judgment, scope=scope, current_summary=current_summary, contribution=contribution
+    )
     unnamed = _replaced_unnamed(judgment.replaces, contribution, own)
     if unnamed:
         return _declined_by_answer(
@@ -11523,6 +11588,7 @@ class ScopeManager:
         adopted_proposal: Contribution | None = None,
         context_lines: Sequence[object] | None = None,
         lineage_view: Sequence[LineageLineView] | None = None,
+        may_correct: bool = False,
         _admit_reask: dict | None = None,
         **_extra: object,
     ) -> ScopeManagerJudgment:
@@ -12566,15 +12632,26 @@ class ScopeManager:
                 update={"reasoning": _withdrawn_reason(names, judgment.decision)}
             )
 
+        # #302: offered for one note of the scope's own session that names no rule itself
+        correction_ids = (
+            _own_ids(current_summary)
+            if may_correct
+            and acted_on_target is None
+            and mode == "ordinary"
+            and not new_contribution.supersedes
+            and memory_settings.read(self.config_path, memory_settings.JUDGE_NAMED_CORRECTIONS)
+            else []
+        )
         judgment = self._call_with_correctives(
             user_message=user_message,
-            system_prompt=_SYSTEM_PROMPT,
+            system_prompt=_SYSTEM_PROMPT + (corrections.PROMPT_LINE if correction_ids else ""),
             tool=verdict_questions.with_questions(
                 _with_already_held_field(_judge_tool_for_call(acted_on_target, offered=False))
                 if _admit_reask
                 else _judge_tool_for_call(acted_on_target, offered=False),
                 operator_directive_ids if acted_on_target is None and mode == "ordinary" else [],
                 _own_ids(current_summary) if acted_on_target is None and mode == "ordinary" else [],
+                correction_ids,
             ),
             unnamed_replacement=lambda j: (
                 acted_on_target is None
@@ -12676,6 +12753,8 @@ class ScopeManager:
             ),
         )
         judgment = judgment.model_copy(update={"lineage_offered": _lineage_offered_now})
+        if not correction_ids and judgment.correction is not None:
+            judgment = judgment.model_copy(update={"correction": None})
         # A "Hearsay:" label on a reasoning that itself says first-hand is a wrong label.
         if _REASON_INFORMANT_CHECK:
             judgment = judgment.model_copy(
