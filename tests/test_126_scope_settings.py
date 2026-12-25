@@ -85,6 +85,7 @@ def _client() -> MagicMock:
 
 def _contribute(tmp_path: Path, fleet: FleetConfig, scope_id: str, words: int = 500) -> list[str]:
     """Contribute one context note; return every request the judge got, ids and times blanked."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
     db = str(tmp_path / "strata.db")
     run_migrations(db)
     client = _client()
@@ -167,10 +168,11 @@ def test_the_limits_themselves_are_accepted(tmp_path: Path, value: int) -> None:
     ids=str,
 )
 def test_a_bad_value_loads_warns_and_uses_the_fleet_value(
-    tmp_path: Path, extra: dict, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, extra: dict, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from strata.scope_settings import problems, scope_setting
 
+    monkeypatch.setattr("strata.scope_settings._warned", set())  # each warning is logged once
     with caplog.at_level(logging.WARNING):
         fleet = FleetConfig.load(_write(tmp_path, extra))
         value = scope_setting(fleet.get_scope("g_x"), KEY, 500)
@@ -194,7 +196,7 @@ def test_each_scope_is_judged_with_its_own_budget(tmp_path: Path) -> None:
 
 def test_an_override_changes_only_that_scopes_budget_in_requests(tmp_path: Path) -> None:
     for name in ("plain", "set"):
-        (tmp_path / name).mkdir()
+        (tmp_path / name).mkdir()  # the two fleets
     plain = _load(tmp_path / "plain")
     overridden = _load(tmp_path / "set", 1200)
 
@@ -224,6 +226,8 @@ def test_judge_batch_uses_the_scope_budget(tmp_path: Path) -> None:
                 scope_id="g_x",
                 contributor=contributor,
                 content=f"Note {n}.",
+                subject=None,
+                supersedes=None,
                 proposed_classification="context",
             )
             for n in (1, 2)
@@ -369,18 +373,19 @@ def test_cli_refuses(tmp_path: Path, argv: list[str]) -> None:
 def test_doctor_fails_the_check_without_failing_the_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    args = _build_parser().parse_args(["register", "--target-dir", str(tmp_path), "--yes"])
+    (tmp_path / ".git").mkdir()
+    args = _build_parser().parse_args(["register", str(tmp_path), "--harness", "claude-code"])
     assert cmd_register(args) == 0
     fleet_path = tmp_path / ".strata" / "fleet.yaml"
     monkeypatch.chdir(tmp_path)
     fleet_path.write_text(yaml.safe_dump(_fleet_doc()), encoding="utf-8")
     capsys.readouterr()
     clean = cmd_doctor(argparse.Namespace())
-    assert "Scope settings" not in capsys.readouterr().out
+    assert "Scope settings" not in "".join(capsys.readouterr())
 
     fleet_path.write_text(yaml.safe_dump(_fleet_doc({"settings": {KEY: 0}})), encoding="utf-8")
     bad = cmd_doctor(argparse.Namespace())
-    out = capsys.readouterr().out
+    out = "".join(capsys.readouterr())  # a warning goes to stderr
 
     assert any("Scope settings (g_x)" in line for line in out.splitlines())
     assert bad == clean
