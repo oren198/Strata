@@ -1603,7 +1603,10 @@ def cmd_skills(args: argparse.Namespace) -> int:
                 text=text,
             )
         except se.SkillRefused as exc:
-            print(str(exc), file=sys.stderr)
+            said = str(exc)
+            if exc.kind == "missing":  # the page's button is this command's flag
+                said = f"There is no skill named {args.name}. Add it with --new."
+            print(said, file=sys.stderr)
             return 1
     print(f"Saved skill {args.name}." + ("" if result["recorded"] else " It was not recorded."))
     if result["backup"]:

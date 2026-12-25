@@ -1,10 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────
 // Strata · root app. Reducer + routing + backend polling.
-// The graph page and the top bar are the new Console; the pages it has not replaced yet are in the
-// top bar's "Earlier pages" menu, and each works as before.
+// The pages not replaced yet are in the top bar's "Earlier pages" menu, and each works as before.
 //
 // Judgment stays automatic; the operator steps in only when something needs
-// correcting, via the supersede/retire actions in the scope-detail screen (P5).
+// correcting, via the replace and retire actions on a scope's directives (P5).
 // ─────────────────────────────────────────────────────────────────────
 
 function reducer(state, action) {
@@ -58,21 +57,20 @@ function makeInitialState() {
 
 function App() {
   const [state, dispatch] = React.useReducer(reducer, undefined, makeInitialState);
-  const [tab, setTab] = React.useState("graph"); // graph | history | scope | settings | an earlier page
+  const [tab, setTab] = React.useState("graph"); // graph | history | fleet | settings | needs-you | an earlier page
   const [visit, setVisit] = React.useState(0); // counts page openings, so that each starts fresh
   const [openScopeId, setOpenScopeId] = React.useState(null);
   const [openPart, setOpenPart] = React.useState(undefined); // what of that scope the graph page opens first
-  const [expandSummaryId, setExpandSummaryId] = React.useState(null);
   const [toast, setToast] = React.useState(null);
   const [fleetEditDirty, setFleetEditDirty] = React.useState(false);
   const [query, setQuery] = React.useState(""); // what the search box holds; its results are on the graph page
 
   // Every way to another page comes through here, so nothing picked on one page is carried to the
-  // next. In-app navigation guard for the fleet editor (D1): leaving "fleet-edit"
+  // next. In-app navigation guard for the fleet editor (D1): leaving "fleet"
   // with an unsaved textarea edit asks first. No beforeunload reliance —
   // this only guards navigation the app itself controls.
   function openPage(nextTab, scopeId = null, { part, query: nextQuery = "" } = {}) {
-    if (["fleet", "fleet-edit"].includes(tab) && nextTab !== tab && fleetEditDirty) {
+    if (tab === "fleet" && nextTab !== tab && fleetEditDirty) {
       const proceed = window.confirm("You have unsaved fleet edits. Leave without saving?");
       if (!proceed) return;
     }
@@ -168,7 +166,7 @@ function App() {
             startPart={openPart}
             query={query}
             onQuery={setQuery}
-            onEditFleet={() => openPage("fleet-edit")}
+            onEditFleet={() => openPage("fleet")}
             onFlash={flash}
             onHistory={(id) => openPage("history", null, { part: { id } })}
           />
@@ -184,39 +182,8 @@ function App() {
           />
         )}
 
-        {tab === "scope" && (
-          <>
-            <DS.PageHeader title="Scope page">
-              <button type="button" className="ds-btn" onClick={() => openPage("graph")}>Back to graph</button>
-            </DS.PageHeader>
-            <ListView
-              state={state}
-              dispatch={dispatch}
-              selectedId={openScopeId || state.scopes[0]?.id}
-              onSelect={(id) => setOpenScopeId(id)}
-              onFlash={flash}
-            />
-          </>
-        )}
-
-        {tab === "declined" && (
-          <DeclinesView state={state} scopeId={openScopeId || state.scopes[0]?.id} onSelectScope={setOpenScopeId} />
-        )}
-
         {tab === "freshness" && (
           <FreshnessView state={state} onOpenScope={openScope} />
-        )}
-
-        {tab === "record" && (
-          <RecordTrailView state={state} scopeId={openScopeId || state.scopes[0]?.id} onSelectScope={setOpenScopeId} />
-        )}
-
-        {tab === "view-as" && (
-          <ViewAsView state={state} scopeId={openScopeId || state.scopes[0]?.id} onSelectScope={setOpenScopeId} />
-        )}
-
-        {tab === "publications" && (
-          <PublicationsView state={state} scopeId={openScopeId || state.scopes[0]?.id} onSelectScope={setOpenScopeId} />
         )}
 
         {tab === "needs-you" && (
@@ -232,16 +199,8 @@ function App() {
           <SettingsScreen state={state} dispatch={dispatch} onFlash={flash} />
         )}
 
-        {tab === "fleet-changes" && (
-          <FleetChangesView onFlash={flash} />
-        )}
-
         {tab === "judge-usage" && (
           <JudgeUsageView />
-        )}
-
-        {tab === "review" && (
-          <ReviewView />
         )}
 
         {tab === "fleet" && (
@@ -263,35 +222,10 @@ function App() {
           />
         )}
 
-        {tab === "fleet-edit" && (
-          <FleetEditView
-            onDirtyChange={setFleetEditDirty}
-            onFleetSaved={async () => {
-              // Best-effort refresh of the graph state a save just changed —
-              // the existing 5s poll (see the effect above) will also pick
-              // it up, so a failure here is never fatal to the app.
-              try {
-                const data = await STRATA_STORE.fetchFleet();
-                dispatch({ type: "hydrate", data });
-              } catch (err) {
-                console.warn("Strata: could not refresh fleet state after save.", err);
-              }
-            }}
-            onFlash={flash}
-          />
-        )}
       </main>}
 
       {toast && <Toast text={toast.text} key={toast.id} onDone={() => setToast(null)} />}
 
-      <SummaryExpandModal
-        scopeId={expandSummaryId}
-        state={state}
-        dispatch={dispatch}
-        onClose={() => setExpandSummaryId(null)}
-        onOpenDetail={openScope}
-        onFlash={flash}
-      />
     </div>
   );
 }
@@ -328,17 +262,14 @@ function EarlierPages({ tab, onTab }) {
     <span className="shell-menu" ref={ref} onKeyDown={onKeyDown} onBlur={onBlur}>
       <button
         type="button" ref={button} aria-expanded={open} aria-controls="earlier-pages"
-        className={["graph", "history", "scope", "settings", "needs-you", "fleet"].includes(tab) ? undefined : "shell-here"}
+        className={["graph", "history", "settings", "needs-you", "fleet"].includes(tab) ? undefined : "shell-here"}
         onClick={() => setOpen(!open)}
       >
         Earlier pages <span aria-hidden="true">▾</span>
       </button>
       <span className="shell-menu-list" id="earlier-pages" hidden={!open}>
         {page("freshness", "Freshness", () => onTab("freshness"))}
-        {page("fleet-changes", "Fleet changes", () => onTab("fleet-changes"))}
         {page("judge-usage", "Judge usage", () => onTab("judge-usage"))}
-        {page("review", "Held", () => onTab("review"))}
-        {page("fleet-edit", "Edit fleet", () => onTab("fleet-edit"))}
       </span>
     </span>
   );

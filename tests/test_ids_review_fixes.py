@@ -56,9 +56,6 @@ def test_an_owner_is_shown_so_a_scope_called_operator_is_not_the_operator() -> N
     assert owner_label(None) == "the operator"
     assert owner_label("operator") == "scope:operator"
     assert owner_label("g_root") == "g_root"
-    jsx = (Path(safe_paths.__file__).parent / "_ui" / "fleet-changes.jsx").read_text("utf-8")
-    assert 'row.owner_scope_id || "operator"' not in jsx
-    assert "scope:operator" in jsx
 
 
 def test_the_stop_hook_never_crashes_on_an_unsafe_session_id(

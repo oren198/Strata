@@ -396,8 +396,7 @@ def test_console_record_trail_uses_the_no_longer_verbatim_wording() -> None:
     import pathlib
 
     source = (
-        pathlib.Path(__file__).parent.parent / "src" / "strata" / "_ui" / "record-trail.jsx"
+        pathlib.Path(__file__).parent.parent / "src" / "strata" / "_ui" / "scope-record.jsx"
     ).read_text(encoding="utf-8")
-    assert "No longer verbatim in the summary at v" in source
-    assert "condensed away or reworded" in source
+    assert "Shortened or reworded at version" in source
     assert "Condensed away at summary v" not in source

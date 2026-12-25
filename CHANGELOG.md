@@ -12,6 +12,10 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- The Console's "Fleet changes", "Held" and "Edit fleet" menu entries are gone: proposals and held
+  items are in "Needs you", and applied changes and the fleet file are on the Fleet page. A proposal
+  there says who decides it and its warnings. Putting a retirement candidate off takes 1 to 365
+  days (30 offered), the same as the command line.
 - Edit a skill, or write a new one, from the Fleet page or with `strata skills show|edit`: previewed,
   saved with a reason, the old text backed up, and listed in "Applied changes" (migration 0052) (#300).
 - `strata health` and `GET /health`: a daily series of notes, judge use, sessions and removals,
@@ -79,31 +83,31 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   and the record, and "Closed unjudged" in the Console. No judge declined it (#291).
 - `strata knowledge <scope>` and `GET /scopes/{id}/knowledge`: what a scope holds, grouped by
   subject. What has no subject says why, and a line whose source is not recorded never gets a
-  guessed one (#304).
+  guessed one (#288).
 - `strata search <text>` and `GET /search`: matches in what scopes hold, in what they read from
   other scopes, and in notes that are only on record, with their state. Each group gives its newest
   100 results and its full count; `--limit` takes up to 500. The engine's own notices and notes are
-  left out (#304).
+  left out (#288).
 - Replacing a directive takes a reason, which `strata history` shows for the old and the new one:
   `strata operator supersede --reason`, and `reason` in the body of the supersede route. The Console
   asks for it. If the reason cannot be written, the replacement stands and the answer says
-  `reason_kept: false` (#304).
-- `strata binds <id>` and `GET /directives/{id}/binds`: the scopes that receive a directive (#304).
+  `reason_kept: false` (#291).
+- `strata binds <id>` and `GET /directives/{id}/binds`: the scopes that receive a directive (#288).
 - `GET /scopes` and `strata scopes --json` give each scope its counts: own and inherited
   directives, context words, when it last learned something, and how many sessions read it lately
-  (setting `[console] read_window_days`) (#304).
+  (setting `[console] read_window_days`) (#288).
 - `strata perspective <scope> --sizes`: how many words, bytes and estimated tokens an agent reads,
   part by part, with the operator's share. `GET /scopes/{id}/perspective` and the metadata of
   `strata_read_perspective` carry the same numbers; the text an agent reads is unchanged (#136).
 - A click on a scope in the Console opens everything about it beside the graph, in five tabs: what it
   holds, exactly what its agents see, what it publishes, its record, and its details. A directive's
   details show the text as sent beside the text as stored, and light the scopes it binds on the
-  graph. The older Record, View as and Publications pages leave the menu (#304, #288, #210).
+  graph. The older Record, View as and Publications pages leave the menu (#288, #210).
 - A search box in the Console's top bar looks through every scope at once (#288).
 
 ### Fixed
 - `GET /scopes` failed in the Console that `strata start` serves, since scopes got their own word
-  budget earlier in this release (#304).
+  budget earlier in this release.
 - A `fleet.yaml` that isn't valid YAML gives a plain message on the command line instead of a
   Python traceback, and a server notices when a deleted file is put back unchanged (#289).
 - A report of a habit is no longer stored as a one-time departure from an inherited rule. A few

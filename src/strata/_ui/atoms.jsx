@@ -43,18 +43,6 @@ function Icon({ name, size = 16, style = {}, className = "" }) {
   );
 }
 
-function Field({ label, hint, children, style }) {
-  return (
-    <label style={{ display: "flex", flexDirection: "column", gap: 6, ...style }}>
-      <span style={{ fontSize: 12, fontWeight: 500, color: "var(--at-muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-        {label}
-      </span>
-      {children}
-      {hint && <span style={{ fontSize: 12, color: "var(--at-muted)", lineHeight: 1.45 }}>{hint}</span>}
-    </label>
-  );
-}
-
 function IconBtn({ name, label, onClick, danger, style }) {
   const [hover, setHover] = React.useState(false);
   return (
@@ -194,51 +182,5 @@ function Confirm({ open, title, message, confirmLabel = "Delete", danger = true,
   );
 }
 
-Object.assign(window, { Icon, Field, IconBtn, Tag, Toast, Modal, Confirm, TypeSegmented });
-
-// Segmented control: directive | context. Used in memory editors.
-function TypeSegmented({ value, onChange }) {
-  const opts = [
-    { id: "directive", label: "Directive", icon: "shield" },
-    { id: "context",   label: "Context",   icon: "book-open" },
-  ];
-  return (
-    <div style={{
-      display: "inline-flex",
-      background: "var(--at-highlight)",
-      border: "1px solid var(--at-rule-soft)",
-      borderRadius: 8,
-      padding: 2,
-      gap: 2,
-      width: "fit-content",
-    }}>
-      {opts.map((o) => {
-        const active = value === o.id;
-        return (
-          <button
-            key={o.id}
-            onClick={() => onChange(o.id)}
-            style={{
-              display: "inline-flex", alignItems: "center", gap: 6,
-              padding: "6px 12px",
-              borderRadius: 6,
-              background: active ? "var(--at-surface)" : "transparent",
-              color: active ? "var(--at-ink)" : "var(--at-muted)",
-              border: "none",
-              fontSize: 12.5,
-              fontWeight: active ? 600 : 500,
-              cursor: "pointer",
-              boxShadow: active ? "0 1px 2px rgba(0,0,0,0.06)" : "none",
-              transition: "background 120ms, color 120ms",
-            }}
-          >
-            <Icon name={o.icon} size={12} />
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+Object.assign(window, { Icon, IconBtn, Tag, Toast, Modal, Confirm });
 // Re-export now that it's defined.
-window.TypeSegmented = TypeSegmented;

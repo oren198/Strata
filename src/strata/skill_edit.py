@@ -37,7 +37,9 @@ _FILES = ("SKILL.md", "Skill.md")
 
 
 class SkillRefused(ValueError):
-    """A skill that cannot be read or saved. *kind*: ``not_found``, ``stale`` or ``invalid``."""
+    """A skill that cannot be read or saved.
+
+    *kind*: ``not_found``, ``missing``, ``stale`` or ``invalid``."""
 
     def __init__(self, message: str, kind: str = "invalid") -> None:
         super().__init__(message)
@@ -169,7 +171,7 @@ def _meant(name: str, data: bytes | None, is_new: bool) -> None:
     if is_new and data is not None:
         raise SkillRefused(f"There is already a skill named {name}. Edit it instead.")
     if not is_new and data is None:
-        raise SkillRefused(f"There is no skill named {name}. Add it with New skill.")
+        raise SkillRefused(f"There is no skill named {name}. Add it with New skill.", "missing")
 
 
 def _changed(data: bytes | None, new: str) -> None:

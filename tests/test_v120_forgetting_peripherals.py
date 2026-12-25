@@ -598,17 +598,10 @@ def test_post_contribute_body_has_no_ends_or_fulfils() -> None:
 def test_console_renders_the_label_the_notice_and_the_phrase() -> None:
     ui = _ROOT / "src" / "strata" / "_ui"
     scope = (ui / "scope-detail.jsx").read_text(encoding="utf-8")
-    view = (ui / "view-as.jsx").read_text(encoding="utf-8")
-    assert "binds until" in scope
+    view = (ui / "scope-reads.jsx").read_text(encoding="utf-8")
     assert PROMPT_ONLY in scope
-    assert "operator items not counted" in scope
-    assert 'label="Retire"' in scope
-    assert "changed circumstance:" in scope and "r.changed_circumstance" in scope
-    start = scope.index("function ScopeCandidateList")
-    body = scope[start : scope.index("function ", start + 10)]
-    assert "dismiss" not in body.lower()
-    assert "c.retirement.label" in view
-    assert "c.retirement.notice" in view
+    assert "change.retirement.label" in view
+    assert "change.retirement.notice" in view
 
 
 # operator_retire*, operator_publish, operator_supersede*, and an operator
