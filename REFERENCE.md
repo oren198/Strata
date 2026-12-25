@@ -1490,6 +1490,13 @@ Approving a held item writes one `rule_change` metrics row per op it applies, na
 
 **`strata digest [--since YYYY-MM-DD] [--json]`.** One read-only report: a "Needs you: N" line that counts what `strata attention` lists (1.26); rule changes by requester scope and effective level (added / retired / superseded / restored); what waits for you (held items, judge proposals, escalated items); declines; a per-scope health table (last success, failures since, waiting contributions, context against the budget with the over-budget hint, `memory_health` open or closed, the partial-condense streak); large condense drops (every context shrink that was drastic or dropped notes, notice lines re-inserted, notice holds); and the judge token use, daily cap hits and acknowledgement deliveries in the window. The window is `digest_days` (default 7) unless `--since` is given. It writes nothing.
 
+**Needs you in the Console (1.26).** The page reads `GET /attention`. Its buttons send
+`POST /attention/act` with the entry's `fingerprint`, the action, and a reason or a number of days
+where the action needs one. Each does what its command does, as the operator, behind the Console's
+request checks. An action the list no longer offers is answered 409 and nothing is written. The
+actions that judge (a held condensation, a pending structure change) need the judge key in the
+server process.
+
 **What needs you (1.26).** `strata attention [--scope S] [--json]` lists every fault and every decision that waits for you, faults first, then newest first. Each entry says what happened, why it matters and which command settles it. "Nothing needs you." is the usual answer. `GET /attention?scope=` returns the same body as `--json`. Listing only reads, and it never calls the judge. With `--scope`, entries about the whole fleet are left out.
 
 | Kind | What it is |

@@ -87,6 +87,7 @@ def test_faults_and_waiting_entries_are_listed_with_their_words() -> None:
         _item("text_differs", "use_sent_text", group="fault", sent_text="A b.", stored_text="A c."),
         _item("held", "held_approve"),
     ]
+    items[1]["actions"].append({"label": "Read it", "cli": "strata read-it"})
     out = _page(
         """
         const count = () => page.text(".shell-top .ds-needs-you");
@@ -99,7 +100,9 @@ def test_faults_and_waiting_entries_are_listed_with_their_words() -> None:
     )
 
     assert out["order"] == ["text_differs", "held"] and out["diff"] == 1
-    for words in ("Something about held.", "Because.", "strata x"):
+    # a command is shown only for what the page cannot do itself
+    assert "strata x" not in out["text"]
+    for words in ("Something about held.", "Because.", "strata read-it"):
         assert words in out["text"]
 
 

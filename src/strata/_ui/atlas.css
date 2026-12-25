@@ -586,6 +586,13 @@ button.ds-life-name { cursor: pointer; }
   background: var(--bg); color: var(--ink); font: inherit;
 }
 
+.ds-needs-page { max-width: 960px; margin: 0 auto; padding-bottom: var(--sp-4); }
+.ds-needs-entry { padding: var(--sp-3) 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.ds-needs-entry p { margin: 0 0 var(--sp-1); }
+.ds-needs-entry code { margin-right: var(--sp-2); }
+.graph-needs circle { fill: var(--primary); }
+.graph-needs text { fill: var(--onp); font-size: 11px; text-anchor: middle; }
+
 /* ── The shell: top bar and page frame (app.jsx) ────────────────────── */
 
 .shell { display: flex; flex-direction: column; min-height: 100vh; }
