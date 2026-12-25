@@ -1532,6 +1532,15 @@ class RecordStore:
             rows = self._conn.execute(sql, params).fetchall()
         return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
+    def first_contribution_at(self, scope_id: str) -> str | None:
+        """When *scope_id* was sent its oldest contribution, or ``None`` when it has none."""
+        row = self._conn.execute(
+            "SELECT created_at FROM contributions WHERE scope_id = ? "
+            "ORDER BY created_at, rowid LIMIT 1",
+            (scope_id,),
+        ).fetchone()
+        return None if row is None else str(row[0])
+
     def list_accepted_context_contributions(self, *, scope_id: str) -> list[Contribution]:
         """Return *scope_id*'s contributions judged ``accept_as_context``, oldest first.
 

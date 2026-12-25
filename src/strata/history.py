@@ -383,7 +383,7 @@ def scope_starts(record_store: RecordStore, fleet: Any) -> list[dict[str, Any]]:
         if scope.id in added:
             started, source = added[scope.id], "fleet change"
         else:
-            first = record_store.list_contributions(scope_id=scope.id, limit=1)
-            started, source = (first[0].created_at, "first note") if first else (None, None)
+            started = record_store.first_contribution_at(scope.id)
+            source = "first note" if started else None
         out.append({"scope_id": scope.id, "started_at": started, "source": source})
     return out
