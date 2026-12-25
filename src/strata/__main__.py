@@ -6687,6 +6687,9 @@ def cmd_fleet(args: argparse.Namespace) -> int:
             )
         except (EOFError, OSError):
             answer = ""
+        except KeyboardInterrupt:
+            print("\nCancelled; no scope added.", file=sys.stderr)  # on its own line, after ^C
+            return 130
         args.description = answer.strip() or None
 
     return cli_fleet(args)
