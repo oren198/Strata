@@ -149,6 +149,7 @@ for _key in (
 for _key in ("[console] require_token", "[console] accept_network_risk"):
     READ_ONLY[_key] = "edit .strata/config.toml for this one, or pass the flag to strata start"
 READ_ONLY["[console] allowed_hosts"] = "pass --allowed-host to strata start"
+READ_ONLY["[judge] batch_cap"] = "No effect in 1.26: every note is judged on its own."
 _RESTART_AT_START = ("[console] require_token", "[console] accept_network_risk")
 
 

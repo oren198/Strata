@@ -41,7 +41,7 @@ def normalise_key(key: str) -> str:
 def _writable(key: str) -> tuple[str, str, Any]:
     """``(section, name, spec)`` of a key that may be written; raises otherwise."""
     if key in READ_ONLY:
-        raise ConfigWriteError(f"{key} is read-only here: {READ_ONLY[key]}.")
+        raise ConfigWriteError(f"{key} is read-only here: {READ_ONLY[key].rstrip('.')}.")
     if " [scope " in key:
         scope = key.split(" [scope ", 1)[1].rstrip("]")
         raise ConfigWriteError(

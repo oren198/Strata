@@ -143,7 +143,7 @@ def _run(script: str, **more: Any) -> Any:  # noqa: ANN401
         ("dock", "budget", "", "set_setting",
          {"scope_id": "dock", "key": "summary_max_words", "value": None}),
         ("yard", "remove", "", "remove_scope", {"scope_id": "yard"}),
-        (None, "automation", 'await pick("level", "supervised");', "set_automation",
+        (None, "automation", 'await pick("level", "Supervised");', "set_automation",
          {"level": "supervised"}),
     ],
 )  # fmt: skip
@@ -308,7 +308,7 @@ def test_who_decides_shows_the_level_in_force_and_what_each_does() -> None:
         """
     )
 
-    assert out["on"] == ["manual"]
+    assert out["on"] == ["Manual"]
     for sentence in (
         "Nothing is held.",
         "A retire or a supersede is held for you; an addition still applies.",
