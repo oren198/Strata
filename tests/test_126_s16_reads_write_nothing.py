@@ -16,7 +16,9 @@ from fastapi.testclient import TestClient
 from strata.app import create_app
 from strata.console_guard import protect_console
 from strata.migrator import run_migrations
+from strata.record_store import RecordStore
 from strata.settings import get_settings
+from strata.summary_store import SummaryStore
 from tests.test_upgrade_from_1241 import SCOPES, unpack
 
 
@@ -84,12 +86,9 @@ def _paths(root: Path) -> list[str]:
     return paths
 
 
-#: Routes that write on purpose, left as they are:
-#: - a perspective first lapses every end date that is over, as the agent's read would
-#:   (``perspective_view.composed_for_viewer``);
-#: - one record entry seeds the context lines of a store from before 1.25, on first read
-#:   (``note_status.summary_membership``).
-ON_PURPOSE = re.compile(r"/perspective$|/record/c_[0-9a-z]+$")
+#: The one route that writes on purpose: a perspective first lapses every end date that is over,
+#: as the agent's read would (``perspective_view.composed_for_viewer``).
+ON_PURPOSE = re.compile(r"/perspective$")
 
 
 def test_no_read_writes(old: Path) -> None:
@@ -109,3 +108,53 @@ def test_no_read_writes(old: Path) -> None:
                 wrote[path] = changed
             before = after
     assert (wrote, failed) == ({}, [])
+
+
+def _entries(http: TestClient, old: Path) -> dict[str, object]:
+    (db,) = old.glob("*.db")
+    with sqlite3.connect(db) as conn:
+        notes = conn.execute("SELECT scope_id, id FROM contributions ORDER BY id").fetchall()
+    return {n: http.get(f"/scopes/{s}/record/{n}").json() for s, n in notes}
+
+
+def _mirror(old: Path) -> int:
+    (db,) = old.glob("*.db")
+    with sqlite3.connect(db) as conn:
+        return conn.execute("SELECT COUNT(*) FROM context_lines").fetchone()[0]
+
+
+def _stores(old: Path) -> tuple[RecordStore, SummaryStore]:
+    (db,) = old.glob("*.db")
+    record_store, summary_store = RecordStore(str(db)), SummaryStore(str(old / "summaries"))
+    summary_store.attach_snapshots(record_store.snapshot_sink(None))  # as the engine's stores
+    return record_store, summary_store
+
+
+def test_a_record_entry_reads_the_same_with_and_without_the_mirror(old: Path) -> None:
+    app = protect_console(create_app())
+    with TestClient(app, base_url="http://127.0.0.1:8000") as http:
+        without = _entries(http, old)
+        assert _mirror(old) == 0
+        record_store, summary_store = _stores(old)
+        for scope_id in SCOPES:
+            summary = summary_store.read(scope_id)
+            if summary is not None:
+                record_store.sync_context_lines(scope_id, summary.version, summary.context)
+        record_store.close()
+        assert _mirror(old) > 0
+        assert _entries(http, old) == without
+    assert any(entry.get("in_summary") for entry in without.values())
+
+
+def test_the_next_summary_write_still_builds_the_mirror(old: Path) -> None:
+    with TestClient(protect_console(create_app()), base_url="http://127.0.0.1:8000") as http:
+        _entries(http, old)
+    record_store, summary_store = _stores(old)
+    scope_id = next(s for s in SCOPES if (summary_store.read(s) or None) is not None)
+
+    summary = summary_store.read(scope_id)
+    written = summary_store.write(scope_id, summary.model_copy(update={"context": "A new line."}))
+
+    lines = record_store.context_lines_at(scope_id, written.version)
+    assert [line.text for line in lines] == ["A new line."]
+    record_store.close()

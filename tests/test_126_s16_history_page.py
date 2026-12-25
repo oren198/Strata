@@ -35,7 +35,7 @@ def test_a_judge_that_did_not_answer_is_said_in_plain_words(shop: Shop) -> None:
         await row("at noon.");
         return { why, panel: panel() };"""
     )
-    assert "The judge didn't answer in time; the note waits to be judged again." in out["why"]
+    assert "The judge didn't answer in time, so there is no decision." in out["why"]
     assert "APITimeoutError" not in out["why"]
     assert "APITimeoutError" in out["panel"]
 

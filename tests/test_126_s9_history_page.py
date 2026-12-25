@@ -145,7 +145,8 @@ ROWS = {
     "at midday.": ("Counter", "Closed unjudged", "Context",
                    "Closed before the judge looked at it, by an agent of Counter" "Said twice."),
     "at noon.": ("Counter", "Judge failed", "Context",
-                 "The judge failed on it, so there is no verdict" "APITimeoutError"),
+                 "The judge failed on it, so there is no verdict"
+                 "The judge didn't answer in time, so there is no decision."),
     "Paint the counter gold.": ("Counter", "Declined", "Context",
                                 "Declined by the scope's judge" "Nobody asked for gold."),
     # each `removed_by` of a directive
@@ -446,8 +447,8 @@ def test_the_life_of_a_scope_month_by_month(shop: Shop) -> None:
             moments: month.querySelectorAll("li").map((li) => li.textContent) })) };"""
     )
     assert "It started on Mar 1, 2026, with its first note." in out["bars"]
-    assert "cakes: Replaced, Apr 1, 2026" in out["bars"]
-    assert "cakes: Since Apr 1, 2026" in out["bars"]
+    assert "cakes · Wrap cakes in foil.: Replaced, Apr 1, 2026" in out["bars"]
+    assert "cakes · Wrap cakes in paper.: Since Apr 1, 2026" in out["bars"]
     assert f"Hand out paper bags only.: {GAP}, Nov 3, 2026" in out["bars"]
     names = [re.match(r"\w+ 2026", month["name"])[0] for month in out["months"]]
     assert names == [
