@@ -12,6 +12,10 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   `fleet.yaml`, or `strata fleet set <scope> summary_max_words <words>` as the operator. Above 5000
   words it is saved with a warning; a value that is not accepted is ignored with a warning and a
   `strata doctor` check (#306).
+- A past-tense report that a rule was followed is no longer held for its wording alone when the
+  judge says it follows the rule (setting `[judge] follow_report_admit`, `0` to turn it off).
+  Reports in the present tense, restoring a retired rule and the conflicts listed after a structure
+  change are unchanged (#284, #310).
 - One list of everything that needs you: `strata attention` and `GET /attention`, with a count in
   the digest. Each entry says what happened, why it matters and which command settles it, and
   "Nothing needs you." is the usual answer. Settings: `[alerts] undelivered_notice_hours`,

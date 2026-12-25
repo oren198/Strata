@@ -192,6 +192,9 @@ FIRST_QUOTE_CHECKS = register(SettingSpec("first_quote_checks", "judge", 1, "int
 
 #: Offer ``duplicate_of`` and ask once more when it names a note not in memory (#279). 0 is off.
 DUPLICATE_REASK = register(SettingSpec("duplicate_reask", "judge", 1, "int", minimum=0))
+
+#: A past-tense polarity flip the judge reads as following the rule is not held (#284). 0 is off.
+FOLLOW_REPORT_ADMIT = register(SettingSpec("follow_report_admit", "judge", 1, "int", minimum=0))
 #: The share of an operator rule's content words at which an uncited note is a near copy of it.
 NEAR_COPY_THRESHOLD = register(
     SettingSpec("near_copy_threshold", "judge", 0.8, "float", minimum=0.1, maximum=1.0)

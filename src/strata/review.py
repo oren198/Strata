@@ -531,6 +531,7 @@ def _approve_judgment(
         ScopeManagerJudgment,
         _apply_amendment,
         _first_inherited_conflict,
+        _follows_sets_aside,
         _inherited_directive_texts,
         append_member_line,
         inherited_word_list_hit,
@@ -598,8 +599,12 @@ def _approve_judgment(
                 inputs.ancestor_directives, inputs.operator_memory
             )
             for op in admits:
-                hit = _first_inherited_conflict(op.content or contribution.content, inherited)
-                if hit is not None:
+                text = op.content or contribution.content
+                hit = _first_inherited_conflict(text, inherited)
+                # a hit the judge's `follows` answer set aside when the item was judged (#284)
+                if hit is not None and not _follows_sets_aside(
+                    text, inherited, payload.directive_relation
+                ):
                     directive_id, origin, _reason = hit
                     raise ReviewRefusal(
                         f"it now contradicts the inherited directive {directive_id} ({origin}); "
