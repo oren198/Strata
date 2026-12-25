@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from test_126_settings_engine import _rows, project  # noqa: F401
-from test_console_graph_shell import _harbour, _node
+from tests.test_126_settings_engine import _rows, project  # noqa: F401
+from tests.test_console_graph_shell import _harbour, _node
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
@@ -25,11 +25,13 @@ const answer = async (path, options) => {
     posted.push(body);
     if (body.value === "0") return { status: 400, body: { detail: "the engine would not use it" } };
     const row = world.settings.find((r) => r.key === body.key);
-    Object.assign(row, { value: body.value || row.default, source: "file", changed: true, can_copy: false });
+    const value = body.value || row.default;
+    Object.assign(row, { value, source: "file", changed: true, can_copy: false });
     return { status: 200, body: { setting: row, restart: row.restart } };
   }
   if (path === "/settings") {
-    return { status: 200, body: { config_path: "/p/.strata/config.toml", settings: world.settings } };
+    const config_path = "/p/.strata/config.toml";
+    return { status: 200, body: { config_path, settings: world.settings } };
   }
   return { status: 404, body: { detail: "not in this test" } };
 };
@@ -115,7 +117,7 @@ def test_copy_into_file_and_find(rows: list[dict[str, Any]]) -> None:
         """
         await page.click(row("memory.publication_max_words").querySelector("button"));
         await page.until(() => posted.length === 1, "the copy");
-        await page.set(page.one("input[type=\\"search\\"]"), "publishes");
+        await page.set(page.one('.ds-settings input[type="search"]'), "publishes");
         return { posted, shown: page.all("[data-key]").length };
         """,
     )
