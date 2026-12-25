@@ -319,7 +319,7 @@ resolves the skill, generates a session ID and starts the harness already bound
 | `strata: command not found` | `pipx install strata-mem` didn't complete, or your shell hasn't picked up the new PATH entry — open a new shell, or run `pipx ensurepath`. |
 | The agent never mentions Strata / has no Strata tools | The harness didn't load the wiring: in Claude Code run `/mcp` and look for `strata`; in Codex run `codex mcp list`. Re-run `strata register` from the project root and restart the harness. |
 | Codex: the turn-end reminder never appears | The hook is not trusted yet — start `codex` (not `codex exec`) and choose **Trust all and continue** at "Hooks need review". |
-| `claude` exits immediately with a binding error | With one scope in the fleet an unset `STRATA_AGENT_SCOPE` auto-binds; this only fires once the fleet has 2+ scopes and none is chosen, or the scope/skill isn't in `.strata/fleet.yaml`. The error names which. |
+| Every Strata tool answers that the session is not bound | With one scope in the fleet an unset `STRATA_AGENT_SCOPE` auto-binds; this only happens once the fleet has 2+ scopes and none is chosen, or the scope/skill isn't in `.strata/fleet.yaml`. The error names which. Tell the agent which scope to act as, and it binds with `strata_bind`. |
 | A contribution comes back with `scope_manager_failure` / unjudged | Your judge API key is missing or invalid. Check step 4. |
 | Want to start over with a fresh DB | `rm -f .strata/strata.db && rm -rf .strata/summaries/` — the next session re-creates them. |
 
@@ -455,8 +455,10 @@ The MCP server starts with `strata-mcp` (on your PATH from pipx). It reads
 `.strata/config.toml` automatically — no `STRATA_DB_PATH` or `STRATA_FLEET_CONFIG`
 env vars needed, and it applies pending migrations itself on first use — there
 is nothing separate to start. If binding is ambiguous (2+ scopes and none
-chosen) or wrong (scope unknown, skill not permitted), the server exits
-immediately with an actionable message.
+chosen) or wrong (scope unknown, skill not permitted), the server still
+starts, but every memory tool returns an error that names the problem and the
+scopes to choose from, until the session is bound with `strata_bind` or the
+server is restarted with the right values.
 If another process holds the store for longer than
 `STRATA_MIGRATION_LOCK_TIMEOUT_S` (usually one upgrading it), the server
 stays up without memory, and every memory tool answers with one line saying
