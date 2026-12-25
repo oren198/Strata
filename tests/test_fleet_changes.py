@@ -241,7 +241,10 @@ def test_change_owned_above_stays_pending_until_an_ancestor_approves(tmp_path: P
     assert act.proposer_position == "g_a1"
     assert act.approver_position == "g_a"
     assert act.owner_scope_id == "g_a"
-    assert act.before_topology == act.after_topology
+    # only the description differs: the act records it on the scope it is on (S12b)
+    described = {**act.after_topology["g_a1"], "description": None}
+    assert act.before_topology == {**act.after_topology, "g_a1": described}
+    assert act.after_topology["g_a1"]["description"] == "what A1 is for"
     assert act.before_topology["g_a1"]["parent"] == "g_a"
 
 
