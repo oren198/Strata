@@ -1573,13 +1573,14 @@ def cmd_skills(args: argparse.Namespace) -> int:
             except (OSError, UnicodeDecodeError) as exc:
                 print(f"{args.from_file} could not be read as text: {exc}", file=sys.stderr)
                 return 1
-            seen = se.preview(fleet, stores.record_store, args.name, text=text)
+            seen = se.preview(fleet, stores.record_store, args.name, is_new=args.new, text=text)
             result = se.save(
                 fleet,
                 stores.record_store,
                 args.name,
                 reason=args.reason,
                 base_hash=seen["base_hash"],
+                is_new=args.new,
                 text=text,
             )
         except se.SkillRefused as exc:
@@ -7452,9 +7453,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_skills_show.add_argument("name")
     p_skills_show.set_defaults(func=cmd_skills)
     p_skills_edit = skills_sub.add_parser(
-        "edit", help="Replace a skill file, or make a new skill. The old text is backed up."
+        "edit", help="Replace a skill file, or make one with --new. The old text is backed up."
     )
     p_skills_edit.add_argument("name")
+    p_skills_edit.add_argument("--new", action="store_true", help="Make a new skill.")
     p_skills_edit.add_argument("--from-file", required=True, help="The whole new SKILL.md.")
     p_skills_edit.add_argument("--reason", required=True, help="Why; it is recorded.")
     p_skills_edit.set_defaults(func=cmd_skills)

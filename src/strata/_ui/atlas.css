@@ -603,6 +603,14 @@ button.ds-life-name { cursor: pointer; }
 .ds-held-columns .ds-pre { flex: 0 1 auto; min-height: 0; max-height: none; }
 .ds-held-notes { max-height: 18vh; overflow: auto; }
 .ds-skill-text { display: block; width: 100%; min-height: 40vh; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: 13px/1.5 var(--font-mono); resize: vertical; }
+.ds-skill-view { width: min(900px, 94vw); max-height: 92vh; }
+/* the reason and the buttons stay in sight: only the two texts scroll */
+.ds-skill-view > form { display: flex; flex-direction: column; max-height: calc(92vh - 42px); }
+.ds-skill-view > form > * { flex: none; }
+.ds-skill-view h3 { margin: var(--sp-2) 0 var(--sp-1); font-size: 14px; }
+.ds-skill-view .ds-held-columns { flex: 0 1 auto; min-height: 140px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: var(--sp-3); }
+.ds-skill-view .ds-link { align-self: flex-start; }
+@media (max-width: 640px) { .ds-skill-view .ds-held-columns { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
 .ds-line-changed { background: var(--rule); font-weight: 600; }
 .ds-scope-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .ds-scope-row p { margin: 0; }

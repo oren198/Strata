@@ -2272,8 +2272,9 @@ See [`LICENSE`](https://github.com/oren198/Strata/blob/main/LICENSE).
 ### Skills (`strata skills`)
 
 `strata skills show <name>` prints `.claude/skills/<name>/SKILL.md`. `strata skills edit <name>
---from-file F --reason R` replaces it, or makes a new skill (lower-case letters, digits and
-hyphens). The Fleet page does the same, with a before and after. Both are the operator's only.
+--from-file F --reason R` replaces it; with `--new` it makes a new skill (lower-case letters,
+digits and hyphens). Neither does the other's job, and a save that changes nothing is refused.
+The Fleet page does the same, with a before and after. Both are the operator's only.
 
 The old text is first copied to `.strata/backups/skills/<name>/`; with no backup nothing is
 saved. A file that changed since the preview is refused, as are one over 200 KB, one whose header

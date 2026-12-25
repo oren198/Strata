@@ -104,7 +104,7 @@ def _entry(key: str, value: str) -> str:
 
 def _composed(name: str, old: str, description: str, body: str) -> str:
     """*old* with the description and body replaced; every other header line stays as it is."""
-    header, _ = _split(old)
+    header, old_body = _split(old)
     if old and _header_state(old) == "broken":
         raise SkillRefused("The header can't be read. Edit the whole file instead.")
     said = " ".join(description.split())
@@ -113,17 +113,18 @@ def _composed(name: str, old: str, description: str, body: str) -> str:
             return body
         named = "" if old else _entry("name", name)
         return f"---\n{named}{_entry('description', said)}---\n{body}"
-    if said != _frontmatter_description(old):
-        lines = header.splitlines(keepends=True)
-        start = next((i for i, x in enumerate(lines) if x.startswith("description:")), None)
-        if start is None:
-            lines.append(_entry("description", said))
-        else:
-            end = start + 1
-            while end < len(lines) and (lines[end][:1] in (" ", "\t") or not lines[end].strip()):
-                end += 1
-            lines[start:end] = [_entry("description", said)]
-        header = "".join(lines)
+    if said == _frontmatter_description(old):
+        return old[: len(old) - len(old_body)] + body  # the header stays byte for byte
+    lines = header.splitlines(keepends=True)
+    start = next((i for i, x in enumerate(lines) if x.startswith("description:")), None)
+    if start is None:
+        lines.append(_entry("description", said))
+    else:
+        end = start + 1
+        while end < len(lines) and (lines[end][:1] in (" ", "\t") or not lines[end].strip()):
+            end += 1
+        lines[start:end] = [_entry("description", said)]
+    header = "".join(lines)
     return f"---\n{header}---\n{body}"
 
 
@@ -161,6 +162,19 @@ def _new_text(
     if _header_state(text) == "broken":
         raise SkillRefused("The header between the --- lines can't be read, so nothing is saved.")
     return text
+
+
+def _meant(name: str, data: bytes | None, is_new: bool) -> None:
+    """Refused when the caller's "new" or "edit" is not what is on disk."""
+    if is_new and data is not None:
+        raise SkillRefused(f"There is already a skill named {name}. Edit it instead.")
+    if not is_new and data is None:
+        raise SkillRefused(f"There is no skill named {name}. Add it with New skill.")
+
+
+def _changed(data: bytes | None, new: str) -> None:
+    if data is not None and data == new.encode("utf-8"):
+        raise SkillRefused("Nothing has changed, so nothing is saved.")
 
 
 def shipped(name: str) -> bool:
@@ -219,15 +233,25 @@ def _recent(fleet: FleetConfig, record_store: RecordStore, name: str) -> dict[st
     return {names.get(scope, scope): count for scope, count in rows}
 
 
-def _marked(before: str, after: str) -> tuple[list[list[Any]], list[list[Any]]]:
-    """Each side's lines as ``[text, changed]``."""
+#: Unchanged lines shown around each changed one.
+_CONTEXT = 3
+
+
+def _marked(before: str, after: str) -> tuple[list[list[Any]], list[list[Any]], dict[str, list]]:
+    """Each side's lines as ``[text, changed]``, and the line numbers to show around the changes."""
     old, new = before.splitlines(), after.splitlines()
-    sides = [[[line, True] for line in old], [[line, True] for line in new]]
-    for block in difflib.SequenceMatcher(a=old, b=new, autojunk=False).get_matching_blocks():
-        for offset in range(block.size):
-            sides[0][block.a + offset][1] = False
-            sides[1][block.b + offset][1] = False
-    return sides[0], sides[1]
+    sides = [[[line, False] for line in old], [[line, False] for line in new]]
+    near: list[set[int]] = [set(), set()]
+    for tag, *spans in difflib.SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        for side in (0, 1):
+            start, end = spans[2 * side], spans[2 * side + 1]
+            for i in range(start, end):
+                sides[side][i][1] = True
+            around = range(max(0, start - _CONTEXT), min(len(sides[side]), end + _CONTEXT))
+            near[side].update(around)
+    return sides[0], sides[1], {"before": sorted(near[0]), "after": sorted(near[1])}
 
 
 def preview(
@@ -235,16 +259,19 @@ def preview(
     record_store: RecordStore,
     name: str,
     *,
+    is_new: bool,
     text: str | None = None,
     description: str | None = None,
     body: str | None = None,
 ) -> dict[str, Any]:
     """What a save would write and who gets it. Writes nothing."""
     _, data = _current(fleet, name)
+    _meant(name, data, is_new)
     old = "" if data is None else data.decode("utf-8")
     new = _new_text(name, old, text, description, body)
+    _changed(data, new)
     who = _who(fleet, name)
-    before, after = _marked(old, new)
+    before, after, near = _marked(old, new)
     notes = []
     if data is None and who["any_skill"]:
         names = ", ".join(who["any_skill"])
@@ -262,6 +289,7 @@ def preview(
         "base_hash": "" if data is None else text_hash(data),
         "before": before,
         "after": after,
+        "near": near,
         "who": who,
         "recent": _recent(fleet, record_store, name),
         "notes": notes,
@@ -311,6 +339,7 @@ def save(
     *,
     reason: str,
     base_hash: str,
+    is_new: bool,
     text: str | None = None,
     description: str | None = None,
     body: str | None = None,
@@ -331,12 +360,15 @@ def save(
     with _fleet_yaml_lock(lock):
         path, data = _current(fleet, name)
         current = "" if data is None else text_hash(data)
+        _meant(name, data, is_new)
         if current != base_hash:
             raise SkillRefused(
                 "The file changed since the preview. Preview again; nothing is saved.", "stale"
             )
         old = "" if data is None else data.decode("utf-8")
-        new = _new_text(name, old, text, description, body).encode("utf-8")
+        written = _new_text(name, old, text, description, body)
+        _changed(data, written)
+        new = written.encode("utf-8")
         backup = None if data is None else _back_up(fleet, name, data)
         _write(path, new)
     recorded = True

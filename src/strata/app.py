@@ -335,6 +335,7 @@ class SkillText(BaseModel):
     """The body of ``POST /skills/diff``: the whole file, or its description and body."""
 
     name: str
+    is_new: bool
     text: str | None = None
     description: str | None = None
     body: str | None = None
@@ -5960,6 +5961,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 fleet,
                 record_store,
                 body.name,
+                is_new=body.is_new,
                 text=body.text,
                 description=body.description,
                 body=body.body,
@@ -5984,6 +5986,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 body.name,
                 reason=body.reason,
                 base_hash=body.base_hash,
+                is_new=body.is_new,
                 text=body.text,
                 description=body.description,
                 body=body.body,
