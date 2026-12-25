@@ -9556,6 +9556,64 @@ def _first_inherited_conflict(
     return None
 
 
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+#: "need", "proceed", "exceed": present tense, though they end like a past one
+_EED_WORD_RE = re.compile(r"\b\w*eeds?\b", re.IGNORECASE)
+
+
+#: words with which a note permits something now; its "-ed" words are then no report ("can be
+#: done by crew who aren't clipped in")
+_PRESENT_PERMISSION_RE = re.compile(
+    r"\b(?:may|can|could|might|should|shall|must|will|would|is|are|except|unless|normally|"
+    r"usually)\b|\b(?:is|are|do|does|ca|wo|should|must|need)n['’]t\b",
+    re.IGNORECASE,
+)
+
+
+def _past_report_flip(
+    text: str, inherited: Sequence[tuple[str, str, str]]
+) -> frozenset[str] | None:
+    """#284, #310: the ids of the rules :func:`inherited_conflict` says *text* reverses, when every
+    conflict is a polarity flip in past-tense sentences; else ``None``. Only such a hit may be set
+    aside, and only by a ``follows`` answer. Stated limit: a report in the present tense, or in a
+    note that permits something now, stays held."""
+    if _PRESENT_PERMISSION_RE.search(text):
+        return None
+    context_words = inherited_context_words([d[2] for d in inherited])
+    sentences = [s for s in _SENTENCE_RE.split(text) if s.strip()]
+    flipped: set[str] = set()
+    for rule_id, _origin, rule in inherited:
+        reason = inherited_conflict(text, rule, context_words)
+        if reason is None:
+            continue
+        tripping = [s for s in sentences if inherited_conflict(s, rule, context_words)]
+        if reason != "polarity flip" or not tripping:
+            return None
+        if not all(_has_past_tense(_EED_WORD_RE.sub(" ", s)) for s in tripping):
+            return None
+        flipped.add(rule_id)
+    return frozenset(flipped) or None
+
+
+def _follows_sets_aside(
+    text: str, inherited: Sequence[tuple[str, str, str]], outcome: Mapping[str, Any] | None
+) -> bool:
+    """Whether the relation answer *outcome* sets aside the word comparison's hit on *text*: a
+    past-tense polarity flip on the one rule the judge says the note follows."""
+    return bool(
+        outcome
+        and outcome.get("verdict") == "admit"
+        and outcome.get("relation") == "follows"
+        and _past_report_flip(text, inherited) == {outcome.get("inherited_id")}
+    )
+
+
+#: what the operator is shown for a hit the relation answer set aside
+_FOLLOW_REPORT_FLAG = "polarity flip in a report the judge reads as following the rule"
+
+
 _LEADING_CONDITION_RE = re.compile(
     r"\A\s*(?:on|when|whenever|if|during|while|after)\b[^,]*,\s*", re.IGNORECASE
 )
@@ -13036,8 +13094,8 @@ class ScopeManager:
                 )
         return judgment.model_copy(update={"metric_events": events}) if events else judgment
 
-    @staticmethod
     def _hold_inherited_conflicts(
+        self,
         judgment: ScopeManagerJudgment,
         *,
         scope: Scope,
@@ -13059,6 +13117,7 @@ class ScopeManager:
         toward the rule. Contributions from any other position are the
         position gate's.
         """
+        follow = memory_settings.read(self.config_path, memory_settings.FOLLOW_REPORT_ADMIT)
         if judgment.decision == "decline" or mode != "ordinary":
             return judgment
         if new_contribution.contributor.scope_id != scope.id:
@@ -13074,6 +13133,9 @@ class ScopeManager:
                     break
         if hit is None:
             return judgment
+        followed = self._followed_report(judgment, new_contribution, inherited) if follow else None
+        if followed is not None:
+            return followed
         directive_id, origin, reason = hit
         note = _inherited_hold_note(directive_id, origin)
         return judgment.model_copy(
@@ -13092,6 +13154,48 @@ class ScopeManager:
                         "origin": origin,
                         "reason": reason,
                     }
+                ],
+            }
+        )
+
+    def _followed_report(
+        self,
+        judgment: ScopeManagerJudgment,
+        contribution: Contribution,
+        inherited: Sequence[tuple[str, str, str]],
+    ) -> ScopeManagerJudgment | None:
+        """#284, #310: *judgment* admitted with its relation answer, when every hit of the word
+        comparison is a past-tense polarity flip and the judge says the note follows that rule;
+        ``None`` keeps the hold. The call is made only for such a note."""
+        texts = [
+            op.content or contribution.content
+            for op in judgment.directive_ops
+            if op.op in _ADMITTING_OPS
+        ]
+        hit = [t for t in texts if _first_inherited_conflict(t, inherited) is not None]
+        if not all(_past_report_flip(t, inherited) for t in hit):
+            return None
+        outcomes = {
+            t: self._classify_directive_relation(
+                contribution=contribution,
+                text=t,
+                covered=inherited_for_context(t, inherited),
+                context_words=inherited_context_words([d[2] for d in inherited]),
+            )
+            for t in texts
+        }
+        if any(o["verdict"] != "admit" for o in outcomes.values()) or not all(
+            _follows_sets_aside(t, inherited, outcomes[t]) for t in hit
+        ):
+            return None
+        outcome = outcomes[hit[0]]
+        outcome = {**outcome, "list_hit": outcome.get("list_hit") or _FOLLOW_REPORT_FLAG}
+        return judgment.model_copy(
+            update={
+                "directive_relation": outcome,
+                "protocol_notes": [
+                    *judgment.protocol_notes,
+                    f"directive relation: admit, follows; {_FOLLOW_REPORT_FLAG}",
                 ],
             }
         )
@@ -15615,10 +15719,7 @@ class ScopeManager:
         if relay_origin_scope_id is not None:
             keep = existing_label or relay_label
             if kind == "directive":
-                refusal = self._directive_item_refusal(body, inherited)
-                if refusal is not None:
-                    return PublicationExceptionCheck("refuse", content, note=refusal)
-                refusal, classified = self._classified_item_refusal(body, inherited)
+                refusal, classified = self._rule_item_check(body, inherited)
                 if refusal is not None:
                     return PublicationExceptionCheck(
                         "refuse",
@@ -15658,10 +15759,7 @@ class ScopeManager:
             )
 
         if kind == "directive":
-            refusal = self._directive_item_refusal(body, inherited)
-            classified = None
-            if refusal is None:
-                refusal, classified = self._classified_item_refusal(body, inherited)
+            refusal, classified = self._rule_item_check(body, inherited)
             return PublicationExceptionCheck(
                 "accept" if refusal is None else "refuse",
                 body if refusal is None else content,
@@ -15706,6 +15804,22 @@ class ScopeManager:
         if hit is not None:
             return _publication_refusal_note(hit[0], hit[1])
         return None
+
+    def _rule_item_check(
+        self, body: str, inherited: Sequence[tuple[str, str, str]]
+    ) -> tuple[str | None, dict | None]:
+        """A published DIRECTIVE item: the word comparison, then the relation call. A past-tense
+        polarity flip the judge reads as following the rule publishes (#284, #310)."""
+        refusal = self._directive_item_refusal(body, inherited)
+        if refusal is None:
+            return self._classified_item_refusal(body, inherited)
+        if memory_settings.read(
+            self.config_path, memory_settings.FOLLOW_REPORT_ADMIT
+        ) and _past_report_flip(body, inherited):
+            second, classified = self._classified_item_refusal(body, inherited)
+            if second is None and _follows_sets_aside(body, inherited, classified):
+                return None, {**classified, "list_hit": _FOLLOW_REPORT_FLAG}
+        return refusal, None
 
     def _classified_item_refusal(
         self, body: str, inherited: Sequence[tuple[str, str, str]]
