@@ -144,7 +144,7 @@ def test_a_scope_value_wins_and_says_so(tmp_path: Path) -> None:
     assert scope_setting(fleet.get_scope("g_y"), KEY, 500) == (500, "fleet")
 
 
-@pytest.mark.parametrize("value", [1, 5000])
+@pytest.mark.parametrize("value", [1, 5000, 6000, 100000])
 def test_the_limits_themselves_are_accepted(tmp_path: Path, value: int) -> None:
     from strata.scope_settings import scope_setting
 
@@ -158,7 +158,6 @@ def test_the_limits_themselves_are_accepted(tmp_path: Path, value: int) -> None:
     [
         {"settings": {KEY: 0}},
         {"settings": {KEY: -5}},
-        {"settings": {KEY: 5001}},
         {"settings": {KEY: "900"}},
         {"settings": {KEY: 9.5}},
         {"settings": {KEY: True}},
@@ -315,7 +314,7 @@ def test_only_the_operator_applies_it(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("value", "key"),
-    [(0, KEY), (5001, KEY), ("900", KEY), (True, KEY), (900, "nope"), (None, "nope")],
+    [(0, KEY), (-1, KEY), ("900", KEY), (True, KEY), (900, "nope"), (None, "nope")],
 )
 def test_a_bad_value_is_refused_at_write(value: object, key: str) -> None:
     with pytest.raises(FleetChangeError) as err:
@@ -357,7 +356,7 @@ def test_cli_set_show_and_unset(tmp_path: Path, capsys: pytest.CaptureFixture) -
     assert "settings" not in _raw_x(fleet)
 
 
-@pytest.mark.parametrize("argv", [["abc"], ["5001"], [], ["900", "--unset"]])
+@pytest.mark.parametrize("argv", [["abc"], ["0"], [], ["900", "--unset"]])
 def test_cli_refuses(tmp_path: Path, argv: list[str]) -> None:
     fleet, _ = _world(tmp_path)
 
@@ -393,6 +392,13 @@ def test_doctor_fails_the_check_without_failing_the_run(
     assert any("Scope settings (g_x)" in line for line in out.splitlines())
     assert bad == clean
 
+    fleet_path.write_text(yaml.safe_dump(_fleet_doc({"settings": {KEY: 6000}})), encoding="utf-8")
+    assert cmd_doctor(argparse.Namespace()) == clean
+    out = "".join(capsys.readouterr())
+    assert any(
+        "Scope settings (g_x)" in line and "(8192 tokens)" in line for line in out.splitlines()
+    )
+
 
 def test_the_api_gives_each_scope_its_value_and_source(tmp_path: Path) -> None:
     fleet = _write(tmp_path, {"settings": {KEY: 1200}})
@@ -410,34 +416,61 @@ def test_the_api_gives_each_scope_its_value_and_source(tmp_path: Path) -> None:
     assert scopes["g_y"]["effective_settings"][KEY]["source"] == "default"
 
 
-# -- above the per-scope maximum ----------------------------------------------
+# -- a large budget is saved, with one warning ----------------------------------
 
 
-@pytest.fixture()
-def fleet_wide_8000(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setenv(ENV, "8000")
-    get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()
+def _warning(n: int) -> str:
+    return (
+        f"every session in this scope reads up to {n} words each time it starts, and a "
+        "condensed memory above about 5000 words may not fit the judge's answer limit "
+        "(8192 tokens), so condensing can fail."
+    )
 
 
-def test_the_refusal_above_the_maximum_names_both_limits(fleet_wide_8000: None) -> None:
-    with pytest.raises(FleetChangeError) as err:
-        _set(6000)
+def test_6000_is_saved_and_warned_once(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    fleet, _ = _world(tmp_path)
 
-    assert "per-scope maximum of 5000" in err.value.message
-    assert "the fleet-wide value (8000) is not limited" in err.value.message
+    assert _cli(tmp_path, "set", "g_x", KEY, "6000") == 0
+
+    assert capsys.readouterr().out.count(_warning(6000)) == 1
+    assert _raw_x(fleet)["settings"] == {KEY: 6000}
 
 
-def test_the_warning_above_the_maximum_names_both_limits(
-    tmp_path: Path, fleet_wide_8000: None
+def test_5000_is_saved_silently(
+    tmp_path: Path, capsys: pytest.CaptureFixture, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from strata.scope_settings import problems, scope_setting
+    from strata.scope_settings import cautions
 
-    fleet = _load(tmp_path, 6000)
+    fleet, _ = _world(tmp_path)
 
-    assert scope_setting(fleet.get_scope("g_x"), KEY, 8000) == (8000, "fleet")
-    assert "the fleet-wide value (8000) is not limited" in problems(fleet.get_scope("g_x"))[0]
+    assert _cli(tmp_path, "set", "g_x", KEY, "5000") == 0
+
+    assert "words each time" not in capsys.readouterr().out
+    assert cautions(FleetConfig.load(fleet._path).get_scope("g_x")) == []  # noqa: SLF001
+    assert _raw_x(fleet)["settings"] == {KEY: 5000}
+
+
+def test_0_is_refused(tmp_path: Path) -> None:
+    fleet, _ = _world(tmp_path)
+
+    assert _cli(tmp_path, "set", "g_x", KEY, "0") != 0
+    assert "settings" not in _raw_x(fleet)
+
+
+def test_loading_a_large_budget_warns_the_same_and_uses_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from strata.scope_settings import cautions, problems, scope_setting
+
+    monkeypatch.setattr("strata.scope_settings._warned", set())
+    scope = _load(tmp_path, 6000).get_scope("g_x")
+
+    with caplog.at_level(logging.WARNING):
+        assert scope_setting(scope, KEY, 500) == (6000, "scope")
+
+    assert problems(scope) == []
+    assert cautions(scope) == [f"scope g_x: {_warning(6000)}"]
+    assert [r.getMessage() for r in caplog.records] == [f"fleet.yaml: scope g_x: {_warning(6000)}"]
 
 
 # -- value and source, in three places ----------------------------------------
