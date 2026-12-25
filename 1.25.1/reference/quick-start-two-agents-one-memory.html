@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Quick start: two agents, one memory &#8212; Strata 1.25.1</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=9743cee2"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'reference/quick-start-two-agents-one-memory';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.25.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="What the demo shows" href="what-the-demo-shows.html" />
+    <link rel="prev" title="Install and run" href="install-and-run.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.25.1" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.25.1</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="core-concepts.html">Core concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-and-run.html">Install and run</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Quick start: two agents, one memory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="what-the-demo-shows.html">What the demo shows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="out-of-the-mvp.html">Out of the MVP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adding-strata-to-an-existing-project.html">Adding Strata to an existing project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="more-commands.html">More commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="console.html">Console</a></li>
+<li class="toctree-l1"><a class="reference internal" href="human-review.html">Human review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="forgetting.html">Forgetting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="the-pending-list-1240.html">The pending list (1.24.0)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="project-layout.html">Project layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running-strata-in-claude-code.html">Running Strata in Claude Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developing.html">Developing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git-workflow.html">Git workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture-decisions.html">Architecture decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Strata reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Quick start: two agents, one memory</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="quick-start-two-agents-one-memory">
+<h1>Quick start: two agents, one memory<a class="headerlink" href="#quick-start-two-agents-one-memory" title="Link to this heading">#</a></h1>
+<p>The first run this release is built around: <strong>two terminals on one machine, a
+Claude Code session and a Codex session bound to the same scope.</strong> One session
+learns something and writes it back; the judge admits or declines it, with a
+reason you can read; the other session acts on it next time. You can see what
+the fleet believes, where each belief came from, and what was kept out.</p>
+<p>The engine is embedded — the MCP server applies migrations and opens storage
+itself on first use, so nothing needs to run in the background. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code>
+exists for one reason, the <strong>Console</strong> (step 7); agents never depend on it.</p>
+<section id="prerequisites">
+<span id="1-prerequisites"></span><h2>1. Prerequisites<a class="headerlink" href="#prerequisites" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><strong>Python 3.11 or newer</strong> (<code class="docutils literal notranslate"><span class="pre">strata-mem</span></code> declares <code class="docutils literal notranslate"><span class="pre">requires-python</span> <span class="pre">&gt;=3.11</span></code>).
+Check: <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">--version</span></code>. On an older interpreter the install refuses rather
+than half-installing — checked on Python 3.10.12: <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span></code> stops with
+<code class="docutils literal notranslate"><span class="pre">ERROR:</span> <span class="pre">Package</span> <span class="pre">'strata-mem'</span> <span class="pre">requires</span> <span class="pre">a</span> <span class="pre">different</span> <span class="pre">Python:</span> <span class="pre">3.10.12</span> <span class="pre">not</span> <span class="pre">in</span> <span class="pre">'&gt;=3.11'</span></code>, and <code class="docutils literal notranslate"><span class="pre">pipx</span> <span class="pre">install</span> <span class="pre">--python</span> <span class="pre">&lt;3.10</span> <span class="pre">interpreter&gt;</span></code> stops with “The Python
+you named does not satisfy ‘&gt;=3.11’”. pipx builds the isolated env from the
+interpreter pipx itself runs on, so that is the one that must be 3.11+. No
+Python 3.11+? See
+<a class="reference internal" href="adding-strata-to-an-existing-project.html#no-python-3-11-globally-use-bootstrap-venv"><span class="std std-ref">No Python 3.11+ globally?</span></a>.</p></li>
+<li><p><strong>Claude Code and Codex CLI</strong>, both installed and logged in (<code class="docutils literal notranslate"><span class="pre">claude</span></code> and
+<code class="docutils literal notranslate"><span class="pre">codex</span></code> on your <code class="docutils literal notranslate"><span class="pre">PATH</span></code>). The register step below wires whichever it finds; this
+quickstart wires both.</p></li>
+<li><p><strong>A judge API key.</strong> The judge is an LLM you point at any endpoint that speaks
+the Anthropic Messages API — get an Anthropic key at
+<a class="reference external" href="https://console.anthropic.com/">https://console.anthropic.com/</a>, or use a router/proxy/self-hosted gateway
+that speaks that API (see <a class="reference internal" href="the-pending-list-1240.html#environment-variables"><span class="std std-ref">Environment variables</span></a>).</p></li>
+</ul>
+</section>
+<section id="install">
+<span id="2-install"></span><h2>2. Install<a class="headerlink" href="#install" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pipx<span class="w"> </span>install<span class="w"> </span>strata-mem<span class="w">      </span><span class="c1"># strata + strata-mcp on PATH, in an isolated env</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">pipx</span></code> is the supported install. <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">strata-mem</span></code> inside a Python 3.11+
+virtualenv also gives you working <code class="docutils literal notranslate"><span class="pre">strata</span></code> and <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> commands (checked with
+<code class="docutils literal notranslate"><span class="pre">python3.11</span> <span class="pre">-m</span> <span class="pre">venv</span></code> + <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span></code>); then run <code class="docutils literal notranslate"><span class="pre">strata</span></code> from that environment, or
+put its <code class="docutils literal notranslate"><span class="pre">bin/</span></code> on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, because the registered hooks call bare <code class="docutils literal notranslate"><span class="pre">strata</span></code>. <code class="docutils literal notranslate"><span class="pre">uv</span></code> was
+not checked, so nothing is claimed for it. If another <code class="docutils literal notranslate"><span class="pre">strata</span></code> is already on your
+<code class="docutils literal notranslate"><span class="pre">PATH</span></code> (an older pipx install, say), see <a class="reference internal" href="#troubleshooting"><span class="std std-ref">Troubleshooting</span></a>.</p>
+</section>
+<section id="register-wiring-both-harnesses">
+<span id="3-register--wiring-both-harnesses"></span><h2>3. Register — wiring both harnesses<a class="headerlink" href="#register-wiring-both-harnesses" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>strata-demo<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>strata-demo
+git<span class="w"> </span>init<span class="w">                       </span><span class="c1"># a project root needs a marker (.git, pyproject.toml, ...)</span>
+strata<span class="w"> </span>register<span class="w"> </span>--harness<span class="w"> </span>claude-code<span class="w"> </span>--harness<span class="w"> </span>codex
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> is idempotent and strictly additive. With those flags it wires
+both harnesses whether or not it can detect them (without flags it wires every
+harness it finds). It creates <code class="docutils literal notranslate"><span class="pre">.strata/</span></code> (config, a one-scope <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>, the
+database directory), appends a <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Strata</span></code> block to <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, and then:</p>
+<ul class="simple">
+<li><p><strong>Claude Code:</strong> copies the Strata skills into <code class="docutils literal notranslate"><span class="pre">.claude/skills/</span></code>, adds the
+<code class="docutils literal notranslate"><span class="pre">strata</span></code> server to <code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code>, and installs the freshness <code class="docutils literal notranslate"><span class="pre">Stop</span></code> hook under
+<code class="docutils literal notranslate"><span class="pre">.claude/</span></code>.</p></li>
+<li><p><strong>Codex:</strong> merges the <code class="docutils literal notranslate"><span class="pre">strata</span></code> MCP server and the same <code class="docutils literal notranslate"><span class="pre">Stop</span></code> hook into Codex’s
+own config, <code class="docutils literal notranslate"><span class="pre">$CODEX_HOME/config.toml</span></code> (default <code class="docutils literal notranslate"><span class="pre">~/.codex/config.toml</span></code> — a
+machine-level file, not a per-project one), and seeds this project’s
+<code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> with a short memory-moves block.</p></li>
+</ul>
+<p>Strict mode is on by default — a session that read fleet memory and wrote nothing back is reminded at its end to contribute or close out (at most twice) — and <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span> <span class="pre">--no-strict</span></code> turns it off.</p>
+<p>In an interactive terminal <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> also asks what the first scope’s memory is for (one line; Enter skips it). Scripts pass <code class="docutils literal notranslate"><span class="pre">--description</span> <span class="pre">&quot;...&quot;</span></code>; a non-interactive run never asks. It is written to <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code> as the scope’s <code class="docutils literal notranslate"><span class="pre">description:</span></code>.</p>
+<p>See <a class="reference internal" href="adding-strata-to-an-existing-project.html#what-strata-register-does"><span class="std std-ref">What <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> does</span></a> for the full list.</p>
+</section>
+<section id="set-your-judge-api-key">
+<span id="4-set-your-judge-api-key"></span><h2>4. Set your judge API key<a class="headerlink" href="#set-your-judge-api-key" title="Link to this heading">#</a></h2>
+<p>The default judge is <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> on OpenRouter, so the key is an
+<strong>OpenRouter key</strong> (<a class="reference external" href="https://openrouter.ai/keys">openrouter.ai/keys</a>). To judge with
+Anthropic instead, use an Anthropic key — see <a class="reference internal" href="the-pending-list-1240.html#judge-models"><span class="std std-ref">Judge models</span></a>.</p>
+<p>Put it in a <code class="docutils literal notranslate"><span class="pre">.env</span></code> file at the project root. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> already adds <code class="docutils literal notranslate"><span class="pre">.env</span></code>
+to <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, and every entry point (the MCP server, the CLI and the Console
+backend) loads it:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">JUDGE_API_KEY</span><span class="o">=</span><span class="n">sk</span><span class="o">-</span><span class="ow">or</span><span class="o">-...</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> offers to capture the key for you and writes <code class="docutils literal notranslate"><span class="pre">JUDGE_MODEL</span></code> and
+<code class="docutils literal notranslate"><span class="pre">JUDGE_BASE_URL</span></code> beside it, so the <code class="docutils literal notranslate"><span class="pre">.env</span></code> states which judge the key is for.</p>
+<p>With an OpenRouter key you can also pin the provider; it’s optional. OpenRouter serves the same model id from several hosts, and the judge’s answers can differ between them. Left unset, OpenRouter picks a provider for each call and falls back to another if one is unavailable. Pinned, every judge call goes to that one provider, which makes results easier to reproduce, but there is no fallback: if that provider stops serving the model, your judge calls fail until you change or remove the pin.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">JUDGE_PROVIDER</span><span class="o">=&lt;</span><span class="n">provider</span> <span class="n">name</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>The v1.18.0 numbers in <a class="reference internal" href="the-pending-list-1240.html#judge-models"><span class="std std-ref">Judge models</span></a> were measured pinned to Nebius. Alibaba, which earlier releases were measured on, stopped serving this model on OpenRouter on 2026-10-10. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> shows which provider is pinned.</p>
+<p><strong>With Codex, use the <code class="docutils literal notranslate"><span class="pre">.env</span></code> file, not an export.</strong> Codex starts its MCP server with
+only the <code class="docutils literal notranslate"><span class="pre">[mcp_servers.strata.env]</span></code> table from its own config, not your shell’s
+environment, so an exported key never reaches it and Codex’s contributions go
+unjudged. The project <code class="docutils literal notranslate"><span class="pre">.env</span></code> is how the key reaches Codex’s server. For Claude Code
+alone, <code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">JUDGE_API_KEY=sk-...</span></code> in the shell you launch it from also works.</p>
+<p>(The older <code class="docutils literal notranslate"><span class="pre">ANTHROPIC_API_KEY</span></code> / <code class="docutils literal notranslate"><span class="pre">STRATA_ANTHROPIC_API_KEY</span></code> names still work as a
+deprecated fallback — see <a class="reference internal" href="the-pending-list-1240.html#environment-variables"><span class="std std-ref">Environment variables</span></a>.)</p>
+<p>Without a key, reads work, but a contribution is recorded with <strong>no verdict</strong>: the
+tool returns an error saying the scope-manager cannot judge without a key, and the
+contribution shows in <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">record</span></code> as “judge errored”. Once a key is set (restart
+the harness so the server sees it), <code class="docutils literal notranslate"><span class="pre">strata_rejudge</span></code> gives it its verdict.</p>
+</section>
+<section id="the-fleet-keep-the-one-scope">
+<span id="5-the-fleet-keep-the-one-scope"></span><h2>5. The fleet: keep the one scope<a class="headerlink" href="#the-fleet-keep-the-one-scope" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">.strata/fleet.yaml</span></code> is seeded with one scope, <code class="docutils literal notranslate"><span class="pre">g_root</span></code>. Keep it: one scope is a
+complete, working setup, and it is what both terminals bind to. With exactly one
+scope, an unset <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SCOPE</span></code> auto-binds to it, so <strong>you export nothing</strong>
+for either harness. Grow the fleet later, when real roles emerge (edit
+<code class="docutils literal notranslate"><span class="pre">.strata/fleet.yaml</span></code> and validate with <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">bootstrap</span></code>, or edit it in the
+Console); binding becomes an explicit choice once there are two or more scopes —
+see <a class="reference internal" href="#binding-past-one-scope"><span class="std std-ref">Binding past one scope</span></a>.</p>
+<p>Give each scope a one-line <code class="docutils literal notranslate"><span class="pre">description:</span></code> in <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code> — what its memory is for.
+The judge measures relevance against it: material “outside this scope’s stated
+purpose” is declined, and the decline reason quotes the purpose. A scope with no
+description of its own is not judged for relevance at all: it declines nothing as
+irrelevant, whatever its memory or its ancestors say. A scope’s own memory is not
+used as an implied purpose to decline (it was circular: what a scope holds would
+decide what may enter it). <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> warns once per scope with no description
+of its own, and when the scope already holds enough memory (about 50 words,
+<code class="docutils literal notranslate"><span class="pre">STRATA_IMPLIED_PURPOSE_MIN_WORDS</span></code>) it says “no description; your scope’s memory
+suggests: …”. That suggestion is report-only: nothing is declined or written from
+it. The Console shows the same in the scope header (“no description” when unset).</p>
+</section>
+<section id="two-terminals-same-project">
+<span id="6-two-terminals-same-project"></span><h2>6. Two terminals, same project<a class="headerlink" href="#two-terminals-same-project" title="Link to this heading">#</a></h2>
+<p><strong>Terminal 1 — Claude Code</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>strata-demo
+claude
+</pre></div>
+</div>
+<p>What to expect the first time in Claude Code (verified on Claude Code 2.1.278):</p>
+<ul class="simple">
+<li><p>It asks whether you <strong>trust this folder</strong> — choose <em>Yes, I trust this folder</em>
+(the highlighted default is <em>No, exit</em>).</p></li>
+<li><p>It then reports <strong>“New MCP server found in this project: strata”</strong>. <strong>The
+highlighted default is <em>Continue without using this MCP server</em>. Pick <em>Use this
+MCP server</em> (or <em>Use this and all future MCP servers in this project</em>) instead:
+accepting the default gives you a memory-blind session with no Strata tools.</strong></p></li>
+</ul>
+<p><strong>Terminal 2 — Codex</strong></p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>strata-demo
+codex
+</pre></div>
+</div>
+<p>What to expect the first time in Codex (all verified on codex-cli 0.153.4):</p>
+<ul class="simple">
+<li><p>Codex asks whether to <strong>trust the directory</strong> — continue.</p></li>
+<li><p>It then shows <strong>“Hooks need review”</strong> for the Strata <code class="docutils literal notranslate"><span class="pre">Stop</span></code> hook. Choose
+<strong>Trust all and continue</strong>. Codex does not run a hook until it is trusted; until
+then (and always under <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code>) the turn-end reminder never fires. The
+trust is remembered.</p></li>
+<li><p><strong>Leave <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code> blank</strong> in Codex’s config (register ships it
+blank). Each Codex session gets its own id automatically, and the hook lands on
+the same id as the MCP server; exporting a value would reach the hook but not the
+server and split one session in two.</p></li>
+<li><p><strong>Set <code class="docutils literal notranslate"><span class="pre">default_tools_approval_mode</span> <span class="pre">=</span> <span class="pre">&quot;approve&quot;</span></code> under <code class="docutils literal notranslate"><span class="pre">[mcp_servers.strata]</span></code> in
+<code class="docutils literal notranslate"><span class="pre">~/.codex/config.toml</span></code> (or answer every per-tool prompt with <em>Allow</em>). Under
+<code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code> an MCP call that is not approved is refused, so without this
+<code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code> gets no Strata tools; in the interactive <code class="docutils literal notranslate"><span class="pre">codex</span></code>, cancelling the
+prompts does the same. Either way that is a memory-blind session.</strong> The
+interactive prompts are <em>Allow</em>, <em>Allow for this session</em>, <em>Always allow</em> or
+<em>Cancel</em>; “Always allow” is remembered per tool, so each Strata tool asks once,
+and the config key covers all of them at once.</p></li>
+</ul>
+<p>Codex’s <code class="docutils literal notranslate"><span class="pre">workspace-write</span></code> sandbox mounts <code class="docutils literal notranslate"><span class="pre">.git/refs</span></code> read-only, so a Codex session
+cannot create git tags or refs itself (observed on codex-cli 0.153.4 under <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span> <span class="pre">-s</span> <span class="pre">workspace-write</span></code>: <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">tag</span></code> failed inside the sandbox). Have another session, or
+you, do the tagging.</p>
+<p>In Claude Code the session-start hook tells the agent to read its perspective
+first; in Codex the seeded <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> does. In both, the agent has these tools:
+<code class="docutils literal notranslate"><span class="pre">strata_read_perspective</span></code>, <code class="docutils literal notranslate"><span class="pre">strata_contribute</span></code>, <code class="docutils literal notranslate"><span class="pre">strata_session_closeout</span></code>, and
+their read-only siblings.</p>
+<p>A way to run the demo: in terminal 1, ask Claude Code to read the perspective,
+then state one decision or lesson worth keeping and contribute it. Watch the
+judge’s verdict come back. Then, in terminal 2, start a Codex session and ask it
+about that topic — it reads the same scope.</p>
+</section>
+<section id="see-what-the-fleet-believes">
+<span id="7-see-what-the-fleet-believes"></span><h2>7. See what the fleet believes<a class="headerlink" href="#see-what-the-fleet-believes" title="Link to this heading">#</a></h2>
+<p>From the project directory:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>strata<span class="w"> </span>stats<span class="w"> </span>writeback<span class="w">     </span><span class="c1"># write-back rate by harness: who contributed, who closed out, who stayed silent</span>
+strata<span class="w"> </span>summary<span class="w"> </span>g_root<span class="w">      </span><span class="c1"># what the scope currently holds</span>
+strata<span class="w"> </span>record<span class="w"> </span>g_root<span class="w">       </span><span class="c1"># every contribution and its judgment, with reasons</span>
+strata<span class="w"> </span>start<span class="w">               </span><span class="c1"># serve the Console at http://127.0.0.1:8000/ui/index.html</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">writeback</span></code> counts ended sessions by default (<code class="docutils literal notranslate"><span class="pre">--include-open</span></code>
+adds the rest); its output says what write-back rate and <em>accounted for</em> mean.</p>
+<p>In the Console (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code>; see <a class="reference internal" href="console.html"><span class="std std-doc">Console</span></a>), three read-only views
+show the demo’s claims: <strong>View as</strong> (exactly what an agent bound to the scope
+receives — the perspective), <strong>Record</strong> (the full contribution record with each
+judgment and its reasoning) and <strong>Turned down</strong> (everything the judge declined,
+with the reason). Stop it with <code class="docutils literal notranslate"><span class="pre">Ctrl+C</span></code> — nothing else depends on it.</p>
+</section>
+<section id="binding-past-one-scope">
+<h2>Binding past one scope<a class="headerlink" href="#binding-past-one-scope" title="Link to this heading">#</a></h2>
+<p>With two or more scopes, binding is explicit and delivered differently per
+harness. Claude Code inherits it from your shell, so export it before <code class="docutils literal notranslate"><span class="pre">claude</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">STRATA_AGENT_SCOPE</span><span class="o">=</span>g_root<span class="w">         </span><span class="c1"># scope ID from your fleet.yaml</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">STRATA_AGENT_SKILL</span><span class="o">=</span>strata-worker<span class="w">  </span><span class="c1"># optional — a skill is not required</span>
+claude
+</pre></div>
+</div>
+<p>Codex does not inherit your shell for its MCP server; it reads
+<code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SCOPE</span></code> / <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SKILL</span></code> from the literal <code class="docutils literal notranslate"><span class="pre">env</span></code> table under
+<code class="docutils literal notranslate"><span class="pre">[mcp_servers.strata.env]</span></code> in its <code class="docutils literal notranslate"><span class="pre">config.toml</span></code>. Either way it is the same
+identity. Or run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code> for Claude Code — it validates the scope,
+resolves the skill, generates a session ID and starts the harness already bound
+(<a class="reference internal" href="more-commands.html#strata-launch-frictionless-cc-session-binding-adr-0003"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code></span></a>).
+<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code> does not launch Codex.</p>
+</section>
+<section id="troubleshooting">
+<h2>Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Symptom</p></th>
+<th class="head"><p>Fix</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Anything looks broken and you’re not sure why</p></td>
+<td><p>Run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> first — it checks config, DB, <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>, harness wiring, and agent binding in one pass and names the fix for each failure.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hooks or skills behave like an older Strata</p></td>
+<td><p>An older <code class="docutils literal notranslate"><span class="pre">strata</span></code> is first on your <code class="docutils literal notranslate"><span class="pre">PATH</span></code> (say a pipx 1.10.5) and the registered hooks call bare <code class="docutils literal notranslate"><span class="pre">strata</span></code>. Check <code class="docutils literal notranslate"><span class="pre">which</span> <span class="pre">-a</span> <span class="pre">strata</span></code> and <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">--version</span></code>. Run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> <em>from the install you registered with</em> — its <strong>strata on PATH</strong> check compares the <code class="docutils literal notranslate"><span class="pre">strata</span></code> on <code class="docutils literal notranslate"><span class="pre">PATH</span></code> with the install recorded by <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> (path and version) and fails loudly on a mismatch. (An older <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> has no such check, so it will not warn you: if the output has no <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">on</span> <span class="pre">PATH</span></code> line, the <code class="docutils literal notranslate"><span class="pre">strata</span></code> you ran is older than the check.)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">strata:</span> <span class="pre">command</span> <span class="pre">not</span> <span class="pre">found</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pipx</span> <span class="pre">install</span> <span class="pre">strata-mem</span></code> didn’t complete, or your shell hasn’t picked up the new PATH entry — open a new shell, or run <code class="docutils literal notranslate"><span class="pre">pipx</span> <span class="pre">ensurepath</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>The agent never mentions Strata / has no Strata tools</p></td>
+<td><p>The harness didn’t load the wiring: in Claude Code run <code class="docutils literal notranslate"><span class="pre">/mcp</span></code> and look for <code class="docutils literal notranslate"><span class="pre">strata</span></code>; in Codex run <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">mcp</span> <span class="pre">list</span></code>. Re-run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> from the project root and restart the harness.</p></td>
+</tr>
+<tr class="row-even"><td><p>Codex: the turn-end reminder never appears</p></td>
+<td><p>The hook is not trusted yet — start <code class="docutils literal notranslate"><span class="pre">codex</span></code> (not <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code>) and choose <strong>Trust all and continue</strong> at “Hooks need review”.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">claude</span></code> exits immediately with a binding error</p></td>
+<td><p>With one scope in the fleet an unset <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SCOPE</span></code> auto-binds; this only fires once the fleet has 2+ scopes and none is chosen, or the scope/skill isn’t in <code class="docutils literal notranslate"><span class="pre">.strata/fleet.yaml</span></code>. The error names which.</p></td>
+</tr>
+<tr class="row-even"><td><p>A contribution comes back with <code class="docutils literal notranslate"><span class="pre">scope_manager_failure</span></code> / unjudged</p></td>
+<td><p>Your judge API key is missing or invalid. Check step 4.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Want to start over with a fresh DB</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">rm</span> <span class="pre">-f</span> <span class="pre">.strata/strata.db</span> <span class="pre">&amp;&amp;</span> <span class="pre">rm</span> <span class="pre">-rf</span> <span class="pre">.strata/summaries/</span></code> — the next session re-creates them.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="install-and-run.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Install and run</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="what-the-demo-shows.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">What the demo shows</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#prerequisites">1. Prerequisites</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#install">2. Install</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#register-wiring-both-harnesses">3. Register — wiring both harnesses</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#set-your-judge-api-key">4. Set your judge API key</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-fleet-keep-the-one-scope">5. The fleet: keep the one scope</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#two-terminals-same-project">6. Two terminals, same project</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#see-what-the-fleet-believes">7. See what the fleet believes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#binding-past-one-scope">Binding past one scope</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#troubleshooting">Troubleshooting</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Adding Strata to an existing project &#8212; Strata 1.25.1</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=9743cee2"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'reference/adding-strata-to-an-existing-project';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.25.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="More commands" href="more-commands.html" />
+    <link rel="prev" title="Out of the MVP" href="out-of-the-mvp.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.25.1" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.25.1</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="core-concepts.html">Core concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-and-run.html">Install and run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quick-start-two-agents-one-memory.html">Quick start: two agents, one memory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="what-the-demo-shows.html">What the demo shows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="out-of-the-mvp.html">Out of the MVP</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Adding Strata to an existing project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="more-commands.html">More commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="console.html">Console</a></li>
+<li class="toctree-l1"><a class="reference internal" href="human-review.html">Human review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="forgetting.html">Forgetting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="the-pending-list-1240.html">The pending list (1.24.0)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="project-layout.html">Project layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running-strata-in-claude-code.html">Running Strata in Claude Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developing.html">Developing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git-workflow.html">Git workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture-decisions.html">Architecture decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Strata reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Adding Strata to an existing project</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="adding-strata-to-an-existing-project">
+<h1>Adding Strata to an existing project<a class="headerlink" href="#adding-strata-to-an-existing-project" title="Link to this heading">#</a></h1>
+<p>The <a class="reference internal" href="quick-start-two-agents-one-memory.html"><span class="std std-doc">Quick start</span></a> commands work on an
+existing project unchanged — no clone of this repo and no change to your
+project’s Python runtime:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pipx<span class="w"> </span>install<span class="w"> </span>strata-mem<span class="w">    </span><span class="c1"># install strata in an isolated env; puts strata + strata-mcp on PATH</span>
+<span class="nb">cd</span><span class="w"> </span>/path/to/your/project
+strata<span class="w"> </span>register<span class="w">              </span><span class="c1"># idempotent: creates .strata/, seeds fleet.yaml, wires every harness it finds</span>
+</pre></div>
+</div>
+<blockquote>
+<div><p><strong>PyPI distribution name vs. import/CLI names.</strong> The Strata engine is
+published to PyPI as <strong><code class="docutils literal notranslate"><span class="pre">strata-mem</span></code></strong> (the name <code class="docutils literal notranslate"><span class="pre">strata</span></code> was already taken
+by an unrelated, dormant package; see
+<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/adr/0009-packaging-engine-client-split.md">ADR 0009</a>
+for the decision). Everything you actually type stays <code class="docutils literal notranslate"><span class="pre">strata</span></code>: <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">strata</span></code> in Python, and the <code class="docutils literal notranslate"><span class="pre">strata</span></code> / <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> console scripts on your
+PATH. Only the <code class="docutils literal notranslate"><span class="pre">pipx</span> <span class="pre">install</span></code> / <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span></code> argument differs.</p>
+</div></blockquote>
+<section id="what-strata-register-does">
+<h2>What <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> does<a class="headerlink" href="#what-strata-register-does" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> is strictly additive — it never overwrites files you’ve already edited.</p>
+<p>By default it wires <strong>every harness it finds on this machine</strong>: it detects
+Claude Code (the <code class="docutils literal notranslate"><span class="pre">claude</span></code> binary on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, or a <code class="docutils literal notranslate"><span class="pre">~/.claude</span></code> directory) and
+Codex CLI (the <code class="docutils literal notranslate"><span class="pre">codex</span></code> binary, or <code class="docutils literal notranslate"><span class="pre">~/.codex</span></code>) independently, and wires
+whichever of those are present — one or both. Pass <code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">claude-code</span></code>
+or <code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">codex</span></code> (repeatable) to narrow to specific harnesses instead of
+detecting. If neither is detected (a bare CI machine, a container), it wires
+Claude Code anyway, with the notice <code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">harness</span> <span class="pre">detected</span> <span class="pre">on</span> <span class="pre">this</span> <span class="pre">machine</span> <span class="pre">—</span> <span class="pre">wiring</span> <span class="pre">claude-code</span> <span class="pre">(the</span> <span class="pre">default)</span></code> — today’s behavior, unchanged.</p>
+<p>The common setup runs once regardless of which harnesses are resolved:</p>
+<ol class="arabic simple">
+<li><p>Creates <code class="docutils literal notranslate"><span class="pre">.strata/</span></code> directory and <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> (relative paths, portable workspace).</p></li>
+<li><p>Appends a <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Strata</span></code> block to <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> (ignores the DB and venv, never <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>).</p></li>
+<li><p>Seeds <code class="docutils literal notranslate"><span class="pre">.strata/fleet.yaml</span></code> from a minimal template (1 scope, ready to edit).</p></li>
+</ol>
+<p>Then, per resolved harness:</p>
+<ul class="simple">
+<li><p><strong>claude-code</strong> — copies the <code class="docutils literal notranslate"><span class="pre">strata</span></code>, <code class="docutils literal notranslate"><span class="pre">strata-worker</span></code>, and <code class="docutils literal notranslate"><span class="pre">strata-inspect</span></code>
+skills to <code class="docutils literal notranslate"><span class="pre">.claude/skills/</span></code>; merges a <code class="docutils literal notranslate"><span class="pre">strata</span></code> entry into the project
+root’s <code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code> <code class="docutils literal notranslate"><span class="pre">mcpServers</span></code> block — the file Claude Code actually reads
+for project-scoped MCP servers (<code class="docutils literal notranslate"><span class="pre">.claude/settings.json</span></code> has no
+<code class="docutils literal notranslate"><span class="pre">mcpServers</span></code> key in its schema); installs the freshness <code class="docutils literal notranslate"><span class="pre">Stop</span></code>-hook
+(copies <code class="docutils literal notranslate"><span class="pre">.claude/hooks/strata-stop-hook</span></code> and merges a <code class="docutils literal notranslate"><span class="pre">hooks.Stop</span></code> entry
+into <code class="docutils literal notranslate"><span class="pre">.claude/settings.json</span></code>, which IS the right place for hooks — see
+<a class="reference internal" href="#memory-freshness-stop-hook"><span class="std std-ref">Memory-freshness Stop-hook</span></a>). If an earlier
+Strata release had written the <code class="docutils literal notranslate"><span class="pre">mcpServers.strata</span></code> entry into
+<code class="docutils literal notranslate"><span class="pre">.claude/settings.json</span></code> (a location Claude Code never reads for MCP
+servers), register migrates it into <code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code> and prints a “moved” line;
+a hand-edited legacy entry is left in place with a note instead.</p></li>
+<li><p><strong>codex</strong> — merges Strata into Codex CLI’s own <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> and seeds
+<code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> with a short memory-moves block — see
+<a class="reference internal" href="#using-strata-with-codex-cli"><span class="std std-ref">Using Strata with Codex CLI</span></a>.</p></li>
+</ul>
+<p>Run it again at any time — it skips everything that already exists and reports what it kept.
+Every step is additive: your own <code class="docutils literal notranslate"><span class="pre">mcpServers</span></code>, <code class="docutils literal notranslate"><span class="pre">hooks</span></code>, skills, <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> content, and
+<code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code> are never overwritten.</p>
+<p><code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code> is not gitignored by register: in Claude Code’s model it’s
+meant to be committable, shared team config, and a plain <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code>’s
+entry carries an empty <code class="docutils literal notranslate"><span class="pre">env</span></code> (binding comes from process env / auto-bind,
+not a value baked into the file), so there is nothing project-specific or
+secret in it — it is safe to commit as-is. The one exception is
+<code class="docutils literal notranslate"><span class="pre">--bootstrap-venv</span></code>: that flag points <code class="docutils literal notranslate"><span class="pre">command</span></code> at an absolute,
+machine-local <code class="docutils literal notranslate"><span class="pre">.strata/.venv/bin/strata-mcp</span></code> path, which is NOT portable
+across machines/checkouts — if your team uses <code class="docutils literal notranslate"><span class="pre">--bootstrap-venv</span></code>, treat
+<code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code> as machine-local (don’t commit that version) rather than shared.</p>
+</section>
+<section id="after-registration">
+<h2>After registration<a class="headerlink" href="#after-registration" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># The seeded fleet has one scope — open your harness straight away, no</span>
+<span class="c1"># exports needed: an unset STRATA_AGENT_SCOPE auto-binds to the fleet's</span>
+<span class="c1"># only scope.</span>
+claude
+</pre></div>
+</div>
+<p>Growing the fleet past one scope turns binding into an explicit choice:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Edit your fleet to match your team, then validate it</span>
+<span class="nv">$EDITOR</span><span class="w"> </span>.strata/fleet.yaml
+strata<span class="w"> </span>bootstrap
+
+<span class="c1"># Bind: same identity for every harness, delivered differently — see</span>
+<span class="c1"># "Binding past one scope" in the Quick start above. For Claude Code, that's exports</span>
+<span class="c1"># in the shell that opens it:</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">STRATA_AGENT_SCOPE</span><span class="o">=</span>g_root<span class="w">         </span><span class="c1"># scope ID from your fleet.yaml</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">STRATA_AGENT_SKILL</span><span class="o">=</span>strata-worker<span class="w">  </span><span class="c1"># optional — a skill is not required</span>
+
+<span class="c1"># Open your harness — the MCP server validates the binding at startup</span>
+claude
+</pre></div>
+</div>
+<p>The MCP server starts with <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> (on your PATH from pipx). It reads
+<code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> automatically — no <code class="docutils literal notranslate"><span class="pre">STRATA_DB_PATH</span></code> or <code class="docutils literal notranslate"><span class="pre">STRATA_FLEET_CONFIG</span></code>
+env vars needed, and it applies pending migrations itself on first use — there
+is nothing separate to start. If binding is ambiguous (2+ scopes and none
+chosen) or wrong (scope unknown, skill not permitted), the server exits
+immediately with an actionable message.
+If another process holds the store for longer than
+<code class="docutils literal notranslate"><span class="pre">STRATA_MIGRATION_LOCK_TIMEOUT_S</span></code> (usually one upgrading it), the server
+stays up without memory, and every memory tool answers with one line saying
+why; restart <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> once the other process is done.</p>
+<p>Want to look at memory in a browser instead of (or alongside) working in
+your harness? Run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> — see <a class="reference internal" href="console.html"><span class="std std-doc">Console</span></a>. It’s optional and
+nothing else depends on it.</p>
+<p>Something not working? Run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> — it checks your project config,
+DB, <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>, harness wiring (MCP entry, Stop hook, skills/config), agent
+binding env vars, and that the <code class="docutils literal notranslate"><span class="pre">strata</span></code> on your <code class="docutils literal notranslate"><span class="pre">PATH</span></code> is the install that
+registered the project, in one pass, entirely offline (no backend needs to be
+running), and tells you exactly what to fix.</p>
+</section>
+<section id="strata-config-toml-vs-strata-role">
+<span id="strataconfigtoml-vs-strata-role"></span><h2><code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> vs <code class="docutils literal notranslate"><span class="pre">.strata-role</span></code><a class="headerlink" href="#strata-config-toml-vs-strata-role" title="Link to this heading">#</a></h2>
+<p>Two per-project files, two independent jobs:</p>
+<ul class="simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code></strong> — storage paths (DB, fleet YAML, summaries dir).
+Created by <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code>. Machine-oriented; says <strong>where memory lives</strong>.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">.strata-role</span></code></strong> — an optional default <code class="docutils literal notranslate"><span class="pre">(scope,</span> <span class="pre">skill)</span></code> binding for
+<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code> (see below). Created by hand, committed to git; says
+<strong>who you are by default</strong>.</p></li>
+</ul>
+<p>Neither implies the other: you can have storage configured with no default
+role (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code> prompts interactively), or a role file pointing at a
+scope that resolves storage from <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> as usual.</p>
+</section>
+<section id="checking-for-skill-updates">
+<h2>Checking for skill updates<a class="headerlink" href="#checking-for-skill-updates" title="Link to this heading">#</a></h2>
+<p>After <code class="docutils literal notranslate"><span class="pre">pipx</span> <span class="pre">upgrade</span> <span class="pre">strata-mem</span></code>, run:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>strata<span class="w"> </span>register<span class="w">                </span><span class="c1"># self-updates anything stale, in place</span>
+strata<span class="w"> </span>register<span class="w"> </span>--diff<span class="w">         </span><span class="c1"># preview first: shows what would change, writes nothing</span>
+</pre></div>
+</div>
+<p>That’s the whole story — no need to <code class="docutils literal notranslate"><span class="pre">unregister</span></code> first. Register self-updates
+each managed artifact (skills, the freshness hook script, the AGENTS.md
+block) in place when it’s still exactly what a current or past <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> wrote and was never hand-edited; anything you’ve customised is
+left untouched and reported, never silently overwritten.</p>
+</section>
+<section id="memory-freshness-stop-hook">
+<h2>Memory-freshness Stop-hook<a class="headerlink" href="#memory-freshness-stop-hook" title="Link to this heading">#</a></h2>
+<p>Reading fleet memory and never writing back lets a scope’s memory quietly go
+stale. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> wires a Claude Code <code class="docutils literal notranslate"><span class="pre">Stop</span></code> hook that closes that loop
+at each turn end. It is engine-owned (shipped as package data, installed like
+the skills) and strictly additive — your own <code class="docutils literal notranslate"><span class="pre">Stop</span></code> hooks are left untouched.</p>
+<p><strong>How it works.</strong> At every turn end the hook reads the session’s mechanical
+read/contribute counters (the <code class="docutils literal notranslate"><span class="pre">.strata/sessions/</span></code> state files — no judge, no
+memory write). When a session has read fleet memory (from its first read) and recorded
+nothing back — no <code class="docutils literal notranslate"><span class="pre">strata_contribute</span></code> call (any verdict) and no
+<code class="docutils literal notranslate"><span class="pre">strata_session_closeout</span></code> — the <em>gate</em> opens, from the session’s first read. What
+happens then depends on the mode:</p>
+<ul class="simple">
+<li><p><strong>Strict (blocking) mode — the default.</strong> The hook blocks the stop with an
+instruction naming both exits — contribute what you learned, or call
+<code class="docutils literal notranslate"><span class="pre">strata_session_closeout(reason)</span></code> if nothing is worth keeping — then lets the
+agent proceed. It blocks <strong>at most twice per session</strong>: a first reminder, and a
+blunter “last reminder” only if the agent made no strata tool call at all
+after the first. It never blocks a third time, so it cannot loop (that cap —
+kept in the session’s state — is what guarantees it, not the harness’s
+<code class="docutils literal notranslate"><span class="pre">stop_hook_active</span></code> flag, which a later turn resets). No evaluator is spawned.
+The setting is per project, <code class="docutils literal notranslate"><span class="pre">[freshness]</span> <span class="pre">strict</span></code> in <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code>, so every harness’s hook reads the same
+answer (Codex’s own <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> is global to the machine, so it cannot hold a
+per-project switch). <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> writes <code class="docutils literal notranslate"><span class="pre">strict</span> <span class="pre">=</span> <span class="pre">true</span></code>; <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span> <span class="pre">--no-strict</span></code> writes <code class="docutils literal notranslate"><span class="pre">false</span></code>, and a plain re-register never undoes that.
+<code class="docutils literal notranslate"><span class="pre">STRATA_FRESHNESS_STRICT=1</span></code>/<code class="docutils literal notranslate"><span class="pre">0</span></code> overrides the file. Each session’s state records
+whether it ran strict, and <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">writeback</span></code> reports the write-back rate
+split by that, so any percentage states the enforcement behind it.</p></li>
+<li><p><strong>Background mode</strong> — <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span> <span class="pre">--no-strict</span></code>. The hook does <strong>not</strong>
+block your prompt. It spawns a detached, headless <em>evaluator</em> and returns
+immediately. The evaluator reads the session transcript tail and decides
+whether the session produced a memory-worthy outcome: if so it drafts a
+contribution and submits it through the <strong>normal judged path</strong> — the
+scope-manager gates admission exactly as it does for a contribution you write
+yourself; if not, it records a mechanical decline. Either outcome resets the
+session’s counters, so you are nudged at most once per stale stretch, never
+per turn. The evaluator is best-effort: no <code class="docutils literal notranslate"><span class="pre">.strata</span></code> project, no session
+state, no API key, or any error all degrade to a silent no-op. It never writes
+memory without judgment — only the decline is mechanical.</p></li>
+</ul>
+<p>At most one evaluator runs per session at a time (a lockfile beside the session
+state, with a stale-lock TTL), and the gate is always checked before spawning.</p>
+<p><strong>Session identity without any export.</strong> Session state is keyed by
+<code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code>. On the zero-export single-scope quickstart above,
+nothing sets it — so the MCP server keys the session by the deterministic
+fallback <code class="docutils literal notranslate"><span class="pre">sess_auto_&lt;parent</span> <span class="pre">pid&gt;</span></code> (its parent is the harness process), and the
+hook finds the same session with no IPC: it tries its own parent pid and then
+walks up its ancestors to the nearest one that has a session record. The walk is
+needed because Claude Code runs the hook as <code class="docutils literal notranslate"><span class="pre">/bin/sh</span> <span class="pre">-c</span> <span class="pre">'sh</span> <span class="pre">&lt;script&gt;'</span></code> and that
+outer shell survives, so the hook’s direct parent is the shell, not the <code class="docutils literal notranslate"><span class="pre">claude</span></code>
+process the server hangs off (found live in M3; before it, the strict hook never
+found a Claude Code session on this path). Codex runs the hook as a direct child
+of the same <code class="docutils literal notranslate"><span class="pre">codex</span></code> process as its server, so the first step already matches
+there. Empty string counts as unset here too (Codex’s registered config ships a
+literal empty <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code>). An explicit <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code>
+skips all of this and is used as-is. (Reused pids are an edge case for any
+pid-derived id; a new connection that finds a record from an earlier server pid
+archives it and starts fresh.)</p>
+<p><strong><code class="docutils literal notranslate"><span class="pre">/mcp</span> <span class="pre">reconnect</span></code> keeps the session and its binding.</strong> A reconnect restarts the MCP server
+but not the harness. With the automatic session id, the server recognises the same harness
+process (its pid and start time), keeps one session record (counting the reconnect), and
+restores the scope and skill you confirmed with <code class="docutils literal notranslate"><span class="pre">strata_bind</span></code>, after checking them again
+against the current <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code> exactly as <code class="docutils literal notranslate"><span class="pre">strata_bind</span></code> would. If that scope was removed
+or the skill is no longer permitted, the session comes up unbound and says why. A restored binding is announced once, as <code class="docutils literal notranslate"><span class="pre">binding_notice</span></code> on the first
+<code class="docutils literal notranslate"><span class="pre">strata_read_perspective</span></code> (or <code class="docutils literal notranslate"><span class="pre">strata_bind</span></code>) reply: scope, skill and when you confirmed it. The saved
+binding is <code class="docutils literal notranslate"><span class="pre">.strata/sessions/&lt;id&gt;.binding</span></code> (mode 0600; deleted after 30 days unused). An
+explicit <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code> turns this off (nothing saved, nothing restored, a new
+connection starts a fresh session), and so does Windows, which has no readable process start
+time.</p>
+<p><strong>Windows: session-state counters are not cross-process locked.</strong> The MCP server
+and the detached evaluator both read-modify-write the same <code class="docutils literal notranslate"><span class="pre">.strata/sessions/</span></code>
+state file. On POSIX each update takes an advisory <code class="docutils literal notranslate"><span class="pre">fcntl.flock</span></code> on a
+per-session <code class="docutils literal notranslate"><span class="pre">&lt;session_id&gt;.json.lock</span></code> file, so concurrent updates serialize and
+no increment is lost. Windows has no <code class="docutils literal notranslate"><span class="pre">fcntl</span></code>, and Strata deliberately does not
+substitute <code class="docutils literal notranslate"><span class="pre">msvcrt.locking</span></code> (it locks byte ranges and cannot wait on another
+process, so emulating an advisory lock means a spin-and-retry loop — a wrong
+lock is worse than a documented absence of one) and pulls in no dependency for
+it. On Windows the update therefore runs unlocked: writes stay atomic, so a file
+is never torn or corrupted, but two simultaneous updates can lose one
+increment. Nothing judged or memory-bearing rides on these counters — they are
+the mechanical substrate for the read-time nudge and this hook — so the worst
+case is one nudge firing a turn early or a turn late.</p>
+<p><strong>Environment variables:</strong></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Variable</p></th>
+<th class="head"><p>Effect</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_FRESHNESS_STRICT</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1</span></code> forces strict (blocking) mode, <code class="docutils literal notranslate"><span class="pre">0</span></code> forces background mode. Unset defers to the project’s <code class="docutils literal notranslate"><span class="pre">[freshness]</span> <span class="pre">strict</span></code> (default on).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_SESSION_IDLE_WINDOW_SECONDS</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">86400</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_EVALUATOR_MODEL</span></code></p></td>
+<td><p>Overrides the evaluator’s drafting model (default <code class="docutils literal notranslate"><span class="pre">claude-haiku-4-5-20251001</span></code>). The scope-manager that <em>judges</em> the draft is unaffected.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Non-Claude-Code harnesses.</strong> The hook is a documented contract, not magic —
+this is the mechanism’s honest limit. Any harness that can run a command at
+turn end can reproduce it:</p>
+<ol class="arabic simple">
+<li><p>At each turn boundary, run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">freshness-hook</span></code>, passing a JSON object on
+stdin with at least <code class="docutils literal notranslate"><span class="pre">transcript_path</span></code> (path to the session transcript) and
+<code class="docutils literal notranslate"><span class="pre">stop_hook_active</span></code> (whether the stop was already blocked once this turn).</p></li>
+<li><p>Set the session’s identity env vars (<code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SCOPE</span></code>, <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SKILL</span></code>,
+<code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code>) the same way the MCP server sees them — the hook
+keys the session state by <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code>. Leaving it unset relies
+on this harness spawning the hook the same direct-child way Claude Code does
+(see “Session identity without any export” above); set it explicitly if that
+assumption doesn’t hold for your harness.</p></li>
+<li><p>In background mode the command exits <code class="docutils literal notranslate"><span class="pre">0</span></code> and (when the gate is open) spawns the
+detached evaluator itself. In strict mode (the default) it prints a
+<code class="docutils literal notranslate"><span class="pre">{&quot;decision&quot;:&quot;block&quot;,&quot;reason&quot;:&quot;…&quot;}</span></code> JSON object on stdout that your harness
+must feed back to the agent and honour as a one-time block.</p></li>
+</ol>
+<p>Harnesses that cannot run a turn-end command get none of this automatically —
+the substrate (the read/contribute counters, <code class="docutils literal notranslate"><span class="pre">strata_session_stats</span></code>, the
+read-time nudge) still works, but the turn-boundary evaluator does not fire
+without a hook to trigger it.</p>
+</section>
+<section id="read-signaling-issue-234">
+<h2>Read signaling (issue #234)<a class="headerlink" href="#read-signaling-issue-234" title="Link to this heading">#</a></h2>
+<p>A session that read a scope’s perspective can learn — mechanically, never
+judged, nothing stored as memory — that the scope has since changed.</p>
+<p><strong>How it works.</strong> Every strata-tool result carries <code class="docutils literal notranslate"><span class="pre">perspective_stale:</span> <span class="pre">[scope</span> <span class="pre">ids]</span></code> when a scope this session previously read has moved since — appended
+only when the list is non-empty, so an up-to-date session’s results are
+unchanged. A session’s own accepted contribution to a scope may catch its own
+read receipt for that scope back up (the self-trigger): it does, UNLESS
+something else had already changed that scope first, in which case the
+session is correctly still told it’s stale — there is foreign change it
+hasn’t seen. The Memory-freshness Stop hook above gains a matching read-side
+clause: strict mode blocks on it (sharing that hook’s existing two-block
+budget with the write-side reminder, write-side counted first), default mode
+only notifies (never blocks); either way it says so <strong>at most once</strong> per
+session.</p>
+<p><strong>Limits:</strong></p>
+<ul class="simple">
+<li><p>The notice window is <strong>between tool calls and turns</strong> — it narrows, it
+never closes. A session that calls no strata tool again, and whose turn
+never ends (or ends with no Stop hook installed), is never told.</p></li>
+<li><p><strong>Cross-scope facts arrive only through a composed edge.</strong> A scope moving
+is only ever noticed for a scope this session itself read directly — never
+inferred for a scope only reachable through another scope’s own ancestor
+chain or publication.</p></li>
+<li><p>A change this engine version cannot express as a watermark component (none
+known at the time of writing) would go unnoticed; the watermark covers
+every ADR 0014 input change plus every publication-affecting act.</p></li>
+</ul>
+</section>
+<section id="no-python-3-11-globally-use-bootstrap-venv">
+<span id="no-python-311-globally-use---bootstrap-venv"></span><h2>No Python 3.11+ globally? Use <code class="docutils literal notranslate"><span class="pre">--bootstrap-venv</span></code><a class="headerlink" href="#no-python-3-11-globally-use-bootstrap-venv" title="Link to this heading">#</a></h2>
+<p>If <code class="docutils literal notranslate"><span class="pre">pipx</span></code> can’t find Python 3.11+ (locked-down corporate environment), use:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>strata<span class="w"> </span>register<span class="w"> </span>--bootstrap-venv
+</pre></div>
+</div>
+<p>This creates <code class="docutils literal notranslate"><span class="pre">.strata/.venv/</span></code> with strata installed, and updates <code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code>
+to point at the absolute venv path. The <code class="docutils literal notranslate"><span class="pre">.strata/.venv/</span></code> directory is gitignored
+automatically. Note: this downloads ~100MB of Python deps.</p>
+</section>
+<section id="using-strata-with-codex-cli">
+<h2>Using Strata with Codex CLI<a class="headerlink" href="#using-strata-with-codex-cli" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>strata<span class="w"> </span>register<span class="w"> </span>--harness<span class="w"> </span>codex
+</pre></div>
+</div>
+<p>Plain <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> already wires Codex when it detects it on the
+machine (see <a class="reference internal" href="#what-strata-register-does"><span class="std std-ref">What <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> does</span></a>); use
+<code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">codex</span></code> to wire Codex specifically, regardless of what else is
+detected — for example on a machine that also has Claude Code installed but
+you only want the Codex wiring right now.</p>
+<p>The Codex wiring does the same per-project setup as plain <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code>
+(<code class="docutils literal notranslate"><span class="pre">.strata/</span></code>, <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>), but instead of (or in addition to,
+when both harnesses are resolved) wiring <code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code> it merges
+Strata’s config into the <strong>OpenAI Codex CLI</strong>’s own config file —
+<code class="docutils literal notranslate"><span class="pre">$CODEX_HOME/config.toml</span></code>, which defaults to <code class="docutils literal notranslate"><span class="pre">~/.codex/config.toml</span></code>. That is a
+user-level file, not a per-project one, matching how Codex’s own <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">mcp</span> <span class="pre">add</span></code> manages it. Like <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> for Claude Code, the merge is
+strictly additive and idempotent: your existing <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> — comments,
+other <code class="docutils literal notranslate"><span class="pre">mcp_servers</span></code> entries, everything — is left untouched, and re-running
+<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span> <span class="pre">--harness</span> <span class="pre">codex</span></code> is a no-op.</p>
+<p>It also seeds the project’s <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> with a short, marker-fenced block —
+Codex has no skills mechanism equivalent to <code class="docutils literal notranslate"><span class="pre">.claude/skills/</span></code>, so this is
+where the same read-before-working / contribute-back / judged-verdict
+guidance lives for Codex sessions. A fresh <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> is created if none
+exists; an existing one keeps its own content byte-identical, with the
+Strata block appended. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span> <span class="pre">--harness</span> <span class="pre">codex</span></code> removes only that
+block, and only when it still byte-matches what the current or a past
+release of register wrote — content you added elsewhere in the file, or
+genuine edits inside the block itself, are reported and left in place.</p>
+<p><strong>What this gives you, and how confident to be in each part:</strong></p>
+<ul>
+<li><p><strong>MCP config — verified, including a live read from inside Codex; the
+contribute → judged-verdict half is not yet run there.</strong> Codex CLI’s
+support for <code class="docutils literal notranslate"><span class="pre">[mcp_servers.&lt;name&gt;]</span></code> in <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> is verified hands-on
+against codex-cli 0.149.0 (<code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">mcp</span> <span class="pre">add</span></code> round-trips byte-for-byte, and
+<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span> <span class="pre">--harness</span> <span class="pre">codex</span></code> writes exactly that shape) and again on
+0.153.4, where a real Codex session launched <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> and called
+<code class="docutils literal notranslate"><span class="pre">strata_read_perspective</span></code> (checklist item 1 below). A contribution with a
+judge verdict from inside Codex needs a judge key and was not run.</p>
+<p>Two things to know before you rely on this:</p>
+<p><strong>Codex does not interpolate <code class="docutils literal notranslate"><span class="pre">${VAR}</span></code>-style values inside <code class="docutils literal notranslate"><span class="pre">config.toml</span></code></strong> —
+env values are literal TOML strings, not shell-expanded. So register ships
+the merged block with empty placeholders:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mcp_servers.strata.env]</span>
+<span class="n">STRATA_AGENT_SCOPE</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span>
+<span class="n">STRATA_AGENT_SKILL</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span>
+<span class="n">STRATA_AGENT_SESSION_ID</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span>
+</pre></div>
+</div>
+<p>On a fresh, single-scope fleet these empty placeholders are fine as-is —
+an empty <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SCOPE</span></code> auto-binds to the fleet’s only scope (and
+its <code class="docutils literal notranslate"><span class="pre">default_skill</span></code>, if it has one), the same way an unset shell env var
+does for Claude Code. <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code> stays blank either way
+(see the sharpest-edge note below).</p>
+<p>Once the fleet grows past one scope, fill these in with real values
+before running <code class="docutils literal notranslate"><span class="pre">codex</span></code> (or edit them per
+project/session — this file is user-level, so if you work across multiple
+Strata projects with Codex you’ll want to keep them current, or maintain a
+<code class="docutils literal notranslate"><span class="pre">&lt;repo&gt;/.codex/config.toml</span></code> override — Codex’s docs list that as a read
+location for trusted projects, though <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span> <span class="pre">--harness</span> <span class="pre">codex</span></code>
+itself only writes the global file today). <strong>Leave
+<code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code> blank.</strong> Verified against codex-cli 0.153.4:
+Codex starts one <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> per Codex session, as a direct child of that
+session’s <code class="docutils literal notranslate"><span class="pre">codex</span></code> process, so two Codex terminals never share a parent pid.
+With the id blank, <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> and the freshness hook each derive
+<code class="docutils literal notranslate"><span class="pre">sess_auto_&lt;parent</span> <span class="pre">pid&gt;</span></code> and land on the same id (see the checklist below),
+one id per session. Do not export a value for it: Codex hands <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code>
+only the literal <code class="docutils literal notranslate"><span class="pre">env</span></code> table from <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> (it does not inherit your
+shell — item 2 below), but hands the Stop hook your shell’s environment, so
+an exported id would reach the hook and not the server and split one
+session into two. The server also records which harness a session ran in
+(<code class="docutils literal notranslate"><span class="pre">harness</span></code> in its session state: <code class="docutils literal notranslate"><span class="pre">codex</span></code>, <code class="docutils literal notranslate"><span class="pre">claude-code</span></code>, or <code class="docutils literal notranslate"><span class="pre">unknown</span></code>),
+read from the MCP client’s own handshake (<code class="docutils literal notranslate"><span class="pre">clientInfo.name</span></code>), so
+write-back can be counted per harness.</p>
+</li>
+<li><p><strong>Turn-boundary freshness hook — verified to fire in the interactive
+<code class="docutils literal notranslate"><span class="pre">codex</span></code> TUI once you trust it; <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code> skips it.</strong> Register merges a
+<code class="docutils literal notranslate"><span class="pre">[[hooks.Stop]]</span></code> block that runs <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">freshness-hook</span></code> at the end of each
+turn, following the contract documented above under “Non-Claude-Code
+harnesses”. Codex will not run a hook until it is trusted: on first launch
+after register the TUI shows “Hooks need review” — choose <strong>Trust all and
+continue</strong> (or review them first). Until then, and always under <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code> (no prompt to answer; <code class="docutils literal notranslate"><span class="pre">--dangerously-bypass-hook-trust</span></code> exists but
+skips the review), the hook does not run and the turn-boundary nudge is
+absent. Once trusted, verified on codex-cli 0.153.4: the hook fires at the
+end of a turn with stdin JSON carrying <code class="docutils literal notranslate"><span class="pre">session_id</span></code>, <code class="docutils literal notranslate"><span class="pre">transcript_path</span></code>,
+<code class="docutils literal notranslate"><span class="pre">stop_hook_active</span></code>, <code class="docutils literal notranslate"><span class="pre">last_assistant_message</span></code> and <code class="docutils literal notranslate"><span class="pre">cwd</span></code>, it is a direct
+child of the same <code class="docutils literal notranslate"><span class="pre">codex</span></code> process as that session’s <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code>, and it
+inherits the shell that launched <code class="docutils literal notranslate"><span class="pre">codex</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span> <span class="pre">--harness</span> <span class="pre">codex</span></code> reverses this wiring the same way
+<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span></code> reverses the Claude Code wiring — only when the
+<code class="docutils literal notranslate"><span class="pre">[mcp_servers.strata]</span></code> table and the hooks.Stop block still byte-match what
+the current or a past release of register wrote; a genuinely edited block
+is reported and left in place. Removing the <code class="docutils literal notranslate"><span class="pre">[mcp_servers.strata]</span></code> table
+also sweeps up any <code class="docutils literal notranslate"><span class="pre">[mcp_servers.strata.*]</span></code> subtables Codex itself appends
+during a live session (per-tool approval state) — left behind, those
+orphan the entry and Codex fails to start.</p>
+</li>
+</ul>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="c1"># what strata register --harness codex merges into config.toml</span>
+<span class="k">[mcp_servers.strata]</span>
+<span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"strata-mcp"</span>
+
+<span class="k">[mcp_servers.strata.env]</span>
+<span class="n">STRATA_AGENT_SCOPE</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span>
+<span class="n">STRATA_AGENT_SKILL</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span>
+<span class="n">STRATA_AGENT_SESSION_ID</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span>
+
+<span class="k">[[hooks.Stop]]</span>
+<span class="k">[[hooks.Stop.hooks]]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"command"</span>
+<span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"strata freshness-hook"</span>
+<span class="n">timeout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">30</span>
+</pre></div>
+</div>
+<p><strong>Live-verification checklist.</strong> Run on codex-cli 0.153.4 (2026-09-19) in a
+scratch project with a temporary <code class="docutils literal notranslate"><span class="pre">CODEX_HOME</span></code>, two concurrent sessions, with
+probe wrappers around <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> and the hook logging pid, parent pid and
+environment. Results:</p>
+<ol class="arabic simple">
+<li><p><strong>MCP end-to-end (read).</strong> Verified: <code class="docutils literal notranslate"><span class="pre">strata_read_perspective</span></code> returned
+real scope memory from inside Codex. In <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code> (approval policy
+<code class="docutils literal notranslate"><span class="pre">never</span></code>) an MCP tool call is refused with “MCP tool call requires
+approval” unless the server table sets <code class="docutils literal notranslate"><span class="pre">default_tools_approval_mode</span> <span class="pre">=</span> <span class="pre">&quot;approve&quot;</span></code>; the interactive TUI asks instead. The contribute → judged
+verdict half needs a judge key and was not run here.</p></li>
+<li><p><strong>Env overlay vs. replace.</strong> Verified: replace. With <code class="docutils literal notranslate"><span class="pre">CANARY=canary-value</span></code>
+exported in the launching shell, <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> saw the config’s literal
+<code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID=&quot;&quot;</span></code> and no <code class="docutils literal notranslate"><span class="pre">CANARY</span></code> — Codex passes the MCP server
+only its <code class="docutils literal notranslate"><span class="pre">env</span></code> table (plus what Codex itself adds). Literal values in
+<code class="docutils literal notranslate"><span class="pre">config.toml</span></code> are therefore correct and sufficient; an exported variable
+never reaches <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code>.</p></li>
+<li><p><strong>Stop hook fires — and Codex honors its block.</strong> Verified in the TUI after
+trusting the hook (see above); not fired under <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code> without trust.
+It fired on consecutive stops within one session, and Codex showed “Blocked
+by hook” for both strict reminders (the hook blocks at most twice per session
+— see <a class="reference internal" href="#memory-freshness-stop-hook"><span class="std std-ref">Memory-freshness Stop-hook</span></a>). Whether the
+model then acts on a reminder varies: in the runs made, most sessions closed
+out after the first, one ignored both.</p></li>
+<li><p><strong>Env inheritance in the hook.</strong> Verified: the hook inherits the shell
+that launched <code class="docutils literal notranslate"><span class="pre">codex</span></code> (<code class="docutils literal notranslate"><span class="pre">CANARY</span></code> present) and does <strong>not</strong> get the
+<code class="docutils literal notranslate"><span class="pre">config.toml</span></code> <code class="docutils literal notranslate"><span class="pre">env</span></code> table (<code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code> absent). So an
+exported <code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code> reaches the hook but not the server.</p></li>
+<li><p><strong>One session id per session, shared by server and hook.</strong> Verified, in
+both <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">exec</span></code> and the TUI, two sessions running concurrently: each
+session has its own <code class="docutils literal notranslate"><span class="pre">codex</span></code> process; its <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> and its hook have
+that process as parent pid; the two sessions differ. Every session state
+is keyed <code class="docutils literal notranslate"><span class="pre">sess_auto_&lt;codex</span> <span class="pre">pid&gt;</span></code> and carries <code class="docutils literal notranslate"><span class="pre">harness:</span> <span class="pre">codex</span></code>. One
+<code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> per session, alive for the session and gone when it ends.</p></li>
+</ol>
+<p>Not verified: a second Codex session sharing a <code class="docutils literal notranslate"><span class="pre">codex</span></code> process (Codex also
+has a shared local app-server daemon behind <code class="docutils literal notranslate"><span class="pre">codex</span> <span class="pre">agents</span></code> — sessions started
+through it were not exercised); pid reuse across long gaps (the existing
+caveat on <code class="docutils literal notranslate"><span class="pre">sess_auto_&lt;pid&gt;</span></code> ids).</p>
+</section>
+<section id="using-strata-with-hermes-agent-the-strata-memory-provider">
+<h2>Using Strata with Hermes Agent (the <code class="docutils literal notranslate"><span class="pre">strata</span></code> memory provider)<a class="headerlink" href="#using-strata-with-hermes-agent-the-strata-memory-provider" title="Link to this heading">#</a></h2>
+<p>A <a class="reference external" href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a> profile can be an agent on a Strata
+scope, next to a Claude Code session. The provider is a Hermes <em>directory plugin</em> named <code class="docutils literal notranslate"><span class="pre">strata</span></code>
+that lives in this repository (<code class="docutils literal notranslate"><span class="pre">integrations/hermes/plugin/strata</span></code>). It is not a Python package: it
+is not on PyPI and is not part of the <code class="docutils literal notranslate"><span class="pre">strata-mem</span></code> package, and nothing is installed into Hermes’s
+own Python environment.</p>
+<p><strong>What was tested (2026-11-28, with engine 1.22.0).</strong> Hermes Agent v0.23.3 (<code class="docutils literal notranslate"><span class="pre">caafe538</span></code>) installed with Hermes’s official
+installer (a standard install: all extras, so Hermes’s own <code class="docutils literal notranslate"><span class="pre">mcp</span></code> is 2.3.0), on Linux/WSL2, with
+<em>named</em> profiles and an existing Strata project (a new user runs <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> first, below). A
+Claude Code session and a Hermes profile shared one scope: each admitted contribution was visible
+to the other harness verbatim, with its provenance. The plugin took 1 command to install, or 2 with
+lazy installs off. Two things differed from what you will run: the test installed the plugin from a
+<code class="docutils literal notranslate"><span class="pre">file://</span></code> clone of this same tree rather than the GitHub address below, and, because 1.22.0 was not
+yet published, Hermes’s package manager took the identical 1.22.0 wheel from a local index instead of
+PyPI. The GitHub address form was checked separately, at a pinned commit (plugin install only); the
+plain command, which installs from the repository’s default branch, is checked after the merge, and
+the first use with the engine from PyPI after publishing. Other Hermes versions, the default
+profile, other operating systems, Windows, and service installs of the gateway were not tested, and
+nothing is claimed for them.</p>
+<p><strong>Install: one command.</strong></p>
+<ol class="arabic">
+<li><p>Register a Strata project (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code>, in a folder that is not the Strata repository)
+whose fleet has the scope you want the profile to act as, and set the project’s judge key as in
+<a class="reference internal" href="quick-start-two-agents-one-memory.html#set-your-judge-api-key"><span class="std std-ref">step 4</span></a>.</p></li>
+<li><p>Install the plugin into the profile:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">hermes</span> <span class="o">-</span><span class="n">p</span> <span class="o">&lt;</span><span class="n">profile</span><span class="o">&gt;</span> <span class="n">plugins</span> <span class="n">install</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">github</span><span class="o">.</span><span class="n">com</span><span class="o">/</span><span class="n">oren198</span><span class="o">/</span><span class="n">Strata</span><span class="c1">#integrations/hermes/plugin/strata</span>
+</pre></div>
+</div>
+<p>(This installs from the repository’s default branch.)</p>
+<p>Hermes asks for the scope
+(<code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SCOPE</span></code>), the project folder (<code class="docutils literal notranslate"><span class="pre">STRATA_PROJECT_DIR</span></code>), an optional skill and an
+optional judge key, saves the answers in the profile’s own <code class="docutils literal notranslate"><span class="pre">.env</span></code>, and asks “Use ‘strata’ as the
+memory provider now?”. Answer <code class="docutils literal notranslate"><span class="pre">y</span></code>.</p>
+</li>
+</ol>
+<p>That is all. The Strata engine (<code class="docutils literal notranslate"><span class="pre">strata-mem</span></code> 1.25.1, pinned exactly) is downloaded from PyPI the
+first time the profile starts a chat, by Hermes’s own package manager into a side environment under
+the profile’s Hermes home, so it never meets Hermes’s own <code class="docutils literal notranslate"><span class="pre">mcp</span></code>. The first chat is slower for that
+reason: in the test it took 35 s with the engine download included (the Hermes installer itself took
+248 s).</p>
+<p><strong>If your Hermes has lazy installs off</strong> (<code class="docutils literal notranslate"><span class="pre">security.allow_lazy_installs:</span> <span class="pre">false</span></code>), the provider says
+so in <code class="docutils literal notranslate"><span class="pre">hermes</span> <span class="pre">-p</span> <span class="pre">&lt;profile&gt;</span> <span class="pre">memory</span> <span class="pre">status</span></code> (“engine: not installed … run <code class="docutils literal notranslate"><span class="pre">hermes</span> <span class="pre">memory</span> <span class="pre">setup</span> <span class="pre">strata</span></code>”), and one more command installs the engine and activates the provider:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">hermes</span> <span class="o">-</span><span class="n">p</span> <span class="o">&lt;</span><span class="n">profile</span><span class="o">&gt;</span> <span class="n">memory</span> <span class="n">setup</span> <span class="n">strata</span>
+</pre></div>
+</div>
+<p>Check either way with <code class="docutils literal notranslate"><span class="pre">hermes</span> <span class="pre">-p</span> <span class="pre">&lt;profile&gt;</span> <span class="pre">memory</span> <span class="pre">status</span></code>: it shows <code class="docutils literal notranslate"><span class="pre">Provider:</span> <span class="pre">strata</span></code> and an
+available status.</p>
+<p><strong>What it does on your machine.</strong></p>
+<ul class="simple">
+<li><p>It starts one subprocess, the Strata engine (<code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code>), when a chat starts and stops it when
+the chat ends. The engine keeps its store in the Strata project folder you chose.</p></li>
+<li><p>The engine sends each contribution to the judge provider your Strata project is configured for;
+the first chat also downloads <code class="docutils literal notranslate"><span class="pre">strata-mem</span></code> through Hermes’s package manager. The plugin makes no
+other network calls and sends no telemetry.</p></li>
+<li><p>The judge key is either in the Strata project’s <code class="docutils literal notranslate"><span class="pre">.env</span></code> (only the engine reads it) or, if you
+gave one at install, in the profile’s <code class="docutils literal notranslate"><span class="pre">.env</span></code> (read through Hermes’s secret scope and passed only
+into the engine process). The plugin never reads a <code class="docutils literal notranslate"><span class="pre">.env</span></code> file itself.</p></li>
+</ul>
+<p><strong>Durability and isolation.</strong> After <code class="docutils literal notranslate"><span class="pre">hermes</span> <span class="pre">pm</span> <span class="pre">repair</span></code> (which rebuilds Hermes’s own environment) the
+same engine was still found and the provider was still available. For <code class="docutils literal notranslate"><span class="pre">hermes</span> <span class="pre">update</span></code> only Hermes’s
+own guarantee is quoted: “<code class="docutils literal notranslate"><span class="pre">HERMES_HOME/plugins/</span></code> survives <code class="docutils literal notranslate"><span class="pre">hermes</span> <span class="pre">update</span></code> … the updater only
+rebuilds the venv and the checkout, never the home directory” (Hermes developer guide, plugins); a
+<code class="docutils literal notranslate"><span class="pre">hermes</span> <span class="pre">update</span></code> was not run in the test. With <code class="docutils literal notranslate"><span class="pre">plugins.isolation:</span> <span class="pre">host</span></code> the provider worked in the
+test run (a chat read the other harness’s item); that is reported, not a guarantee.</p>
+<p><strong>Limits:</strong></p>
+<ul class="simple">
+<li><p><strong>No turn-end write-back nudge.</strong> In Claude Code, Strata can stop a session that has read memory
+and written nothing and ask it to contribute. None occurred in Hermes. A Hermes agent contributes
+when it chooses to.</p></li>
+<li><p><strong>Chats served through one gateway are one Strata session.</strong> Two chats on one Hermes gateway
+were recorded under the same Strata session id (measured 2026-11-27).</p></li>
+<li><p>Anything the test did not measure (for example long sessions, several profiles on one scope, or
+the write-back counters) is not claimed.</p></li>
+</ul>
+<p>More detail, including the error codes the provider returns, is in
+<a class="reference external" href="https://github.com/oren198/Strata/blob/main/integrations/hermes/plugin/strata/README.md"><code class="docutils literal notranslate"><span class="pre">integrations/hermes/plugin/strata/README.md</span></code></a>.</p>
+</section>
+<section id="undoing-it-strata-unregister">
+<h2>Undoing it: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span></code><a class="headerlink" href="#undoing-it-strata-unregister" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span></code> reverses register’s wiring. Like register, it is strictly
+conservative — it removes each artifact <strong>only when it still matches what the
+current, or a past, release of register wrote</strong>, and reports (leaving in
+place) anything you have genuinely edited since:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>strata<span class="w"> </span>unregister<span class="w">               </span><span class="c1"># remove the wiring; keep your .strata/ memory</span>
+strata<span class="w"> </span>unregister<span class="w"> </span>--dry-run<span class="w">     </span><span class="c1"># preview every action, write nothing</span>
+strata<span class="w"> </span>unregister<span class="w"> </span>--purge-data<span class="w">  </span><span class="c1"># also delete .strata/ (fleet.yaml, DB, summaries)</span>
+</pre></div>
+</div>
+<p>By default it reverses <strong>every harness that is actually wired in this
+project</strong> — determined by checking for register’s markers in each harness’s
+files, not by what’s installed on the machine (that asymmetry with
+register’s “wire everything detected” default is deliberate: a plain
+<code class="docutils literal notranslate"><span class="pre">unregister</span></code> should never touch a harness this project never registered).
+For Codex specifically, <code class="docutils literal notranslate"><span class="pre">$CODEX_HOME/config.toml</span></code> is a machine-level file
+shared by every project on the box, so its markers alone aren’t proof this
+project registered Codex — “wired” for Codex additionally requires this
+project’s <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> to carry the Strata marker block register seeds. A
+machine with a stale/foreign Codex config but no such block in this
+project’s <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> is left untouched by a plain <code class="docutils literal notranslate"><span class="pre">unregister</span></code>; pass
+<code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">codex</span></code> explicitly to clean it up anyway.
+Pass <code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">claude-code</span></code> or <code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">codex</span></code> (repeatable) to narrow to
+specific harnesses instead. A harness named explicitly that turns out not to
+be wired still runs its normal per-artifact checks — each step reports
+“nothing to do” and the run exits 0, so <code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">codex</span></code> is always safe to
+run even against a project that never wired Codex.</p>
+<p>What it does, step by step:</p>
+<ol class="arabic simple">
+<li><p>Removes the managed <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Strata</span></code> block from <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, leaving every other
+line byte-for-byte unchanged. An edited block is reported and left.</p></li>
+<li><p>Removes the <code class="docutils literal notranslate"><span class="pre">mcpServers.strata</span></code> entry from <code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code>, preserving all
+your other keys (deleting the file only if register’s entry was its only
+content). If you customised the entry, it is left in place and reported.
+A legacy <code class="docutils literal notranslate"><span class="pre">mcpServers.strata</span></code> entry left over in <code class="docutils literal notranslate"><span class="pre">.claude/settings.json</span></code>
+from a pre-fix <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> is cleaned up the same way.</p></li>
+<li><p>Removes each of the <code class="docutils literal notranslate"><span class="pre">strata</span></code>, <code class="docutils literal notranslate"><span class="pre">strata-worker</span></code>, and <code class="docutils literal notranslate"><span class="pre">strata-inspect</span></code> skills
+<strong>only if byte-identical to the shipped version</strong>. A modified or
+older-version skill is left alone and reported.</p></li>
+<li><p>Removes the freshness <code class="docutils literal notranslate"><span class="pre">Stop</span></code>-hook — both the <code class="docutils literal notranslate"><span class="pre">hooks.Stop</span></code> entry from
+<code class="docutils literal notranslate"><span class="pre">.claude/settings.json</span></code> (only when it byte-matches what register wrote; your
+own <code class="docutils literal notranslate"><span class="pre">Stop</span></code> hooks are preserved) and the <code class="docutils literal notranslate"><span class="pre">.claude/hooks/strata-stop-hook</span></code>
+script (only when byte-identical to the shipped version).</p></li>
+<li><p>Leaves your <code class="docutils literal notranslate"><span class="pre">.strata/</span></code> workspace untouched — that is memory, not wiring.
+Pass <code class="docutils literal notranslate"><span class="pre">--purge-data</span></code> to remove it too (<code class="docutils literal notranslate"><span class="pre">--dry-run</span> <span class="pre">--purge-data</span></code> previews the
+purge without deleting).</p></li>
+</ol>
+<p>For the Codex harness (resolved by default when Codex is wired, or via
+<code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">codex</span></code>), steps 2–4 above are replaced by the reverse of the Codex
+wiring: the <code class="docutils literal notranslate"><span class="pre">[mcp_servers.strata]</span></code> table and the freshness <code class="docutils literal notranslate"><span class="pre">hooks.Stop</span></code> block
+are removed from <code class="docutils literal notranslate"><span class="pre">$CODEX_HOME/config.toml</span></code> only when each still byte-matches
+what register wrote, and the marker-fenced Strata block is removed from the
+project’s <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>, again only when unedited; <code class="docutils literal notranslate"><span class="pre">.mcp.json</span></code> is
+untouched. Steps 1 and 5 are unchanged. When both harnesses are resolved
+(the default on a machine with both wired), both sets of steps run, one
+after the other.</p>
+<p><strong>Exit code:</strong> <code class="docutils literal notranslate"><span class="pre">0</span></code> on success, including when there is nothing to do (running
+it on an unregistered project is a safe no-op). It exits <code class="docutils literal notranslate"><span class="pre">1</span></code> when something you
+asked to remove was left in place because it had been edited — so scripts can
+detect the partial case.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="out-of-the-mvp.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Out of the MVP</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="more-commands.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">More commands</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-strata-register-does">What <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> does</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#after-registration">After registration</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-config-toml-vs-strata-role"><code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> vs <code class="docutils literal notranslate"><span class="pre">.strata-role</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#checking-for-skill-updates">Checking for skill updates</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#memory-freshness-stop-hook">Memory-freshness Stop-hook</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#read-signaling-issue-234">Read signaling (issue #234)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#no-python-3-11-globally-use-bootstrap-venv">No Python 3.11+ globally? Use <code class="docutils literal notranslate"><span class="pre">--bootstrap-venv</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#using-strata-with-codex-cli">Using Strata with Codex CLI</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#using-strata-with-hermes-agent-the-strata-memory-provider">Using Strata with Hermes Agent (the <code class="docutils literal notranslate"><span class="pre">strata</span></code> memory provider)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#undoing-it-strata-unregister">Undoing it: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span></code></a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

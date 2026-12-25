@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Human review &#8212; Strata 1.25.1</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=9743cee2"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'reference/human-review';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.25.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Forgetting" href="forgetting.html" />
+    <link rel="prev" title="Console" href="console.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.25.1" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.25.1</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="core-concepts.html">Core concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-and-run.html">Install and run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quick-start-two-agents-one-memory.html">Quick start: two agents, one memory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="what-the-demo-shows.html">What the demo shows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="out-of-the-mvp.html">Out of the MVP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adding-strata-to-an-existing-project.html">Adding Strata to an existing project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="more-commands.html">More commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="console.html">Console</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Human review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="forgetting.html">Forgetting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="the-pending-list-1240.html">The pending list (1.24.0)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="project-layout.html">Project layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running-strata-in-claude-code.html">Running Strata in Claude Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developing.html">Developing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git-workflow.html">Git workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture-decisions.html">Architecture decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Strata reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Human review</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="human-review">
+<h1>Human review<a class="headerlink" href="#human-review" title="Link to this heading">#</a></h1>
+<p>By default a scope’s judge decides what binds it. For a scope where directives are rare and weighty you can take that decision back. Set a review level on the scope in <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">scopes</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">g_ops</span>
+<span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Ops</span>
+<span class="w">    </span><span class="nt">stratum_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">L1</span>
+<span class="w">    </span><span class="nt">human_review</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">0</span></code> (the default) is off and changes nothing. <code class="docutils literal notranslate"><span class="pre">1</span></code> holds every directive change by a delegated party for you to approve. Any other value is refused when <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code> loads; it never falls back to 0 or 1.</p>
+<p>At level 1 the judge still judges every contribution and its verdict is recorded as it was given, but nothing that would change the scope’s directives is applied: a judged add, supersede or retire, an end-condition confirmation, and a bound session’s own <code class="docutils literal notranslate"><span class="pre">strata_retire</span></code>. A held retirement leaves the directive binding for everyone, the requester included; a held addition stays out. Context and declines land as before. Your own acts (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">publish</span></code>, <code class="docutils literal notranslate"><span class="pre">supersede</span></code>, <code class="docutils literal notranslate"><span class="pre">retire</span></code>, <code class="docutils literal notranslate"><span class="pre">retire-item</span></code>) and date lapses go through directly.</p>
+<p><strong>The fleet automation level (1.24.0).</strong> <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code> takes one top-level key, <code class="docutils literal notranslate"><span class="pre">automation:</span> <span class="pre">auto</span> <span class="pre">|</span> <span class="pre">supervised</span> <span class="pre">|</span> <span class="pre">manual</span></code>. Absent means <code class="docutils literal notranslate"><span class="pre">auto</span></code> (today’s behaviour). An unknown value logs a warning, opens an <code class="docutils literal notranslate"><span class="pre">automation_invalid</span></code> operator alert (1.25; it closes when the value is fixed) and means <code class="docutils literal notranslate"><span class="pre">auto</span></code>; the file still loads. A scope’s effective level is the STRICTER of the fleet’s level and its own <code class="docutils literal notranslate"><span class="pre">human_review</span></code> (1 means <code class="docutils literal notranslate"><span class="pre">manual</span></code>). <code class="docutils literal notranslate"><span class="pre">auto</span></code>: nothing is held. <code class="docutils literal notranslate"><span class="pre">supervised</span></code>: a retire or a supersede (a judge op that passed the gate, or a bound session’s <code class="docutils literal notranslate"><span class="pre">strata_retire</span></code>) is held for you, exactly as at level 1; an addition still applies. <code class="docutils literal notranslate"><span class="pre">manual</span></code>: as <code class="docutils literal notranslate"><span class="pre">human_review:</span> <span class="pre">1</span></code>, every directive change is held. Change it with the fleet-change flow, as the operator: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set-automation</span> <span class="pre">&lt;level&gt;</span></code> (or propose <code class="docutils literal notranslate"><span class="pre">set_automation</span></code> with <code class="docutils literal notranslate"><span class="pre">{&quot;level&quot;:</span> <span class="pre">...}</span></code>; only the operator applies it). <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">show</span></code> prints the fleet level and each scope’s effective level, and <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code> prints the fleet level. No automatic path ever writes the operator stratum. The automation level governs rules only; a scope’s publications (publish, withdraw, restore) are judged as before and don’t wait for the operator.</p>
+<p>Approving a held item writes one <code class="docutils literal notranslate"><span class="pre">rule_change</span></code> metrics row per op it applies, naming the scope that asked (<code class="docutils literal notranslate"><span class="pre">requester</span></code>) and who approved (<code class="docutils literal notranslate"><span class="pre">approved_by</span></code>). A lapse, a refused approval and a reject write none.</p>
+<p><strong><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">digest</span> <span class="pre">[--since</span> <span class="pre">YYYY-MM-DD]</span> <span class="pre">[--json]</span></code>.</strong> One read-only report: rule changes by requester scope and effective level (added / retired / superseded / restored); what waits for you (held items, judge proposals, escalated items); declines; a per-scope health table (last success, failures since, waiting contributions, context against the budget with the over-budget hint, <code class="docutils literal notranslate"><span class="pre">memory_health</span></code> open or closed, the partial-condense streak); large condense drops (every context shrink that was drastic or dropped notes, notice lines re-inserted, notice holds); and the judge token use, daily cap hits and acknowledgement deliveries in the window. The window is <code class="docutils literal notranslate"><span class="pre">digest_days</span></code> (default 7) unless <code class="docutils literal notranslate"><span class="pre">--since</span></code> is given. It writes nothing.</p>
+<p><strong>The review pass (1.24.0).</strong> <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">[--scope</span> <span class="pre">S</span> <span class="pre">...]</span> <span class="pre">[--no-judge]</span> <span class="pre">[--json]</span></code> runs one pass whether or not the counter is enabled. It checks lost rules (an admitted directive in no summary and with no retirement, supersede, lapse or restore row), stuck items (a contribution waiting with no attempt past <code class="docutils literal notranslate"><span class="pre">stuck_after_minutes</span></code>, a held condense or pending item older than <code class="docutils literal notranslate"><span class="pre">pending_escalate_days</span></code>), passed <code class="docutils literal notranslate"><span class="pre">until</span></code> end dates still standing, and, with one judge call per scope (<code class="docutils literal notranslate"><span class="pre">--no-judge</span></code> skips them), contradictions, stale attributions and stale directives. It writes no directive and no summary; findings go through the existing acts (a <code class="docutils literal notranslate"><span class="pre">judge_proposal</span></code> candidate on the issuer’s own directive) plus one <code class="docutils literal notranslate"><span class="pre">review_reports</span></code> row per report. The operator gets all findings, with the judge’s full reason; a scope gets only findings about its own memory and sees only what its own perspective holds: a finding that cited a sibling’s rule, or whose reason shares a 6-word run (case and punctuation ignored) with a sibling’s rule, reaches the scope (its report and the candidate note) as a fixed text, <code class="docutils literal notranslate"><span class="pre">review</span> <span class="pre">pass:</span> <span class="pre">&lt;kind&gt;</span> <span class="pre">on</span> <span class="pre">&lt;own</span> <span class="pre">ids&gt;</span></code>. A sibling clash goes to the closest common parent as a report whose ONLY content is the two rules (id, scope, text), the shared ancestor rule(s) (id, scope, text) and the publications each side relied on (id, scope, text, from <code class="docutils literal notranslate"><span class="pre">acted_on</span></code>); it appears as an open <code class="docutils literal notranslate"><span class="pre">review_reports</span></code> block in that scope’s perspective (absent when none; the first delivery is recorded in <code class="docutils literal notranslate"><span class="pre">delivered_at</span></code>) until <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">reports</span> <span class="pre">dismiss</span> <span class="pre">&lt;id&gt;</span> <span class="pre">--reason</span> <span class="pre">TEXT</span></code>. Switch: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span> <span class="pre">[--every</span> <span class="pre">N]</span> <span class="pre">|</span> <span class="pre">disable</span> <span class="pre">|</span> <span class="pre">status</span> <span class="pre">[--json]</span></code> edits only <code class="docutils literal notranslate"><span class="pre">[review_pass]</span></code> in <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> (it refuses when that file does not exist), atomically, and records an operator act (<code class="docutils literal notranslate"><span class="pre">review_pass_acts</span></code>). The counter starts the pass as a detached process after the Nth completed judgment; one pass runs at a time (a second trigger is skipped and counted, <code class="docutils literal notranslate"><span class="pre">review_pass_trigger_skipped</span></code>), and a lock older than <code class="docutils literal notranslate"><span class="pre">lock_stale_minutes</span></code> or whose process is gone is recovered. The cost is <code class="docutils literal notranslate"><span class="pre">judge_usage</span></code> kind <code class="docutils literal notranslate"><span class="pre">review_pass</span></code>, shown in <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">digest</span></code> and never capped.</p>
+<p><strong>Alerts (1.24.0).</strong> Six conditions open an alert, each a documented <code class="docutils literal notranslate"><span class="pre">[alerts]</span></code> setting above: failures in a row, no success while contributions wait, a context-loss or notice hold, a context still over budget after the re-ask, the daily token cap (fleet-wide), and a partial-condense streak. There is at most ONE open alert per (scope, trigger): a repeat updates its count and <code class="docutils literal notranslate"><span class="pre">last_seen</span></code>. An alert closes when its condition clears, or when you acknowledge it: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">alerts</span> <span class="pre">ack</span> <span class="pre">&lt;id&gt;</span> <span class="pre">--reason</span> <span class="pre">TEXT</span></code>. Pull: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">alerts</span> <span class="pre">[--all]</span> <span class="pre">[--json]</span></code>, newest first (it evaluates the time-based alerts first, as does <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">digest</span></code>). Banner: an <code class="docutils literal notranslate"><span class="pre">alerts</span></code> block FIRST in the perspective (before <code class="docutils literal notranslate"><span class="pre">pending</span></code>) for sessions bound to the scopes in <code class="docutils literal notranslate"><span class="pre">alert_banner_scopes</span></code> (default: the top stratum); with nothing open the key is absent and the perspective is unchanged.</p>
+<p>The time-based alert (<code class="docutils literal notranslate"><span class="pre">no_success_hours</span></code>) is about the ABSENCE of rows, so it is evaluated at every engine event fleet-wide (a judgment attempt, a perspective read or a contribution), at most once per <code class="docutils literal notranslate"><span class="pre">alert_eval_min_interval_s</span></code>, and at your reads. If the whole fleet is idle, nothing evaluates these triggers; 1.24 has no background daemon.</p>
+<p><strong><code class="docutils literal notranslate"><span class="pre">alert_command</span></code> runs a command you chose.</strong> Set it in <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> only (never an environment variable or <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>) as an argv list, for example <code class="docutils literal notranslate"><span class="pre">alert_command</span> <span class="pre">=</span> <span class="pre">[&quot;/home/me/bin/notify-strata&quot;]</span></code> with a script such as <code class="docutils literal notranslate"><span class="pre">#!/bin/sh</span></code> / <code class="docutils literal notranslate"><span class="pre">curl</span> <span class="pre">-s</span> <span class="pre">-d</span> <span class="pre">&quot;$STRATA_ALERT_TEXT&quot;</span> <span class="pre">https://ntfy.sh/my-topic</span></code>. It runs once when an alert OPENS, detached, with no shell and a timeout (<code class="docutils literal notranslate"><span class="pre">alert_command_timeout_s</span></code>). The alert goes only in the environment (<code class="docutils literal notranslate"><span class="pre">STRATA_ALERT_ID</span></code>, <code class="docutils literal notranslate"><span class="pre">STRATA_ALERT_SCOPE</span></code>, <code class="docutils literal notranslate"><span class="pre">STRATA_ALERT_TRIGGER</span></code>, <code class="docutils literal notranslate"><span class="pre">STRATA_ALERT_TEXT</span></code>, <code class="docutils literal notranslate"><span class="pre">STRATA_ALERT_COUNT</span></code>) and as the full alert JSON on stdin; nothing from a scope id or from memory text is placed in the argument list. Every run writes an <code class="docutils literal notranslate"><span class="pre">alert_command_run</span></code> row; a failure or a timeout also writes an <code class="docutils literal notranslate"><span class="pre">alert_command_failed</span></code> row and is never raised into a judgment. The command does NOT inherit the engine’s environment (it holds the judge API keys): it gets only <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, <code class="docutils literal notranslate"><span class="pre">HOME</span></code>, <code class="docutils literal notranslate"><span class="pre">LANG</span></code>, <code class="docutils literal notranslate"><span class="pre">LC_ALL</span></code> and <code class="docutils literal notranslate"><span class="pre">TZ</span></code> (when set), the <code class="docutils literal notranslate"><span class="pre">STRATA_ALERT_*</span></code> variables, and any variable you name in <code class="docutils literal notranslate"><span class="pre">alert_command_env_pass</span></code>. It still runs with your user’s rights, so only point it at a program you trust.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">strata</span> <span class="n">operator</span> <span class="n">review</span> <span class="nb">list</span>                 <span class="c1"># how many are held, and how old the oldest is</span>
+<span class="n">strata</span> <span class="n">operator</span> <span class="n">review</span> <span class="n">approve</span> <span class="o">&lt;</span><span class="nb">id</span><span class="o">&gt;</span>         <span class="c1"># enact it (a contribution id, or an rr_ request id)</span>
+<span class="n">strata</span> <span class="n">operator</span> <span class="n">review</span> <span class="n">reject</span> <span class="o">&lt;</span><span class="nb">id</span><span class="o">&gt;</span> <span class="o">--</span><span class="n">reason</span> <span class="s2">"..."</span>
+</pre></div>
+</div>
+<p>An approval applies the judge’s ops unchanged, as the scope’s own directive, after a mechanical re-check against the scope as it is now: the targets must still exist, the contribution must have been made in this scope (the position gate; the session that made it need not still be live), and the directive must not contradict what the scope inherits. No judge is called, so approvals work while the judge is down. A request whose directive was changed in the meantime lapses instead. If the scope’s context changed after the hold, the approval applies the directive ops only and keeps the current context, so nothing admitted meanwhile is overwritten; the review act records which happened. Approving the same item twice (for example after a crash) never applies it twice. The contributing scope’s perspective shows the item as “held for the operator”, then “approved” or “rejected: <reason>”. The Console’s Held tab shows the same list read-only: the held count, the age of the oldest, and for each item its id, scope, content, status, and (for a session retirement request) who asked. It is backed by <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/review/held</span></code>.</p>
+<p>Limits: Console review is read-only, and approve and reject are CLI only. There is no amend: change a held proposal by contributing a new one. A hold nobody gets to stalls the scope, so check <code class="docutils literal notranslate"><span class="pre">review</span> <span class="pre">list</span></code> regularly; this level suits scopes with few, weighty directives. If the process dies in the middle of an approval, the next approve (or the next drain, or a server start) finishes the interrupted amendment from its recorded intent and records the approval; nothing is applied twice. A held session retirement request is finished the same way (ADR 0018, Known limits).</p>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="console.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Console</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="forgetting.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Forgetting</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

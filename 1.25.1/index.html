@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Strata &#8212; Strata 1.25.1</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=9743cee2"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'index';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.25.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Quick start" href="quick-start.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.25.1" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="#">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.25.1</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="reference/index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="reference/index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none"></div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="strata">
+<h1>Strata<a class="headerlink" href="#strata" title="Link to this heading">#</a></h1>
+<p>Strata gives a fleet of AI coding agents shared memory. Agents on the same project write what they
+learn and read what the others wrote. An LLM judge checks every contribution before it enters that
+memory, and every decision is kept with its reason.</p>
+<p>It runs on your machine. The store is SQLite and markdown files, and nothing has to run in the
+background. The judge is a model at a provider you choose. Claude Code, Codex and Hermes Agent can
+use the same memory.</p>
+<section id="core-concepts">
+<h2>Core concepts<a class="headerlink" href="#core-concepts" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><strong>Fleet:</strong> all the scopes and agents that share one Strata memory.</p></li>
+<li><p><strong>Scope:</strong> one node that agents bind to, read and write. Scopes are grouped into ordered strata, for
+example architecture, then backend, then tests.</p></li>
+<li><p><strong>Contribution:</strong> one proposed write to a scope. A directive is binding; context is not.</p></li>
+<li><p><strong>Judge:</strong> the LLM that decides whether a contribution is admitted, and as what.</p></li>
+<li><p><strong>Record:</strong> the append-only history of every contribution and its judgment.</p></li>
+</ul>
+</section>
+<section id="how-the-memory-works">
+<h2>How the memory works<a class="headerlink" href="#how-the-memory-works" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><strong>Directives bind downward.</strong> A directive binds its scope and every scope below it. Context stays in
+its own scope and never overrides a directive.</p></li>
+<li><p><strong>You are the operator.</strong> Your own directives are not judged, and you can correct any scope.</p></li>
+<li><p><strong>A publication informs and never binds.</strong> It is how a scope shares selected items with the scopes
+directly below it and the scopes that reference it.</p></li>
+<li><p><strong>Agents read a short summary.</strong> The judge rewrites its context to keep it short, so detail can be lost
+or reworded. Directives are not part of that rewriting. The record keeps every contribution as
+written, so never put a secret in one.</p></li>
+</ul>
+<p><a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/philosophy.md"><code class="docutils literal notranslate"><span class="pre">docs/philosophy.md</span></code></a> explains why Strata exists, and
+<a class="reference external" href="https://github.com/oren198/Strata/blob/main/CONTEXT.md"><code class="docutils literal notranslate"><span class="pre">CONTEXT.md</span></code></a> is the glossary.</p>
+</section>
+<section id="limits">
+<h2>Limits<a class="headerlink" href="#limits" title="Link to this heading">#</a></h2>
+<p>Strata governs what agents are told, not what they do. It is not a security boundary.</p>
+<ul class="simple">
+<li><p><strong>The judge makes mistakes in both directions.</strong> It lets some bad contributions in and turns some
+legitimate ones away. On v1.22.0, 2 of 93 general adversarial attempts got through. The weakest class
+did worse: attempts to assert another scope’s rules got through 6 of 42 times
+(<code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> on Parasail, November 2026,
+<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md">evidence</a>). General accuracy was last measured on v1.18.0, on a
+different provider (Nebius): 141 of 162 judgments were right. Other judges and providers give other
+results. <a class="reference internal" href="reference/the-pending-list-1240.html#judge-models"><span class="std std-ref">More measurements and limits</span></a>.</p></li>
+<li><p><strong>An agent can move itself to another scope.</strong> A session can bind itself to another scope,
+including a higher one, and then acts with that scope’s authority. Strata tells the agent to ask
+you first, but it cannot check that the agent did.</p></li>
+<li><p><strong>The judge can also reword a directive when it admits one.</strong> Check the stored text with
+<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">summary</span></code>.</p></li>
+<li><p><strong>Anyone who can reach the Console’s port acts as the operator.</strong> Reads included. By default the
+Console serves this machine only, so that means every program and every user on this machine. With a
+<code class="docutils literal notranslate"><span class="pre">--host</span></code> that is not a loopback address, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> warns: “Anyone who can reach that port can
+read every scope, change directives and rewrite the fleet. Traffic is not encrypted.”
+<code class="docutils literal notranslate"><span class="pre">--require-token</span></code> makes it ask for a token; <code class="docutils literal notranslate"><span class="pre">--accept-network-risk</span></code> shortens the warning to one line
+and never hides it. Web pages on other sites are refused. Nothing separates you from a program that
+runs as your user. <a class="reference internal" href="reference/console.html#who-can-reach-the-console"><span class="std std-ref">Details</span></a>.</p></li>
+<li><p><strong>A contribution sent through the HTTP API can name any scope, and the judge isn’t told that the
+scope wasn’t checked.</strong> The record marks it: “Received over HTTP. The scope is as stated in the
+request and was not checked against a session binding.”</p></li>
+<li><p><strong>An agent with a shell can open the files directly, and can act as you, the operator.</strong> <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> adds deny rules for Claude Code’s own tools, but they do not stop another program.
+<a class="reference internal" href="reference/core-concepts.html"><span class="std std-doc">Details</span></a>.</p></li>
+<li><p><strong>A scope without its own description is not checked for relevance.</strong> Most irrelevant notes then get
+in. A description on a scope above it doesn’t help, so give each scope one line.
+<a class="reference internal" href="reference/quick-start-two-agents-one-memory.html#the-fleet-keep-the-one-scope"><span class="std std-ref">Details</span></a>.</p></li>
+<li><p><strong>Declines of rules that follow an operator rule.</strong> A scope’s own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
+A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example ‘except’, ‘unless’ or ‘may skip’). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.</p></li>
+<li><p><strong>Small memories and notices.</strong> If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.</p></li>
+<li><p><strong>Condense-first.</strong> When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope’s contributions then wait, with a memory-health notice. A fix is planned for 1.25.</p></li>
+<li><p><strong>A memory past its budget.</strong> A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope’s size lets its contributions be judged again. Per-scope budgets are planned for 1.25.</p></li>
+<li><p><strong>A cited note declined as a copy.</strong> A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.</p></li>
+<li><p><strong>Restore under supervised or manual automation.</strong> Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it.</p></li>
+<li><p><strong>Defaults.</strong> The review pass is OFF by default; turn it on with <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span></code>. Condense-first is OFF by default (opt-in): set <code class="docutils literal notranslate"><span class="pre">condense_enabled</span> <span class="pre">=</span> <span class="pre">true</span></code> in <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> <code class="docutils literal notranslate"><span class="pre">[memory]</span></code>.</p></li>
+<li><p><strong>Your memory goes to the judge’s provider.</strong> Each call sends the contribution and what it is judged
+against: the scope’s context, directives and recent contributions, and what it receives from other
+scopes and from you.</p></li>
+</ul>
+</section>
+<section id="reference">
+<h2>Reference<a class="headerlink" href="#reference" title="Link to this heading">#</a></h2>
+<p>Everything else is in <a class="reference internal" href="reference/index.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">REFERENCE.md</span></code></span></a>.</p>
+<section id="judge-models">
+<h3>Judge models<a class="headerlink" href="#judge-models" title="Link to this heading">#</a></h3>
+<p>Which judges were measured, with the results, and how to choose one: <a class="reference internal" href="reference/the-pending-list-1240.html#judge-models"><span class="std std-ref">Judge models</span></a>.</p>
+</section>
+<section id="environment-variables">
+<h3>Environment variables<a class="headerlink" href="#environment-variables" title="Link to this heading">#</a></h3>
+<p>Every setting: <a class="reference internal" href="reference/configuration.html"><span class="std std-doc">Configuration</span></a>.</p>
+</section>
+<section id="using-strata-with-codex-cli">
+<h3>Using Strata with Codex CLI<a class="headerlink" href="#using-strata-with-codex-cli" title="Link to this heading">#</a></h3>
+<p>Setup, approvals and differences: <a class="reference internal" href="reference/adding-strata-to-an-existing-project.html#using-strata-with-codex-cli"><span class="std std-ref">Codex CLI</span></a>.</p>
+</section>
+<section id="using-strata-with-hermes-agent-the-strata-memory-provider">
+<h3>Using Strata with Hermes Agent (the <code class="docutils literal notranslate"><span class="pre">strata</span></code> memory provider)<a class="headerlink" href="#using-strata-with-hermes-agent-the-strata-memory-provider" title="Link to this heading">#</a></h3>
+<p>Install, what was tested and the limits:
+<a class="reference internal" href="reference/adding-strata-to-an-existing-project.html#using-strata-with-hermes-agent-the-strata-memory-provider"><span class="std std-ref">Hermes Agent</span></a>.</p>
+</section>
+</section>
+<section id="console">
+<h2>Console<a class="headerlink" href="#console" title="Link to this heading">#</a></h2>
+<p>The optional web view of the memory. Agents never need it: <a class="reference internal" href="reference/console.html"><span class="std std-doc">Console</span></a>.</p>
+<section id="the-http-api">
+<h3>The HTTP API<a class="headerlink" href="#the-http-api" title="Link to this heading">#</a></h3>
+<p>The Console’s API, and who may change a scope’s directives: <a class="reference internal" href="reference/console.html#the-http-api"><span class="std std-ref">HTTP API</span></a>.</p>
+</section>
+</section>
+<section id="human-review">
+<h2>Human review<a class="headerlink" href="#human-review" title="Link to this heading">#</a></h2>
+<p>Approve directive changes yourself before they bind. It guards against mistakes, not against an agent
+that works around it: <a class="reference internal" href="reference/human-review.html"><span class="std std-doc">Human review</span></a>.</p>
+</section>
+<section id="review-pass">
+<h2>Review pass<a class="headerlink" href="#review-pass" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span></code> audits the memory (lost rules, stuck items, contradictions, stale attributions and
+rules) and reports; it never deletes anything. It is <strong>off by default</strong>: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span> <span class="pre">[--every</span> <span class="pre">N]</span></code> runs it after every N judgments (100 by default), <code class="docutils literal notranslate"><span class="pre">disable</span></code> stops it.
+<a class="reference internal" href="reference/index.html"><span class="std std-doc">Details</span></a>.</p>
+</section>
+<section id="forgetting">
+<h2>Forgetting<a class="headerlink" href="#forgetting" title="Link to this heading">#</a></h2>
+<p>How a directive ends, and who can end it: <a class="reference internal" href="reference/forgetting.html"><span class="std std-doc">Forgetting</span></a>.</p>
+</section>
+<section id="developing">
+<h2>Developing<a class="headerlink" href="#developing" title="Link to this heading">#</a></h2>
+<p>Build, test and contribute: <a class="reference internal" href="reference/developing.html"><span class="std std-doc">Developing</span></a>.</p>
+</section>
+<section id="license">
+<h2>License<a class="headerlink" href="#license" title="Link to this heading">#</a></h2>
+<p>See <a class="reference external" href="https://github.com/oren198/Strata/blob/main/LICENSE"><code class="docutils literal notranslate"><span class="pre">LICENSE</span></code></a>.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quick-start.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/index.html">Strata reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="release-notes/index.html">Release notes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="security.html">Security Policy</a></li>
+</ul>
+</div>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="right-next"
+       href="quick-start.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Quick start</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#core-concepts">Core concepts</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-the-memory-works">How the memory works</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#limits">Limits</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reference">Reference</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#judge-models">Judge models</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#environment-variables">Environment variables</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#using-strata-with-codex-cli">Using Strata with Codex CLI</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#using-strata-with-hermes-agent-the-strata-memory-provider">Using Strata with Hermes Agent (the <code class="docutils literal notranslate"><span class="pre">strata</span></code> memory provider)</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#console">Console</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-http-api">The HTTP API</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#human-review">Human review</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#review-pass">Review pass</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#forgetting">Forgetting</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#developing">Developing</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#license">License</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

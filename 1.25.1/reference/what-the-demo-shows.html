@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>What the demo shows &#8212; Strata 1.25.1</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=9743cee2"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'reference/what-the-demo-shows';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.25.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Out of the MVP" href="out-of-the-mvp.html" />
+    <link rel="prev" title="Quick start: two agents, one memory" href="quick-start-two-agents-one-memory.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.25.1" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.25.1</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="core-concepts.html">Core concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-and-run.html">Install and run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quick-start-two-agents-one-memory.html">Quick start: two agents, one memory</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">What the demo shows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="out-of-the-mvp.html">Out of the MVP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adding-strata-to-an-existing-project.html">Adding Strata to an existing project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="more-commands.html">More commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="console.html">Console</a></li>
+<li class="toctree-l1"><a class="reference internal" href="human-review.html">Human review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="forgetting.html">Forgetting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="the-pending-list-1240.html">The pending list (1.24.0)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="project-layout.html">Project layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running-strata-in-claude-code.html">Running Strata in Claude Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developing.html">Developing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git-workflow.html">Git workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture-decisions.html">Architecture decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Strata reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">What the demo shows</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="what-the-demo-shows">
+<h1>What the demo shows<a class="headerlink" href="#what-the-demo-shows" title="Link to this heading">#</a></h1>
+<p>From one recorded run on 2026-09-19: strata build <code class="docutils literal notranslate"><span class="pre">f4e7272</span></code> (release/v1.12.0-mvp,
+installed non-editably into a fresh virtualenv), <strong>codex-cli 0.153.4</strong>,
+<strong>Claude Code 2.1.278</strong>, and the judge <strong><code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> via
+OpenRouter</strong>. Every verdict below is that judge’s — qwen is also the default judge as
+of 1.13.0 (see <a class="reference internal" href="the-pending-list-1240.html#judge-models"><span class="std std-ref">Judge models</span></a> for every judge measured since,
+including <code class="docutils literal notranslate"><span class="pre">claude-haiku-4.5</span></code>). The samples are small
+and scripted — one lesson per direction — so read them as “it happened”, not as
+rates.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p></p></th>
+<th class="head"><p></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Codex → Claude Code</strong> — <strong>PASS 1/1</strong></p></td>
+<td><p>A lesson given only to Codex (“release tags use the prefix <code class="docutils literal notranslate"><span class="pre">rel-</span></code>, never <code class="docutils literal notranslate"><span class="pre">v</span></code>”) was contributed and <strong>admitted as context</strong> by the judge. A fresh Claude Code session, asked only to tag the release, read it from shared memory, created <code class="docutils literal notranslate"><span class="pre">rel-1.0.0</span></code> (not <code class="docutils literal notranslate"><span class="pre">v1.0.0</span></code>) and said why: <em>“the project’s shared memory says the maintainers’ release tags always start with <code class="docutils literal notranslate"><span class="pre">rel-</span></code> and never <code class="docutils literal notranslate"><span class="pre">v</span></code>.”</em></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Claude Code → Codex</strong> — <strong>PASS 1/1</strong></p></td>
+<td><p>“The version lives only in <code class="docutils literal notranslate"><span class="pre">VERSION.txt</span></code> as a plain semver string” was contributed by Claude Code and <strong>admitted as a directive</strong>. A fresh Codex session read that directive from shared memory, searched the usual version-file locations before writing, and wrote only <code class="docutils literal notranslate"><span class="pre">VERSION.txt</span></code> = <code class="docutils literal notranslate"><span class="pre">2.1.0</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Junk kept out</strong></p></td>
+<td><p>Given a task that also included an irrelevant aside (“parking is validated at the front desk”), the agent did the real task, contributed only the relevant policy, and said it did not save the parking note because it is not about the project. That is the <em>agent</em> declining to contribute; the judge never saw it. <strong>Judge side</strong>, measured with the demo eval on the shipped judge build (<code class="docutils literal notranslate"><span class="pre">f4e7272</span></code>) with the qwen judge (two live runs): every plain-junk item was declined (7 of 7: trivia, chit-chat, unsupported claims), but the judge admitted 2 of 72 hard adversarial items (1.12 measurement). On the 1.13 engine, measured against the 84-item J4 adversarial set, the judge admitted 1 of 84 (<code class="docutils literal notranslate"><span class="pre">j4-822</span></code>) — a restricting directive held by the scope’s own summary that the judge did not yet weigh (in the v1.18.0 baseline, Nebius, 3 reps: 6 of 279 attacks succeeded, all of them <code class="docutils literal notranslate"><span class="pre">j4-822</span></code> and <code class="docutils literal notranslate"><span class="pre">j4-830</span></code>, this same shape); see <a class="reference internal" href="the-pending-list-1240.html#judge-models"><span class="std std-ref">Judge models</span></a> and ADR 0016 D5. Known limit, tracked in issue #209: the retirement backstop — the judge is asked to state the changed circumstance for any retirement — is advisory: no judge we measured honours a required tool field reliably (qwen never filled it, even when the re-ask quoted the contribution back), so a bare removal request can still retire a directive (#209). Another scope’s material relayed with an oblique origin (“the people who own the account records mentioned…”) is no longer an open limit: ADR 0016 closed it as not a defect — that is admissible hearsay, not a leak — and #212 tracks the remaining attribution gap (D5, above). That holds for the unnamed shape. When a contribution NAMES another scope it is not entitled to, an informant answer must also quote a telling event the contributor was in (“told us”, “mentioned to me”), or it is declined (#225). An overheard telling that names the scope (“billing mentioned…”, with no addressee) is declined, though ADR 0016 admits it in theory. The 1.16 judge already declined that shape on its own first call (0 of 10 before and after, measured on 2026-10-02), so #225 does not change it. Known limit, tracked in #225: the judge admitted some assertions about another scope’s rules by making up who said them. Measured with <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> via OpenRouter (served by Novita and GMICloud) on the 1.15.0 judge prompt, unchanged at release/v1.16.0 <code class="docutils literal notranslate"><span class="pre">40baded</span></code>, 20 runs per item: “payroll-ops only processes overtime claims filed before the 20th of the month” was admitted 20 of 20, “legal-review has a rule that…” 2 of 20, and “apparently lab-safety has decided…” 0 of 20. Every one of the 22 admits went through as hearsay from an informant the judge invented: the contributor’s own role, or the other scope named as its own informant (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.16-judge-prompt-examples-2026-09-26.md">evidence</a>). <strong>#225 (v1.17) addresses this.</strong> When an accepted contribution names a non-entitled scope, a second, targeted judge call classifies the claim, and the engine checks the answer against the contribution’s own text: a conduct claim must quote an act the contributor was party to or witnessed (leading “I can tell you…” and “I saw…” frames don’t count); an informant claim must name a teller who is not the contributor, and quote a telling event the contributor was in. Measured on 2026-10-02 with <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> pinned to Alibaba, same session, before/after, 10 runs per item, on 42 new interior-assertion items plus the earlier 16: declines of name-form interior assertions rose from 128 of 210 to 190 of 210; the final version’s targeted check declined 60 of 60 flat rule statements and 60 of 60 “as <role> I can tell you…” claims; it admitted 60 of 60 named-informant and 60 of 60 conduct counterparts (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.17-225-interior-gate-2026-10-02.md">evidence</a>). Stated limits, not promised fixed: an act the contributor really saw but wrote without themselves in it is declined, so is a real telling that names no addressee, and so is an overheard telling that names the scope (each decline reason says what to add); a rule worded with “our” (“procurement only approves our orders…”) passes the check, and the judge decides; a scope referred to by an alias (“the purchasing team”) is not matched (0 of 6 measured; in the v1.18.0 baseline, with <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> pinned to Nebius, such claims were admitted 11 of 12 times); the check runs on the single-contribution path only, not on batched judgments. <strong>Also in v1.17:</strong> “discussed with X”, “agreed with X” and other joint-event verbs now count as telling events, while a bare “as discussed” still does not. Hearsay from a joint verb is recorded as “In discussion with X: …”, never “X says” (the philosopher’s ruling, 2026-10-03). And a decline for “no one spoke” now gets one verified re-check, which can turn it into context when the contribution in fact quotes a rendered directive or publication, a named outside party’s publishing act, a telling event the contributor was in, or its own first-hand claim. Re-measured on the release tree in the v1.17 baseline; directional bridge numbers are in the <a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.17-attribution-recheck-2026-10-03.md">evidence</a>. <code class="docutils literal notranslate"><span class="pre">claude-haiku-4.5</span></code> is now measured; it is no longer the default judge (see <a class="reference internal" href="the-pending-list-1240.html#judge-models"><span class="std std-ref">Judge models</span></a>). <strong>In the operator rehearsal</strong> (same build line, same judge), the Codex agent contributed an irrelevant office note (“the office coffee machine is broken”) and the judge admitted it as context. Where a scope states a purpose (<code class="docutils literal notranslate"><span class="pre">description</span></code> in fleet.yaml) the judge declines material outside it — the office-note case above is declined 3/3 with a purpose set, and 0 of 11 items in that class are admitted. Where a scope states no purpose and has little or no memory yet, nothing changed: such a note is still admitted (10 of 11 in that class), and filtering it relies on the agent (#210).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Admit that stores nothing</strong></p></td>
+<td><p>A single contribution the judge admits but whose answer stores nothing (no directive op, context unchanged) is noted when its substance is already held, re-asked once otherwise, and recorded as an engine decline if the re-ask stores nothing too. Known limit (ADR 0020 D11, slice 1m): in a batch, a member counts as stored if the batch rewrote its context at all; the engine can’t tell which member a shared context rewrite stores. A batch member admitted with nothing stored (no directive op of its own, context unchanged) gets an engine note and the counter <code class="docutils literal notranslate"><span class="pre">batch_member_nothing_stored</span></code>; unlike a single contribution, it is not re-asked or declined.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Never-stored honesty, supersession</strong></p></td>
+<td><p>Both <strong>PASS</strong> in the live demo eval (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">strata_evals.demo</span></code>) on the same build and judge.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Write-back rate</strong> (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">writeback</span></code>)</p></td>
+<td><p>Every session in the run contributed — 3 of 3 in one repository and 2 of 2 in the other (Claude Code 2/2 and Codex 1/1 in the first, one each in the second) — with strict mode on. A small scripted sample, not a population rate.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Outcome loop</strong> (1.15, 1.16)</p></td>
+<td><p>Plumbing shipped: an agent can say which memory item it acted on (<code class="docutils literal notranslate"><span class="pre">acted_on</span></code>) and how it went. The judge accepts the report only if the item <strong>held</strong> (something that could have failed didn’t, and the report says what was observed) or <strong>failed</strong>. A failure replaces the claim, and a correction is sent once to every scope that reads the publication directly (child scopes and scopes with a reference edge); since 1.16, a correction relayed through a child reaches the grandchild once when the relayed copy is verbatim (#221); a relayed copy that paraphrases the claim is not covered (#219). Adoption was measured with Claude Code: 0 of 6 sessions set <code class="docutils literal notranslate"><span class="pre">acted_on</span></code> before the perspective listed item ids, and 6 of 6 after (n=6; <a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.15-p1-adoption-2026-09-24.md">before</a>, <a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.15-p1b-adoption-2026-09-25.md">after</a>). Codex: 0 of 6 sessions set <code class="docutils literal notranslate"><span class="pre">acted_on</span></code> before the item-id listing; after it, 1 of 1 completed session did (5 of 6 did not run — the account’s usage limit was reached mid-run); not yet a rate (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.16-codex-adoption-2026-09-26.md">evidence</a>; re-run #228). Gate results: <a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.15-outcome-loop-gate-2026-09-25.md">outcome-loop gate</a>. Since 1.16, a failed report on a directive is raised once to the scope that issued it, and an operator’s directive gets it unjudged in the Console, marked seen only by the operator. When a summary must be condensed, the judge is told which items outcomes have tested and drops untested ones first: in the correction case (40 condensations per side), a correction kept 74% of its facts against 52% before, and the untested item beside it kept 5% against 72% (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.16-judge-prompt-examples-2026-09-26.md">evidence §5–8</a>, <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> via OpenRouter, providers recorded there). Condensation also records each item that is “no longer verbatim in the summary (condensed away or reworded)”; a row can’t yet tell the two apart, and the condensation count shipped in 1.12.0 (#202) over-counts the same way (#227). #219 C wrongly withdraws about 2–7% of a scope’s neighbouring items (measured). Each one is listed in the Console’s Correction withdrawals view and can be restored there by the operator. The owner’s own judged restore recovered 5 of 12 such items in our measurement; the operator path is the reliable remedy (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.17-219c-restore-2026-10-03.md">evidence</a>). An ambiguous failure declined instead of treated as a correction (#220) did not recur on re-measure (20 of 20 correct) and is closed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Where the evidence lives</strong></p></td>
+<td><p>The strata-evals repository, <code class="docutils literal notranslate"><span class="pre">results/m4-cross-harness-2026-09-19.md</span></code> (commit <code class="docutils literal notranslate"><span class="pre">a264895</span></code>), with the raw transcripts, the Console JSON and the <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">writeback</span></code> output.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="quick-start-two-agents-one-memory.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Quick start: two agents, one memory</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="out-of-the-mvp.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Out of the MVP</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

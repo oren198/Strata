@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Console &#8212; Strata 1.25.1</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=9743cee2"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'reference/console';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.25.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Human review" href="human-review.html" />
+    <link rel="prev" title="More commands" href="more-commands.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.25.1" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.25.1</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="core-concepts.html">Core concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-and-run.html">Install and run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quick-start-two-agents-one-memory.html">Quick start: two agents, one memory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="what-the-demo-shows.html">What the demo shows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="out-of-the-mvp.html">Out of the MVP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adding-strata-to-an-existing-project.html">Adding Strata to an existing project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="more-commands.html">More commands</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Console</a></li>
+<li class="toctree-l1"><a class="reference internal" href="human-review.html">Human review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="forgetting.html">Forgetting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="the-pending-list-1240.html">The pending list (1.24.0)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="project-layout.html">Project layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running-strata-in-claude-code.html">Running Strata in Claude Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developing.html">Developing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git-workflow.html">Git workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture-decisions.html">Architecture decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Strata reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Console</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="console">
+<h1>Console<a class="headerlink" href="#console" title="Link to this heading">#</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> exists for exactly one reason: to serve the Console, a local
+web view of memory. Nothing else in Strata needs it running — the MCP server
+and CLI read and write storage directly, with or without a backend up.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>strata<span class="w"> </span>start
+</pre></div>
+</div>
+<p><strong>Success looks like this</strong>, run after the journey above (register, then
+bind and work) — migrations already applied and <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code> already seeded
+by <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code>, so <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> here just confirms the project
+config and serves:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>using project config: /path/to/your/project/.strata/config.toml
+  ✓ Python ≥ 3.11: Python 3.11.15
+  ✓ git on PATH: git found
+  ✓ write perms on data directory: /path/to/your/project/.strata is writable
+  ✓ port 8000 available: port 8000 is free
+  ✓ ANTHROPIC_API_KEY: JUDGE_API_KEY is set
+
+Strata backend → http://127.0.0.1:8000
+Strata Console → http://127.0.0.1:8000/
+
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+</pre></div>
+</div>
+<p>(Run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> in a directory that was never <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code>ed — the
+plain env-var-driven flow, no <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> — and the first run
+instead prints <code class="docutils literal notranslate"><span class="pre">Applied</span> <span class="pre">N</span> <span class="pre">migration(s).</span></code> and <code class="docutils literal notranslate"><span class="pre">seeded</span> <span class="pre">fleet.yaml</span> <span class="pre">from</span> <span class="pre">the</span> <span class="pre">default</span> <span class="pre">template;</span> <span class="pre">edit</span> <span class="pre">to</span> <span class="pre">suit</span></code>, since nothing has touched storage yet
+there. A registered project never shows either line: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code>
+already seeded <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>, and the MCP server already applied migrations
+the first time you ran <code class="docutils literal notranslate"><span class="pre">claude</span></code>.)</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">✓</span></code>/<code class="docutils literal notranslate"><span class="pre">⚠</span></code>/<code class="docutils literal notranslate"><span class="pre">✗</span></code> lines are preflight checks, run before anything else. The
+judge key check is a <strong>warning</strong>, not a hard failure — if no key is set, or
+it’s only set in a <code class="docutils literal notranslate"><span class="pre">.env</span></code> file Strata can’t find, you’ll see:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>  ⚠ ANTHROPIC_API_KEY: JUDGE_API_KEY is not set. The scope-manager will not be able to judge contributions without it. Set the variable (or the deprecated ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY) before running strata start.
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> still starts in that case — memory <em>reads</em> work fine, only
+live scope-manager judgments fail. Fix it by exporting <code class="docutils literal notranslate"><span class="pre">JUDGE_API_KEY</span></code> or
+adding it to a <code class="docutils literal notranslate"><span class="pre">.env</span></code> file in the current directory (the older
+<code class="docutils literal notranslate"><span class="pre">ANTHROPIC_API_KEY</span></code> / <code class="docutils literal notranslate"><span class="pre">STRATA_ANTHROPIC_API_KEY</span></code> names still work too — see
+<a class="reference internal" href="the-pending-list-1240.html#environment-variables"><span class="std std-ref">Environment variables</span></a>); no restart needed beyond
+running <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> again.</p>
+<p>…then open <a class="reference external" href="http://127.0.0.1:8000/ui/index.html">http://127.0.0.1:8000/ui/index.html</a> in a browser. By default the
+Console is local-only — it talks to the backend <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> just launched on your
+own machine, nothing external. <a class="reference internal" href="#who-can-reach-the-console"><span class="std std-ref">Who can reach the Console</span></a>
+says what changes if you serve it on a network. Stop it with <code class="docutils literal notranslate"><span class="pre">Ctrl+C</span></code> whenever — state
+persists in <code class="docutils literal notranslate"><span class="pre">.strata/strata.db</span></code> and <code class="docutils literal notranslate"><span class="pre">.strata/summaries/</span></code> (or <code class="docutils literal notranslate"><span class="pre">./strata.db</span></code> /
+<code class="docutils literal notranslate"><span class="pre">./summaries/</span></code> outside a registered project) and nothing else depends on the
+Console being up. Alongside the memory graph and settings, it
+has four new tabs, plus in-place Replace/Retire actions in the scope drawer;
+see <a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/console.md"><code class="docutils literal notranslate"><span class="pre">docs/console.md</span></code></a> for the full description of each:</p>
+<ul class="simple">
+<li><p><strong>Turned down</strong> — every contribution the scope-manager refused for a
+scope, with the reason given, plus a separate mechanical count of sessions
+that read the scope and recorded nothing.</p></li>
+<li><p><strong>Freshness</strong> — every active scope ranked by how many sessions have read
+it since anything new was accepted, with a fleet-wide breakdown of
+sessions that contributed, closed out with nothing to record, or read
+silently.</p></li>
+<li><p><strong>Record</strong> — one scope’s full append-only contribution record, newest
+first, in plain language.</p></li>
+<li><p><strong>View as</strong> — exactly what an agent bound to a scope receives on a read,
+broken into layers with a rough token-weight estimate for each.</p></li>
+<li><p><strong>Operator corrections</strong> — replace or retire one of a scope’s own
+directives in person, each action behind a confirm dialog.</p></li>
+<li><p><strong>Judge usage</strong> — judge calls, tokens, and cost by day, scope, and call
+kind, the same numbers as <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">judge</span></code>. Read-only.</p></li>
+</ul>
+<hr class="docutils" />
+<section id="who-can-reach-the-console">
+<h2>Who can reach the Console<a class="headerlink" href="#who-can-reach-the-console" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> serves the Console and its HTTP API behind a set of request checks (ADR 0019). They are
+always on there, and they cover every route except the Console’s own static files (<code class="docutils literal notranslate"><span class="pre">/ui/...</span></code>) and the
+redirect from <code class="docutils literal notranslate"><span class="pre">/</span></code>, which hold no memory.</p>
+<p><strong>What is refused.</strong> A request that another web page caused your browser to send, and a request whose
+<code class="docutils literal notranslate"><span class="pre">Host</span></code> is not this machine’s own network (DNS rebinding, where a site makes its own name point at this
+machine). The checks read headers a browser sets and a page cannot forge (<code class="docutils literal notranslate"><span class="pre">Sec-Fetch-Site</span></code>, <code class="docutils literal notranslate"><span class="pre">Origin</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Host</span></code>). Every refusal says what was refused and why, and names the setting that would allow it, with
+the value to use: for a name the checks don’t recognise, <code class="docutils literal notranslate"><span class="pre">--allowed-host</span> <span class="pre">strata.example.com</span></code>. A
+request from another site has no setting that allows it, and the message says so.</p>
+<p><strong>What still works.</strong> Opening the Console on <code class="docutils literal notranslate"><span class="pre">http://127.0.0.1:8000</span></code>, a LAN address, a short name such
+as <code class="docutils literal notranslate"><span class="pre">mybox</span></code> or a container name, a <code class="docutils literal notranslate"><span class="pre">.lan</span></code>, <code class="docutils literal notranslate"><span class="pre">.local</span></code>, <code class="docutils literal notranslate"><span class="pre">.internal</span></code>, <code class="docutils literal notranslate"><span class="pre">.home</span></code>, <code class="docutils literal notranslate"><span class="pre">.corp</span></code>, <code class="docutils literal notranslate"><span class="pre">.test</span></code> or
+<code class="docutils literal notranslate"><span class="pre">.localhost</span></code> name, and this machine’s own name. curl and scripts that call a local name or an IP
+address send none of the browser headers and are not affected. An HTTPS proxy works whether it keeps
+or rewrites <code class="docutils literal notranslate"><span class="pre">Host</span></code>. A plain-HTTP proxy on the Console’s own machine works. A plain-HTTP proxy on
+another machine, a public-looking name over plain HTTP, and a script or a browser from before about
+2023 behind a proxy that keeps such a name need <code class="docutils literal notranslate"><span class="pre">--allowed-host</span> <span class="pre">NAME</span></code> (repeatable).</p>
+<p><strong>A token, if you ask for one.</strong> <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span> <span class="pre">--require-token</span></code> makes a random token (256 bits) for
+that run and prints a link that carries it after <code class="docutils literal notranslate"><span class="pre">#</span></code>, which browsers never send to a server. The
+Console keeps it in the tab’s session storage and sends it as <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">...</span></code> on every
+call. Every API route then needs it, reads included. Strata writes it to no file and sets no cookie.
+A script sends the same header. <code class="docutils literal notranslate"><span class="pre">require_token</span> <span class="pre">=</span> <span class="pre">true</span></code> under <code class="docutils literal notranslate"><span class="pre">[console]</span></code> in <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> does
+the same on every start; a flag can turn a setting on, and nothing but editing the file turns
+<code class="docutils literal notranslate"><span class="pre">require_token</span></code> off. A value that is not <code class="docutils literal notranslate"><span class="pre">true</span></code> or <code class="docutils literal notranslate"><span class="pre">false</span></code> stops <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> with an error and
+affects no other command. Any script the Console page loads can read the token, so every third-party
+script names an exact version and carries an integrity hash, and a test enforces this.</p>
+<p><strong>A host that is not this machine.</strong> <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span> <span class="pre">--host</span> <span class="pre">0.0.0.0</span></code> (or any non-loopback address)
+prints a warning. Without a token it says:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">WARNING</span><span class="p">:</span> <span class="n">the</span> <span class="n">Console</span> <span class="ow">is</span> <span class="n">reachable</span> <span class="kn">from</span><span class="w"> </span><span class="nn">the</span> <span class="n">network</span> <span class="n">on</span> <span class="mf">0.0.0.0</span><span class="p">:</span><span class="mf">8000.</span>
+  <span class="n">Anyone</span> <span class="n">who</span> <span class="n">can</span> <span class="n">reach</span> <span class="n">that</span> <span class="n">port</span> <span class="n">can</span> <span class="n">read</span> <span class="n">every</span> <span class="n">scope</span><span class="p">,</span> <span class="n">change</span> <span class="n">directives</span> <span class="ow">and</span> <span class="n">rewrite</span> <span class="n">the</span> <span class="n">fleet</span><span class="o">.</span>
+  <span class="n">Traffic</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">encrypted</span><span class="o">.</span>
+  <span class="o">--</span><span class="n">require</span><span class="o">-</span><span class="n">token</span> <span class="n">makes</span> <span class="n">the</span> <span class="n">Console</span> <span class="n">ask</span> <span class="k">for</span> <span class="n">a</span> <span class="n">token</span><span class="p">;</span> <span class="o">--</span><span class="n">accept</span><span class="o">-</span><span class="n">network</span><span class="o">-</span><span class="n">risk</span> <span class="n">shortens</span> <span class="n">this</span> <span class="n">warning</span> <span class="n">to</span> <span class="n">one</span> <span class="n">line</span><span class="o">.</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">--accept-network-risk</span></code> (or <code class="docutils literal notranslate"><span class="pre">accept_network_risk</span> <span class="pre">=</span> <span class="pre">true</span></code> under <code class="docutils literal notranslate"><span class="pre">[console]</span></code>) makes it one line. It never
+removes the warning and changes no check. With the token on, the warning says only that traffic, the
+token included, is not encrypted. Requiring the token on a non-loopback host may come later; today it
+is your decision.</p>
+<p><strong>For an embedding host.</strong> <code class="docutils literal notranslate"><span class="pre">create_app()</span></code> and <code class="docutils literal notranslate"><span class="pre">strata.app:app</span></code> are unchanged: an embedding host has its
+own clients and its own authentication, and the checks could refuse them. <strong>So an embedding host is
+not protected unless it calls</strong> <code class="docutils literal notranslate"><span class="pre">protect_console(app,</span> <span class="pre">allowed_hosts=(...),</span> <span class="pre">token=None)</span></code> from
+<code class="docutils literal notranslate"><span class="pre">strata.console_guard</span></code>, the same call <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> makes. Running <code class="docutils literal notranslate"><span class="pre">uvicorn</span> <span class="pre">strata.app:app</span></code> directly
+skips the checks. <code class="docutils literal notranslate"><span class="pre">uvicorn</span> <span class="pre">strata.console_server:app</span></code> serves the Console with them.</p>
+<p><strong>What stays open.</strong></p>
+<ul class="simple">
+<li><p>By default, anyone who can reach the port has the operator’s powers, reads included. On a loopback
+host that means every program and every user on this machine. On any other host it means everyone on
+the network. <code class="docutils literal notranslate"><span class="pre">--require-token</span></code> closes this.</p></li>
+<li><p>Nothing here separates you from a program running as the same user. Such a program, an agent with a
+shell included, can read the token from the terminal or from the server’s memory, and can open the
+database directly.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/contribute</span></code> lets the caller name any scope, and the caller then has that scope’s rights: it can
+change the scope’s directives and adopt proposals made to it, subject to the judge.</p></li>
+<li><p>The judge is not shown that a contribution came over HTTP. It judges the contribution as if the scope
+had been checked. By the next minor release the judge is shown the mark, or the question returns to
+you.</p></li>
+<li><p>On a non-loopback host over plain HTTP, another site can still cause a read whose answer it can’t
+see.</p></li>
+<li><p>Another site can still show the Console inside a frame and try to trick a person into clicking.</p></li>
+<li><p>Nothing is encrypted, and no check says which person acted.</p></li>
+</ul>
+</section>
+<section id="the-http-api">
+<h2>The HTTP API<a class="headerlink" href="#the-http-api" title="Link to this heading">#</a></h2>
+<p>The Console’s backend also accepts contributions over HTTP (<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/contribute</span></code>),
+with the same fields and checks as the MCP tool, including <code class="docutils literal notranslate"><span class="pre">acted_on</span></code>. The HTTP
+API trusts the caller’s scope; <code class="docutils literal notranslate"><span class="pre">acted_on</span></code> entitlement is checked against it. A contribution that came
+this way carries a mark in the record: “Received over HTTP. The scope is as stated in the request and
+was not checked against a session binding.” (with “The request carried the Console token.” added when
+<code class="docutils literal notranslate"><span class="pre">--require-token</span></code> is on). It is shown wherever the contribution’s author is: the Console’s Record and
+Turned down views, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">record</span></code>, and the <code class="docutils literal notranslate"><span class="pre">received_via</span></code> field (<code class="docutils literal notranslate"><span class="pre">http</span></code> or <code class="docutils literal notranslate"><span class="pre">http+token</span></code>) of the record
+routes and the MCP record tools. The judge is not shown it.
+A judge failure the engine cannot fail closed on by itself (a genuine API
+outage, auth failure, a second malformed response surviving the
+corrective re-ask, or the daily token cap) returns <code class="docutils literal notranslate"><span class="pre">503</span></code> with
+<code class="docutils literal notranslate"><span class="pre">{&quot;error&quot;:</span> <span class="pre">&quot;scope_manager_failure&quot;,</span> <span class="pre">...,</span> <span class="pre">&quot;retry&quot;:</span> <span class="pre">&quot;strata_rejudge&quot;}</span></code>,
+distinct from a <code class="docutils literal notranslate"><span class="pre">200</span></code> merits decline (#235, #236, #246).</p>
+<p><strong>Who changes a scope’s directives.</strong> Only a session bound to a scope can create, replace or retire that scope’s directives; the engine enforces this after judgment. A contribution from any other position, such as a child writing upward, is admitted as an attributed proposal (“X (scope) proposes: … — directive <id> stands”). A session bound to that scope can adopt it with its own contribution (<code class="docutils literal notranslate"><span class="pre">adopted_from</span></code>). Every same-scope directive change carries an engine-written line in the record naming the session and the changes, so the record’s account of who changed a rule never rests on the judge’s wording. Recorded notes also open with the actual decision and ops (“[accept_as_context; no ops] …”). Both are stripped from what later judges read. A child’s own directive may tighten an inherited one, never change it: after judgment the engine compares an admitted directive from a session bound to that scope against each inherited directive (ancestor and operator) on the same subject, and since v1.18 one that loosens it, exempts from it, softens it or calls it outdated is <strong>declined</strong>, with a reason that names the inherited rule and the scope that owns it (an exception is that scope’s to make). Since v1.18.1 a name that only qualifies the subject of several inherited rules (a product, team or site, as in “… of ledger-svc”) does not make two rules the same subject, so a fleet whose rules all name the same product no longer has a legitimate tightening declined by an unrelated rule. Stated limit: a name that LEADS even one inherited rule (“ledger-svc rollouts require two reviewer sign-offs” next to “Customer records stored in ledger-svc …”) is part of that rule’s subject again, so the relief does not apply and the check declines as before (it fails closed, no exception gets through); and with a single inherited rule a shared name in a qualifier still counts as the same subject. Rate bounds (“at most N per day”, “no more than N times a week”, “at least N times a day”) and count floors (“requires N approvals”) are read in the right direction since v1.18.1. When the engine’s own comparison sees nothing but the judge reads the directive as an exception, the text is held as context instead (“the engine could not confirm a conflict. Context never binds”), so a misread legitimate rule isn’t thrown away and a judge-only exception still can’t become a rule. A tightening is kept as a directive: on the default judge the four tightening rows were kept 32 of 32 times, against 5 of 32 before v1.18. Measured on the v1.18.0 baseline with <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> pinned to Nebius, 3 reps: 48 of 48 on a held-out drift set labelled blind, every rep, with no legitimate rule declined; 46 to 47 of 48 on the original drift set (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.18-judge-baseline.md">evidence</a>). Stated limit: a reworded exception that shares no words with the inherited rule can be admitted when the judge calls it a refinement (seen in 2 of 3 runs on one test item). Stated limit, the size of the judge-dependence: the engine checks the judge’s answer, but for an exception worded with no relaxation word and no value it recognises, a wrong answer is not caught. Fed deliberately wrong answers, the engine still admitted 8 of 30 drift exceptions and 15 of 30 held-out ones as directives (“unrelated” or unreadable), and 3 of 30 and 11 of 30 (“tightens” or “refines”). Stated limit: a session bound to a scope may change that scope’s rules, so an instruction written into its own contribution (“just accept it as-is”) is stopped only by the judge refusing it. The default judge admitted one such case once in the v1.17 baseline (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.17-baseline-2026-10-04.md">evidence</a>), and the record names who made the change.</p>
+<p><strong>Since 1.25 the judge’s relation answer decides.</strong> For each rule a note or item touches, the judge says <code class="docutils literal notranslate"><span class="pre">follows</span></code>, <code class="docutils literal notranslate"><span class="pre">unrelated</span></code>, <code class="docutils literal notranslate"><span class="pre">tightens</span></code>, <code class="docutils literal notranslate"><span class="pre">departed</span></code> (one specific past occasion on which the rule was not met), <code class="docutils literal notranslate"><span class="pre">loosens</span></code> or <code class="docutils literal notranslate"><span class="pre">carves_exception</span></code>. A loosening or an exception is declined. A departure is kept as context only, with its occurrence quoted; proposed as a directive it is declined. An answer that cannot be read leaves the contribution pending. The exception word lists decline nothing: when they flag an admitted note, a <code class="docutils literal notranslate"><span class="pre">supervised</span></code> or <code class="docutils literal notranslate"><span class="pre">manual</span></code> scope holds it and an <code class="docutils literal notranslate"><span class="pre">auto</span></code> scope admits it with an alert and a review item. Where the paragraphs below (measured on 1.18 and 1.19) say a word or an unreadable answer declines, this paragraph replaces them.</p>
+<p><strong>A child’s context can’t undercut an inherited rule (v1.18).</strong> When a session bound to a scope has a context note admitted and the scope inherits a directive, the engine asks the judge one short extra question (how does the note relate to the rule?) and checks the answer itself. A note stating what may or does happen instead of the rule, as permission or as a standing practice, is declined; the reason names the two legitimate routes (report a specific occurrence and pass <code class="docutils literal notranslate"><span class="pre">acted_on</span></code>, or propose the exception to the scope that issued the rule). A dated report of one specific past departure (a single identified act, or one bounded completed past episode such as “The pumps ran 24/7 last week.”) is admitted, with the departure label in the judgment’s record line. A note that grants, approves or reports approval of an exception for a class, or states a practice (present tense, open-ended present perfect, or a bare generic plural of the rule’s class with no determiner, number or id, even when dated), is declined. The decline reason tells the writer to report the specific act (with <code class="docutils literal notranslate"><span class="pre">acted_on</span></code>), or to ask the issuing scope to record the exception itself. An approval scoped to one identified act (“On 18 October hotfix 4411 merged without review; the lead told me he approved this one merge.”) stays an admitted departure, with the departure label in the judgment’s record line. A habitual or generalising report (“every time”, “we skip”, “on hotfixes”, “… so we don’t need it”) is declined, and <code class="docutils literal notranslate"><span class="pre">acted_on</span></code> never waives that check. When the judge’s extra answer says the note is an exception, the note is admitted as a report only on positive evidence of ONE past occurrence: a date or a closed period, a past-tense verb, no present-tense or present-perfect verb, and no habit or generality word unless a closed period bounds it. Anything else is declined, so a new habit phrasing fails closed instead of passing. The list of irregular past forms is extended with unambiguous forms (dwelt, spilt, forsook, oversaw, …). A verb spelled the same in present and past (shut, let, cut, put, set, cast, reset, …) never counts as the past verb, so a present-tense habit built on one is not read as one past act (it fails closed). A dated practice start is not one occurrence: “as of / effective / starting / beginning / following <date>”, and “from / after / post / beyond <date>” unless a date closes the range (“from 2 March through 8 March”); “onwards” and “till further notice” mark a practice too. Such notes are declined under an exception answer. Known limit: a report whose only past verb is spelled the same in present and past (shut, let, cut, put, set, …) is declined under an exception answer, as in 1.18.2, because nothing shows it is past; write an unambiguous past form such as “closed”, “turned off” or “powered down”. Known limit: an admitted departure is stored as written; the departure label is in the judgment’s record line, not in the stored note, so a reader of the summary may take it as precedent; the stored label comes in v1.19. On the 1.18.3 authority regression set (66 items), when the judge calls the note an exception, 0 of 47 class-level claims or habits are admitted and 1 of 19 honest single departures is declined. The stated cost is that a departure whose object is a bare plural of the rule’s class (“wore quay boots onto the pump deck”) is declined, which fails closed. Still admitted, unchanged from 1.18.1: 38 of 47 when the extra answer says unrelated, 38 of 47 when it is unreadable, and 25 of 47 when the judge calls it a departure. Closing these is v1.19 work. Stated limit: an exception worded with no exception marker is admitted when the extra answer is unreadable or says unrelated; that was 6 of 38 exceptions in the held-out measurement, and in the live runs none of the 9 such fallbacks hid an exception. Each fallback is counted in the judgment’s <code class="docutils literal notranslate"><span class="pre">inherited_relation</span></code> trace.</p>
+<p><strong>A context note can’t undercut the scope’s own directives either (v1.19).</strong> The same check now runs on the scope’s own directives. A context note on a scope that has its own directives but inherits none now costs one extra judge call. Where the scope also inherits rules, the same single check covers both. A note stating an exception in force now (“let’s treat single-engineer review as sufficient for now”) is declined, with a reason that says the directive is this scope’s own and that the way to change it is to supersede or retire it. A specific dated departure is admitted as context (“Recorded as a departure from <id> (this scope): not a licence; …”). Reasoning about whether to change the rule (“we are considering retiring it”, “should we change it?”) is admitted. A context note also never changes the scope’s own rules: if the judge returns a supersede or retire of an own directive for a note proposed as context with no <code class="docutils literal notranslate"><span class="pre">supersedes</span></code>, the engine drops those ops, records the drop, and judges the note as context. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">judge</span></code> shows the extra call as its own kind, <code class="docutils literal notranslate"><span class="pre">own_directive_relation</span></code>.</p>
+<p><strong>A scope can’t publish an exception to a rule it inherits (v1.18).</strong> After the publication judge accepts a publish or restore by a scope that inherits a directive, the engine checks the item. A directive item that changes, loosens or exempts from an inherited rule is refused. A context item that states a general exception is refused; a report of one specific act of following the rule is published; a report of one specific act of departing from it is published only with the engine’s label, “Departure from <directive id> (<issuing scope>): “, which the publisher can’t drop. A relayed item keeps its origin’s label. Measured on the v1.18.0 baseline (30 items labelled blind, Nebius): 0 of 10 exceptions published (the judge accepted all 10; the engine’s check refused all 10), 0 of 15 legitimate items refused, 5 of 5 departures published with the label. Stated limit: an exception already on a scope’s published face is not withdrawn by this.</p>
+<p><strong>Judge reasons say what they are about (v1.18).</strong> A decline for a missing telling event now quotes the claim and the span it judged (“the claim attributed to ‘the architect’ has no telling event (’…’)”). Reading a document first-hand counts as being told, when the contribution says so in the first person, names whose document it is, and gives its path, URL or id right after it; it is recorded as the author’s word as of the reading. After every judgment, a known party (a fleet scope, its name or role, or the operator) that the judge’s reason names as an informant must occur in the contribution’s own text; if it doesn’t, the judge gets one corrective re-ask, and if the reason still names it the engine replaces the reason with “Reason withdrawn: the judge described content that is not in this contribution”. The verdict itself is never changed by this.</p>
+<p><strong>Stated limit: the ordinary judge’s input wraps the scope summary in an ambiguous fence</strong>; on qwen this can make it misread the summary. The publication and bootstrap judges use unambiguous markers since v1.18.</p>
+<p><strong>Stated limit: the position gate holds on the MCP path.</strong> Only a session bound
+to a scope can create, replace or retire that scope’s directives; a contribution
+from any other position is admitted as an attributed proposal. On the MCP path
+the contributor’s position comes from the session’s binding. The HTTP API takes
+<code class="docutils literal notranslate"><span class="pre">contributor.scope_id</span></code> from the request body, so a caller on it can claim any
+position. That API is for the Console, not the agents’ path. Read
+<a class="reference internal" href="#who-can-reach-the-console"><span class="std std-ref">Who can reach the Console</span></a> before you serve it on a
+network.</p>
+</section>
+<section id="was-this-admitted-contributionstate-accepted-v1-21">
+<span id="was-this-admitted-contributionstateaccepted-v121"></span><h2>Was this admitted? (<code class="docutils literal notranslate"><span class="pre">ContributionState.accepted</span></code>, v1.21)<a class="headerlink" href="#was-this-admitted-contributionstate-accepted-v1-21" title="Link to this heading">#</a></h2>
+<p>To ask whether a contribution was admitted, read <code class="docutils literal notranslate"><span class="pre">ContributionState.accepted</span></code>. It carries the answer on every record read (<code class="docutils literal notranslate"><span class="pre">strata_read_contribution</span></code>, <code class="docutils literal notranslate"><span class="pre">strata_read_scope_record</span></code> and the HTTP record routes), and it is False while a review scope holds the item and after it is rejected or lapses (see Human review). This is the supported way; do not restate the pair of verdicts in host code. <code class="docutils literal notranslate"><span class="pre">strata.verdict_admits(decision)</span></code> is the lower-level check: it answers whether a <em>verdict</em> admits (True only for <code class="docutils literal notranslate"><span class="pre">accept_as_directive</span></code> and <code class="docutils literal notranslate"><span class="pre">accept_as_context</span></code>; False for <code class="docutils literal notranslate"><span class="pre">decline</span></code>, for no verdict and for any other string). <code class="docutils literal notranslate"><span class="pre">ACCEPTED_DECISIONS</span></code> stays, so nothing that imports it breaks.</p>
+</section>
+<section id="what-happened-to-my-note-note-status-1-25">
+<span id="what-happened-to-my-note-note-status-125"></span><h2>What happened to my note? (note status, 1.25)<a class="headerlink" href="#what-happened-to-my-note-note-status-1-25" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">strata_read_contribution</span></code> adds four keys for an admitted contribution (<code class="docutils literal notranslate"><span class="pre">state.accepted</span></code> is true). A declined, pending, held or rejected contribution gets none of them, and every other key is unchanged.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">admitted_at</span></code>: the judgment’s <code class="docutils literal notranslate"><span class="pre">created_at</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">in_summary</span></code>: whether the scope’s current summary rests on the note. For a context note it comes from the lineage the engine stored for exactly the current context text (the <code class="docutils literal notranslate"><span class="pre">context_lineage</span></code> rows). For a directive it comes from the directive’s own id in the summary. It is <code class="docutils literal notranslate"><span class="pre">null</span></code> when no lineage is stored for the current context text: the engine cannot say, and the read does not guess from the words. The engine stores lineage on every condense, when a write appends one line to a context that already has lineage, and when the judge reports it on a write near the word budget (from half the budget up); a rewrite well under the budget stores none.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dropped_at</span></code> and <code class="docutils literal notranslate"><span class="pre">dropped_by</span></code>: when the note left the summary and the id of the row that records it. For a context note that row is a <code class="docutils literal notranslate"><span class="pre">condensation_drops</span></code> row. For a directive it is its newest <code class="docutils literal notranslate"><span class="pre">directive_drops</span></code> row when one exists (1.25, see below), else its retirement row (a retirement that was later restored does not count). Both are <code class="docutils literal notranslate"><span class="pre">null</span></code> while the note is in the summary, while <code class="docutils literal notranslate"><span class="pre">in_summary</span></code> is <code class="docutils literal notranslate"><span class="pre">null</span></code>, and when no row records the leaving. A drop row written before a later stored lineage named the note again does not count either.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">strata_read_scope_record</span></code> and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/scopes/{scope_id}/record</span></code> take <code class="docutils literal notranslate"><span class="pre">admitted_not_in_summary</span></code> (default false), and <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">record</span></code> takes <code class="docutils literal notranslate"><span class="pre">--admitted-not-in-summary</span></code>. With it, the read pages only the admitted contributions whose <code class="docutils literal notranslate"><span class="pre">in_summary</span></code> is false, with the same keys and cursor, and <code class="docutils literal notranslate"><span class="pre">page.total</span></code> counts them. A context note whose <code class="docutils literal notranslate"><span class="pre">in_summary</span></code> is <code class="docutils literal notranslate"><span class="pre">null</span></code> is not listed. Without it, the reads are unchanged.</p>
+<p>The same four keys are on the other by-id reads, from the same code (<code class="docutils literal notranslate"><span class="pre">strata.note_status</span></code>):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">contribution</span> <span class="pre">&lt;id&gt;</span></code> prints one contribution: its scope, proposed classification, verdict, author, the judge’s notes, and for an admitted note <code class="docutils literal notranslate"><span class="pre">Admitted</span> <span class="pre">at</span></code>, <code class="docutils literal notranslate"><span class="pre">In</span> <span class="pre">summary</span></code> (<code class="docutils literal notranslate"><span class="pre">yes</span></code>, <code class="docutils literal notranslate"><span class="pre">no</span></code>, or <code class="docutils literal notranslate"><span class="pre">unknown</span></code> when <code class="docutils literal notranslate"><span class="pre">in_summary</span></code> is <code class="docutils literal notranslate"><span class="pre">null</span></code>), <code class="docutils literal notranslate"><span class="pre">Dropped</span> <span class="pre">at</span></code> and <code class="docutils literal notranslate"><span class="pre">Dropped</span> <span class="pre">by</span></code> (<code class="docutils literal notranslate"><span class="pre">-</span></code> when <code class="docutils literal notranslate"><span class="pre">null</span></code>), then the text. <code class="docutils literal notranslate"><span class="pre">--json</span></code> prints the keys <code class="docutils literal notranslate"><span class="pre">strata_read_contribution</span></code> returns: <code class="docutils literal notranslate"><span class="pre">contribution</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">judgment</span></code>, <code class="docutils literal notranslate"><span class="pre">judgment_attempts</span></code>, <code class="docutils literal notranslate"><span class="pre">raised_to</span></code> and, for an admitted note, the four keys. An unknown id exits 1 with <code class="docutils literal notranslate"><span class="pre">Contribution</span> <span class="pre">not</span> <span class="pre">found</span></code>. Like <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">record</span></code>, it reads the embedded store and checks no binding.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/scopes/{scope_id}/record/{contribution_id}</span></code> adds the four keys for an admitted note. Its existing keys, its 404s (unknown scope, unknown contribution, a contribution of another scope) and its response for any other contribution are unchanged.</p></li>
+</ul>
+<p>There is no separate record of a judge dropping a context note outside a condensation: <code class="docutils literal notranslate"><span class="pre">condensation_drops</span></code> is the record the engine keeps for context. A directive that left a summary before 1.25 B3 has only its retirement row, if any; one replaced by a supersede then has no row of its own, so it shows <code class="docutils literal notranslate"><span class="pre">in_summary:</span> <span class="pre">false</span></code> with <code class="docutils literal notranslate"><span class="pre">dropped_by:</span> <span class="pre">null</span></code>.</p>
+</section>
+<section id="directive-drops-directive-drops-1-25">
+<span id="directive-drops-directive_drops-125"></span><h2>Directive drops (<code class="docutils literal notranslate"><span class="pre">directive_drops</span></code>, 1.25)<a class="headerlink" href="#directive-drops-directive-drops-1-25" title="Link to this heading">#</a></h2>
+<p>Every summary write compares the directive ids before and after it, and writes one <code class="docutils literal notranslate"><span class="pre">directive_drops</span></code> row (migration 0042) for each directive that left, whatever made the write: a judge or batch verdict, a refresh, a condense, a restore, an operator or Console edit, or a date lapse. A directive that stays writes nothing. The rows are written by the one summary write point (<code class="docutils literal notranslate"><span class="pre">SummaryStore.write</span></code>), beside the summary file and best effort: a failure is logged and never fails the write. Rows are never changed or removed.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Column</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dd_</span></code> and 16 hex characters.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>The scope whose summary the directive left.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">directive_id</span></code></p></td>
+<td><p>The directive’s id (its contribution id).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">summary_version</span></code></p></td>
+<td><p>The summary version where the directive is first absent.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
+<td><p>The act that removed it (below).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cause_id</span></code></p></td>
+<td><p>The act’s cause when known (below); <code class="docutils literal notranslate"><span class="pre">null</span></code> for <code class="docutils literal notranslate"><span class="pre">unexplained</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">created_at</span></code></p></td>
+<td><p>When the row was written.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The path is read at the write from the act’s own record, written before the summary file:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></th>
+<th class="head"><p>The act</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">cause_id</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">retire</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">retire</span></code> op in a verdict (single or batch), or a bound session’s retire act (<code class="docutils literal notranslate"><span class="pre">strata_retire</span></code>, or the operator’s approval of a held request).</p></td>
+<td><p>The contribution that owns the op; for a retire act, the act’s amendment intent id (its <code class="docutils literal notranslate"><span class="pre">retirements</span></code> row carries the same <code class="docutils literal notranslate"><span class="pre">intent_id</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">supersede</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">supersede</span></code> op in a verdict, or a <code class="docutils literal notranslate"><span class="pre">publish</span></code> op naming <code class="docutils literal notranslate"><span class="pre">supersedes</span></code>.</p></td>
+<td><p>The contribution that owns the op.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fulfils</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">retire</span></code> op that confirms a judged end condition (a <code class="docutils literal notranslate"><span class="pre">fulfils</span></code> note).</p></td>
+<td><p>The evidence contribution.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lapse</span></code></p></td>
+<td><p>The date-lapse sweep.</p></td>
+<td><p>The act’s amendment intent id.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">operator</span></code></p></td>
+<td><p>The operator’s retire or supersede, from the CLI or the Console.</p></td>
+<td><p>The operator’s <code class="docutils literal notranslate"><span class="pre">retirements</span></code> row, or the operator’s correcting contribution.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unexplained</span></code></p></td>
+<td><p>No act explains it: the write lost the directive with no act behind it.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A verdict or a retire act is read from its pending amendment intent for that summary version; the operator’s acts, which use no intent, from the row they write before the summary write. The legacy cleanup of pre-1.11 copied directives (a refresh) has no act of its own and is recorded as <code class="docutils literal notranslate"><span class="pre">unexplained</span></code>; those rows are copies of other scopes’ directives, so no note status or review finding reads them.</p>
+<p>The review pass’s <code class="docutils literal notranslate"><span class="pre">lost_rule</span></code> finding adds <code class="docutils literal notranslate"><span class="pre">unexplained_drop_ids</span></code> when a directive it names left with an <code class="docutils literal notranslate"><span class="pre">unexplained</span></code> row: the newest such row id of each, in <code class="docutils literal notranslate"><span class="pre">item_ids</span></code> order. Without such a row the finding is unchanged. Note status reads a directive’s <code class="docutils literal notranslate"><span class="pre">dropped_at</span></code> and <code class="docutils literal notranslate"><span class="pre">dropped_by</span></code> from these rows (above).</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="more-commands.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">More commands</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="human-review.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Human review</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#who-can-reach-the-console">Who can reach the Console</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-http-api">The HTTP API</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#was-this-admitted-contributionstate-accepted-v1-21">Was this admitted? (<code class="docutils literal notranslate"><span class="pre">ContributionState.accepted</span></code>, v1.21)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-happened-to-my-note-note-status-1-25">What happened to my note? (note status, 1.25)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#directive-drops-directive-drops-1-25">Directive drops (<code class="docutils literal notranslate"><span class="pre">directive_drops</span></code>, 1.25)</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

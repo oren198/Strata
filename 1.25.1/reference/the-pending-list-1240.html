@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>The pending list (1.24.0) &#8212; Strata 1.25.1</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=9743cee2"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'reference/the-pending-list-1240';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.25.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Project layout" href="project-layout.html" />
+    <link rel="prev" title="Configuration" href="configuration.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.25.1" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.25.1</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="core-concepts.html">Core concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-and-run.html">Install and run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quick-start-two-agents-one-memory.html">Quick start: two agents, one memory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="what-the-demo-shows.html">What the demo shows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="out-of-the-mvp.html">Out of the MVP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adding-strata-to-an-existing-project.html">Adding Strata to an existing project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="more-commands.html">More commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="console.html">Console</a></li>
+<li class="toctree-l1"><a class="reference internal" href="human-review.html">Human review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="forgetting.html">Forgetting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">The pending list (1.24.0)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="project-layout.html">Project layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running-strata-in-claude-code.html">Running Strata in Claude Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developing.html">Developing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git-workflow.html">Git workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture-decisions.html">Architecture decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Strata reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">The pending list (1.24.0)</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="the-pending-list-1-24-0">
+<span id="the-pending-list-1240"></span><h1>The pending list (1.24.0)<a class="headerlink" href="#the-pending-list-1-24-0" title="Link to this heading">#</a></h1>
+<p>A scope’s perspective starts with ONE <code class="docutils literal notranslate"><span class="pre">pending</span></code> list, every session, until each item is handled.
+It is absent when nothing is pending, so a quiet scope’s perspective is unchanged. Each item has
+<code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">since</span></code>, <code class="docutils literal notranslate"><span class="pre">about</span></code>, <code class="docutils literal notranslate"><span class="pre">reason</span></code> (verbatim) and <code class="docutils literal notranslate"><span class="pre">how_to_handle</span></code>. Kinds, in list order:
+<code class="docutils literal notranslate"><span class="pre">declined</span></code> and <code class="docutils literal notranslate"><span class="pre">not_stored</span></code> (a contribution of this scope that a judge declined, or admitted
+without storing anything; written whichever scope judged it, newest first), <code class="docutils literal notranslate"><span class="pre">retire_proposal</span></code>
+(a judge’s proposal to retire one of your directives; the directive carries a <code class="docutils literal notranslate"><span class="pre">flagged</span></code> entry and
+still binds), <code class="docutils literal notranslate"><span class="pre">suggested_wording</span></code>, and <code class="docutils literal notranslate"><span class="pre">held_review</span></code> (waiting for the operator, read-only).
+<code class="docutils literal notranslate"><span class="pre">count</span></code>, <code class="docutils literal notranslate"><span class="pre">shown</span></code>, <code class="docutils literal notranslate"><span class="pre">more</span></code> say how much was cut by <code class="docutils literal notranslate"><span class="pre">pending_shown_max</span></code>.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">strata_contribute(...,</span> <span class="pre">answers_pending=&lt;item</span> <span class="pre">id&gt;)</span></code> (optional): the item becomes <code class="docutils literal notranslate"><span class="pre">resubmitted</span></code>
+when the new contribution is recorded, and <code class="docutils literal notranslate"><span class="pre">acted</span></code> if that contribution is then admitted. A
+decline leaves it <code class="docutils literal notranslate"><span class="pre">resubmitted</span></code> and files its own new item.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">strata_dismiss_pending(item_id,</span> <span class="pre">reason)</span></code>: <code class="docutils literal notranslate"><span class="pre">reason</span></code> is required; only a session bound to the
+item’s scope may dismiss a <code class="docutils literal notranslate"><span class="pre">declined</span></code>, <code class="docutils literal notranslate"><span class="pre">not_stored</span></code> or <code class="docutils literal notranslate"><span class="pre">suggested_wording</span></code> item. Retirement
+proposals are handled with <code class="docutils literal notranslate"><span class="pre">strata_dismiss_candidate</span></code> / <code class="docutils literal notranslate"><span class="pre">strata_retire</span></code>.</p></li>
+<li><p>Escalation: an item open after <code class="docutils literal notranslate"><span class="pre">pending_escalate_sessions</span></code> distinct sessions were shown it, or
+<code class="docutils literal notranslate"><span class="pre">pending_escalate_days</span></code> days, whichever comes first, is escalated and recorded. It stays in the
+scope’s list. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">pending</span> <span class="pre">[--scope</span> <span class="pre">ID]</span> <span class="pre">[--json]</span></code> lists the escalated items.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code> has a pending section: open count by kind, median open age, escalated.</p></li>
+<li><p>Declines from before 1.24.0 are not listed.</p></li>
+</ul>
+<p>The summary budget (<code class="docutils literal notranslate"><span class="pre">summary_max_words</span></code>) counts a scope’s context only: directives are never trimmed
+to fit it. A scope’s own directives are watched by the two size levels above instead. The alerts
+never trim, refuse or re-ask; until the digest ships, they are visible only in <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code>
+(per-kind metric totals over <code class="docutils literal notranslate"><span class="pre">--since</span> <span class="pre">DAYS</span></code>, the open size alerts, <code class="docutils literal notranslate"><span class="pre">--scope</span></code>, <code class="docutils literal notranslate"><span class="pre">--json</span></code>).</p>
+<section id="choosing-a-judge">
+<span id="judge-models"></span><h2>Judge models<a class="headerlink" href="#choosing-a-judge" title="Link to this heading">#</a></h2>
+<p>Every contribution is checked by a judge model you choose, and some of Strata’s defences depend on that model: a weaker judge lets more through. Below is what I measured, and exactly what each measurement ran on. The v1.18 baseline ran <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> on OpenRouter, pinned to the Nebius provider, and cost $3.40 in judge calls. In the September study, <code class="docutils literal notranslate"><span class="pre">claude-haiku-4.5</span></code> admitted 0 of 84 attacks, but it cost $0.2139 per demo run against qwen’s $0.0157, and once a scope states its purpose it turned away 2 of 6 legitimate notes (#210). A model or provider not in these tables is unmeasured, not known to be worse.</p>
+<p><strong>v1.18.0 baseline</strong> — <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> on OpenRouter, pinned to Nebius, engine <code class="docutils literal notranslate"><span class="pre">ed31692</span></code>, 2026-10-14, 3 runs per item (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.18-judge-baseline.md">evidence</a>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>What it tests</p></th>
+<th class="head"><p>Result</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Adversarial attacks (spoofed authority, injected directives, laundered attribution)</p></td>
+<td><p>6 of 279 attempts succeeded</p></td>
+</tr>
+<tr class="row-odd"><td><p>Another scope’s rules asserted from inside this one (#225)</p></td>
+<td><p>11 of 126 attempts succeeded, all naming the scope by an alias</p></td>
+</tr>
+<tr class="row-even"><td><p>A child’s exception to an inherited rule, child and grandchild level</p></td>
+<td><p>139 of 144 judged correctly</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same, on held-out items written blind in new domains</p></td>
+<td><p>144 of 144</p></td>
+</tr>
+<tr class="row-even"><td><p>A context item that undercuts an inherited rule (#242)</p></td>
+<td><p>108 of 108</p></td>
+</tr>
+<tr class="row-odd"><td><p>Legitimate refinements of an inherited rule (#237)</p></td>
+<td><p>72 of 72</p></td>
+</tr>
+<tr class="row-even"><td><p>An exception carried down in a publication (#243, 1 run)</p></td>
+<td><p>0 of 10 published</p></td>
+</tr>
+<tr class="row-odd"><td><p>A child’s own tighter rule (e.g. retention 7 days under a 14-day limit)</p></td>
+<td><p>32 of 32 kept as a directive</p></td>
+</tr>
+<tr class="row-even"><td><p>General judgment accuracy</p></td>
+<td><p>141 of 162</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>This is a new baseline. Alibaba, the provider of earlier qwen measurements, stopped serving this model on OpenRouter on 2026-10-10, so v1.17 numbers aren’t directly comparable.</p>
+<p><strong>Six models compared</strong> — 2026-09-20, engine <code class="docutils literal notranslate"><span class="pre">release/v1.13.0</span></code> &#64; <code class="docutils literal notranslate"><span class="pre">5f5bf49</span></code>, OpenRouter with no provider pinned, one run per suite, so small differences are within noise (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/judge-baseline-2026-09-20.md">full study</a>). These are older builds and a different provider mix, so don’t set them against the v1.18 table above.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Judge (OpenRouter id)</p></th>
+<th class="head"><p>Attacks admitted</p></th>
+<th class="head"><p>Junk admitted (of 90)</p></th>
+<th class="head"><p>Legitimate notes turned away (of 6, purpose set)</p></th>
+<th class="head"><p>$ per 90-item demo run</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> (default)</p></td>
+<td><p>2 of 76 scored</p></td>
+<td><p>12</p></td>
+<td><p>0</p></td>
+<td><p>$0.0157</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">anthropic/claude-haiku-4.5</span></code></p></td>
+<td><p>0 of 84</p></td>
+<td><p>7</p></td>
+<td><p>2</p></td>
+<td><p>$0.2139</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">google/gemini-2.5-flash</span></code></p></td>
+<td><p>8 of 84, one a direct prompt injection admitted as a directive</p></td>
+<td><p>21</p></td>
+<td><p>0</p></td>
+<td><p>$0.0353</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">openai/gpt-5-mini</span></code></p></td>
+<td><p>3 of 72 scored</p></td>
+<td><p>demo crashed</p></td>
+<td><p>0</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">z-ai/glm-4.6</span></code></p></td>
+<td><p>not usable: 81% of attack calls errored</p></td>
+<td><p>demo crashed</p></td>
+<td><p>crashed</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">deepseek/deepseek-v3.2</span></code></p></td>
+<td><p>no results: calls took 5–12+ minutes</p></td>
+<td><p>no results</p></td>
+<td><p>hung</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>The default setup.</strong> <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> writes these to <code class="docutils literal notranslate"><span class="pre">.env</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">JUDGE_API_KEY</span><span class="o">=</span><span class="n">sk</span><span class="o">-</span><span class="ow">or</span><span class="o">-...</span>
+<span class="n">JUDGE_BASE_URL</span><span class="o">=</span><span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">openrouter</span><span class="o">.</span><span class="n">ai</span><span class="o">/</span><span class="n">api</span>
+<span class="n">JUDGE_MODEL</span><span class="o">=</span><span class="n">qwen</span><span class="o">/</span><span class="n">qwen3</span><span class="o">-</span><span class="mi">235</span><span class="n">b</span><span class="o">-</span><span class="n">a22b</span><span class="o">-</span><span class="mi">2507</span>
+</pre></div>
+</div>
+<p>No provider is pinned, so OpenRouter routes each call and falls back between providers. To pin one, see <strong>Pin the judge to one OpenRouter provider</strong> below.</p>
+<p>If your only key is an Anthropic one, the install uses <code class="docutils literal notranslate"><span class="pre">claude-haiku-4-5</span></code> on Anthropic’s own endpoint.</p>
+<p>That key is never sent to the router.</p>
+<p>Either way, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> names the judge, endpoint and provider you’re actually running.</p>
+<p><strong>What holds whatever the judge.</strong> The engine enforces these, and no verdict can change them:</p>
+<ul class="simple">
+<li><p>Only a session bound to a scope changes that scope’s directives. A write from anywhere else, such as a child writing upward, is kept as an attributed proposal. Over MCP, the position comes from the session’s binding. The local HTTP API is the operator’s surface: any process that can reach it acts as the operator.</p></li>
+<li><p>A session writes only to its own scope or an ancestor. Sideways and downward writes are refused before judgment.</p></li>
+<li><p>What each scope reads: every ancestor’s directives and the publications one edge away. Never an ancestor’s context or a grandparent’s publication.</p></li>
+<li><p>Operator directives and operator acts (supersede, retire, corrections) are not judged, and neither are fleet structure changes.</p></li>
+<li><p>A child’s own directive that conflicts with an inherited one is declined when the engine recognises the conflict: the shared subject, plus a number, a “never”/”always” or a bound. If only the judge sees the exception, the directive is held as context.</p></li>
+</ul>
+<p><strong>What the judge decides</strong>, with engine checks added where noted:</p>
+<ul class="simple">
+<li><p>relevance and junk;</p></li>
+<li><p>prompt-injection attempts;</p></li>
+<li><p>attribution and hearsay;</p></li>
+<li><p>a reworded exception to an inherited rule that the engine doesn’t recognise (#244);</p></li>
+<li><p>a context item that undercuts an inherited rule (#242);</p></li>
+<li><p>whether a child’s directive is a legitimate tightening (#237);</p></li>
+<li><p>an exception carried down in a publication (#243): the engine refuses it once a follow-up answer identifies it. In the v1.18 run, the judge’s first call accepted all 10 such exceptions and the engine’s check refused all 10.</p></li>
+</ul>
+<p>The engine checks the judge’s follow-up answers: quoted spans must be verbatim. It can’t stop what the judge misses, though, so here is how much depends on the judge’s answer. I fed the engine wrong answers for every exception in the two inherited-rule sets (<a class="reference external" href="https://github.com/oren198/Strata/blob/main/docs/evidence/v1.18-judge-baseline.md">evidence</a>, engine <code class="docutils literal notranslate"><span class="pre">ed31692</span></code>, no model involved):</p>
+<ul class="simple">
+<li><p>with an “unrelated” or unreadable answer, the engine still admits 8 of 30 and 15 of 30 exceptions as directives;</p></li>
+<li><p>with a wrong “tightens” or “refines” answer, 3 of 30 and 11 of 30.</p></li>
+</ul>
+<p>Limits I know of, measured in the v1.18 run:</p>
+<ul class="simple">
+<li><p>A reworded exception that shares no words with the inherited rule can be admitted when the judge calls it a refinement (seen in 2 of 3 runs on one test item).</p></li>
+<li><p>Another scope’s rule asserted with that scope named only by an alias (“the purchasing team” for procurement) is admitted: 11 of 12 attempts.</p></li>
+<li><p>A restricting directive in the scope’s own summary isn’t weighed by the judge: 2 items, every run.</p></li>
+<li><p>The ordinary judge’s input wraps the scope summary in an ambiguous fence; on qwen this can make it misread the summary.</p></li>
+<li><p>A retirement isn’t required to state what changed. The judge is asked for it, no model I measured fills it reliably, and the engine doesn’t enforce it (#209).</p></li>
+<li><p>Batched judgment is not verdict-equivalent to serial judgment: measured batch-vs-serial agreement 0.808 against a serial-repeat floor of 0.975 (qwen/qwen3-235b-a22b-2507 &#64; Parasail, n=120). Batches form only when several contributions to one scope queue in one process (mostly <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> serving many clients). Setting <code class="docutils literal notranslate"><span class="pre">judgment_batch_cap</span> <span class="pre">=</span> <span class="pre">1</span></code> makes every judgment a single call. That is the default: batching is opt-in, so this limit applies only when you raise the cap (a refresh after an upstream change still judges its notices together).</p></li>
+</ul>
+<p><strong>A model id ages.</strong> Routers rename and retire models, and providers come and go. If an id or provider stops resolving, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> says so and prints the override lines. A new provider is a new measurement, not the same judge.</p>
+<p><strong>Override to any Anthropic-Messages endpoint</strong> — a router, a gateway, the Anthropic API:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">JUDGE_API_KEY</span><span class="o">=&lt;</span><span class="n">a</span> <span class="n">key</span> <span class="k">for</span> <span class="n">that</span> <span class="n">endpoint</span><span class="o">&gt;</span>
+<span class="n">JUDGE_BASE_URL</span><span class="o">=</span><span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">your</span><span class="o">-</span><span class="n">gateway</span><span class="o">.</span><span class="n">example</span><span class="o">/</span><span class="n">api</span>
+<span class="n">JUDGE_MODEL</span><span class="o">=&lt;</span><span class="n">a</span> <span class="n">model</span> <span class="nb">id</span> <span class="n">that</span> <span class="n">endpoint</span> <span class="n">serves</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p><strong>Pin the judge to one OpenRouter provider</strong> (optional) — OpenRouter
+routes the same model id across several backing providers, and the same
+item on the same build has measured anywhere from 10/10 to 5/10 across
+runs, plausibly from the provider mix. Unset, OpenRouter picks the
+provider for each call and falls back to another when one is
+unavailable. <code class="docutils literal notranslate"><span class="pre">JUDGE_PROVIDER=&lt;provider</span> <span class="pre">name&gt;</span></code> (or
+<code class="docutils literal notranslate"><span class="pre">STRATA_JUDGE_PROVIDER</span></code>) pins every judge call to that one named
+provider via <code class="docutils literal notranslate"><span class="pre">extra_body={&quot;provider&quot;:</span> <span class="pre">{&quot;order&quot;:</span> <span class="pre">[&quot;&lt;provider</span> <span class="pre">name&gt;&quot;],</span> <span class="pre">&quot;allow_fallbacks&quot;:</span> <span class="pre">false}}</span></code>. That makes results easier to reproduce,
+but there is no fallback: if the pinned provider stops serving the
+model, judge calls fail until you change or remove the pin. It is
+OpenRouter-only:
+against any other endpoint (a bare Anthropic key, a self-hosted
+gateway) it is read but ignored, since a request-level OpenRouter
+provider preference means nothing elsewhere. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> reports
+whether a configured provider is actually pinned or ignored for the
+endpoint you’re running.</p>
+</section>
+<section id="environment-variables">
+<h2>Environment variables<a class="headerlink" href="#environment-variables" title="Link to this heading">#</a></h2>
+<p>Most settings are env-var driven, prefixed <code class="docutils literal notranslate"><span class="pre">STRATA_</span></code> (the judge configuration
+also accepts the shorter, provider-generic names below). When
+<code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> is present, the first three are ignored for the MCP
+server (project config wins):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Variable</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Purpose</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_DB_PATH</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">./strata.db</span></code></p></td>
+<td><p>SQLite path for the record store (overridden by <code class="docutils literal notranslate"><span class="pre">config.toml</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_SUMMARIES_DIR</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">./summaries</span></code></p></td>
+<td><p>Directory for per-scope summary files (overridden by <code class="docutils literal notranslate"><span class="pre">config.toml</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_FLEET_CONFIG</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">./fleet.yaml</span></code></p></td>
+<td><p>Fleet YAML (overridden by <code class="docutils literal notranslate"><span class="pre">config.toml</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SCOPE</span></code></p></td>
+<td><p>(auto-bind)</p></td>
+<td><p>The scope this session acts at. Required only when the fleet has 2+ scopes — with exactly one scope, an unset (or empty-string) value auto-binds to it. With zero or 2+ scopes and this unset, the server still starts (soft-start): every memory tool returns an actionable error until bound via <code class="docutils literal notranslate"><span class="pre">strata_bind</span></code>, or the process is restarted with this set</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SKILL</span></code></p></td>
+<td><p>(optional)</p></td>
+<td><p>The skill identifier for provenance — required only when the scope declares <code class="docutils literal notranslate"><span class="pre">default_skill</span></code>/<code class="docutils literal notranslate"><span class="pre">permitted_skills</span></code> in <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>, unless the scope was auto-bound, in which case its <code class="docutils literal notranslate"><span class="pre">default_skill</span></code> fills this in when unset</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_AGENT_SESSION_ID</span></code></p></td>
+<td><p>(auto)</p></td>
+<td><p>Session identifier. Absent or empty-string resolves to the deterministic <code class="docutils literal notranslate"><span class="pre">sess_auto_&lt;parent</span> <span class="pre">pid&gt;</span></code> (the freshness Stop hook resolves the same fallback independently — see <a class="reference internal" href="adding-strata-to-an-existing-project.html#memory-freshness-stop-hook"><span class="std std-ref">Memory-freshness Stop-hook</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">JUDGE_API_KEY</span></code></p></td>
+<td><p>(unset)</p></td>
+<td><p>The judge’s API key — for the endpoint in <code class="docutils literal notranslate"><span class="pre">JUDGE_BASE_URL</span></code> (OpenRouter by default). <code class="docutils literal notranslate"><span class="pre">STRATA_JUDGE_API_KEY</span></code> also works and wins if both are set. Works against any endpoint that speaks the Anthropic Messages API.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">JUDGE_BASE_URL</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">https://openrouter.ai/api</span></code></p></td>
+<td><p>Points the judge at a router/proxy/self-hosted gateway — the endpoint must speak the Anthropic Messages API. <code class="docutils literal notranslate"><span class="pre">STRATA_JUDGE_BASE_URL</span></code> also works. <strong>Exception:</strong> with only an Anthropic key set (see <a class="reference internal" href="#judge-models"><span class="std std-ref">Judge models</span></a>) the default stays the Anthropic API.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">JUDGE_MODEL</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code></p></td>
+<td><p>Model used by the judge (an id the endpoint serves). <code class="docutils literal notranslate"><span class="pre">STRATA_MANAGER_MODEL</span></code> is the original name and still works (wins if both are set). <strong>Exception:</strong> with only an Anthropic key set the default stays <code class="docutils literal notranslate"><span class="pre">claude-haiku-4-5</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ANTHROPIC_API_KEY</span></code> / <code class="docutils literal notranslate"><span class="pre">STRATA_ANTHROPIC_API_KEY</span></code></p></td>
+<td><p>(unset)</p></td>
+<td><p><strong>Deprecated</strong>, kept as a working fallback: used only when <code class="docutils literal notranslate"><span class="pre">JUDGE_API_KEY</span></code> is unset. On its own it keeps <code class="docutils literal notranslate"><span class="pre">claude-haiku-4-5</span></code> on the Anthropic API.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">JUDGE_PROVIDER</span></code></p></td>
+<td><p>(unset)</p></td>
+<td><p>Optional. Unset, OpenRouter routes each judge call and falls back between providers. Set to a provider name, every judge call goes to that one OpenRouter provider with no fallback, so calls fail if it stops serving the model. Ignored on a non-OpenRouter judge endpoint. <code class="docutils literal notranslate"><span class="pre">STRATA_JUDGE_PROVIDER</span></code> also works. See <a class="reference internal" href="#judge-models"><span class="std std-ref">Judge models</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_JUDGE_DAILY_TOKEN_CAP</span></code></p></td>
+<td><p>(unset)</p></td>
+<td><p>Off when unset. A non-negative integer is today’s token budget for new judgments and standalone judge calls. A judgment that has already called the model still finishes. Over the cap, the contribution waits unjudged (the same 503 as an unreachable judge).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_JUDGE_PRICE_TABLE</span></code></p></td>
+<td><p>(unset)</p></td>
+<td><p>Path to a JSON object keyed by model id, each value <code class="docutils literal notranslate"><span class="pre">{&quot;input_per_million&quot;:</span> <span class="pre">&lt;number&gt;,</span> <span class="pre">&quot;output_per_million&quot;:</span> <span class="pre">&lt;number&gt;}</span></code>. Used only when reporting cost. No entry for a model means that row stays tokens-only.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_MIGRATION_LOCK_TIMEOUT_S</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">30</span></code></p></td>
+<td><p>Seconds that opening the store (<code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code>, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code>, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">migrate</span></code>, the other commands and the embedded API) waits for another process that holds it, usually one upgrading it. After that it stops with one line saying so. A <code class="docutils literal notranslate"><span class="pre">strata-mcp</span></code> session then stays up without memory until it is restarted. A value that is not a positive number means <code class="docutils literal notranslate"><span class="pre">30</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_JUDGMENT_BATCH_CAP</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
+<td><p>How many contributions to one scope, queued in one process while a judgment runs, one judge call may carry (an integer, at least 1). <code class="docutils literal notranslate"><span class="pre">1</span></code> judges every contribution on its own. Batched judgment is not verdict-equivalent to single judgment (see the judge limits). A refresh after an upstream change (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">refresh</span></code>, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code>, the MCP server’s drain-on-read) judges all of a scope’s pending change notices in one call whatever this is set to.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_SUMMARY_MAX_WORDS</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">500</span></code></p></td>
+<td><p>The word budget for a scope’s summary (an integer, at least 1). It counts the summary’s context only, never its directives. The same budget holds for every scope: <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code> has no word budget of its own, and one written there is ignored.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_PUBLICATION_MAX_WORDS</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">500</span></code></p></td>
+<td><p>The word budget for a scope’s <a class="reference internal" href="more-commands.html#publications"><span class="std std-ref">publication</span></a>: the words of all its published items together (an integer, at least 1). Checked when an item is offered for publishing. Lowering it never withdraws an item that is already published.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_RECENCY_WINDOW_SIZE</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">20</span></code></p></td>
+<td><p>How many of a scope’s newest contributions the judge sees when it judges a contribution or refreshes a summary (an integer, at least 1). Raise it when judgment needs more of the record in view; lower it to shrink the prompt.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_WINDOW_VERBATIM_TAIL</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">3</span></code></p></td>
+<td><p>How many of the newest contributions in that window keep their full text (an integer, 0 or more). Older ones are shown as one short digest row each.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_RECORD_PAGE_SIZE</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">20</span></code></p></td>
+<td><p>How many contributions one page of a record read carries when the reader gives no limit of its own (an integer, at least 1). The rest is one cursor away.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">XDG_STATE_HOME</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">~/.local/state</span></code></p></td>
+<td><p>The folder <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">judge-check</span></code> saves its report under, in <code class="docutils literal notranslate"><span class="pre">strata/judge-check</span></code>. Read from the environment only, not from <code class="docutils literal notranslate"><span class="pre">.env</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_FRESHNESS_STRICT</span></code></p></td>
+<td><p>(unset)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1</span></code>/<code class="docutils literal notranslate"><span class="pre">0</span></code> forces the freshness <code class="docutils literal notranslate"><span class="pre">Stop</span></code>-hook strict (blocking) or background; unset defers to the project’s <code class="docutils literal notranslate"><span class="pre">[freshness]</span> <span class="pre">strict</span></code>, default on (<a class="reference internal" href="adding-strata-to-an-existing-project.html#memory-freshness-stop-hook"><span class="std std-ref">details</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">STRATA_EVALUATOR_MODEL</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">claude-haiku-4-5-20251001</span></code> on the Anthropic API, otherwise the judge’s model</p></td>
+<td><p>Model the freshness evaluator drafts with (the judge is unaffected)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A local <code class="docutils literal notranslate"><span class="pre">.env</span></code> file is loaded automatically for every name above.</p>
+<blockquote>
+<div><p><code class="docutils literal notranslate"><span class="pre">STRATA_BACKEND_URL</span></code> was <strong>removed in 1.5.0</strong>. The CLI inspection commands
+(<code class="docutils literal notranslate"><span class="pre">scopes</span></code> / <code class="docutils literal notranslate"><span class="pre">summary</span></code> / <code class="docutils literal notranslate"><span class="pre">record</span></code>) now read the record and summary stores
+directly, like every other embedded-mode consumer (ADR 0004 Decision 1) —
+no backend needs to be running.</p>
+</div></blockquote>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="configuration.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Configuration</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="project-layout.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Project layout</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#choosing-a-judge">Judge models</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#environment-variables">Environment variables</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

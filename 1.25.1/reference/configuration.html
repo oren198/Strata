@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Configuration &#8212; Strata 1.25.1</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=9743cee2"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'reference/configuration';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.25.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The pending list (1.24.0)" href="the-pending-list-1240.html" />
+    <link rel="prev" title="Forgetting" href="forgetting.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.25.1" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.25.1</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="core-concepts.html">Core concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-and-run.html">Install and run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quick-start-two-agents-one-memory.html">Quick start: two agents, one memory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="what-the-demo-shows.html">What the demo shows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="out-of-the-mvp.html">Out of the MVP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adding-strata-to-an-existing-project.html">Adding Strata to an existing project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="more-commands.html">More commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="console.html">Console</a></li>
+<li class="toctree-l1"><a class="reference internal" href="human-review.html">Human review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="forgetting.html">Forgetting</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="the-pending-list-1240.html">The pending list (1.24.0)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="project-layout.html">Project layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running-strata-in-claude-code.html">Running Strata in Claude Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developing.html">Developing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git-workflow.html">Git workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture-decisions.html">Architecture decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Strata reference</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Configuration</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="configuration">
+<h1>Configuration<a class="headerlink" href="#configuration" title="Link to this heading">#</a></h1>
+<section id="per-project-strata-config-toml">
+<span id="per-project-strataconfigtoml"></span><h2>Per-project: <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code><a class="headerlink" href="#per-project-strata-config-toml" title="Link to this heading">#</a></h2>
+<p>When <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> has been run, the project root contains
+<code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> with relative storage paths:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">db</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">".strata/strata.db"</span>
+<span class="n">fleet_yaml</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">".strata/fleet.yaml"</span>
+<span class="n">summaries_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">".strata/summaries"</span>
+</pre></div>
+</div>
+<p>The MCP server walks up from its current directory to find this file. When
+present, it takes precedence over the env vars below — no shell exports needed
+for storage paths.</p>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> also records the freshness <code class="docutils literal notranslate"><span class="pre">Stop</span></code>-hook’s enforcement here, and
+which <code class="docutils literal notranslate"><span class="pre">strata</span></code> install ran it:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[freshness]</span>
+<span class="n">strict</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">   </span><span class="c1"># `strata register --no-strict` writes false</span>
+
+<span class="k">[install]</span><span class="w">       </span><span class="c1"># written by `strata register`; `strata doctor` compares it with `strata` on PATH</span>
+<span class="n">strata</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"/home/you/.local/pipx/venvs/strata-mem/bin/strata"</span>
+<span class="n">version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1.12.0"</span>
+</pre></div>
+</div>
+</section>
+<section id="known-limits-and-defaults-1-24-0">
+<span id="known-limits-and-defaults-1240"></span><h2>Known limits and defaults (1.24.0)<a class="headerlink" href="#known-limits-and-defaults-1-24-0" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>A scope’s own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.</p></li>
+<li><p>A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example ‘except’, ‘unless’ or ‘may skip’). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.</p></li>
+<li><p>If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.</p></li>
+<li><p>When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope’s contributions then wait, with a memory-health notice. A fix is planned for 1.25.</p></li>
+<li><p>A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope’s size lets its contributions be judged again. Per-scope budgets are planned for 1.25.</p></li>
+<li><p>Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it. Since 1.25 the scope’s request is held for the operator to approve.</p></li>
+<li><p>A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.</p></li>
+<li><p>The review pass is OFF by default; turn it on with <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span></code>.</p></li>
+<li><p>Condense-first is OFF by default (opt-in): set <code class="docutils literal notranslate"><span class="pre">condense_enabled</span> <span class="pre">=</span> <span class="pre">true</span></code> in <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> <code class="docutils literal notranslate"><span class="pre">[memory]</span></code>.</p></li>
+</ul>
+<section id="memory-settings">
+<span id="memory-settings-1-24-0"></span><span id="memory-settings-1240"></span><h3>Memory settings (1.24.0)<a class="headerlink" href="#memory-settings" title="Link to this heading">#</a></h3>
+<p>Every tunable memory value is a setting with a documented default, read from the same
+<code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code> by every process (the MCP server, the CLI and the Console backend). Environment
+variables never set them. A missing file, section or key is the default; a bad value (wrong type or
+below the minimum) gives ONE warning and the default, so a typo never stops the engine.</p>
+<!-- settings-table:start -->
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p>Section</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Minimum</p></th>
+<th class="head"><p>What it does</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">directive_warn_words</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>300</p></td>
+<td><p>1</p></td>
+<td><p>A scope’s OWN directives crossing this many words write one <code class="docutils literal notranslate"><span class="pre">directive_size_warn</span></code> row.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">directive_alert_words</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>400</p></td>
+<td><p>1</p></td>
+<td><p>Crossing this writes one <code class="docutils literal notranslate"><span class="pre">directive_size_alert</span></code> row listing the oldest own directives. Must be greater than <code class="docutils literal notranslate"><span class="pre">directive_warn_words</span></code>; if it is not, one warning and both fall back to their defaults.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alert_oldest_listed</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>5</p></td>
+<td><p>0</p></td>
+<td><p>How many of the oldest own directive ids a size alert lists (0 lists none).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">metrics_retention_days</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[metrics]</span></code></p></td>
+<td><p>90</p></td>
+<td><p>0</p></td>
+<td><p>Metrics rows older than this are purged at a write, at most once an hour. 0 keeps everything.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">candidate_age_days</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[forgetting]</span></code></p></td>
+<td><p>90</p></td>
+<td><p>1</p></td>
+<td><p>A directive older than this opens an <code class="docutils literal notranslate"><span class="pre">age</span></code> retirement candidate.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">candidate_disuse_days</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[forgetting]</span></code></p></td>
+<td><p>60</p></td>
+<td><p>1</p></td>
+<td><p>A directive not acted on for this long opens a <code class="docutils literal notranslate"><span class="pre">disuse</span></code> retirement candidate.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">date_near_days</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[forgetting]</span></code></p></td>
+<td><p>7</p></td>
+<td><p>0</p></td>
+<td><p>A directive whose end date is within this many days opens a <code class="docutils literal notranslate"><span class="pre">date_near</span></code> candidate.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">attribution_reask</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[judge]</span></code></p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>Re-asks when the judge writes an operator attribution nobody gave, before the engine keeps the contribution verbatim. 0 goes straight to keeping it verbatim.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">near_copy_threshold</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[judge]</span></code></p></td>
+<td><p>0.8</p></td>
+<td><p>0.1</p></td>
+<td><p>The share of an operator rule’s content words at which a note that does not cite the rule is a near copy of it, and is declined whatever the judge answered. At most 1.0.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pending_shown_max</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[pending]</span></code></p></td>
+<td><p>20</p></td>
+<td><p>0</p></td>
+<td><p>Items of a scope’s pending list shown at the top of its perspective; the rest are counted in <code class="docutils literal notranslate"><span class="pre">more</span></code>. 0 shows all.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pending_escalate_sessions</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[pending]</span></code></p></td>
+<td><p>3</p></td>
+<td><p>0</p></td>
+<td><p>An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pending_escalate_days</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[pending]</span></code></p></td>
+<td><p>7</p></td>
+<td><p>0</p></td>
+<td><p>An item still open after this many days escalates. 0 never escalates by days.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">delta_history_versions</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>20</p></td>
+<td><p>1</p></td>
+<td><p>How many past versions of each scope’s summary are kept (in the record DB, <code class="docutils literal notranslate"><span class="pre">summary_snapshots</span></code> and <code class="docutils literal notranslate"><span class="pre">context_lines</span></code>) so <code class="docutils literal notranslate"><span class="pre">strata_read_perspective(since_version=N)</span></code> can answer with what changed since version N. A version older than the newest this many is “too old”: the read returns the full view with <code class="docutils literal notranslate"><span class="pre">delta:</span> <span class="pre">false</span></code> and a reason. The delta covers the scope’s own layer only (<code class="docutils literal notranslate"><span class="pre">delta_layers:</span> <span class="pre">[&quot;self&quot;]</span></code>); ancestor and publication layers and <code class="docutils literal notranslate"><span class="pre">input_changes</span></code> come back in full, and a session’s first read is always the full view. Invalid values fall back to 20.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">judge_max_tokens</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[judge]</span></code></p></td>
+<td><p>4096</p></td>
+<td><p>256</p></td>
+<td><p>The output limit of a judge call for ONE contribution. A batch adds 512 (a constant, not a setting) for each contribution beyond the first. A cut-off answer is repeated once with <code class="docutils literal notranslate"><span class="pre">judge_retry_max_tokens</span></code>; when that value is not above this one the retry is skipped, with a one-time warning.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">judge_retry_max_tokens</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[judge]</span></code></p></td>
+<td><p>8192</p></td>
+<td><p>0</p></td>
+<td><p>A judge answer cut off at its output limit is repeated ONCE with this limit (a batch adds its usual per-extra increment). Cut off again, or already at this limit, the call fails as <code class="docutils literal notranslate"><span class="pre">JudgeOutputTruncated</span></code> and the contribution stays pending. 0 never retries.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">context_loss_floor</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>0.5</p></td>
+<td><p>0</p></td>
+<td><p>A rewrite whose new context is below this fraction of the smaller of the old context and the word budget (and lost at least <code class="docutils literal notranslate"><span class="pre">context_loss_min_words</span></code> words) is held, not applied. Between 0 and 1.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">context_loss_min_words</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>100</p></td>
+<td><p>0</p></td>
+<td><p>A rewrite is only held for shrinking when it lost at least this many words.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">condense_enabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>false</p></td>
+<td><p></p></td>
+<td><p><strong>Opt-in in 1.24.</strong> When true, a context over its budget is condensed in its own call before the contribution is judged (see “Condense first”). Condensing an over-budget memory before judging is off by default in 1.24. When enabled, it keeps notices and rules; see the known limits for what it can still get wrong.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">condense_max_tokens</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[judge]</span></code></p></td>
+<td><p>8192</p></td>
+<td><p>1</p></td>
+<td><p>Output limit of the condense call. A cut-off answer is repeated once with the retry limit, then fails as <code class="docutils literal notranslate"><span class="pre">JudgeOutputTruncated</span></code> (call kind <code class="docutils literal notranslate"><span class="pre">condense</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">condense_loss_floor</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>0.05</p></td>
+<td><p>0</p></td>
+<td><p>A condensed context below this fraction of the word budget (and lost at least <code class="docutils literal notranslate"><span class="pre">context_loss_min_words</span></code> words) is held, not written. Between 0 and 1. It sits far below <code class="docutils literal notranslate"><span class="pre">context_loss_floor</span></code> because a condense may legitimately go far below the budget when superseded status goes (the labelled-correct condenses of the c2c set are 43–68 words, 9–14% of a 500-word budget); a verdict rewrite of a within-budget context should not. Every condense that drops notes lists them on its <code class="docutils literal notranslate"><span class="pre">context_shrink</span></code> row and in <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">condense_partial_min_shrink</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>0.25</p></td>
+<td><p>—</p></td>
+<td><p>A condense that is still over budget after its retry is WRITTEN as progress (a <code class="docutils literal notranslate"><span class="pre">condense_partial</span></code> row, shown in <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code>) when it passes every safety check and shrank the context by at least this fraction; the verdict then runs, and the next attempt condenses again from the smaller base. A smaller shrink stays a <code class="docutils literal notranslate"><span class="pre">CondenseOverBudget</span></code> failure and nothing is written. <code class="docutils literal notranslate"><span class="pre">memory_health</span></code> opens when a scope is still over budget after <code class="docutils literal notranslate"><span class="pre">memory_health_failures</span></code> consecutive partial condenses. Between 0 and 1.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">condense_target_ratio</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>0.8</p></td>
+<td><p>—</p></td>
+<td><p>The condense is ASKED for at most this fraction of the word budget (400 words at a 500 budget); the engine’s fits check stays at the budget itself, so the margin absorbs a model’s miscount of its own words. The retry states the engine’s count (“your result is N words by our count; rewrite to at most T”). Between 0.1 and 1.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">condense_notice_markers</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[&quot;retired&quot;,</span> <span class="pre">&quot;withdrawn&quot;,</span> <span class="pre">&quot;withdrawal&quot;,</span> <span class="pre">&quot;correction&quot;,</span> <span class="pre">&quot;was</span> <span class="pre">wrong&quot;,</span> <span class="pre">&quot;superseded</span> <span class="pre">by&quot;,</span> <span class="pre">&quot;no</span> <span class="pre">longer</span> <span class="pre">applies&quot;]</span></code></p></td>
+<td><p>—</p></td>
+<td><p>A <strong>heuristic</strong> backstop for the condense step. Every line of the old context that contains one of these words or phrases (case-insensitive, whole words) must reappear verbatim in the condensed context. If one is missing the condense gets ONE retry naming the lines; if still missing, or if the lines alone cannot fit the budget, the condense is held for review (<code class="docutils literal notranslate"><span class="pre">reason:</span> <span class="pre">notice</span> <span class="pre">lines</span> <span class="pre">missing</span></code>) and never written. The same lexicon guards every other context write (a verdict’s rewrite, a batch, a refresh), but there a missing line is RE-INSERTED verbatim at the end of the new context, never held: a <code class="docutils literal notranslate"><span class="pre">notice_restored</span></code> row names the lines (counted in <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code>, and noted on the <code class="docutils literal notranslate"><span class="pre">context_shrink</span></code> row), so a false match only over-keeps a line. A restore may take the context over budget; the next attempt’s condense handles it. An empty list switches the check off. A correction phrased outside this list is protected only by the prompt (a documented gap); a false match only keeps one more line. Planned to be replaced by declared notice kinds.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">d14_reason_max_edit_distance</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[memory]</span></code></p></td>
+<td><p>2</p></td>
+<td><p>0</p></td>
+<td><p>When the judge declines a note for a missing operator citation (“This restates operator directive … without citing it”) and mistypes the id, the engine writes the reason itself with the right id. It takes the first-slot id if it is a rendered operator id, else the id in the “Add ‘per operator directive …’” slot, else the one rendered id within this many edits of the first-slot id (a tie or a greater distance leaves the judge’s reason as it was, with a <code class="docutils literal notranslate"><span class="pre">d14_reason_unresolved</span></code> metric row). <code class="docutils literal notranslate"><span class="pre">0</span></code> means exact ids only. Each rewrite is a <code class="docutils literal notranslate"><span class="pre">d14_reason_normalised</span></code> metric row.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">acknowledgements</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[notices]</span></code></p></td>
+<td><p>true</p></td>
+<td><p>—</p></td>
+<td><p>A perspective read that delivers a retire, supersede or restore notice to a session records it (one <code class="docutils literal notranslate"><span class="pre">notice_deliveries</span></code> row per notice and session, with the server-derived session id; a repeat read adds nothing; a failed write is logged and blocks nothing). Off writes no rows, and the checks that wait for acknowledgement treat every reader as acknowledged. See “Restore and acknowledgements”.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">digest_days</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[digest]</span></code></p></td>
+<td><p>7</p></td>
+<td><p>1</p></td>
+<td><p>The window <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">digest</span></code> covers when <code class="docutils literal notranslate"><span class="pre">--since</span></code> is not given.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alert_failures_in_row</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>3</p></td>
+<td><p>1</p></td>
+<td><p>A scope whose last N judgment attempts in a row all failed gets one open <code class="docutils literal notranslate"><span class="pre">failures_in_row</span></code> alert (the daily token cap is the fleet’s, and does not count). A verdict closes it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alert_no_success_hours</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>24</p></td>
+<td><p>1</p></td>
+<td><p>A scope with a contribution waiting for a verdict and no judgment success for this many hours gets a <code class="docutils literal notranslate"><span class="pre">no_success_hours</span></code> alert. Evaluated at engine events (rate limited by <code class="docutils literal notranslate"><span class="pre">alert_eval_min_interval_s</span></code>) and at the operator’s reads.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alert_context_loss_hold</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>true</p></td>
+<td><p>—</p></td>
+<td><p>Any context-loss hold or notice hold opens a <code class="docutils literal notranslate"><span class="pre">context_loss_hold</span></code> alert for the scope; a verdict closes it. <code class="docutils literal notranslate"><span class="pre">false</span></code> switches it off.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alert_over_budget_after_reask</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>3</p></td>
+<td><p>1</p></td>
+<td><p>A scope whose context is still over its budget after this many writes in a row gets an <code class="docutils literal notranslate"><span class="pre">over_budget_after_reask</span></code> alert; a write that fits closes it.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alert_daily_token_cap</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>true</p></td>
+<td><p>—</p></td>
+<td><p>A refusal by the daily token cap opens ONE fleet-wide <code class="docutils literal notranslate"><span class="pre">daily_token_cap</span></code> alert (no scope). It closes the next UTC day without a hit. <code class="docutils literal notranslate"><span class="pre">false</span></code> switches it off.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alert_condense_partial_streak</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>3</p></td>
+<td><p>1</p></td>
+<td><p>This many condenses in a row that made progress but left the context over budget open a <code class="docutils literal notranslate"><span class="pre">condense_partial_streak</span></code> alert.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alert_banner_scopes</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[]</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Scope ids whose sessions see the <code class="docutils literal notranslate"><span class="pre">alerts</span></code> banner in their perspective. Empty means every scope of the top stratum (the lowest ordinal).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alert_command</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[]</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The push command: an argv list, run with no shell. Empty is off. A string is refused with a warning and the push stays off. See “Alerts”.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alert_command_env_pass</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[]</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Names of engine environment variables the <code class="docutils literal notranslate"><span class="pre">alert_command</span></code> may see, in addition to <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, <code class="docutils literal notranslate"><span class="pre">HOME</span></code>, <code class="docutils literal notranslate"><span class="pre">LANG</span></code>, <code class="docutils literal notranslate"><span class="pre">LC_ALL</span></code>, <code class="docutils literal notranslate"><span class="pre">TZ</span></code> (when set) and <code class="docutils literal notranslate"><span class="pre">STRATA_ALERT_*</span></code>. Default none: the engine’s API keys never reach the command.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alert_command_timeout_s</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>10</p></td>
+<td><p>1</p></td>
+<td><p>Seconds before a running <code class="docutils literal notranslate"><span class="pre">alert_command</span></code> is killed and an <code class="docutils literal notranslate"><span class="pre">alert_command_failed</span></code> row is written.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alert_eval_min_interval_s</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>600</p></td>
+<td><p>0</p></td>
+<td><p>The least time between two evaluations of the time-based alerts at engine events. <code class="docutils literal notranslate"><span class="pre">0</span></code> evaluates at every event.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">memory_health_failures</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[pending]</span></code></p></td>
+<td><p>3</p></td>
+<td><p>1</p></td>
+<td><p>A scope with this many consecutive failed judgment outcomes (since its last verdict) gets a <code class="docutils literal notranslate"><span class="pre">memory_health</span></code> item in its pending list. A context-loss hold opens one at once. Daily-token-cap refusals never count.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">enabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[review_pass]</span></code></p></td>
+<td><p>false</p></td>
+<td><p>—</p></td>
+<td><p>The counter trigger for the review pass. OFF by default. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span> <span class="pre">[--every</span> <span class="pre">N]</span></code> / <code class="docutils literal notranslate"><span class="pre">disable</span></code> edit only this section. The pass itself is always runnable by hand.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">every</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[review_pass]</span></code></p></td>
+<td><p>100</p></td>
+<td><p>1</p></td>
+<td><p>The pass starts, detached and after the judgment has completed, when the count of completed judgments reaches the next multiple of this. Enabling starts no catch-up: only a multiple above the one already passed at the latest <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span></code> counts; for a pass on demand run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_judge_calls</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[review_pass]</span></code></p></td>
+<td><p>0</p></td>
+<td><p>0</p></td>
+<td><p>The most judge calls one pass makes (one per scope). <code class="docutils literal notranslate"><span class="pre">0</span></code> is no limit. Scopes left over are reported as skipped.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lock_stale_minutes</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[review_pass]</span></code></p></td>
+<td><p>120</p></td>
+<td><p>1</p></td>
+<td><p>A running-pass lock older than this, or whose process is gone, is recovered by the next pass or trigger.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stuck_after_minutes</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[review_pass]</span></code></p></td>
+<td><p>10</p></td>
+<td><p>1</p></td>
+<td><p>A contribution waiting this long with no judgment attempt is reported by the pass as a stuck item.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alert_review_findings</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>true</p></td>
+<td><p>—</p></td>
+<td><p>A review pass with at least one finding opens ONE fleet-wide <code class="docutils literal notranslate"><span class="pre">review_findings</span></code> alert; a clean pass closes it.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alert_list_hit</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[alerts]</span></code></p></td>
+<td><p>true</p></td>
+<td><p>—</p></td>
+<td><p>A note or publication the exception word lists flag, and the judge admits, opens one <code class="docutils literal notranslate"><span class="pre">list_hit</span></code> alert per scope. Turning it off hides only the alert: the hold or the review item stays.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- settings-table:end -->
+</section>
+</section>
+<section id="monitoring-every-judgment-attempt-leaves-a-row-1-24-0">
+<span id="monitoring-every-judgment-attempt-leaves-a-row-1240"></span><h2>Monitoring: every judgment attempt leaves a row (1.24.0)<a class="headerlink" href="#monitoring-every-judgment-attempt-leaves-a-row-1-24-0" title="Link to this heading">#</a></h2>
+<p>Each judgment attempt (single, batch member, refresh, rejudge) writes ONE <code class="docutils literal notranslate"><span class="pre">judgment_outcome</span></code> metrics
+row: the <code class="docutils literal notranslate"><span class="pre">outcome</span></code> (the decision, or <code class="docutils literal notranslate"><span class="pre">failed</span></code>), its <code class="docutils literal notranslate"><span class="pre">error_class</span></code>, the judge calls it used, input and
+output tokens summed, the <code class="docutils literal notranslate"><span class="pre">stop_reasons</span></code>, and the <code class="docutils literal notranslate"><span class="pre">batch_size</span></code>. A batch’s members share its totals. A
+context write adds <code class="docutils literal notranslate"><span class="pre">context_size</span></code> (words, budget, over), <code class="docutils literal notranslate"><span class="pre">context_shrink</span></code> (old and new words, ratio,
+and <code class="docutils literal notranslate"><span class="pre">drastic</span></code>, rule A’s predicate evaluated even where nothing held the write) and, when the written
+context is still over budget after the overflow re-ask, <code class="docutils literal notranslate"><span class="pre">over_budget_after_reask</span></code>. A refused call at
+the daily token cap writes <code class="docutils literal notranslate"><span class="pre">daily_token_cap_reached</span></code> (fleet-wide: never counted toward a scope’s
+health). Every row falls under <code class="docutils literal notranslate"><span class="pre">metrics_retention_days</span></code>, and a metrics failure never changes a
+judgment. <code class="docutils literal notranslate"><span class="pre">condense_failed</span></code> (a condense that failed) and <code class="docutils literal notranslate"><span class="pre">alert_command_failed</span></code> (the push command failed) are written too; both fall under <code class="docutils literal notranslate"><span class="pre">metrics_retention_days</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code> (and <code class="docutils literal notranslate"><span class="pre">--json</span></code>) adds, per scope: last success (age), failures since it by class,
+contributions waiting, context words and budget, and the over-budget streak; and the contributions
+without a verdict by age (&lt;1 h, &lt;1 d, &lt;7 d, older) with the failed ones by error class. It also prints
+eight judge metrics (also in <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">digest</span></code>), all from recorded rows; the decline classes come only from the
+engine’s own bracket tags: a judge’s prose-only duplicate decline lands in <code class="docutils literal notranslate"><span class="pre">other</span></code>, and <code class="docutils literal notranslate"><span class="pre">relevance</span></code> has no tag yet.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">memory_health</span></code> pending item (first in the list) is read off the record itself (judgments and
+judgment attempts), not the metrics rows, so a failed or purged metrics write cannot hide a frozen
+scope: it opens when the scope’s run since its last verdict holds <code class="docutils literal notranslate"><span class="pre">memory_health_failures</span></code> failed outcomes or any context-loss
+hold, and says so in the scope’s own words (“nothing is lost”; “tell the operator”). One item per
+scope: later failures update it. It closes by itself at the next verdict (a decline counts), and the
+scope can dismiss it with a reason (<code class="docutils literal notranslate"><span class="pre">strata_dismiss_pending</span></code>); a dismissal covers the current run only.</p>
+</section>
+<section id="truncated-judge-answers-and-the-context-loss-guard-1-24-0">
+<span id="truncated-judge-answers-and-the-context-loss-guard-1240"></span><h2>Truncated judge answers and the context-loss guard (1.24.0)<a class="headerlink" href="#truncated-judge-answers-and-the-context-loss-guard-1-24-0" title="Link to this heading">#</a></h2>
+<p>A judge answer cut off at its output limit (<code class="docutils literal notranslate"><span class="pre">stop_reason</span> <span class="pre">==</span> <span class="pre">max_tokens</span></code>) is never read as an answer. The
+engine repeats the same request once with <code class="docutils literal notranslate"><span class="pre">judge_retry_max_tokens</span></code> (the first try uses <code class="docutils literal notranslate"><span class="pre">judge_max_tokens</span></code>, default 4096); a second cut-off raises
+<code class="docutils literal notranslate"><span class="pre">JudgeOutputTruncated</span></code>, recorded as the attempt’s <code class="docutils literal notranslate"><span class="pre">error_class</span></code>, and nothing is applied. A call that re-asks
+(for instance the budget correction) gets its own single retry, so a judgment is at most two calls per ask.</p>
+<p>Every write of a scope’s context is checked first (single, batch and refresh judgments). It is HELD, nothing
+applied and the contribution left pending (<code class="docutils literal notranslate"><span class="pre">error_class</span></code> <code class="docutils literal notranslate"><span class="pre">ContextLossHold</span></code>), when (A) the context lost at
+least <code class="docutils literal notranslate"><span class="pre">context_loss_min_words</span></code> words and the new context is below <code class="docutils literal notranslate"><span class="pre">context_loss_floor</span></code> of the smaller of the
+old context and the budget, or (B) notes the old context rested on (its stored lineage) vanish with no drop
+recorded. Rule B needs stored lineage; without it only rule A applies. Rewordings that lose fewer than
+<code class="docutils literal notranslate"><span class="pre">context_loss_min_words</span></code> words are not checked for vanished notes. Each hold writes a <code class="docutils literal notranslate"><span class="pre">context_loss_hold</span></code>
+metric row; <code class="docutils literal notranslate"><span class="pre">judge_output_truncated</span></code> and <code class="docutils literal notranslate"><span class="pre">judge_retry_higher_limit</span></code> rows count cut-offs and retries.
+<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code> shows the three counts.</p>
+<p>When two members of one batch change the same context line (a <code class="docutils literal notranslate"><span class="pre">replace</span></code> or <code class="docutils literal notranslate"><span class="pre">remove</span></code> whose <code class="docutils literal notranslate"><span class="pre">rests_on</span></code> names each member), the engine applies the earlier member’s change and every other op, then re-judges the later member alone, once, against the updated context; a later op that still names that line is dropped and noted on its record row. When an op on the line names no member (a <code class="docutils literal notranslate"><span class="pre">remove</span></code> usually names none), nothing of the batch answer is written and the members are judged one at a time (metric <code class="docutils literal notranslate"><span class="pre">batch_fallback_unowned_line</span></code>, and <code class="docutils literal notranslate"><span class="pre">batch_fallback_single_judgment</span></code> per member); a refresh covering several changes keeps the line unchanged instead. A member the batch would decline only for replacing a rule without naming it is judged alone first (<code class="docutils literal notranslate"><span class="pre">batch_fallback_replace_name</span></code>) (ADR 0021 D6, 1.25 B6).</p>
+</section>
+<section id="condense-first-1-24-0">
+<span id="condense-first-1240"></span><h2>Condense first (1.24.0)<a class="headerlink" href="#condense-first-1-24-0" title="Link to this heading">#</a></h2>
+<p>When a scope’s context is over its word budget (context words only), the engine condenses it in a call of its
+own BEFORE it judges a contribution, on the single, batch and refresh paths. The verdict then sees the condensed
+context. A context within budget never condenses; <code class="docutils literal notranslate"><span class="pre">condense_enabled</span></code> is false by default in 1.24 (the earlier behaviour); set it true to opt in.</p>
+<p>The condense call is given the context lines, the admitted notes they rest on (by id) and the budget. It is given
+no directives and no contribution. It returns the new context, the notes each line rests on and the notes it
+dropped. Its prompt asks it to keep the current state of each topic, let superseded status go, keep corrections
+and retirement or withdrawal notices, keep a kept claim’s source (“per X”) verbatim, and fit the budget.</p>
+<p>Before anything is written the engine checks that the result fits the budget (one retry naming the overage, then
+<code class="docutils literal notranslate"><span class="pre">CondenseOverBudget</span></code>), that it does not collapse (below <code class="docutils literal notranslate"><span class="pre">condense_loss_floor</span></code> (0.05) of the budget and at least
+<code class="docutils literal notranslate"><span class="pre">context_loss_min_words</span></code> words lost: held as <code class="docutils literal notranslate"><span class="pre">ContextLossHold</span></code>; notes it rested on vanishing with no drop listed:
+rule B), that every lineage and dropped id is an admitted note of this scope (<code class="docutils literal notranslate"><span class="pre">CondenseBadLineage</span></code>), and that the
+directives are untouched. Notes the condense lists as dropped are recorded in <code class="docutils literal notranslate"><span class="pre">condensation_drops</span></code> first, so a
+recorded drop never trips rule B.</p>
+<p>When any check fails nothing is written, the verdict is skipped and the contribution stays pending with
+<code class="docutils literal notranslate"><span class="pre">error_class</span></code> <code class="docutils literal notranslate"><span class="pre">CondenseFailed</span></code> (the cause in the message); a <code class="docutils literal notranslate"><span class="pre">condense_failed</span></code> metric row is written and
+<code class="docutils literal notranslate"><span class="pre">memory_health</span></code> counts the attempt as a failure. When the condense passes, it is written as its own summary
+write, with a note in the scope’s record; if the verdict then fails, the condensed context stays.</p>
+<p>A condense the guard HOLDS is kept for the operator (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">list</span></code> shows it as kind <code class="docutils literal notranslate"><span class="pre">condense</span></code>;
+<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">show</span> <span class="pre">&lt;id&gt;</span></code> prints the proposed text and the notes it dropped). The operator can:</p>
+<ul class="simple">
+<li><p><strong>approve</strong> it (<code class="docutils literal notranslate"><span class="pre">review</span> <span class="pre">approve</span> <span class="pre">&lt;id&gt;</span></code>): the proposed context is written as an operator act and the verdict for
+the waiting contribution runs at once, in the same command. It is refused when the scope’s summary has moved on
+since the proposal (the message says to let it retry). If that verdict fails, the contribution stays pending with
+the named class and the approved context stays.</p></li>
+<li><p><strong>reject</strong> it (<code class="docutils literal notranslate"><span class="pre">review</span> <span class="pre">reject</span> <span class="pre">&lt;id&gt;</span> <span class="pre">--reason</span> <span class="pre">...</span></code>), which means retry: the row is marked <code class="docutils literal notranslate"><span class="pre">retried</span></code> and a fresh
+attempt (condense, then verdict) runs at once. A new hold makes a new row.</p></li>
+</ul>
+<p>A held row lapses when a later condense on the scope succeeds or its contribution gets a verdict. Both commands
+report the verdict outcome. (Migration 0035 adds the <code class="docutils literal notranslate"><span class="pre">held_condenses</span></code> table.)</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="forgetting.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Forgetting</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="the-pending-list-1240.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">The pending list (1.24.0)</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#per-project-strata-config-toml">Per-project: <code class="docutils literal notranslate"><span class="pre">.strata/config.toml</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#known-limits-and-defaults-1-24-0">Known limits and defaults (1.24.0)</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#memory-settings">Memory settings (1.24.0)</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#monitoring-every-judgment-attempt-leaves-a-row-1-24-0">Monitoring: every judgment attempt leaves a row (1.24.0)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#truncated-judge-answers-and-the-context-loss-guard-1-24-0">Truncated judge answers and the context-loss guard (1.24.0)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#condense-first-1-24-0">Condense first (1.24.0)</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>
