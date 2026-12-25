@@ -5763,7 +5763,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         """Run one action of the Needs-you list, as the operator (#290). 409 when the list no
         longer offers it, and then nothing is written."""
         await _refuse_scoped_fleet_actor(request)
-        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        fleet, fault = request.app.state.fleet_reloader.get_with_fault()
 
         def run() -> None:
             config_path = _memory_settings.project_config_path()
@@ -5783,9 +5783,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 config_path=config_path,
                 summary_max_words=settings.summary_max_words,
                 judge=judge,
+                window_verbatim_tail=settings.window_verbatim_tail,
+                recency_window_size=settings.recency_window_size,
+                fleet_fault=fault,
             )
             items = attention.attention_items(
-                record_store, summary_store, fleet, config_path=config_path
+                record_store, summary_store, fleet, config_path=config_path, fleet_fault=fault
             )
             try:
                 attention_actions.perform(

@@ -22,6 +22,8 @@ const AFTER_ACTION = {
   ack_alert: "The alert closes. It opens again if the condition holds.",
   mark_seen: "It leaves this list. The report stays in the record.",
   refresh: "The judge brings the scope up to date.",
+  rejudge: "The judge decides the note again.",
+  settle: "It leaves this list. Memory stays as it is.",
 };
 
 async function fetchAttention() {

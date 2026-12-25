@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from strata import alerts, forgetting, publication, review, review_pass
+from strata import alerts, attention, forgetting, publication, review, review_pass
 from strata.fingerprints import ItemTexts
 from strata.fleet_changes import Actor, approve, reject
 from strata.operator import (
@@ -26,6 +26,7 @@ from strata.pending import dismiss_unjudged
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
+    from strata.fleet_reload import FleetFileFault
     from strata.record_store import RecordStore
     from strata.scope_manager import ScopeManager
     from strata.summary_store import SummaryStore
@@ -48,6 +49,10 @@ class Context:
     summary_max_words: int
     #: Builds the judge; called only by an action that judges.
     judge: Callable[[], ScopeManager]
+    window_verbatim_tail: int
+    recency_window_size: int
+    #: Why the fleet file did not load, when *fleet* is an earlier version of it.
+    fleet_fault: FleetFileFault | None = None
 
 
 def _held_approve(c: Context, a: dict, reason: str, days: int | None) -> None:
@@ -97,6 +102,33 @@ def _refresh(c: Context, a: dict, reason: str, days: int | None) -> None:
     )
 
 
+def _rejudge(c: Context, a: dict, reason: str, days: int | None) -> None:
+    from strata.app import rejudge_contribution  # noqa: PLC0415 — app imports this module
+
+    rejudge_contribution(
+        a["id"],
+        fleet=c.fleet,
+        record_store=c.record_store,
+        summary_store=c.summary_store,
+        scope_manager=c.judge(),
+        summary_max_words=c.summary_max_words,
+        window_verbatim_tail=c.window_verbatim_tail,
+        recency_window_size=c.recency_window_size,
+    )
+
+
+def _settle(c: Context, a: dict, reason: str, days: int | None) -> None:
+    attention.settle(
+        a["id"],
+        reason=reason,
+        record_store=c.record_store,
+        summary_store=c.summary_store,
+        fleet=c.fleet,
+        config_path=c.config_path,
+        fleet_fault=c.fleet_fault,
+    )
+
+
 def _retire_directive(c: Context, a: dict, reason: str, days: int | None) -> None:
     operator_retire(
         a["scope_id"],
@@ -112,6 +144,8 @@ _RUN: dict[str, Callable[[Context, dict, str, int | None], Any]] = {
     "held_approve": _held_approve,
     "held_reject": _held_reject,
     "refresh": _refresh,
+    "rejudge": _rejudge,
+    "settle": _settle,
     "retire_directive": _retire_directive,
     "use_sent_text": lambda c, a, reason, days: operator_supersede(
         a["scope_id"],

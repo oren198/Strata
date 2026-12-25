@@ -115,8 +115,11 @@ def _history(item_id: str) -> dict[str, Any]:
     return _action("See its history", "history", item_id)
 
 
-def _settle(item_id: str, label: str = "Mark it as handled") -> dict[str, str]:
-    return _action(label, "operator", "attention", "settle", item_id, "--reason", "TEXT")
+def _settle(item_id: str, label: str = "Mark it as handled") -> dict[str, Any]:
+    return _action(
+        label, "operator", "attention", "settle", item_id, "--reason", "TEXT",
+        run="settle", needs=("reason",), id=item_id,
+    )  # fmt: skip
 
 
 def _item(  # noqa: PLR0913
@@ -348,7 +351,15 @@ def _judge_failed(r: _Reader) -> Iterator[dict[str, Any]]:
             why=f"It has no decision and is not in memory (last error: {row['error_class']}).",
             actions=[
                 _action("Read the note and the error", "contribution", note.id),
-                _action("Have it judged again", "operator", "rejudge", note.id),
+                _action(
+                    "Have it judged again",
+                    "operator",
+                    "rejudge",
+                    note.id,
+                    run="rejudge",
+                    spends=True,
+                    id=note.id,
+                ),
                 _action(
                     "Dismiss it",
                     "operator",
