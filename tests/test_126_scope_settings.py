@@ -9,6 +9,7 @@ import argparse
 import json
 import logging
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -16,7 +17,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from strata.__main__ import _build_parser, cmd_doctor, cmd_register
+import strata.mcp.server as mcp_server
+from strata.__main__ import _build_parser, cmd_doctor, cmd_register, main
 from strata.app import create_app, run_contribution
 from strata.fleet_changes import (
     Actor,
@@ -30,10 +32,11 @@ from strata.fleet_config import FleetConfig
 from strata.migrator import run_migrations
 from strata.record_store import ContributorRef, RecordStore
 from strata.scope_manager import ScopeManager
-from strata.settings import Settings
+from strata.settings import Settings, get_settings
 from strata.summary_store import SummaryStore
 
 KEY = "summary_max_words"
+ENV = "STRATA_SUMMARY_MAX_WORDS"
 _ABSENT = object()
 
 
@@ -405,3 +408,121 @@ def test_the_api_gives_each_scope_its_value_and_source(tmp_path: Path) -> None:
     assert scopes["g_x"]["effective_settings"][KEY] == {"value": 1200, "source": "scope"}
     assert scopes["g_y"]["effective_settings"][KEY]["value"] == 500
     assert scopes["g_y"]["effective_settings"][KEY]["source"] == "default"
+
+
+# -- above the per-scope maximum ----------------------------------------------
+
+
+@pytest.fixture()
+def fleet_wide_8000(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv(ENV, "8000")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_the_refusal_above_the_maximum_names_both_limits(fleet_wide_8000: None) -> None:
+    with pytest.raises(FleetChangeError) as err:
+        _set(6000)
+
+    assert "per-scope maximum of 5000" in err.value.message
+    assert "the fleet-wide value (8000) is not limited" in err.value.message
+
+
+def test_the_warning_above_the_maximum_names_both_limits(
+    tmp_path: Path, fleet_wide_8000: None
+) -> None:
+    from strata.scope_settings import problems, scope_setting
+
+    fleet = _load(tmp_path, 6000)
+
+    assert scope_setting(fleet.get_scope("g_x"), KEY, 8000) == (8000, "fleet")
+    assert "the fleet-wide value (8000) is not limited" in problems(fleet.get_scope("g_x"))[0]
+
+
+# -- value and source, in three places ----------------------------------------
+
+
+@pytest.fixture()
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    (tmp_path / ".git").mkdir()
+    args = _build_parser().parse_args(["register", str(tmp_path), "--harness", "claude-code"])
+    assert cmd_register(args) == 0
+    fleet_path = tmp_path / ".strata" / "fleet.yaml"
+    fleet_path.write_text(yaml.safe_dump(_fleet_doc()), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(ENV, raising=False)
+    get_settings.cache_clear()
+    yield fleet_path
+    get_settings.cache_clear()
+
+
+def _config_show(capsys: pytest.CaptureFixture) -> dict[str, tuple[str, str]]:
+    capsys.readouterr()
+    assert main(["config", "show", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)["settings"]
+    return {r["key"]: (r["value"], r["source"]) for r in rows}
+
+
+def test_config_show_gives_value_and_source_and_an_unset_goes_back(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    x = f"[memory] {KEY} [scope g_x]"
+    assert _config_show(capsys)[x] == ("500", "default")
+
+    project.write_text(yaml.safe_dump(_fleet_doc({"settings": {KEY: 1200}})), encoding="utf-8")
+    assert _config_show(capsys)[x] == ("1200", "scope")
+
+    monkeypatch.setenv(ENV, "700")
+    project.write_text(yaml.safe_dump(_fleet_doc()), encoding="utf-8")
+    assert _config_show(capsys)[x] == ("700", "fleet")
+
+
+def test_fleet_show_goes_back_to_the_fleet_value_after_unset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.setenv(ENV, "700")
+    get_settings.cache_clear()
+    _world(tmp_path)
+    assert _cli(tmp_path, "set", "g_x", KEY, "1200") == 0
+    assert _cli(tmp_path, "set", "g_x", KEY, "--unset") == 0
+    capsys.readouterr()
+
+    assert _cli(tmp_path, "show") == 0
+
+    assert "  g_x: 700 (fleet)" in capsys.readouterr().out
+    get_settings.cache_clear()
+
+
+# -- only the operator, through propose and approve ---------------------------
+
+
+def _bind(monkeypatch: pytest.MonkeyPatch, fleet: FleetConfig, store: RecordStore, scope: str):
+    monkeypatch.setattr(mcp_server, "_AGENT_SCOPE", scope)
+    monkeypatch.setattr(mcp_server, "_UNRESOLVED", False)
+    monkeypatch.setattr(mcp_server, "_record_store", store)
+    monkeypatch.setattr(mcp_server, "_load_fleet", lambda: fleet)
+    monkeypatch.setattr(mcp_server, "_session_store", None)
+
+
+@pytest.mark.parametrize("proposer", ["g_x", "g_root"])
+async def test_no_agent_session_can_apply_a_proposed_setting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, proposer: str
+) -> None:
+    fleet, store = _world(tmp_path)
+    _bind(monkeypatch, fleet, store, proposer)
+
+    proposed = await mcp_server.strata_fleet_propose(
+        "set_setting", json.dumps({"scope_id": "g_x", "key": KEY, "value": 1200})
+    )
+
+    assert proposed["status"] == "pending" and proposed["owner_scope_id"] is None
+    for approver in ("g_x", "g_root", "g_y"):
+        _bind(monkeypatch, fleet, store, approver)
+        assert (await mcp_server.strata_fleet_pending())["changes"] == []
+        with pytest.raises(RuntimeError, match="cannot approve"):
+            await mcp_server.strata_fleet_approve(proposed["proposal_id"])
+    assert "settings" not in _raw_x(fleet)
+
+    assert _cli(tmp_path, "apply", proposed["proposal_id"]) == 0
+    assert _raw_x(fleet)["settings"] == {KEY: 1200}
