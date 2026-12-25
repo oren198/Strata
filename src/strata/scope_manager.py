@@ -5301,6 +5301,7 @@ _ENGINE_NOTE_OPENERS: tuple[str, ...] = (
     "[Recorded as a departure from ",  # the own-directive departure note (v1.19)
     "[Engine: ",  # _provenance_line and the engine's own record notes (v1.19 op-drop note)
     "[Duplicate of ",  # a decline as the duplicate of a note in memory (#279)
+    "[Duplicate claim on ",  # a repeated claim on a note not in memory (#279)
 )
 #: Whole-reasoning engine notes: the engine REPLACES the judge's reasoning with them.
 _ENGINE_WHOLE_NOTE_RES: tuple[re.Pattern[str], ...] = (
@@ -12899,7 +12900,10 @@ class ScopeManager:
                 line = _duplicate_line([claim])
                 return self.judge(**{**_call_kwargs, "_duplicate": (line, _metrics_before)})
             else:
-                final = final.model_copy(update={"duplicate_of": None})
+                notes = list(final.engine_notes)
+                if _duplicate and claim in _dup_ids:
+                    notes.append(f"Duplicate claim on {claim}, not in memory")
+                final = final.model_copy(update={"duplicate_of": None, "engine_notes": notes})
         settled = self._settle_admit_nothing_stored(
             final,
             current_summary=current_summary,
@@ -16819,6 +16823,11 @@ class ScopeManager:
                 if v.duplicate_of in stored and v.duplicate_of != v.contribution_id:
                     notes.setdefault(v.contribution_id, []).append(f"Duplicate of {v.duplicate_of}")
                 else:
+                    claim = v.duplicate_of
+                    if _duplicate and claim in _dup_ids and claim != v.contribution_id:
+                        notes.setdefault(v.contribution_id, []).append(
+                            f"Duplicate claim on {claim}, not in memory"
+                        )
                     v = v.model_copy(update={"duplicate_of": None})
             verdicts.append(v)
         final = final.model_copy(
