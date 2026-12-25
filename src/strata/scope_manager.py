@@ -15324,8 +15324,8 @@ class ScopeManager:
         ask_again: Callable[[str], dict],
     ) -> list[relations.Touched]:
         """#295: ask once more for the quotes that are not in the note. A second quote must be
-        verbatim and, for a departure, pass :func:`_quote_counts`. Any failure keeps the first
-        answer."""
+        verbatim and, for a departure, pass :func:`_quote_counts` (with ``first_quote_checks`` off,
+        the earlier checks instead). Any failure keeps the first answer."""
         allowed = memory_settings.read(self.config_path, memory_settings.OCCURRENCE_REASK)
         missing = relations.missed(answer, touched)
         deciding = relations.deciding(touched)
@@ -15343,7 +15343,21 @@ class ScopeManager:
         if second is None:
             return touched
 
-        return relations.requoted(touched, second, missing, _quote_counts)
+        if memory_settings.read(self.config_path, memory_settings.FIRST_QUOTE_CHECKS):
+            return relations.requoted(
+                touched, second, missing, lambda rule, q: _quote_counts(rule.relation, q)
+            )
+        texts = {d[0]: d[2] for d in shown}
+        return relations.requoted(
+            touched,
+            second,
+            missing,
+            lambda rule, q: bool(
+                _has_past_tense(q)
+                and _SPECIFICITY_ANCHOR_RE.search(q)
+                and _exception_marker(q, texts[rule.rule_id]) is None
+            ),
+        )
 
     @staticmethod
     def _deciding_rule(

@@ -152,17 +152,17 @@ def requoted(
     touched: list[Touched],
     second: list[Touched],
     rule_ids: Collection[str],
-    keeps: Callable[[str, str], bool],
+    keeps: Callable[[Touched, str], bool],
 ) -> list[Touched]:
     """*touched* with the second answer applied to *rule_ids*: a withdrawn claim, or a quote
-    ``keeps(relation, quote)`` accepts. The relation stays the first answer's."""
+    ``keeps(rule, quote)`` accepts. The relation stays the first answer's."""
     again = {t.rule_id: t for t in second}
     result = []
     for rule in touched:
         new = again.get(rule.rule_id) if rule.rule_id in rule_ids else None
         if new is not None and not new.claimed:
             rule = replace(rule, claimed=False, occurrence=None)
-        elif new and new.occurrence is not None and keeps(rule.relation, new.occurrence):
+        elif new and new.occurrence is not None and keeps(rule, new.occurrence):
             rule = replace(rule, occurrence=new.occurrence)
         result.append(rule)
     return result
