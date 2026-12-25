@@ -1490,6 +1490,14 @@ Approving a held item writes one `rule_change` metrics row per op it applies, na
 
 **`strata digest [--since YYYY-MM-DD] [--json]`.** One read-only report: a "Needs you: N" line that counts what `strata attention` lists (1.26); rule changes by requester scope and effective level (added / retired / superseded / restored); what waits for you (held items, judge proposals, escalated items); declines; a per-scope health table (last success, failures since, waiting contributions, context against the budget with the over-budget hint, `memory_health` open or closed, the partial-condense streak); large condense drops (every context shrink that was drastic or dropped notes, notice lines re-inserted, notice holds); and the judge token use, daily cap hits and acknowledgement deliveries in the window. The window is `digest_days` (default 7) unless `--since` is given. It writes nothing.
 
+**Needs you in the Console (1.26).** The page reads `GET /attention`. Its buttons send
+`POST /attention/act` with the entry's `fingerprint`, the action, and a reason or a number of days
+where the action needs one. Each does what its command does, as the operator, behind the Console's
+request checks. An action the list no longer offers is answered 409 and nothing is written. The
+actions that judge (a held condensation, a pending structure change) need the judge key in the
+server process. Removing or replacing a rule needs a reason. Every action taken there is recorded
+with its reason, and `strata history <id>` shows it for a note or a directive that came from one.
+
 **What needs you (1.26).** `strata attention [--scope S] [--json]` lists every fault and every decision that waits for you, faults first, then newest first. Each entry says what happened, why it matters and which command settles it. "Nothing needs you." is the usual answer. `GET /attention?scope=` returns the same body as `--json`. Listing only reads, and it never calls the judge. With `--scope`, entries about the whole fleet are left out.
 
 | Kind | What it is |
@@ -1521,7 +1529,7 @@ A directive the judge was allowed to write in its own words is not a fault: one 
 
 - `strata knowledge <scope> [--json]` (`GET /scopes/{id}/knowledge`) shows a scope's own directives and context lines, grouped by subject. A directive has the subject it was given. A context line has the subject of the newest note it rests on that has one; the subjects of its other notes are in `also_about`. What has no subject is in a last group, `no_subject`, and each entry has its `reason`: `not_given` (the note had no subject), `source_not_recorded` (nothing says which note the line rests on, as for lines from before 1.25) or `operator` (set by the operator). A line whose source is not recorded never gets a guessed subject. `line_id` is null for a line the engine has not given an id yet.
 - `strata binds <id> [--json]` (`GET /directives/{id}/binds`) lists the scopes whose agents receive a directive, your own directives (`op_...`) included. It composes each scope's perspective and looks for the id. A directive that no longer stands has `standing: false` and no scopes.
-- `strata search <text> [--scope S] [--json]` (`GET /search?q=&scope=`) looks for a text in three groups. `held`: a scope's own directives and context lines. `received`: what a scope reads from others (inherited directives, your directives, publications), each with its `source_scope_id`; something several scopes read is a result for each of them. `record`: notes that are not in memory, each with its `state` (`waiting`, `judge_failed`, `held`, `rejected`, `lapsed`, `declined`, `no_longer_held`, or `not_known` when the record can't say). Case is ignored. A text matches when it holds the whole query, or every word of it, also inside longer words; subjects are searched too. Results are in reading order with no ranking, and `marks` gives the position of each match in `snippet`. A query of fewer than two characters is refused (HTTP 422).
+- `strata search <text> [--scope S] [--limit N] [--json]` (`GET /search?q=&scope=&limit=`) looks for a text in three groups. `held`: a scope's own directives and context lines. `received`: what a scope reads from others (inherited directives, your directives, publications), each with its `source_scope_id`; something several scopes read is a result for each of them. `record`: notes that are not in memory, each with its `state` (`waiting`, `judge_failed`, `held`, `rejected`, `lapsed`, `declined`, `no_longer_held`, or `not_known` when the record can't say). Case is ignored. A text matches when it holds the whole query, or every word of it, also inside longer words; subjects are searched too. There is no ranking: each group gives its newest 100 results (`--limit`, 1 to 500), and `counts` says how many it has in all. `created_at` is what a result is ordered by; a context line has the date of the newest note it rests on, and comes last without one. `marks` gives the position of each match in `snippet`. A query of fewer than 2 or more than 200 characters, or a limit outside 1 to 500, is refused (HTTP 422).
 
 **The numbers beside each scope (1.26).** `GET /scopes` and `strata scopes --json` give each scope its `counts`: `own_directives`, `inherited_directives` (`total`, and of them `operator` and `parent`, which counts every ancestor), `context_words`, `last_learned` (when a note was last accepted, or null) and `read` (how many sessions read the scope in the last `read_window_days` days).
 
@@ -1804,6 +1812,11 @@ still binds), `suggested_wording`, and `held_review` (waiting for the operator, 
 - `strata_contribute(..., answers_pending=<item id>)` (optional): the item becomes `resubmitted`
   when the new contribution is recorded, and `acted` if that contribution is then admitted. A
   decline leaves it `resubmitted` and files its own new item.
+- **A note that was never judged (1.26)** is not in the `pending` list, but its id works here too:
+  `strata_dismiss_pending(<contribution id>, reason)` from a session of the note's scope, or
+  `strata operator dismiss-note <contribution id> --reason <why>` as the operator. The note stays
+  in the record with your reason, shows as dismissed, is not judged (`strata_rejudge` refuses it),
+  and no longer counts as waiting.
 - `strata_dismiss_pending(item_id, reason)`: `reason` is required; only a session bound to the
   item's scope may dismiss a `declined`, `not_stored` or `suggested_wording` item. Retirement
   proposals are handled with `strata_dismiss_candidate` / `strata_retire`.

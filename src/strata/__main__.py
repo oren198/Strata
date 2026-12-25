@@ -777,6 +777,8 @@ def _record_verdict(contribution: Contribution, state: ContributionState | None)
         return f"(pending — {n} failed attempt{'s' if n != 1 else ''})" if n else "(pending)"
     if state.state == "judge_failed":
         return f"(judge errored — {state.error_class})"
+    if state.state == "dismissed":
+        return "(dismissed, not in memory)"
     return str(state.decision)
 
 
@@ -999,6 +1001,8 @@ def cmd_contribution(args: argparse.Namespace) -> int:
         print(f"Supersedes:   {c.supersedes}")
     if entry.judgment is not None and entry.judgment.notes:
         print(f"Judge notes:  {entry.judgment.notes}")
+    if entry.state.state == "dismissed":
+        print(f"Dismissed:    {entry.state.dismissed_reason}")
     if entry.state.state == "judge_failed":
         print(f"Judge failed: {entry.state.failed_at}: {entry.state.error_message}")
     if raised_to is not None:
@@ -1326,7 +1330,7 @@ def _print_read(
 ) -> int:
     """Run *read* over the opened stores and print it: with ``--json`` what its route returns,
     else *as_text* of it."""
-    from strata.memory_search import QueryTooShort  # noqa: PLC0415
+    from strata.memory_search import SearchRefused  # noqa: PLC0415
     from strata.scope_reads import UnknownDirective, UnknownScope  # noqa: PLC0415
     from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
 
@@ -1348,7 +1352,7 @@ def _print_read(
         except UnknownDirective as exc:
             print(f"There is no directive {str(exc)!r}.", file=sys.stderr)
             return 1
-        except QueryTooShort as exc:
+        except SearchRefused as exc:
             print(str(exc), file=sys.stderr)
             return 1
     print(json.dumps(report, indent=2) if args.json else as_text(report))
@@ -1363,10 +1367,12 @@ def cmd_knowledge(args: argparse.Namespace) -> int:
 
 
 def cmd_search(args: argparse.Namespace) -> int:
-    """``strata search <text> [--scope S] [--json]``: what matches, in memory and on record."""
+    """``strata search <text> [--scope S] [--limit N] [--json]``: what matches, in memory and on
+    record."""
     from strata.memory_search import format_search, search  # noqa: PLC0415
 
-    return _print_read(args, partial(search, args.q, scope_id=args.scope), format_search)
+    read = partial(search, args.q, scope_id=args.scope, limit=args.limit)
+    return _print_read(args, read, format_search)
 
 
 def cmd_binds(args: argparse.Namespace) -> int:
@@ -3392,6 +3398,33 @@ def cmd_operator_dismiss_candidate(args: argparse.Namespace) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         print(f"Dismissed candidate {args.id} for {days} days.")
+    return 0
+
+
+def cmd_operator_dismiss_note(args: argparse.Namespace) -> int:
+    """``strata operator dismiss-note`` — close a note that was never judged (#280)."""
+    from strata.pending import PendingRefused, dismiss_unjudged
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+
+    with stores:
+        try:
+            scope_id = dismiss_unjudged(
+                stores.record_store,
+                args.contribution_id,
+                args.reason,
+                by_scope=None,
+                by_session=None,
+            )
+        except PendingRefused as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"Dismissed {args.contribution_id} in {scope_id}. It stays in the record, unjudged.")
     return 0
 
 
@@ -7121,8 +7154,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_search = sub.add_parser(
         "search", help="Search what scopes hold, what they read from others, and the record."
     )
-    p_search.add_argument("q", metavar="text", help="What to look for, two characters or more.")
+    p_search.add_argument("q", metavar="text", help="What to look for, 2 to 200 characters.")
     p_search.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_search.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="How many results each group gives, the newest first (default 100, at most 500).",
+    )
     p_search.add_argument("--json", action="store_true", help="Print as JSON.")
     p_search.set_defaults(func=cmd_search)
 
@@ -7447,6 +7486,13 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_clear_end.add_argument("scope_id")
     p_op_clear_end.add_argument("id", help="The 'c_...' directive id.")
     p_op_clear_end.set_defaults(func=cmd_operator_clear_end)
+
+    p_op_dismiss_note = operator_sub.add_parser(
+        "dismiss-note", help="Close a note that was never judged. It stays in the record."
+    )
+    p_op_dismiss_note.add_argument("contribution_id")
+    p_op_dismiss_note.add_argument("--reason", required=True)
+    p_op_dismiss_note.set_defaults(func=cmd_operator_dismiss_note)
 
     p_op_restore_directive = operator_sub.add_parser(
         "restore-directive",

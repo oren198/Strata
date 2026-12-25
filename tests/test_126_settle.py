@@ -205,6 +205,22 @@ KINDS: dict[str, tuple[Callable[[Path], Any], str]] = {
     "held": (_held_world, "Reject it"),
     "correction_withdrawal": (_withdrawn_world, "Keep it withdrawn"),
     "review_report": (_in_a_world(_question), "Dismiss it"),
+    "operator_report": (
+        _in_a_world(
+            lambda w: (
+                _note(w, "c_report", "It blocked a fix.", decision="accept_as_context"),
+                w.store.append_operator_evidence(
+                    operator_item_id=_operator_rule(w),
+                    raised_from="c_report",
+                    reporter=SimpleNamespace(
+                        scope_id="g_web", skill=None, session_id="s_1", ts="t"
+                    ),
+                    content="It blocked a fix.",
+                ),
+            )
+        ),
+        "Mark it seen",
+    ),
     "operator_candidate": (_in_a_world(_candidate), "Keep it, and ask again later"),
     "fleet_change": (_in_a_world(_change), "Reject it"),
     "undelivered_notice": (_in_a_world(_unread), "Mark it as handled"),

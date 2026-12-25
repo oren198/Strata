@@ -105,6 +105,12 @@ def _line_subject(line: ContextLine, notes: _Notes) -> tuple[str | None, list[st
     return None, [], "operator" if any(operator for _, _, operator in found) else "not_given"
 
 
+def newest_note_at(note_ids: Iterable[str], record_store: RecordStore) -> str | None:
+    """When the newest of *note_ids* was written, or ``None`` when none of them is on record."""
+    notes = _Notes(record_store)
+    return max((note[1] for i in note_ids if (note := notes.get(i))), default=None)
+
+
 def _grouped(rows: Iterable[tuple[str | None, str | None, dict[str, Any]]]) -> list[dict[str, Any]]:
     """*rows* (subject, reason, item) as groups in order of first appearance, with what has no
     subject in one last group."""

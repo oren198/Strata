@@ -25,7 +25,7 @@ from strata import memory_search, perspective_view, scope_reads
 from strata.__main__ import main
 from strata.app import create_app
 from strata.console_guard import protect_console
-from strata.memory_search import QueryTooShort, search
+from strata.memory_search import LimitOutOfRange, QueryTooLong, QueryTooShort, search
 from strata.perspective import compose_perspective
 from strata.record_store import RecordStore
 from strata.scope_reads import UnknownDirective, UnknownScope, binds, knowledge, scopes_report
@@ -231,6 +231,115 @@ def test_a_short_query_is_refused(world: Any, q: str, capsys: pytest.CaptureFixt
     assert main(["search", q, "--json"]) == 1
     printed = capsys.readouterr()
     assert printed.out == "" and "at least 2 characters" in printed.err
+
+
+def test_a_query_over_200_characters_is_refused(
+    world: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    longest = "till " * 39 + "tills"
+    assert search(longest, **_kw(world))["counts"] == {"held": 0, "received": 0, "record": 0}
+    with pytest.raises(QueryTooLong):
+        search(longest + "x", **_kw(world))
+    with TestClient(create_app(settings=get_settings())) as http:
+        assert http.get("/search", params={"q": longest}).status_code == 200
+        refused = http.get("/search", params={"q": longest + "x"})
+        assert refused.status_code == 422
+        assert refused.json()["detail"] == "Search for 200 characters or fewer."
+    capsys.readouterr()
+    assert main(["search", longest + "x"]) == 1
+    printed = capsys.readouterr()
+    assert printed.out == "" and "200 characters or fewer" in printed.err
+
+
+def _many_notes(world: Any, count: int) -> None:
+    """*count* notes that wait for the judge, a minute apart, in g_till and g_farm by turns."""
+    first = datetime(2026, 12, 8, tzinfo=UTC)
+    world.store._conn.executemany(  # noqa: SLF001
+        "INSERT INTO contributions (id, scope_id, content, proposed_classification, "
+        "contributor_scope_id, contributor_session_id, contributor_ts, created_at) "
+        "VALUES (?, ?, 'The ladder is wet.', 'context', 'g_till', 's_many', 't', ?)",
+        [
+            (
+                f"c_n{n}",
+                ("g_till", "g_farm")[n % 2],
+                (first + timedelta(minutes=n)).strftime("%Y-%m-%d %H:%M:%S"),
+            )
+            for n in range(count)
+        ],
+    )
+    world.store._conn.commit()  # noqa: SLF001
+
+
+def test_each_group_gives_its_newest_100_and_its_full_count(world: Any) -> None:
+    _many_notes(world, 620)
+    report = search("ladder", **_kw(world))
+    assert (report["limit"], report["counts"]) == (100, {"held": 0, "received": 0, "record": 620})
+    # the newest of every scope together, not scope by scope
+    assert [r["id"] for r in report["record"]] == [f"c_n{n}" for n in range(619, 519, -1)]
+    assert len(search("ladder", limit=500, **_kw(world))["record"]) == 500
+    assert [r["id"] for r in search("ladder", limit=2, **_kw(world))["record"]] == [
+        "c_n619",
+        "c_n618",
+    ]
+
+
+@pytest.mark.parametrize("limit", [0, -1, 501])
+def test_a_limit_out_of_range_is_refused(
+    world: Any, limit: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(LimitOutOfRange):
+        search("printer", limit=limit, **_kw(world))
+    with TestClient(create_app(settings=get_settings())) as http:
+        refused = http.get("/search", params={"q": "printer", "limit": limit})
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "The limit is a number from 1 to 500."
+    capsys.readouterr()
+    assert main(["search", "printer", "--limit", str(limit)]) == 1
+    assert "from 1 to 500" in capsys.readouterr().err
+
+
+def test_the_command_says_when_it_shows_only_the_newest(
+    world: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _many_notes(world, 3)
+    assert main(["search", "ladder", "--limit", "2"]) == 0
+    assert "agents do not see these (the newest 2 of 3)" in capsys.readouterr().out
+    assert main(["search", "ladder"]) == 0
+    assert "agents do not see these (3)" in capsys.readouterr().out
+
+
+def test_what_a_scope_holds_is_newest_first_too(world: Any) -> None:
+    summary = world.summaries.read("g_till")
+    older, newer = summary.directives[0], summary.directives[1]
+    world.summaries.write(
+        "g_till",
+        summary.model_copy(
+            update={
+                "directives": [
+                    older.model_copy(
+                        update={"content": "Old rule.", "created_at": "2026-12-01 08:00:00"}
+                    ),
+                    # the same day in the form that the record writes, an hour later
+                    newer.model_copy(
+                        update={"content": "New rule.", "created_at": "2026-12-01T09:00:00+00:00"}
+                    ),
+                ]
+            }
+        ),
+    )
+    held = search("rule", **_kw(world))["held"]
+    assert [r["id"] for r in held] == [newer.id, older.id]
+
+
+def test_a_context_line_is_as_new_as_its_newest_note(world: Any) -> None:
+    (printer,) = search("printer", scope_id="g_till", **_kw(world))["held"]
+    assert printer["created_at"] == "2026-12-04 08:00:00"
+    # and one whose note is not recorded comes last
+    lines = search("till", scope_id="g_till", **_kw(world))["held"]
+    assert [(r["snippet"], r["created_at"]) for r in lines] == [
+        ("A second till comes in January.", "2026-12-05 08:00:00"),
+        (UNRECORDED, None),
+    ]
 
 
 def test_an_unknown_scope_is_refused(world: Any) -> None:
@@ -453,6 +562,7 @@ READS = [
     (["knowledge", "g_farm"], "/scopes/g_farm/knowledge"),
     (["search", "printer"], "/search?q=printer"),
     (["search", "card", "--scope", "g_site"], "/search?q=card&scope=g_site"),
+    (["search", "printer", "--limit", "1"], "/search?q=printer&limit=1"),
     (["binds", "c_root"], "/directives/c_root/binds"),
     (["binds", "op_doors"], "/directives/op_doors/binds"),
 ]

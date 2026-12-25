@@ -221,7 +221,7 @@
   }
 
   // light: "here" | "near" | "dim" while the graph points out some scopes, and nothing otherwise.
-  function Scope({ node, plan, place, scope, lens, held, row, chosen, light, describedBy, handlers }) {
+  function Scope({ node, plan, place, scope, lens, held, row, need, chosen, light, describedBy, handlers }) {
     const total = (held.directives || 0) + (held.notes || 0);
     const warm = warmth(row);
     const activity = lens === "activity";
@@ -235,7 +235,7 @@
         transform={`translate(${place.x},${place.y})`}
         data-scope={scope.id}
         role="button" tabIndex={0}
-        aria-label={`${scope.name}, ${plan.lanes[node.lane].name}: ${parts.join(", ")}`}
+        aria-label={`${scope.name}, ${plan.lanes[node.lane].name}: ${parts.join(", ")}${need ? `, ${need} ${need === 1 ? "needs" : "need"} you` : ""}`}
         aria-describedby={describedBy}
         {...handlers}
       >
@@ -255,6 +255,12 @@
         {plan.under(parts).map((text, i) => (
           <text key={`u${i}`} className="graph-under" fontSize={plan.subSize} y={line(plan.subStep)}>{text}</text>
         ))}
+        {need > 0 && (
+          <g className="graph-needs" transform={`translate(${node.r * 0.72},${-node.r * 0.72})`} aria-hidden="true">
+            <circle r="9" />
+            <text y="3.5">{need}</text>
+          </g>
+        )}
       </g>
     );
   }
@@ -302,7 +308,7 @@
 
   // lights: { here, near } are the scopes to point out (sets of ids), and with `chain` also the arrows
   // between them. null shows every scope alike.
-  function Graph({ state, lens, holdings, learned, selectedId, lights, onSelect }) {
+  function Graph({ state, needs, lens, holdings, learned, selectedId, lights, onSelect }) {
     const frame = React.useRef(null);
     const svg = React.useRef(null);
     const press = React.useRef(null); // the scope being held: { id, x, y, moved, timer, previewed }
@@ -438,7 +444,8 @@
             {plan.nodes.map((n) => places[n.id] && byId[n.id] && (
               <Scope
                 key={n.id} node={n} plan={plan} place={places[n.id]} scope={byId[n.id]} lens={lens}
-                held={holdings[n.id]} row={learned && learned[n.id]} chosen={selectedId === n.id} light={light(n.id)}
+                held={holdings[n.id]} row={learned && learned[n.id]} need={needs[n.id] || 0}
+                chosen={selectedId === n.id} light={light(n.id)}
                 describedBy={shown === n.id ? tip : undefined} handlers={handlers(n.id)}
               />
             ))}
@@ -535,8 +542,8 @@
 
   // Everything picked here (view, lens, open scope) lives as long as the page is shown, so a link that
   // leads here always starts from the plain graph, or from the scope the link names (`start`).
-  // query: what is typed in the top bar's search box.
-  function GraphPage({ state, start, query, onQuery, onOption, onEditFleet, onFlash }) {
+  // query: what is typed in the top bar's search box. needs: how many entries wait for you, by scope.
+  function GraphPage({ state, needs = {}, start, query, onQuery, onOption, onEditFleet, onFlash }) {
     const [view, setView] = React.useState("graph");
     const [lens, setLens] = React.useState("knowledge");
     const [layout, setLayout] = React.useState(false);
@@ -614,7 +621,7 @@
             )}
             {view === "graph" ? (
               <React.Fragment>
-                <Graph state={state} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} lights={lights} onSelect={choose} />
+                <Graph state={state} needs={needs} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} lights={lights} onSelect={choose} />
                 <Key lens={lens} bound={bound} found={found} />
               </React.Fragment>
             ) : <ScopeList state={state} holdings={holdings} learned={learned} onSelect={choose} />}

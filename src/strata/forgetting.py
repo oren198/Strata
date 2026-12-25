@@ -923,17 +923,19 @@ def operator_candidates(
     record_store: RecordStore, *, scope_id: str | None = None
 ) -> list[RetirementCandidate]:
     """The open candidates on OPERATOR items (their owner is the operator), for the operator's
-    own surfaces only. Never shown to a scope's sessions."""
+    own surfaces only. Never shown to a scope's sessions. A candidate whose item was retired
+    is left out, also where an earlier version left it open."""
     scopes = (
         [scope_id]
         if scope_id is not None
         else sorted({c.scope_id for c in record_store.list_all_retirement_candidates()})
     )
+    retired = {act.retires for act in record_store.list_operator_acts() if act.retires}
     return [
         c
         for sid in scopes
         for c in record_store.list_retirement_candidates(scope_id=sid)
-        if c.directive_id.startswith("op_")
+        if c.directive_id.startswith("op_") and c.directive_id not in retired
     ]
 
 

@@ -126,6 +126,11 @@ function App() {
   }, [state.scopes, openScopeId]);
 
   function flash(text) { setToast({ text, id: Date.now() }); }
+  const attention = useAttention();
+  const needs = {};
+  (attention.items || []).forEach((i) => {
+    if (i.scope_id) needs[i.scope_id] = (needs[i.scope_id] || 0) + 1;
+  });
 
   return (
     <div className={tab === "graph" ? "at shell shell-graph" : "at shell"}>
@@ -134,6 +139,7 @@ function App() {
         onTab={openPage}
         query={query}
         onQuery={search}
+        needCount={attention.items ? attention.items.length : undefined}
         dark={!!state.options.dark_mode}
         onToggleDark={() => dispatch({ type: "set_option", key: "dark_mode", value: !state.options.dark_mode })}
       />
@@ -154,6 +160,7 @@ function App() {
           <GraphPage
             key={visit}
             state={state}
+            needs={needs}
             onOption={(key, value) => dispatch({ type: "set_option", key, value })}
             start={openScopeId}
             query={query}
@@ -196,6 +203,15 @@ function App() {
 
         {tab === "publications" && (
           <PublicationsView state={state} scopeId={openScopeId || state.scopes[0]?.id} onSelectScope={setOpenScopeId} />
+        )}
+
+        {tab === "needs-you" && (
+          <NeedsYouScreen
+            attention={attention}
+            scopes={state.scopes}
+            onFlash={flash}
+            onOpenRecord={(id) => openPage("record", id)}
+          />
         )}
 
         {tab === "settings" && (
@@ -279,7 +295,7 @@ function EarlierPages({ tab, onTab }) {
     <span className="shell-menu" ref={ref} onKeyDown={onKeyDown} onBlur={onBlur}>
       <button
         type="button" ref={button} aria-expanded={open} aria-controls="earlier-pages"
-        className={["graph", "scope", "settings"].includes(tab) ? undefined : "shell-here"}
+        className={["graph", "scope", "settings", "needs-you"].includes(tab) ? undefined : "shell-here"}
         onClick={() => setOpen(!open)}
       >
         Earlier pages <span aria-hidden="true">▾</span>
@@ -296,7 +312,7 @@ function EarlierPages({ tab, onTab }) {
   );
 }
 
-function TopBar({ tab, onTab, query, onQuery, dark, onToggleDark }) {
+function TopBar({ tab, onTab, query, onQuery, needCount, dark, onToggleDark }) {
   const mode = dark ? "Switch to light mode" : "Switch to dark mode";
   return (
     <header className="shell-top">
@@ -309,6 +325,7 @@ function TopBar({ tab, onTab, query, onQuery, dark, onToggleDark }) {
         <button type="button" aria-current={tab === "settings" ? "page" : undefined} onClick={() => onTab("settings")}>Settings</button>
         <EarlierPages tab={tab} onTab={onTab} />
       </nav>
+      <DS.NeedsYouBadge count={needCount} onClick={() => onTab("needs-you")} />
       <input
         className="shell-search" type="search" aria-label="Search all scopes" placeholder="Search all scopes"
         value={query} onChange={(ev) => onQuery(ev.target.value)}
