@@ -800,7 +800,7 @@ def test_a_failed_migration_loses_nothing_and_the_next_try_finishes(
             run_migrations(db, migrations_dir=copy)
         assert _applied(db) == _applied(control)
         assert _schema(db) == _schema(control)
-        assert _rows(db, columns) == rows
+        assert _rows(db, columns) == _rows(control, columns)
 
     assert run_migrations(db) == NEW_FILES[len(done) :]
     assert _rows(db, columns) == with_recorded_approval(columns, rows)
