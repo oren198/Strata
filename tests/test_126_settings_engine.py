@@ -165,12 +165,12 @@ def test_setting_and_unsetting_keep_the_rest_of_the_file(project: Path) -> None:
 def test_a_new_section_is_appended(project: Path) -> None:
     before = project.read_text(encoding="utf-8")
 
-    _set("[freshness] strict", "false")
-    _set("[review_pass] enabled", "on")
+    _set("[pending] pending_shown_max", "7")
+    _set("[digest] digest_days", "9")
 
     assert project.read_text(encoding="utf-8").startswith(before)
-    assert _data(project)["freshness"]["strict"] is False
-    assert _data(project)["review_pass"]["enabled"] is True
+    assert _data(project)["pending"]["pending_shown_max"] == 7
+    assert _data(project)["digest"]["digest_days"] == 9
 
 
 def test_a_backup_of_the_previous_file_is_kept(project: Path) -> None:
@@ -214,7 +214,15 @@ def test_read_only_settings_are_never_written(
 
     code, out = _cli(capsys, "set", key, "x")
 
-    assert code != 0 and "edit .strata/config.toml for this one" in out
+    # an API key never goes in the file, so its message points at the environment instead
+    want = (
+        "in the environment or .env"
+        if "API key" in key
+        else "--allowed-host"  # the file doesn't hold it
+        if "allowed_hosts" in key
+        else "edit .strata/config.toml for this one"
+    )
+    assert code != 0 and want in out
     assert project.read_bytes() == before
 
 
@@ -231,7 +239,7 @@ def test_read_only_settings_are_never_written(
 def test_a_file_that_cannot_be_round_tripped_is_left_alone(project: Path, text: str) -> None:
     from strata.config_write import ConfigWriteError
 
-    whole = project.read_text(encoding="utf-8") + text
+    whole = text + project.read_text(encoding="utf-8")  # at the top level
     project.write_text(whole, encoding="utf-8")
 
     with pytest.raises(ConfigWriteError) as err:
@@ -361,7 +369,7 @@ def test_cli_outside_a_project_says_so(
 
 def _client(config: Path, *, protect: bool = False, token: str | None = None) -> TestClient:
     root = config.parent
-    app = create_app(
+    app: object = create_app(
         settings=Settings(
             db_path=str(root / "strata.db"),
             summaries_dir=str(root / "summaries"),
@@ -370,7 +378,7 @@ def _client(config: Path, *, protect: bool = False, token: str | None = None) ->
         )
     )
     if protect:
-        protect_console(app, allowed_hosts=("testserver",), token=token)
+        app = protect_console(app, allowed_hosts=("testserver",), token=token)
     return TestClient(app)
 
 
