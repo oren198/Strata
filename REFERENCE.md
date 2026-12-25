@@ -104,10 +104,10 @@ exists for one reason, the **Console** (step 7); agents never depend on it.
 - **Claude Code and Codex CLI**, both installed and logged in (`claude` and
   `codex` on your `PATH`). The register step below wires whichever it finds; this
   quickstart wires both.
-- **A judge API key.** The judge is an LLM you point at any endpoint that speaks
-  the Anthropic Messages API — get an Anthropic key at
-  <https://console.anthropic.com/>, or use a router/proxy/self-hosted gateway
-  that speaks that API (see [Environment variables](#environment-variables)).
+- **A judge API key.** The default judge runs on OpenRouter, so get an
+  **OpenRouter key** at [openrouter.ai/keys](https://openrouter.ai/keys). An
+  Anthropic key, or any other endpoint that speaks the Anthropic Messages API,
+  works too (see [step 4](#4-set-your-judge-api-key)).
 
 ### 2. Install
 
