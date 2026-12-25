@@ -1793,6 +1793,11 @@ still binds), `suggested_wording`, and `held_review` (waiting for the operator, 
 - `strata_contribute(..., answers_pending=<item id>)` (optional): the item becomes `resubmitted`
   when the new contribution is recorded, and `acted` if that contribution is then admitted. A
   decline leaves it `resubmitted` and files its own new item.
+- **A note that was never judged (1.26)** is not in the `pending` list, but its id works here too:
+  `strata_dismiss_pending(<contribution id>, reason)` from a session of the note's scope, or
+  `strata operator dismiss-note <contribution id> --reason <why>` as the operator. The note stays
+  in the record with your reason, shows as dismissed, is not judged (`strata_rejudge` refuses it),
+  and no longer counts as waiting.
 - `strata_dismiss_pending(item_id, reason)`: `reason` is required; only a session bound to the
   item's scope may dismiss a `declined`, `not_stored` or `suggested_wording` item. Retirement
   proposals are handled with `strata_dismiss_candidate` / `strata_retire`.
