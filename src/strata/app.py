@@ -4453,6 +4453,11 @@ def rejudge_contribution(
     ensure_scope_files_free(fleet, scope.id, summary_store.summaries_dir, ("summary",))  # D5
     with _scope_lock(scope.id):
         existing = record_store.get_judgment(contribution_id)
+        if existing is None and record_store.dismissed_notes([contribution_id]):
+            raise RuntimeError(
+                f"Contribution {contribution_id} was dismissed unjudged; it is not judged. "
+                "Contribute it again if it still holds."
+            )
         if existing is not None:
             # Idempotent: a verdict already exists — return it, touch nothing.
             return ContributionOutcome(

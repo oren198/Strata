@@ -46,7 +46,7 @@ def _note(module, scope: str = "g_backend") -> str:  # noqa: ANN001
 
 
 def _state(module, note_id: str):  # noqa: ANN001, ANN202
-    return module._record_store.get_record_entry("g_backend", note_id).state
+    return module._record_store.get_record_entry(note_id).state
 
 
 async def test_a_session_dismisses_an_unjudged_note_of_its_scope(mod) -> None:  # noqa: F811
@@ -60,7 +60,7 @@ async def test_a_session_dismisses_an_unjudged_note_of_its_scope(mod) -> None:  
     assert mod._record_store.get_contribution(note).content == "A stale observation."
     state = _state(mod, note)
     assert (state.state, state.dismissed_reason) == ("dismissed", "Out of date.")
-    listed = mod._record_store.list_contribution_states("g_backend")
+    listed = mod._record_store.list_contribution_states(scope_id="g_backend")
     assert [s.state for s in listed if s.contribution_id == note] == ["dismissed"]
 
 
@@ -68,12 +68,14 @@ async def test_it_is_never_judged_and_the_judge_no_longer_sees_it(mod) -> None: 
     note = _note(mod)
     await mod.strata_dismiss_pending(note, "Out of date.")
 
-    with patch("strata.scope_manager.ScopeManager.judge") as judge:
-        with pytest.raises(RuntimeError, match="dismissed"):
-            await mod.strata_rejudge(note)
+    with (
+        patch("strata.scope_manager.ScopeManager.judge") as judge,
+        pytest.raises(RuntimeError, match="dismissed"),
+    ):
+        await mod.strata_rejudge(note)
     judge.assert_not_called()
 
-    recent = mod._record_store.recent_contributions_with_judgments("g_backend", limit=20)
+    recent = mod._record_store.list_recent_contributions(scope_id="g_backend", limit=20)
     assert note not in {r.contribution.id for r in recent}
 
 

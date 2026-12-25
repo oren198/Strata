@@ -525,7 +525,7 @@ class ContributionState:
     """
 
     contribution_id: str
-    state: Literal["judged", "judge_failed", "pending", "note", "held"]
+    state: Literal["judged", "judge_failed", "pending", "note", "held", "dismissed"]
     decision: Literal["accept_as_directive", "accept_as_context", "decline"] | None
     failed_attempts: int
     error_class: str | None
@@ -533,6 +533,8 @@ class ContributionState:
     failed_at: str | None
     accepted: bool
     disposition: str | None = None
+    dismissed_reason: str | None = None
+    """Why an unjudged note was closed (state ``dismissed``, #280)."""
 
 
 @dataclass(frozen=True)
@@ -3131,12 +3133,14 @@ class RecordStore:
         for attempt in self.list_judgment_attempts(scope_id=scope_id):
             attempts_by_contribution.setdefault(attempt.contribution_id, []).append(attempt)
 
+        dismissed = self.dismissed_notes([c.id for c in contributions])
         return [
             _derive_contribution_state(
                 contribution.id,
                 judgments.get(contribution.id),
                 attempts_by_contribution.get(contribution.id, []),
                 subject=contribution.subject,
+                dismissed_reason=dismissed.get(contribution.id),
             )
             for contribution in contributions
         ]
@@ -3250,6 +3254,7 @@ class RecordStore:
         for attempt in judgment_attempts:
             attempts_by_contribution.setdefault(attempt.contribution_id, []).append(attempt)
 
+        dismissed = self.dismissed_notes([c.id for c in contributions])
         return RecordPage(
             contributions=contributions,
             judgments=judgments,
@@ -3260,6 +3265,7 @@ class RecordStore:
                     judgment_by_contribution.get(c.id),
                     attempts_by_contribution.get(c.id, []),
                     subject=c.subject,
+                    dismissed_reason=dismissed.get(c.id),
                 )
                 for c in contributions
             ],
@@ -3380,7 +3386,11 @@ class RecordStore:
         return RecordEntry(
             contribution=contribution,
             state=_derive_contribution_state(
-                contribution_id, judgment, judgment_attempts, subject=contribution.subject
+                contribution_id,
+                judgment,
+                judgment_attempts,
+                subject=contribution.subject,
+                dismissed_reason=self.dismissed_notes([contribution_id]).get(contribution_id),
             ),
             judgment=judgment,
             judgment_attempts=judgment_attempts,
@@ -3484,6 +3494,30 @@ class RecordStore:
         ).fetchall()
         return [JudgmentAttempt(**dict(row)) for row in rows]
 
+    def dismissed_notes(self, contribution_ids: Collection[str]) -> dict[str, str]:
+        """``{id: reason}`` of those of *contribution_ids* that were dismissed unjudged (#280)."""
+        wanted = set(contribution_ids)
+        rows = self._conn.execute("SELECT contribution_id, reason FROM note_dismissals")
+        return {r["contribution_id"]: r["reason"] for r in rows if r["contribution_id"] in wanted}
+
+    def dismiss_note(
+        self,
+        contribution_id: str,
+        reason: str,
+        *,
+        by_scope: str | None,
+        by_session: str | None,
+    ) -> bool:
+        """Close an unjudged note. ``False`` when it has a verdict or is already dismissed."""
+        with self._conn:
+            done = self._conn.execute(
+                "INSERT OR IGNORE INTO note_dismissals "
+                "SELECT ?, ?, ?, ?, datetime('now') "
+                "WHERE NOT EXISTS (SELECT 1 FROM judgments WHERE contribution_id = ?)",
+                (contribution_id, reason, by_scope, by_session, contribution_id),
+            ).rowcount
+        return done == 1
+
     def list_recent_contributions(
         self,
         *,
@@ -3527,7 +3561,8 @@ class RecordStore:
                      WHERE a.contribution_id = c.id AND a.outcome = ?) AS failed_marks
             FROM contributions c
             LEFT JOIN judgments j ON j.contribution_id = c.id
-            WHERE c.scope_id = ?
+            WHERE c.scope_id = ? AND NOT EXISTS
+                  (SELECT 1 FROM note_dismissals d WHERE d.contribution_id = c.id)
             ORDER BY c.created_at DESC, c.rowid DESC
             LIMIT ?
             """,
@@ -5800,7 +5835,8 @@ def judge_queue(
     scope_ids: Collection[str] | None = None,
 ) -> list[sqlite3.Row]:
     """THE answer to "is this contribution waiting for a judge?" (1.24.1): contributions with no
-    judgment whose subject is neither an engine note nor ``manager-refresh``, oldest first.
+    judgment, not dismissed (#280), whose subject is neither an engine note nor ``manager-refresh``,
+    oldest first.
 
     A refresh row waits in the refresh queue (ADR 0014 pin 4: not a judge outage) or, once
     processed, never gets a verdict by design. *scope_ids*, when given, keeps only the scopes
@@ -5813,7 +5849,8 @@ def judge_queue(
         "(SELECT a.error_class FROM judgment_attempts a WHERE a.contribution_id = c.id "
         " ORDER BY a.attempted_at DESC, a.rowid DESC LIMIT 1) AS error_class "
         "FROM contributions c WHERE NOT EXISTS "
-        f"(SELECT 1 FROM judgments j WHERE j.contribution_id = c.id) {where} "
+        "(SELECT 1 FROM judgments j WHERE j.contribution_id = c.id) AND NOT EXISTS "
+        f"(SELECT 1 FROM note_dismissals d WHERE d.contribution_id = c.id) {where} "
         "ORDER BY c.created_at, c.rowid",
         (scope_id,) if scope_id else (),
     ).fetchall()
@@ -5840,6 +5877,7 @@ def _derive_contribution_state(
     attempts: list[JudgmentAttempt],
     *,
     subject: str | None = None,
+    dismissed_reason: str | None = None,
 ) -> ContributionState:
     """Derive one contribution's :class:`ContributionState` from its verdict and attempts.
 
@@ -5852,11 +5890,13 @@ def _derive_contribution_state(
     # A verdict always wins: a contribution that failed twice and was then
     # re-judged successfully is judged, not judge_failed.
     if judgment is not None:
-        state: Literal["judged", "judge_failed", "pending", "note", "held"] = (
+        state: Literal["judged", "judge_failed", "pending", "note", "held", "dismissed"] = (
             "held" if judgment.disposition == "held" else "judged"
         )
     elif is_engine_note(subject):
         state = "note"
+    elif dismissed_reason is not None:
+        state = "dismissed"
     elif any(a.outcome == JUDGE_FAILED for a in attempts):
         state = "judge_failed"
     else:
@@ -5879,6 +5919,7 @@ def _derive_contribution_state(
             and judgment.disposition in (None, "approved")
         ),
         disposition=judgment.disposition if judgment is not None else None,
+        dismissed_reason=dismissed_reason if judgment is None else None,
     )
 
 

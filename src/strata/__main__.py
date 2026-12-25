@@ -755,6 +755,8 @@ def _record_verdict(contribution: Contribution, state: ContributionState | None)
         return f"(pending — {n} failed attempt{'s' if n != 1 else ''})" if n else "(pending)"
     if state.state == "judge_failed":
         return f"(judge errored — {state.error_class})"
+    if state.state == "dismissed":
+        return "(dismissed, never judged)"
     return str(state.decision)
 
 
@@ -977,6 +979,8 @@ def cmd_contribution(args: argparse.Namespace) -> int:
         print(f"Supersedes:   {c.supersedes}")
     if entry.judgment is not None and entry.judgment.notes:
         print(f"Judge notes:  {entry.judgment.notes}")
+    if entry.state.state == "dismissed":
+        print(f"Dismissed:    {entry.state.dismissed_reason}")
     if entry.state.state == "judge_failed":
         print(f"Judge failed: {entry.state.failed_at}: {entry.state.error_message}")
     if raised_to is not None:
@@ -3300,6 +3304,33 @@ def cmd_operator_dismiss_candidate(args: argparse.Namespace) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         print(f"Dismissed candidate {args.id} for {days} days.")
+    return 0
+
+
+def cmd_operator_dismiss_note(args: argparse.Namespace) -> int:
+    """``strata operator dismiss-note`` — close a note that was never judged (#280)."""
+    from strata.pending import PendingRefused, dismiss_unjudged
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+
+    with stores:
+        try:
+            scope_id = dismiss_unjudged(
+                stores.record_store,
+                args.contribution_id,
+                args.reason,
+                by_scope=None,
+                by_session=None,
+            )
+        except PendingRefused as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"Dismissed {args.contribution_id} in {scope_id}. It stays in the record, unjudged.")
     return 0
 
 
@@ -7323,6 +7354,13 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_clear_end.add_argument("scope_id")
     p_op_clear_end.add_argument("id", help="The 'c_...' directive id.")
     p_op_clear_end.set_defaults(func=cmd_operator_clear_end)
+
+    p_op_dismiss_note = operator_sub.add_parser(
+        "dismiss-note", help="Close a note that was never judged. It stays in the record."
+    )
+    p_op_dismiss_note.add_argument("contribution_id")
+    p_op_dismiss_note.add_argument("--reason", required=True)
+    p_op_dismiss_note.set_defaults(func=cmd_operator_dismiss_note)
 
     p_op_restore_directive = operator_sub.add_parser(
         "restore-directive",
