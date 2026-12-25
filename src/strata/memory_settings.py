@@ -189,6 +189,9 @@ ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int",
 OCCURRENCE_REASK = register(SettingSpec("occurrence_reask", "judge", 1, "int", minimum=0))
 #: Whether the first answer's quote passes the checks a re-asked quote passes (#296).
 FIRST_QUOTE_CHECKS = register(SettingSpec("first_quote_checks", "judge", 1, "int", minimum=0))
+
+#: Offer ``duplicate_of`` and ask once more when it names a note not in memory (#279). 0 is off.
+DUPLICATE_REASK = register(SettingSpec("duplicate_reask", "judge", 1, "int", minimum=0))
 #: The share of an operator rule's content words at which an uncited note is a near copy of it.
 NEAR_COPY_THRESHOLD = register(
     SettingSpec("near_copy_threshold", "judge", 0.8, "float", minimum=0.1, maximum=1.0)

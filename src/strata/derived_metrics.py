@@ -36,6 +36,12 @@ DECLINE_TAGS: tuple[tuple[str, str], ...] = (
 )
 #: the D14 decline reason is fixed engine text, not a bracket tag
 DUPLICATE_MARKER = "restates operator directive"
+#: the engine's note on a decline as the duplicate of a note that is in memory (#279)
+DUPLICATE_OF_TAG = "[Duplicate of "
+#: and on a decline that stood after a second claim on a note that is not in memory (#279). Its
+#: class is listed only when there is one.
+UNSTORED_CLAIM_TAG = "[Duplicate claim on "
+UNSTORED_CLAIM_CLASS = "duplicate_claim_not_in_memory"
 CLASSES = (
     "contrary_to_rule",
     "followed_rule_report",
@@ -80,7 +86,9 @@ def _keep(scope: str | None, scopes: Collection[str] | None, only: str | None) -
 def decline_class(notes: str | None) -> str:
     """The M5 class of one decline: its engine tag, else ``other``."""
     text = notes or ""
-    if DUPLICATE_MARKER in text:
+    if UNSTORED_CLAIM_TAG in text:
+        return UNSTORED_CLAIM_CLASS
+    if DUPLICATE_MARKER in text or DUPLICATE_OF_TAG in text:
         return "duplicate"
     for prefix, name in DECLINE_TAGS:
         if prefix in text:
@@ -248,7 +256,11 @@ def m5_declines(conn: Any, lo: str, scopes: Collection[str] | None, only: str | 
     ):
         if _keep(scope, scopes, only):
             out[scope][decline_class(notes)] += 1
-    return {s: {c: n.get(c, 0) for c in CLASSES} for s, n in sorted(out.items())}
+    extra = (UNSTORED_CLAIM_CLASS,)
+    return {
+        s: {c: n.get(c, 0) for c in (*CLASSES, *(e for e in extra if n[e]))}
+        for s, n in sorted(out.items())
+    }
 
 
 def m6_latency(conn: Any, lo: str, scopes: Collection[str] | None, only: str | None) -> dict:  # noqa: ANN401
@@ -397,7 +409,13 @@ def format_lines(report: dict[str, Any]) -> list[str]:  # noqa: PLR0912
     block(
         "M5 declines by the engine's own tag (" + ", ".join(CLASSES) + "):",
         [
-            f"{s}: " + ", ".join(f"{c} {v[c]}" for c in CLASSES)
+            f"{s}: "
+            + ", ".join(f"{c} {v[c]}" for c in CLASSES)
+            + (
+                f", duplicate claims on notes not in memory {v[UNSTORED_CLAIM_CLASS]}"
+                if UNSTORED_CLAIM_CLASS in v
+                else ""
+            )
             for s, v in report["m5_declines"].items()
         ],
     )
