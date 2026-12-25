@@ -48,8 +48,24 @@ def refusal(key: object, value: object) -> str | None:
         or not isinstance(value, int)
         or not spec.minimum <= value <= spec.maximum
     ):
-        return f"{key} must be a whole number from {spec.minimum} to {spec.maximum}, not {value!r}"
+        why = f"{key} must be a whole number from {spec.minimum} to {spec.maximum}, not {value!r}"
+        if type(value) is int and value > spec.maximum:
+            why += (
+                f"; that is above the per-scope maximum of {spec.maximum}, and "
+                f"the fleet-wide value{_fleet_wide(key)} is not limited"
+            )
+        return why
     return None
+
+
+def _fleet_wide(key: str) -> str:
+    """`` (N)``, the fleet-wide value of *key*, or nothing when the settings cannot be read."""
+    from strata.settings import get_settings  # noqa: PLC0415
+
+    try:
+        return f" ({getattr(get_settings(), key)})"
+    except Exception:  # noqa: BLE001 — a message must never fail on a bad setting elsewhere
+        return ""
 
 
 def problems(scope: Scope) -> list[str]:
