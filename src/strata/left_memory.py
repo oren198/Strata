@@ -170,7 +170,9 @@ def left_memory(
     Each row has its ``state`` (:data:`STATES`), its ``scope_id`` and that scope's name, its text,
     and ``at``, ``by`` and ``reason``: when it left or was turned away, who did it and why. A row
     of what was removed is the row :func:`strata.history.removals` gives, with ``removed_by``,
-    ``ref`` and ``sentences``. A note that left before removals were recorded (1.25) has what a
+    ``ref`` and ``sentences``. ``sent_at`` is when the one note a row is about was sent, ``None``
+    when it is about several. ``stands`` is true for a directive that left and is back since, so
+    that it binds again. A note that left before removals were recorded (1.25) has what a
     replacement or a retirement on record says; with neither, its ``at`` and ``removed_by`` are
     ``None``: such rows come last, and a date range leaves them out.
 
@@ -232,6 +234,23 @@ def left_memory(
         reverse=True,
     )
     page = found[:limit]
+
+    def whole(row: dict[str, Any]) -> dict[str, Any]:
+        """*row* with what is read for the rows of one page only."""
+        if row["removed_by"] and row["kind"] != "context":
+            row = history.with_text(row, record_store, config_path=config_path)
+        note = (
+            record_store.get_contribution(row["rests_on"][0]) if len(row["rests_on"]) == 1 else None
+        )
+        summary = summaries.read(row["scope_id"]) if row["kind"] == "directive" else None
+        return {
+            **row,
+            "scope": names.get(row["scope_id"], row["scope_id"]),
+            "subject": note.subject if note else row["subject"],
+            "sent_at": note.created_at if note else None,
+            "stands": any(d.id == row["id"] for d in summary.directives) if summary else False,
+        }
+
     return {
         "scope_id": scope_id,
         "since": since,
@@ -240,17 +259,7 @@ def left_memory(
         "counts": counts,
         "undated": undated,
         "not_known": not_known,
-        "rows": [
-            {
-                **(
-                    history.with_text(row, record_store, config_path=config_path)
-                    if row["removed_by"] and row["kind"] != "context"
-                    else row
-                ),
-                "scope": names.get(row["scope_id"], row["scope_id"]),
-            }
-            for row in page
-        ],
+        "rows": [whole(row) for row in page],
         "next_before": _key(page[-1]) if len(found) > limit else None,
     }
 

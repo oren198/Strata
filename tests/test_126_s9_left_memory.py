@@ -110,6 +110,15 @@ def test_each_row_says_who_when_and_why(shop: dict[str, Any]) -> None:
     assert told["c_lost"][1:] == (None, None, None)
 
 
+def test_a_row_says_when_its_note_was_sent_and_whether_it_is_back(shop: dict[str, Any]) -> None:
+    rows = {row["id"]: row for row in left_memory(**shop)["rows"]}
+    assert [i for i, row in rows.items() if row["stands"]] == ["c_apron"]  # retired, then restored
+    for note_id in ("c_rye1", "c_gold", "c_lost", "c_dup"):
+        _, _, subject, sent, _, _ = bakery.NOTES[note_id]
+        assert (rows[note_id]["sent_at"], rows[note_id]["subject"]) == (sent, subject)
+    assert rows["L1"]["sent_at"] == bakery.NOTES["c_heat"][3]
+
+
 def test_a_removed_row_is_the_one_removals_gives(shop: dict[str, Any]) -> None:
     store = shop["record_store"]
     mine = {(r["id"], r["version"]): r for r in left_memory(**shop, states="removed")["rows"]}
