@@ -272,6 +272,13 @@ def get_record_store(
         store.close()
 
 
+#: #317: batches are off in 1.26, because they made more mistakes than single calls. Every
+#: contribution is judged alone whatever ``[judge] batch_cap`` says; a refresh still judges its
+#: change notices together. The batch code stays for #144. Only tests set this, and no setting or
+#: environment variable does.
+BATCHES_ENABLED = False
+
+
 def _scope_with_description_fields(scope: Scope, summary_store: SummaryStore) -> dict:
     """A scope's Console row plus, only when the scope has no description of its own, a
     report-only suggestion from its own memory."""
@@ -4187,7 +4194,7 @@ def run_contribution(
         # it, in which case the batch it takes may be empty and it goes back
         # to waiting.
         try:
-            batch = queue.take_batch(batch_cap)
+            batch = queue.take_batch(batch_cap if BATCHES_ENABLED else 1)
             if batch:
                 _drain_batch(
                     batch,
