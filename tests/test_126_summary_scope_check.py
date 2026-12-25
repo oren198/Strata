@@ -191,10 +191,11 @@ def test_the_scope_that_published_a_source_item_is_present(tmp_path: Path) -> No
         subject=None,
         anchors=[],
         published_at="2026-12-20T00:00:00+00:00",
+        origin_scope_id="g_api",
     )
-    _write_publication("g_api", [item], summaries_dir=str(w.summaries.summaries_dir))
-    # the engine keeps a published id as a source only when the verdict declares it
-    _write(w, NOTE, "g_api caps the pool at 40.", rests_on=item.id, declares=[item.id])
+    _write_publication("g_org", [item], summaries_dir=str(w.summaries.summaries_dir))
+    # g_web sees what its parent publishes, and the engine keeps a published id as a source only when the verdict declares it
+    _write(w, NOTE, "g_org says g_api caps the pool at 40.", rests_on=item.id, declares=[item.id])
     assert _events(w, FLAG) == [] and _events(w, UNCHECKED) == [] and _items(w) == []
 
 
