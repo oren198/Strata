@@ -372,14 +372,6 @@
     return resp.json();
   }
 
-  // Judge usage (#246). Read-only; the same numbers as `strata stats judge`.
-  async function fetchJudgeUsage() {
-    const base = getApiBase();
-    const resp = await fetch(`${base}/judge-usage`);
-    if (!resp.ok) throw new Error(`GET /judge-usage returned ${resp.status}`);
-    return resp.json();
-  }
-
   // Held items (ADR 0018). Read-only: approve and reject are the CLI's, never the Console's.
   async function fetchReviewHeld() {
     const base = getApiBase();
@@ -469,7 +461,6 @@
     fetchOperatorCandidates,
     dismissOperatorCandidate,
     fetchForgettingMetrics,
-    fetchJudgeUsage,
     fetchReviewHeld,
     fetchFleetChanges,
     fetchFleetActs,

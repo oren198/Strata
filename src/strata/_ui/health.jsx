@@ -11,6 +11,11 @@ const HEALTH_WINDOWS = [
   { id: 90, label: "90 days" },
 ];
 const HEALTH_PAGE_SIZE = 25;
+const FRESHNESS_STATES = {
+  no_memory: ["No memory yet", "info"],
+  stale: ["Stale", "warn"],
+  fresh: ["Fresh", "ok"],
+};
 
 function utcToday() {
   return new Date().toISOString().slice(0, 10);
@@ -376,7 +381,8 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
 
   const freshnessRows = React.useMemo(() => {
     const mapped = ((data && data.freshness) || []).map((row) => {
-      const never = row.last_learned_at === null || row.days_since === null;
+      const unlearned = row.last_learned_at === null || row.days_since === null;
+      const never = unlearned && (!row.state || row.state === "no_memory");
       const reads = row.sessions_read_since || 0;
       return {
         id: row.scope_id,
@@ -384,8 +390,11 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
         name: row.name || scopeLabel(row.scope_id),
         never,
         reads: never ? "—" : `${fmtInt(reads)} ${reads === 1 ? "session" : "sessions"}`,
+        state: row.state,
         learned: never
           ? "No memory yet"
+          : unlearned
+          ? "—"
           : row.days_since === 0
             ? "today"
             : row.days_since === 1
@@ -465,6 +474,13 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
     },
     { key: "reads", label: "Read since it last learned" },
     { key: "learned", label: "Last learned" },
+    {
+      key: "state",
+      label: "State",
+      render: (row) => FRESHNESS_STATES[row.state]
+        ? <span className={`ds-tone-${FRESHNESS_STATES[row.state][1]}`}>{FRESHNESS_STATES[row.state][0]}</span>
+        : "—",
+    },
   ];
 
   const judgeColumns = [
@@ -713,6 +729,9 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
                 )}
               </>
             )}
+            <p className="ds-muted" data-note="older-days">
+              For days before this window: <code>strata stats judge</code>.
+            </p>
             <p className="ds-muted ds-health-note" data-note="price-help">
               Set per-model prices in{" "}
               {onOpenSettings ? (

@@ -20,7 +20,7 @@ NAMES = [
     "EarlierPages",
     "Earlier pages",
     "shell-menu",
-    "Tag,",
+    "IconBtn, Tag",
     "function Tag(",
     "scope-health-strip",
     "pulse-",

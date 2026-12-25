@@ -8,6 +8,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- The "Earlier pages" menu is gone. Freshness and judge usage are on Health, which now writes each
+  scope's state (Fresh, Stale or No memory yet) and reads when you open it or change the period;
+  `strata stats judge` has the days before it (#288).
 - The Console's "Fleet changes", "Held" and "Edit fleet" menu entries are gone: proposals and held
   items are in "Needs you", and applied changes and the fleet file are on the Fleet page. A proposal
   there says who decides it and its warnings. Putting a retirement candidate off takes 1 to 365
@@ -160,7 +163,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   words, each shown in light and dark at `/ui/reference.html`. Today's pages look the same (#287).
 - The Console opens on a new graph: arrows show which way knowledge flows, a Knowledge lens shows
   how much each scope holds, an Activity lens shows how recently it learned, and a click opens a
-  panel beside the graph. The pages not rebuilt yet are under "Earlier pages" in the top bar (#288).
+  panel beside the graph (#288).
 
 ## 1.25.1 (2026-12-24)
 

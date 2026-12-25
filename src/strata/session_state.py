@@ -834,6 +834,14 @@ def sessions_reading(scope_id: str, states: Sequence[SessionState], *, since: da
     return sum(1 for stamp in stamps if stamp is not None and stamp >= since)
 
 
+def freshness_state(summary_version: int, reads_since_last_contribution: int) -> str:
+    """``no_memory``, ``stale`` or ``fresh``: a scope with no summary has no memory; one that
+    sessions have read since it last accepted a note is stale."""
+    if summary_version == 0:
+        return "no_memory"
+    return "stale" if reads_since_last_contribution > 0 else "fresh"
+
+
 def compute_scope_staleness(
     scope_id: str,
     *,

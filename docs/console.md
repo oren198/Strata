@@ -3,10 +3,9 @@
 The Console is the local, browser-based operator view that ships with Strata
 (`strata start`, then open `http://127.0.0.1:8000/`). It runs entirely
 against your own machine — no external service, no account, nothing hosted.
-It opens on the graph. The top bar links to the graph, to History, to Fleet
-and to Settings, and its **Earlier pages** menu holds the pages that 1.26 has not
-rebuilt yet: **Freshness**, **Fleet changes**, **Judge usage**, **Held** and
-**Edit fleet**. A click on a scope opens its panel beside the graph.
+It opens on the graph. The top bar links to the graph, to History, to Fleet, to Settings and to
+Health, and counts what waits for you in "Needs you". A click on a scope opens its panel beside the
+graph.
 **Operator corrections** (the "Replace" / "Retire" actions) are in the
 details of a directive there. The pages are described below: what each
 shows, where the number comes from, and what it proves.
@@ -140,30 +139,21 @@ declines.
 The same answers come from `strata left-memory`, `strata history <id>` and
 `strata scope-starts`.
 
-## Freshness
+## Health
 
-Every active scope, ranked worst-first by how many sessions have read it
-since anything new was accepted into it. A scope with no summary yet is
-marked "No memory yet"; a scope with zero reads since its last accepted
-contribution is "Fresh"; anything else is "Stale". A big number here means
-agents keep leaning on memory nobody has updated.
+A day-by-day view of the last 7, 30 or 90 days: what sessions did (contributed, closed with nothing
+to record, or read and gave nothing back), judge use, notes, and how fresh each scope is. It reads
+when you open it or change the period.
 
-The view offers a 7 / 30 / 90 day window and accepts any window of 1 day or
-more (there is no upper limit). **Session-state files here currently have no
-retention policy** — they are never pruned — so a very large window reaches
-back as far as those files go. This is flagged as a known future concern, not
-a defect: nothing today deletes old session state, so nothing today bounds
-how far back a large window can look.
+**Freshness, worst first** ranks every active scope by how many sessions have read it since anything
+new was accepted into it, and says when it last learned. Its state is "No memory yet" (no summary),
+"Stale" (read since it last learned) or "Fresh". A big number means agents keep leaning on memory
+nobody has updated. These counts look back 30 days, whatever period is picked.
 
-Above the scope list, a three-way count — **contributions**, **closeouts**,
-**silent readers** — summarizes what sessions did inside the window. All
-three numbers count **sessions**, not events and not agents: a session that
-contributed counts once in "contributions" even if it wrote several
-contributions; a session that closed out having nothing to record counts
-once in "closeouts"; a session that read the scope and did neither counts
-once in "silent readers." The three buckets are disjoint and sum to the
-total number of sessions active in the window. (There is no agent registry
-in this engine, which is why this differs from a count of distinct agents.)
+**Judge use** shows today's tokens against the daily limit, and calls, tokens and cost by day,
+scope and call kind. Cost appears only when a price is set for the model. `strata stats judge`
+prints the same numbers, and the days before the period on the page. Nothing on this page writes,
+and nothing calls the judge.
 
 ## Record
 
@@ -214,32 +204,21 @@ in the record and are still retired, they just drop off this list.
 
 ## Fleet changes
 
-The "Fleet changes" tab lists structure changes that are waiting for the
-operator: a new scope, a re-parent, a reference edge, a removal, a
-description. Apply and Reject act as the operator. A request cannot name a
-scope to apply as. A change a scope already owned was applied when it was
-proposed and does not appear here.
+"Needs you" lists structure changes that are waiting for the operator: a new scope, a re-parent, a
+reference edge, a removal, a description. Apply and Reject act as the operator. A request cannot
+name a scope to apply as. A change a scope already owned was applied when it was proposed and does
+not appear there.
 
-Below the pending list, each applied act is shown read-only. Its events
-and conflict lines are the ones `events_for_act` and
-`structure_conflict_lines` report. Nothing on this tab is judged, and
-nothing here emits a change event. The operator re-runs emission with
-`strata fleet reemit`.
+On the Fleet page, "Applied changes" shows each applied act, read-only. Its events and conflict
+lines are the ones `events_for_act` and `structure_conflict_lines` report. Nothing there is judged,
+and nothing there emits a change event. The operator re-runs emission with `strata fleet reemit`.
 
-**Agents see** shows the `annotation` the engine put on an own directive in
-the self layer. The Console does not derive that line.
-
-## Judge usage
-
-The "Judge usage" tab shows judge calls, tokens, and cost grouped by day,
-scope, and call kind — the same numbers as `strata stats judge`. It also
-shows the daily token cap and today's usage. Cost appears only when a
-price is configured for that model. Nothing on this tab writes, and
-nothing here calls the judge.
+**Agents see** shows the `annotation` the engine put on an own directive in the self layer. The
+Console does not derive that line.
 
 ## Editing the fleet
 
-**Edit fleet**, in the "Earlier pages" menu, opens a text editor over the
+**Edit the file directly**, the last section of the Fleet page, is a text editor over the
 raw `fleet.yaml` — comments, blank lines, and all. This is deliberately
 not a form: the file stays the source of truth, and what you type is exactly
 what gets written back, byte for byte. Structured add-a-scope forms may come
