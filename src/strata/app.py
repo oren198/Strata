@@ -5347,6 +5347,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         """Set, unset or copy from the environment one setting in the project's config file, by
         the engine functions ``strata config`` uses. Read-only settings are refused."""
         key = normalise_key(body.key)
+        # looked up before writing, so a refusal leaves the file as it was
+        if all(r["key"] != key for r in view_settings()):
+            raise HTTPException(status_code=400, detail=f"There is no setting {key!r}.")
         try:
             if body.action == "set":
                 if body.value is None:
