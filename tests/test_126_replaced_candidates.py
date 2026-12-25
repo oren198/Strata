@@ -45,7 +45,9 @@ def _ask(w: World, directive_id: str) -> None:
 
 
 def _rows(w: World) -> list[Any]:
-    return w.store.list_retirement_candidates(scope_id="g_org")
+    """The open ones this file asked; the engine may raise others of its own."""
+    rows = w.store.list_retirement_candidates(scope_id="g_org")
+    return [r for r in rows if r.ground == "judge_proposal"]
 
 
 def _offered(w: World) -> dict[str, list[str]]:
@@ -57,7 +59,8 @@ def _offered(w: World) -> dict[str, list[str]]:
     items = attention.attention_items(w.store, w.summaries, w.fleet, config_path=None)
     digest = build_digest(w.store, w.fleet, w.summaries)
     block = perspective.get("pending") or {"items": []}
-    return {
+    asked = {r.directive_id for r in _rows(w)} | {"c_suite"}
+    found = {
         "session": [
             c.directive_id
             for c in visible_candidates(
@@ -68,7 +71,7 @@ def _offered(w: World) -> dict[str, list[str]]:
         "pending": [
             i["about"]["directive_id"] for i in block["items"] if i["kind"] == "retire_proposal"
         ],
-        "digest": [p["directive_id"] for p in digest["operator"]["judge_proposals"]],
+        "digest": [p["directive_id"] for p in digest["open"]["judge_proposals"]],
         "operator": [c.directive_id for c in operator_candidates(w.store)],
         "operator route": [c["directive_id"] for c in operators],
         "attention": [
@@ -76,6 +79,9 @@ def _offered(w: World) -> dict[str, list[str]]:
             if i.startswith("op_")
         ],
     }  # fmt: skip
+    return {
+        key: [i for i in ids if i in asked or i.startswith("op_")] for key, ids in found.items()
+    }
 
 
 def _mine(w: World) -> str:

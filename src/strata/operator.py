@@ -600,6 +600,7 @@ def operator_supersede_item(
             before=existing.content,
             after=content,
         )
+        record_store.close_retirement_candidates(scope_id=target_scope_id, directive_id=item_id)
         return new_item
 
 
@@ -1053,6 +1054,7 @@ def operator_supersede(
             after=f"{new_directive.id}: {content}",
             by_operator=True,
         )
+        record_store.close_retirement_candidates(scope_id=scope_id, directive_id=directive_id)
         return new_directive
 
 

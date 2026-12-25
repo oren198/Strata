@@ -5,6 +5,10 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+### Fixed
+- A directive the operator replaces is no longer asked about: its retirement candidates close, and
+  one left open by an earlier version is not listed anywhere.
+
 ## Unreleased
 
 ### Added

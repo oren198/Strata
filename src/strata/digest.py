@@ -14,6 +14,7 @@ from typing import Any
 
 from strata import attention as _attention
 from strata import derived_metrics as _derived
+from strata import forgetting as _forgetting
 from strata import health as _health
 from strata import history as _history
 from strata import memory_settings as _settings
@@ -64,7 +65,7 @@ def build_digest(
         "rule_changes": _rule_changes(
             rows(_metrics.RULE_CHANGE), rows("directive_restored"), fleet
         ),
-        "open": _open(record_store, scope_ids, config_path, now),
+        "open": _open(record_store, summary_store, scope_ids, config_path, now),
         "declines": _declines(conn, lo),
         "health": {sid: _health_row(record_store, sid, config_path, now) for sid in scope_ids},
         "condense_drops": _condense_drops(rows(_metrics.KIND_CONTEXT_SHRINK)),
@@ -127,6 +128,7 @@ def _rule_changes(
 
 def _open(
     record_store: Any,  # noqa: ANN401
+    summary_store: Any,  # noqa: ANN401
     scope_ids: list[str],
     config_path: Path | None,
     now: datetime,
@@ -144,7 +146,9 @@ def _open(
     proposals = [
         {"id": c.id, "directive_id": c.directive_id, "scope_id": c.scope_id, "note": c.note or ""}
         for sid in scope_ids
-        for c in record_store.list_retirement_candidates(scope_id=sid)
+        for c in _forgetting.in_force(
+            record_store.list_retirement_candidates(scope_id=sid), summary_store
+        )
         if c.ground == "judge_proposal"
     ]
     escalated = _pending.operator_pending(record_store, now=now)

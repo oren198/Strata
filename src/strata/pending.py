@@ -133,7 +133,7 @@ def _open_items(
     record_store: Any,  # noqa: ANN401
     scope_id: str,
     *,
-    directive_content: Mapping[str, str],
+    directive_content: Mapping[str, str] | None,
     config_path: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Every open item for *scope_id*, in list order (before the cap)."""
@@ -152,7 +152,10 @@ def _open_items(
             }
         )
     for candidate in record_store.list_retirement_candidates(scope_id=scope_id):
+        # a directive that was replaced or retired is not asked about
         if candidate.ground != "judge_proposal":
+            continue
+        if directive_content is not None and candidate.directive_id not in directive_content:
             continue
         grouped["retire_proposal"].append(
             {
@@ -161,7 +164,7 @@ def _open_items(
                 "since": candidate.opened_at,
                 "about": {
                     "directive_id": candidate.directive_id,
-                    "content": directive_content.get(candidate.directive_id, ""),
+                    "content": (directive_content or {}).get(candidate.directive_id, ""),
                 },
                 "reason": candidate.note or "",
             }
@@ -285,7 +288,7 @@ def build_pending(
         items = _open_items(
             record_store,
             scope_id,
-            directive_content=directive_content or {},
+            directive_content=directive_content,
             config_path=config_path,
         )
     except Exception as exc:  # noqa: BLE001 — an unreadable pending table never fails a read

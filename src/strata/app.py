@@ -5970,15 +5970,18 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         scope_id: str,
         request: Request,
         record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
     ) -> dict:
         """Open scope candidates. Operator items are left out. No dismiss here."""
+        from strata.forgetting import in_force  # noqa: PLC0415
         from strata.forgetting_surface import present_candidate  # noqa: PLC0415
 
         fleet: FleetConfig = request.app.state.fleet_reloader.get()
         if fleet.get_scope(scope_id) is None:
             raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
         rows = record_store.list_retirement_candidates(scope_id=scope_id, states=("open",))
-        visible = [present_candidate(row) for row in rows if not row.directive_id.startswith("op_")]
+        rows = [row for row in rows if not row.directive_id.startswith("op_")]
+        visible = [present_candidate(row) for row in in_force(rows, summary_store)]
         return {"candidates": visible}
 
     @application.get("/operator/retirement-candidates")
