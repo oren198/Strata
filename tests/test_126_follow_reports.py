@@ -42,7 +42,9 @@ def _rule(text: str, rule_id: str = "c_r1") -> Directive:
     )
 
 
-def _answer(relation: str, rule_id: str = "c_r1") -> dict:
+def _answer(relation: str | None, rule_id: str = "c_r1") -> dict:
+    if relation is None:
+        return {"rules": []}
     return {
         "rules": [{"rule_id": rule_id, "relation": relation, "names_specific_occurrence": False}]
     }
