@@ -645,15 +645,15 @@ button.ds-life-name { cursor: pointer; }
 .graph-layout input { width: 140px; accent-color: var(--accent); }
 .graph-choice button:focus-visible, .graph-layout input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* The gutter is kept free, so that a scrollbar coming or going never changes the drawing's width. */
 .graph-frame {
   position: relative; height: calc(100vh - 235px); min-height: 460px;
-  overflow: hidden auto; scrollbar-gutter: stable;
+  overflow: hidden auto;
 }
-.graph { display: block; touch-action: pan-y; }
+/* The drawing is planned a scrollbar narrower than its frame; its lanes reach the edge. */
+.graph { display: block; width: 100%; touch-action: pan-y; }
 .graph text { user-select: none; -webkit-user-select: none; pointer-events: none; }
 .graph marker path { fill: var(--muted); }
-.graph-lane rect { fill: var(--surface); }
+.graph-lane rect { width: 100%; fill: var(--surface); }
 .graph-lane:nth-of-type(even) rect { fill: var(--lane); }
 .graph-lane text { fill: var(--muted); font-weight: 600; }
 .graph-edge { stroke: var(--muted); stroke-width: 1.5; opacity: .6; }

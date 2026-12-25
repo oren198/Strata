@@ -44,7 +44,6 @@ _UI_FILES = [
     "freshness.jsx",
     "record-trail.jsx",
     "view-as.jsx",
-    "tweaks-panel.jsx",
     "store.js",
     "atlas.css",
 ]

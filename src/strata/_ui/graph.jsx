@@ -13,6 +13,7 @@
   const DAY_MS = 86400000;
   const MOVE_MS = 350; // how long scopes take to slide to a new place
   const HOLD_MS = 500; // how long a finger rests on a scope before its preview opens
+  const SCROLLBAR = 17; // the widest scrollbar a browser puts beside the drawing
   const PREVIEWED = 3; // directives shown in the preview
 
   const LENSES = [{ id: "knowledge", label: "Knowledge" }, { id: "activity", label: "Activity" }];
@@ -312,7 +313,9 @@
 
     React.useLayoutEffect(() => {
       const el = frame.current;
-      const read = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+      // The scopes keep clear of a scrollbar whether or not it is there, so that one coming or going
+      // never moves them. The lanes behind them reach the edge (atlas.css).
+      const read = () => setSize({ w: (el.offsetWidth || el.clientWidth) - SCROLLBAR, h: el.clientHeight });
       read();
       const watch = new ResizeObserver(read);
       watch.observe(el);

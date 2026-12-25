@@ -2003,9 +2003,9 @@ src/strata/              # Python backend package
     graph-layout.js      # Where the graph puts each scope and how it cuts long names
     scope-detail.jsx     # Scope drill-in: backend summary + scope info
     settings.jsx         # Settings screen (display prefs + fleet read-only view)
-    tweaks-panel.jsx     # Floating tweaks panel
     store.js             # API client (fetch /scopes, /scopes/{id}/summary)
     atlas.css            # Atlas design system tokens + component classes
+    favicon.svg          # The page's icon in the browser tab
     vendor/              # React, Babel and Lucide as published, with their licences
   project_config.py      # .strata/config.toml walk-up loader (ADR 0005 Decision 2)
 .claude/
