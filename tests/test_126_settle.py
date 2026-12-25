@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from strata import alerts, attention
 from strata.__main__ import main
 from strata.app import create_app
+from strata.console_guard import protect_console
 from strata.fleet_config import FleetConfig
 from strata.migrator import run_migrations
 from strata.record_store import PendingNoticeInput, RecordStore
@@ -446,7 +447,8 @@ def test_the_same_over_http(world: World, capsys: pytest.CaptureFixture[str]) ->
     _missing(world)
     _open_alert(world)
     alert_id = next(i["ids"][0] for i in _items(world) if i["kind"] == "alert")
-    with TestClient(create_app(settings=get_settings())) as http:
+    served = protect_console(create_app(settings=get_settings()))  # as `strata start` serves it
+    with TestClient(served, base_url="http://127.0.0.1:8000") as http:
 
         def post(item_id: str, reason: str = "Known.", **kwargs: Any) -> Any:  # noqa: ANN401
             return http.post(f"/attention/{item_id}/settle", json={"reason": reason}, **kwargs)
@@ -469,7 +471,7 @@ def test_the_same_over_http(world: World, capsys: pytest.CaptureFixture[str]) ->
             printed = json.loads(capsys.readouterr().out)
             body = http.get(
                 "/attention", params={"settled": "true", **({"scope": scope} if scope else {})}
-            )  # noqa: E501
+            )
             assert body.json() == printed and printed["count"] == count
         assert http.get("/attention?settled=true&scope=g_nope").status_code == 404
 
