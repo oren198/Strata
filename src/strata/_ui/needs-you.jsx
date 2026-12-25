@@ -3,7 +3,6 @@
 // actions POST /attention/act runs. Each one is confirmed first.
 // ─────────────────────────────────────────────────────────────────────
 
-const SNOOZE_DAYS = 90;
 
 // What the dialog says will happen, per action.
 const AFTER_ACTION = {
@@ -199,13 +198,13 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
 function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
   const { items, error, reload } = attention;
   const [picked, setPicked] = React.useState(null);
-  const [days, setDays] = React.useState(SNOOZE_DAYS);
+  const [days, setDays] = React.useState(0);
   const hasKey = useJudgeKey();
   const [reading, setReading] = React.useState(null);
 
   function pick(item, action) {
     setReading(null);
-    setDays(SNOOZE_DAYS);
+    setDays(action.days || 0);
     setPicked({ item, action });
   }
 

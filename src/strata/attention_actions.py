@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from strata import alerts, attention, forgetting, publication, review, review_pass
 from strata.fingerprints import ItemTexts
 from strata.fleet_changes import Actor, approve, reject
+from strata.forgetting_surface import reject_dismiss_days
 from strata.operator import (
     operator_publish,
     operator_retire,
@@ -240,8 +241,11 @@ def perform(
     reason = (reason or "").strip()
     if "reason" in action["needs"] and not reason:
         raise ActionRefused("This needs a reason.")
-    if "days" in action["needs"] and (days is None or days < 1):
-        raise ActionRefused("This needs a number of days, at least 1.")
+    if "days" in action["needs"]:
+        try:
+            reject_dismiss_days(days)
+        except ValueError as exc:
+            raise ActionRefused(str(exc)) from exc
     try:
         _RUN[run](context, action["args"], reason, days)
     except ActionRefused:

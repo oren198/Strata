@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING, Any
 
 from strata import alerts, forgetting, memory_settings, notices, publication, review, settlements
 from strata.fingerprints import ItemTexts, by_operator, canonical, fingerprint
-from strata.fleet_changes import Actor, list_approvable
+from strata.fleet_changes import Actor, flag_phrases, list_approvable, owner_label
+from strata.forgetting_surface import DISMISS_DAYS_DEFAULT, PROMPT_ONLY, present_candidate
 from strata.integrity import missing_directives
 from strata.operator import read_operator_layer
 from strata.record_store import is_engine_note, judge_queue
@@ -576,6 +577,16 @@ def _operator_scope(r: _Reader, item_ids: Iterable[str]) -> str | None:
     return next((s for s in map(r.texts.operator_scope, item_ids) if s is not None), None)
 
 
+def _candidate_why(candidate: Any) -> str:
+    why = _CANDIDATE_WHY.get(candidate.ground, "Strata found a reason to ask.")
+    note = (candidate.note or "").strip()
+    if note:
+        why += f" {note}"
+    if present_candidate(candidate)["display"] != candidate.note:  # age and disuse
+        why += f" This {PROMPT_ONLY}."
+    return why
+
+
 def _operator_candidate(r: _Reader) -> Iterator[dict[str, Any]]:
     for candidate in forgetting.operator_candidates(r.store):
         directive_id, scope_id = candidate.directive_id, candidate.scope_id
@@ -588,7 +599,7 @@ def _operator_candidate(r: _Reader) -> Iterator[dict[str, Any]]:
             scope_id,
             {candidate.id: text, directive_id: text},
             what=f"Your directive in {scope_id} may no longer be needed: {_quote(text)}",
-            why=_CANDIDATE_WHY.get(candidate.ground, "Strata found a reason to ask."),
+            why=_candidate_why(candidate),
             actions=[
                 _action(
                     "Retire it", "operator", "retire-item", scope_id, directive_id,
@@ -598,9 +609,9 @@ def _operator_candidate(r: _Reader) -> Iterator[dict[str, Any]]:
                 _action(
                     "Keep it, and ask again later",
                     "operator", "dismiss-candidate", candidate.id,
-                    "--reason", "TEXT", "--days", "90",
+                    "--reason", "TEXT", "--days", str(DISMISS_DAYS_DEFAULT),
                     run="snooze_candidate", needs=("reason", "days"), id=candidate.id,
-                ),
+                ) | {"days": DISMISS_DAYS_DEFAULT},
             ],
             created_at=candidate.opened_at,
         )  # fmt: skip
@@ -619,7 +630,14 @@ def _fleet_change(r: _Reader) -> Iterator[dict[str, Any]]:
             {change.id: f"{change.change_type} {payload}"},
             what=f"A session in {change.proposer_position} proposed a change to the fleet: "
             f"{change.change_type.replace('_', ' ')}, {_quote(details)}",
-            why="It changes which scopes read each other's memory, and it waits for approval.",
+            why="It changes which scopes read each other's memory, and it waits for "
+            f"{owner_label(change.owner_scope_id)} to decide."
+            + "".join(
+                f" Warning: {flag}."
+                for flag in flag_phrases(
+                    widens=change.widens_proposer_reach, binds=change.changes_proposer_binding
+                )
+            ),
             actions=[
                 _action("Apply it", "fleet", "apply", change.id, run="fleet_apply", id=change.id),
                 _action(

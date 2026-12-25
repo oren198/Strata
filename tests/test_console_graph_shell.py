@@ -488,10 +488,7 @@ def test_the_list_is_nested_under_the_parent(harbour: dict[str, Any]) -> None:
 
 EARLIER = [
     "Freshness",
-    "Fleet changes",
     "Judge usage",
-    "Held",
-    "Edit fleet",
 ]
 
 

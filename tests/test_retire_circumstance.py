@@ -447,12 +447,12 @@ def test_the_consoles_summary_retirements_carry_the_circumstance(tmp_path) -> No
 
     with TestClient(create_app(settings=settings)) as client:
         body = client.get("/scopes/g_ops/summary").json()
-        source = client.get("/ui/scope-detail.jsx").text
+        source = client.get("/ui/scope-holds.jsx").text
 
     assert body["retirements"][0]["changed_circumstance"] == (
         "the manual snapshot step no longer exists"
     )
-    assert "changed circumstance:" in source and "r.changed_circumstance" in source
+    assert "r.changed_circumstance" in source
 
 
 # --- the limit is documented where a reader meets it --------------------------

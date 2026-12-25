@@ -545,7 +545,7 @@
           {days !== undefined && (
             <label className="ds-field">
               Days
-              <input type="number" min="1" value={days} onChange={(ev) => onDays(parseInt(ev.target.value, 10) || 0)} />
+              <input type="number" min="1" max="365" value={days} onChange={(ev) => onDays(parseInt(ev.target.value, 10) || 0)} />
             </label>
           )}
           {failure && <p className="ds-tone-bad ds-dialog-failure" role="alert"><b>Not done.</b> {failure}</p>}

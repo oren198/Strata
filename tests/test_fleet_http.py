@@ -185,7 +185,7 @@ def test_fleet_http_and_console_never_emit_change_events() -> None:
         _assert_no_change_event_calls(textwrap.dedent(inspect_source(mcp_server, name)))
 
     ui = Path(app_module.__file__).parent / "_ui"
-    for name in ("fleet-changes.jsx", "store.js"):
+    for name in ("fleet-page.jsx", "store.js"):
         text = (ui / name).read_text(encoding="utf-8")
         for banned in ("emit(", "affected_scopes", "emit_restore_notice", "drain_scope"):
             assert banned not in text

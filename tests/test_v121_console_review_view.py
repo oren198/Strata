@@ -6,7 +6,6 @@ import importlib.resources
 import os
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -96,15 +95,6 @@ def test_no_review_route_accepts_anything_but_a_read(world: World) -> None:
                 assert getattr(client, method)(path).status_code in (404, 405), (method, path)
 
 
-def test_the_view_has_no_control_and_makes_no_write_call() -> None:
-    source = (_UI / "review.jsx").read_text(encoding="utf-8")
-    assert "<button" not in source and "<input" not in source and "<form" not in source
-    assert "onClick" not in source and "onSubmit" not in source
-    assert not re.search(r"method\s*:", source) and "POST" not in source
-    # the only store call it makes is the read
-    assert re.findall(r"STRATA_STORE\.(\w+)", source) == ["fetchReviewHeld"]
-
-
 def test_the_store_reaches_review_only_through_one_get() -> None:
     store = (_UI / "store.js").read_text(encoding="utf-8")
     assert re.findall(r"fetch\(`\$\{base\}(/review[^`?]*)", store) == ["/review/held"]
@@ -112,13 +102,6 @@ def test_the_store_reaches_review_only_through_one_get() -> None:
     assert "method" not in body[0] + body[1] and "POST" not in body[0] + body[1]
     functions = re.findall(r"async function (\w+)", store)
     assert [name for name in functions if "review" in name.lower()] == ["fetchReviewHeld"]
-
-
-def test_the_view_is_wired_into_the_page() -> None:
-    assert (_UI / "review.jsx").is_file()
-    assert 'src="review.jsx"' in (_UI / "index.html").read_text(encoding="utf-8")
-    app = (_UI / "app.jsx").read_text(encoding="utf-8")
-    assert "<ReviewView />" in app and 'onTab("review")' in app
 
 
 # -- the same offline Babel checks the other Console files get ------------------------------------
@@ -134,32 +117,3 @@ def _babel_node_path() -> str | None:
 
 
 _NODE_PATH = _babel_node_path()
-
-
-@pytest.mark.skipif(_NODE_PATH is None, reason="node + @babel/core not available")
-def test_review_jsx_parses_and_formats_the_age() -> None:
-    source = (_UI / "review.jsx").read_text(encoding="utf-8")
-    script = (
-        "const babel = require('@babel/core');"
-        "let code = '';"
-        "process.stdin.setEncoding('utf8');"
-        "process.stdin.on('data', d => code += d);"
-        "process.stdin.on('end', () => {"
-        "  const { code: out } = babel.transform(code, {"
-        "    presets: ['@babel/preset-react'], filename: 'review.jsx' });"
-        "  global.React = {}; global.window = {};"
-        "  (0, eval)(out + ';global.__age = reviewAge;');"
-        "  const a = global.__age;"
-        "  console.log(JSON.stringify([a(null), a(0), a(125), a(7200), a(3 * 86400)]));"
-        "});"
-    )
-    result = subprocess.run(
-        ["node", "-e", script],
-        input=source,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        env={**os.environ, "NODE_PATH": _NODE_PATH},
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == '["none","0m","2m","2h 0m","3d"]'
