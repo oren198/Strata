@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from strata.__main__ import _build_parser, cmd_doctor, cmd_register
 from strata.app import create_app
+from strata.migrator import run_migrations
 from strata.scope_manager import IMPLIED_PURPOSE_MIN_WORDS, suggest_description
 from strata.settings import Settings
 from strata.summary_store import Directive, ScopeSummary, SummaryStore
@@ -102,6 +103,7 @@ def _doctor_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scopes, edg
     (tmp_path / ".git").mkdir(exist_ok=True)
     args = _build_parser().parse_args(["register", str(tmp_path), "--harness", "claude-code"])
     assert cmd_register(args) == 0
+    run_migrations(str(tmp_path / ".strata" / "strata.db"))  # a used project has its database
     _fleet(tmp_path / ".strata" / "fleet.yaml", scopes, edges)
     monkeypatch.chdir(tmp_path)
 

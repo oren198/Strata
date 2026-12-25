@@ -145,7 +145,7 @@ def test_item1_doctor_after_register_passes_on_unopened_database(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    "trace", ["summaries/g_root.md", "sessions/s1.json", "backups/skills/x/1.md"]
+    "trace", ["summaries/g_root.md", "sessions/s1.json", "strata.db-wal", "strata.db.bak"]
 )
 def test_item1_a_used_project_whose_database_is_gone_still_fails(
     tmp_path: Path, trace: str
@@ -174,6 +174,33 @@ def test_item1_a_used_project_whose_database_is_gone_still_fails(
     assert "before you start an agent or `strata start`" in db_line
     assert "not created yet" not in db_line
     assert not db_file.exists(), "strata doctor must not create strata.db"
+
+
+def test_item1_what_a_new_user_does_before_the_first_session_is_not_use(tmp_path: Path) -> None:
+    """Editing the fleet and the config, registering again or for a second harness, and stray
+    files leave no sign of use: doctor still passes, and says nothing about lost memory."""
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / ".git").mkdir()
+    steps = [
+        ["register", "--yes", "--harness", "claude-code"],
+        ["register", "--yes", "--harness", "claude-code"],
+        ["register", "--yes", "--harness", "codex"],
+        ["fleet", "describe", "g_root", "--description", "What this project is about."],
+        ["config", "set", "memory.summary_max_words", "900"],
+    ]
+    for step in steps:
+        run = _run_cli(step, cwd=project, tmp_path=tmp_path)
+        assert run.returncode == 0, (step, run.stdout + run.stderr)
+    for stray in (".DS_Store", "notes.txt"):
+        (project / ".strata" / stray).write_text("x", encoding="utf-8")
+
+    doc = _run_cli(["doctor"], cwd=project, tmp_path=tmp_path)
+
+    out = doc.stdout + doc.stderr
+    (db_line,) = [line for line in out.splitlines() if "Database:" in line]
+    assert "memory may be lost" not in out, out
+    assert "✗ Database" not in out and "Database: no database" not in db_line, db_line
 
 
 # ---------------------------------------------------------------------------

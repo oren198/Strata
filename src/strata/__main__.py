@@ -2019,27 +2019,27 @@ def _check_strata_on_path(project_root: Path) -> Check:
     )
 
 
-#: What ``strata register`` itself writes next to the database: their presence is no use yet.
-_REGISTER_FILES = ("config.toml", "fleet.yaml", ".gitignore")
-
-
 def _traces_of_use(db_file: Path, summaries_dir: Path) -> list[str]:
-    """What shows a project with no database was used before: summary files, or files beside
-    the database other than the ones ``strata register`` writes. Empty for a fresh project."""
+    """Real signs that a project with no database was used before: scope summaries, session
+    records, or what is left of a database (its WAL files or a copy). Editing the config or the
+    fleet file, registering again, or a stray file is not a sign of use. Empty for a fresh
+    project."""
+    from strata.session_state import sessions_dir_for  # noqa: PLC0415
+
     found: list[str] = []
-    if summaries_dir.is_dir() and any(f.is_file() for f in summaries_dir.rglob("*")):
+    if summaries_dir.is_dir() and any(f.is_file() for f in summaries_dir.rglob("*.md")):
         found.append(f"summaries in {summaries_dir}")
-    home = db_file.parent
-    if home.is_dir():
-        others = sorted(
+    sessions = sessions_dir_for(summaries_dir)
+    if sessions.is_dir() and any(f.is_file() for f in sessions.iterdir()):
+        found.append(f"session records in {sessions}")
+    if db_file.parent.is_dir():
+        left = sorted(
             e.name
-            for e in home.iterdir()
-            if e.name not in _REGISTER_FILES
-            and not e.name.startswith("fleet.yaml.bak")
-            and e.resolve() != summaries_dir.resolve()
+            for e in db_file.parent.iterdir()
+            if e.is_file() and e.name.startswith(db_file.name) and e.name != db_file.name
         )
-        if others:
-            found.append(f"{', '.join(others)} in {home}")
+        if left:
+            found.append(f"{', '.join(left)} in {db_file.parent}")
     return found
 
 
