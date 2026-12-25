@@ -65,6 +65,23 @@ def test_a_retirement_reads_as_before(shop: Shop) -> None:
     assert _why(shop, "Count the till") == "RetiredThe new till counts itself."
 
 
+def test_months_bars_and_the_panel_say_the_same(shop: Shop) -> None:
+    out = shop.history(
+        """await chip("Counter"); await press("Show all 14");
+        const bars = box("Life of Counter").querySelectorAll(".ds-life-track svg")
+          .map((s) => s.getAttribute("aria-label")).join(" | ");
+        const months = box("Counter, month by month").textContent;
+        await row("blue apron");
+        return { bars, months, panel: panel() };"""
+    )
+    said = "Replaced by you, the operator"
+    for part in ("bars", "months", "panel"):
+        assert said in out[part], part
+    assert "Removed by you, the operatorDirective" not in out["months"]
+    assert "Wear the blue apron.Removed by you, the operator" not in out["months"]
+    assert "Replaced by a newer note" not in out["panel"]
+
+
 def test_the_settings_table_stacks_on_a_phone() -> None:
     """The fake DOM lays nothing out, so the rule is read; the width was measured in Chrome."""
     css = Path(UI, "atlas.css").read_text("utf-8")

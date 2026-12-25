@@ -151,7 +151,8 @@ ROWS = {
                                 "Declined by the scope's judge" "Nobody asked for gold."),
     # each `removed_by` of a directive
     "Hand out paper bags only.": ("Counter", "Removed", "Directive", GAP),
-    "Rye bread costs five.": ("Counter", "Removed", "Directive", "Replaced"),
+    "Rye bread costs five.": ("Counter", "Removed", "Directive",
+                            "Replaced by an agent of Counter" "c_rye3"),
     "Keep one queue.": ("Counter", "Removed", "Directive",
                         "Removed by you, the operator" "Two queues are faster."),
     "Close at three on Sundays.": ("Counter", "Removed", "Directive",
@@ -174,11 +175,13 @@ ROWS = {
                         "Dropped by the judge" "The line itself stayed, but no longer rests on "
                         "all of its notes."),
     # what left before 1.25
-    "Rye bread costs four.": ("Counter", "Removed", "Directive", "Replaced"),
+    "Rye bread costs four.": ("Counter", "Removed", "Directive",
+                            "Replaced by an agent of Counter" "c_rye2"),
     "Yeast keeps for a week.": ("Oven", "Removed", "Context line",
                                 "Shortened to fit the word budget"),
     "Write prices in chalk.": ("Counter", "Removed", "Directive", "Retired" "It rains."),
-    "Wrap cakes in foil.": ("Counter", "Removed", "Directive", "Replaced"),
+    "Wrap cakes in foil.": ("Counter", "Removed", "Directive",
+                            "Replaced by an agent of Counter" "c_wrap2"),
     "The spare key hangs by the sink.": ("Oven", "Removed", "Context", GAP),
 }  # fmt: skip
 
@@ -358,7 +361,7 @@ def test_the_whole_chain_from_any_id_of_it(shop: Shop, asked: str) -> None:
     assert "c_rye1" in sent[0] and "Rye bread costs four." in sent[0]
     assert sent[1].startswith("Replacement 1 sent") and sent[2].startswith("Replacement 2 sent")
     assert "Rye bread costs five." in sent[1] and "Rye bread costs six." in sent[2]
-    assert sum(s.startswith("Replaced by a newer note") for s in out["steps"]) == 2
+    assert sum(s.startswith("Replaced by an agent of Counter") for s in out["steps"]) == 2
     assert "3 texts in all" in out["text"] and out["text"].endswith("It is in memory now.")
 
 
@@ -447,7 +450,9 @@ def test_the_life_of_a_scope_month_by_month(shop: Shop) -> None:
             moments: month.querySelectorAll("li").map((li) => li.textContent) })) };"""
     )
     assert "It started on Mar 1, 2026, with its first note." in out["bars"]
-    assert "cakes · Wrap cakes in foil.: Replaced, Apr 1, 2026" in out["bars"]
+    assert (
+        "cakes · Wrap cakes in foil.: Replaced by an agent of Counter, Apr 1, 2026" in out["bars"]
+    )
     assert "cakes · Wrap cakes in paper.: Since Apr 1, 2026" in out["bars"]
     assert f"Hand out paper bags only.: {GAP}, Nov 3, 2026" in out["bars"]
     names = [re.match(r"\w+ 2026", month["name"])[0] for month in out["months"]]
