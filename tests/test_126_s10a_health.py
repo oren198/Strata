@@ -399,4 +399,5 @@ def test_thirty_days_of_a_large_store_answer_quickly(world: World) -> None:
 
     assert answer.status_code == 200
     print(f"GET /health took {took:.3f} s")
+    # 0.33 s measured alone; 1.18 s once under a loaded -n 8 run.
     assert took < 3.0
