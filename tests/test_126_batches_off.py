@@ -91,7 +91,7 @@ def _assert_each_alone(judge: _Judge, db_path: str, scope_id: str) -> None:
     assert judge.calls == [[note] for note in NOTES]
     with RecordStore(db_path) as rs:
         notes = {c.id: c.content for c in rs.list_contributions(scope_id=scope_id)}
-        verdicts = {j.contribution_id: j.reasoning for j in rs.list_judgments(scope_id=scope_id)}
+        verdicts = {j.contribution_id: j.notes for j in rs.list_judgments(scope_id=scope_id)}
     assert sorted(notes.values()) == NOTES
     assert set(verdicts) == set(notes)
     assert all(notes[i] in reasoning for i, reasoning in verdicts.items())
