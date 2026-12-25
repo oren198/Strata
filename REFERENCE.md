@@ -1626,7 +1626,7 @@ A read that delivers a `directive_retired`, `directive_superseded` or `directive
 
 ## Configuration
 
-<!-- description: Every setting and environment variable, the judge models that were measured, and their costs and limits. -->
+<!-- description: The project's config file: its settings and defaults, known limits, and how judging and memory size are monitored. -->
 
 ### Per-project: `.strata/config.toml`
 
@@ -1840,7 +1840,7 @@ report the verdict outcome. (Migration 0035 adds the `held_condenses` table.)
 
 ## The pending list (1.24.0)
 
-<!-- description: What waits for a scope to handle, and how an agent answers or dismisses each item. -->
+<!-- description: What waits for a scope to handle; also the judge models that were measured, with costs and limits, and every environment variable. -->
 
 A scope's perspective starts with ONE `pending` list, every session, until each item is handled.
 It is absent when nothing is pending, so a quiet scope's perspective is unchanged. Each item has
