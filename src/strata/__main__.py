@@ -1289,7 +1289,8 @@ def cmd_scope_starts(args: argparse.Namespace) -> int:
 
 
 def cmd_attention(args: argparse.Namespace) -> int:
-    """``strata attention [--scope S] [--json]``: what needs the operator."""
+    """``strata attention [--scope S] [--settled] [--json]``: what needs the operator, or what the
+    operator marked as handled."""
     import json
 
     from strata import attention, memory_settings  # noqa: PLC0415
@@ -1302,17 +1303,98 @@ def cmd_attention(args: argparse.Namespace) -> int:
         return 1
     with stores:
         try:
-            report = attention.attention_report(
-                stores.record_store,
-                stores.summary_store,
-                stores.fleet_config,
-                config_path=memory_settings.project_config_path(),
-                scope_id=args.scope,
-            )
+            if args.settled:
+                report = attention.settled_report(
+                    stores.record_store, stores.fleet_config, scope_id=args.scope
+                )
+            else:
+                report = attention.attention_report(
+                    stores.record_store,
+                    stores.summary_store,
+                    stores.fleet_config,
+                    config_path=memory_settings.project_config_path(),
+                    scope_id=args.scope,
+                )
         except attention.UnknownScope:
             print(f"There is no scope {args.scope!r} in the fleet.", file=sys.stderr)
             return 1
-    print(json.dumps(report, indent=2) if args.json else attention.format_attention(report))
+    as_text = attention.format_settled if args.settled else attention.format_attention
+    print(json.dumps(report, indent=2) if args.json else as_text(report))
+    return 0
+
+
+def cmd_operator_attention_settle(args: argparse.Namespace) -> int:
+    """``strata operator attention settle <id> --reason TEXT``: mark an entry as handled."""
+    from strata import attention, memory_settings  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            done = attention.settle(
+                args.id,
+                reason=args.reason,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                fleet=stores.fleet_config,
+                config_path=memory_settings.project_config_path(),
+            )
+        except (attention.NothingToSettle, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"Marked as handled ({done['id']}): {done['what']}")
+    return 0
+
+
+def cmd_operator_rejudge(args: argparse.Namespace) -> int:
+    """``strata operator rejudge <id>``: have a note without a verdict judged again, as the MCP
+    tool ``strata_rejudge`` does. A note that has its verdict keeps it, and no judge is called."""
+    from strata.app import JudgeUnavailable, rejudge_contribution  # noqa: PLC0415
+    from strata.settings import get_settings  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    settings = get_settings()
+    if not settings.effective_judge_key:
+        print(_no_key_text(settings, "a note can't be judged without one"), file=sys.stderr)
+        return 1
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        judged_before = stores.record_store.get_judgment(args.id) is not None
+        try:
+            outcome = rejudge_contribution(
+                args.id,
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                scope_manager=_review_scope_manager(),
+                summary_max_words=settings.summary_max_words,
+                window_verbatim_tail=settings.window_verbatim_tail,
+                recency_window_size=settings.recency_window_size,
+            )
+        except KeyError:
+            print(f"There is no note {args.id!r} on record.", file=sys.stderr)
+            return 1
+        except JudgeUnavailable as exc:
+            print(
+                f"The judge failed again ({exc.error_class}): {exc}. The note stays pending, so "
+                "run this again once the judge works.",
+                file=sys.stderr,
+            )
+            return 1
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"{args.id}{' already had its verdict' if judged_before else ''}: {outcome.decision}")
+    if outcome.reasoning:
+        print(f"  {outcome.reasoning}")
     return 0
 
 
@@ -6816,6 +6898,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "attention", help="List what needs you: faults, and decisions that wait for you."
     )
     p_attention.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_attention.add_argument(
+        "--settled", action="store_true", help="List what you marked as handled instead."
+    )
     p_attention.add_argument("--json", action="store_true", help="Print as JSON.")
     p_attention.set_defaults(func=cmd_attention)
 
@@ -7234,6 +7319,25 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_alerts_ack.add_argument("alert_id")
     p_op_alerts_ack.add_argument("--reason", required=True)
     p_op_alerts_ack.set_defaults(func=cmd_operator_alerts)
+
+    p_op_attention = operator_sub.add_parser(
+        "attention", help="Mark an entry of 'strata attention' as handled."
+    )
+    op_attention_sub = p_op_attention.add_subparsers(
+        dest="attention_command", metavar="<attention-command>", required=True
+    )
+    p_op_settle = op_attention_sub.add_parser(
+        "settle", help="Take an entry off the list, with a reason. Memory stays as it is."
+    )
+    p_op_settle.add_argument("id", help="The id in the command 'strata attention' prints.")
+    p_op_settle.add_argument("--reason", required=True)
+    p_op_settle.set_defaults(func=cmd_operator_attention_settle)
+
+    p_op_rejudge = operator_sub.add_parser(
+        "rejudge", help="Have a note judged again that has no verdict because the judge failed."
+    )
+    p_op_rejudge.add_argument("id", help="The note's id (c_...).")
+    p_op_rejudge.set_defaults(func=cmd_operator_rejudge)
 
     p_op_pending = operator_sub.add_parser(
         "pending",
