@@ -17,7 +17,7 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from strata import alerts, attention
+from strata import alerts, attention, review_pass
 from strata.__main__ import main
 from strata.app import create_app
 from strata.console_guard import protect_console
@@ -186,6 +186,18 @@ def _withdrawn_world(root: Path) -> Any:  # noqa: ANN401
     )
 
 
+def _lost(w: World) -> None:
+    """A rule the judge accepted that no summary holds, found by the review pass."""
+    _note(w, "c_lost_rule", "Tag every build.")
+    w.store.record_judgment(
+        contribution_id="c_lost_rule", decision="accept_as_directive", judged_by="judge",
+        notes="seeded",
+    )  # fmt: skip
+    review_pass.run(w.store, w.fleet, w.summaries, config_path=None)
+    for found in alerts.list_alerts(w.store):  # the pass raises its own, another kind
+        alerts.ack(w.store, found["id"], reason="seen")
+
+
 def _in_a_world(fill: Callable[[World], None]) -> Callable[[Path], World]:
     def make(root: Path) -> World:
         w = World(root)
@@ -205,6 +217,7 @@ KINDS: dict[str, tuple[Callable[[Path], Any], str]] = {
     "held": (_held_world, "Reject it"),
     "correction_withdrawal": (_withdrawn_world, "Keep it withdrawn"),
     "review_report": (_in_a_world(_question), "Dismiss it"),
+    "lost_rule": (_in_a_world(_lost), "Seen"),
     "operator_report": (
         _in_a_world(
             lambda w: (
