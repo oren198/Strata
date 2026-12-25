@@ -215,15 +215,33 @@ def test_several_candidates_are_sent_back_with_their_ids(tmp_path: Path) -> None
     assert _rules(w) == {"c_suite": SUITE, "c_tokens": TOKENS}
 
 
-@pytest.mark.parametrize("content", ["Make that 30 instead.", "The office has a new kettle."])
-def test_a_change_that_does_not_say_what_it_changes_is_sent_back(
-    tmp_path: Path, content: str
-) -> None:
-    # the second note carries no change at all: the engine cannot read intent, so a judge that
-    # answers "unspecified" wrongly still declines it (the live bar measures that)
+def test_a_declined_change_that_names_nothing_is_told_to_name_the_rule(tmp_path: Path) -> None:
     w = World(tmp_path)
-    outcome, _ = _propose(w, _answer("unspecified", (), replaces=[]), content=content)
+    answer = _answer("unspecified", (), replaces=[], decision="decline", directive_ops=[])
+    outcome, _ = _propose(w, answer, content="Make that 30 instead.")
     assert outcome.decision == "decline" and "without saying which" in outcome.reasoning
+    assert "It states a new value." in outcome.reasoning  # the judge's own reason stays
+
+
+def test_an_admit_answered_unspecified_is_judged_exactly_as_null(tmp_path: Path) -> None:
+    seen = []
+    for name, status in (("null", None), ("unspecified", "unspecified")):
+        (tmp_path / name).mkdir()
+        w = World(tmp_path / name)
+        answer = _answer(status, (), replaces=[])
+        outcome, _ = _propose(w, answer, content="The chalk is refilled on Thursdays.")
+        judgment = w.store.get_judgment(outcome.contribution_id)
+        strip = lambda text: text.replace(outcome.contribution_id, "ID")  # noqa: B023, E731
+        seen.append(
+            (
+                outcome.decision,
+                outcome.reasoning,
+                strip(judgment.notes),
+                sorted(strip(f"{k}={v}") for k, v in _rules(w).items()),
+                w.store.list_retirements(scope_id="g_org"),
+            )
+        )
+    assert seen[0] == seen[1] and seen[0][0] == "accept_as_directive"
 
 
 @pytest.mark.parametrize(
