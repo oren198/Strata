@@ -35,8 +35,16 @@ NEW_TYPES = {
 }
 
 
+def _skill(root: Path, name: str) -> None:
+    (root / ".claude" / "skills" / name).mkdir(parents=True)
+    (root / ".claude" / "skills" / name / "SKILL.md").write_text("---\n---\n", encoding="utf-8")
+
+
 @pytest.fixture
-def world(tmp_path: Path) -> Any:  # noqa: ANN401
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: ANN401
+    monkeypatch.chdir(tmp_path)
+    for name in ("dev", "ops"):
+        _skill(tmp_path, name)
     fleet, store = _world(tmp_path)
     yield fleet, store, tmp_path / "fleet.yaml"
     store.close()
@@ -163,3 +171,57 @@ def test_the_commands(world: Any, tmp_path: Path, capsys: pytest.CaptureFixture)
             "set_skills",
             "set_layer",
         ]
+
+
+LAYER = {"scope_id": "g_other", "stratum_id": "s3", "stratum_name": "Deep", "stratum_ordinal": 2}
+
+
+def _skills(permitted: list[str] | None, default: str | None) -> dict[str, Any]:
+    return {"scope_id": "g_a", "permitted_skills": permitted, "default_skill": default}
+
+
+@pytest.mark.parametrize(
+    ("change_type", "payload", "why"),
+    [
+        ("set_layer", LAYER, "ordinal"),
+        ("set_layer", {**LAYER, "stratum_id": "s2"}, "already exists"),
+        ("set_layer", {"scope_id": "g_a1", "stratum_id": "s2"}, "already in layer"),
+        ("set_layer", {"scope_id": "g_a1", "stratum_id": "s0"}, "edge"),
+        ("rename", {"scope_id": "g_none", "name": "N"}, "g_none"),
+        ("set_skills", _skills(["dev", "nope"], None), "nope"),
+        ("set_skills", _skills(None, "nope"), "nope"),
+        ("set_skills", _skills(["dev"], "ops"), "ops"),
+        ("set_skills", _skills([], None), "empty"),
+    ],
+)
+def test_a_refused_preview_says_what_the_apply_says(
+    world: Any, change_type: str, payload: dict, why: str
+) -> None:
+    fleet, store, path = world
+    change = parse_change(change_type, payload)
+    before = path.read_bytes()
+
+    preview = preview_as_operator(fleet, change)
+
+    with pytest.raises(Exception) as caught:  # noqa: PT011
+        apply_as_operator(fleet, store, change)
+    assert preview["refused"] == caught.value.message and why in preview["refused"]
+    assert path.read_bytes() == before
+
+
+def test_the_command_refuses_an_empty_skill_list(
+    world: Any, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    where = ["fleet", "--db", str(tmp_path / "strata.db"), "--fleet", str(world[2])]
+    before = world[2].read_bytes()
+
+    assert main([*where, "set-skills", "g_a", "--permitted", ""]) == 1
+    assert "empty" in capsys.readouterr().err and world[2].read_bytes() == before
+
+
+def test_a_name_another_scope_has_is_warned_about_not_refused(world: Any) -> None:
+    result = _apply(world, "rename", scope_id="g_a", name="b")
+
+    assert FleetConfig.load(world[2]).get_scope("g_a").name == "b"
+    (warning,) = result.notices
+    assert "g_b" in warning and "name" in warning

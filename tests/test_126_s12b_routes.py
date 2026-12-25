@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from strata.app import create_app
 from strata.console_guard import protect_console
+from strata.fingerprints import canonical
 from strata.fleet_config import FleetConfig
 from strata.settings import get_settings
 from tests.test_fleet_changes import _world
@@ -113,12 +114,16 @@ def test_the_route_needs_the_token(path: Path, url: str, body: dict[str, Any]) -
 
 def test_reload_shows_the_fleet_or_why_the_file_does_not_load(path: Path, http: TestClient) -> None:
     loaded = http.post("/fleet/reload", json={}).json()
-    assert loaded == {"scopes": 5, "edges": 4, "warning": None}
+    ids = ["g_a", "g_a1", "g_b", "g_other", "g_root"]
+    assert loaded == {"scopes": 5, "edges": 4, "scope_ids": ids, "warning": None}
 
     path.write_text("strata: [", encoding="utf-8")
     broken = http.post("/fleet/reload", json={}).json()
 
-    assert broken["scopes"] == 5 and broken["warning"]
+    assert broken["scopes"] == 5 and broken["scope_ids"] == ids
+    # the same words as the fleet-fault entry of `strata attention` (#320)
+    (fault,) = [i for i in http.get("/attention").json()["items"] if i["kind"] == "fleet_file"]
+    assert canonical(broken["warning"]) == fault["what"]
 
 
 @pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
@@ -139,6 +144,11 @@ def test_the_held_read_takes_no_other_method_and_writes_nothing(
     get_settings.cache_clear()
 
 
+def _status(item_id: str) -> int:
+    with TestClient(protect_console(create_app()), base_url=URL) as http:
+        return http.get(f"/held/{item_id}").status_code
+
+
 def test_a_held_condensation_can_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = CondenseWorld(tmp_path / "w")
     w.seed()
@@ -151,5 +161,6 @@ def test_a_held_condensation_can_be_read(tmp_path: Path, monkeypatch: pytest.Mon
     assert shown["id"] == row.id and shown["proposed_context"] == row.new_context
     assert shown["current_context"] == w.context() and shown["reason"] == row.reason
     assert missing.status_code == 404
+    assert _status(row.contribution_ids[0]) == 404  # a note, not a held condensation
     w.close()
     get_settings.cache_clear()
