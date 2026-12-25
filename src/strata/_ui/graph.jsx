@@ -588,7 +588,7 @@
       return (
         <DS.EmptyState
           title="No scopes yet"
-          text="Add scopes to fleet.yaml, by hand or with Edit fleet under Earlier pages. They appear here within a few seconds."
+          text="Add scopes to fleet.yaml, by hand or with Edit fleet on the Fleet page. They appear here within a few seconds."
         />
       );
     }
