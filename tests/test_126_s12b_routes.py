@@ -165,3 +165,37 @@ def test_a_held_condensation_can_be_read(tmp_path: Path, monkeypatch: pytest.Mon
     assert _status(row.contribution_ids[0]) == 404  # a note, not a held condensation
     w.close()
     get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(
+    ("change_type", "payload", "scope_id", "field", "value"),
+    [
+        ("reparent", {"scope_id": "g_a1", "new_parent_id": "g_b"}, "g_a1", "parent", "g_b"),
+        ("set_layer", {"scope_id": "g_other", "stratum_id": "s3", "stratum_name": "Deep",
+                       "stratum_ordinal": 3}, "g_other", "stratum_id", "s3"),
+    ],
+)  # fmt: skip
+def test_a_move_and_a_change_of_layer_succeed_through_the_route(
+    path: Path, http: TestClient, change_type: str, payload: dict, scope_id: str,
+    field: str, value: str,
+) -> None:  # fmt: skip
+    body = {"change_type": change_type, "payload": payload}
+
+    assert http.post("/fleet/dry-run", json=body).json()["refused"] is None
+    answer = http.post("/fleet/apply", json=body)
+
+    assert answer.status_code == 200, answer.text
+    fleet = FleetConfig.load(path)
+    parent = fleet.inter_stratum_parent(scope_id)
+    held = parent.id if field == "parent" else fleet.get_scope(scope_id).stratum_id
+    assert held == value
+
+
+def test_a_move_to_the_wrong_layer_is_refused_in_plain_words(path: Path, http: TestClient) -> None:
+    body = {"change_type": "reparent", "payload": {"scope_id": "g_a1", "new_parent_id": "g_root"}}
+
+    refused = http.post("/fleet/dry-run", json=body).json()["refused"]
+
+    assert refused == (
+        "A1 can only sit below a scope in the layer directly above its own; Root is not there."
+    )

@@ -44,7 +44,7 @@ def _apply(fleet: Any, store: Any, change_type: str, **payload: Any) -> str:  # 
         ("set_setting", {"scope_id": "g_a", "key": "summary_max_words", "value": None},
          "A: word budget back to the fleet's"),
         ("set_automation", {"level": "supervised"},
-         "operator changed who decides directive changes"),
+         "Operator changed who decides directive changes"),
     ],
 )  # fmt: skip
 def test_each_change_has_its_sentence(
@@ -78,7 +78,7 @@ def test_an_older_act_says_its_details_were_not_recorded(tmp_path: Path) -> None
 
     (view,) = fc.structure_act_views(store, fleet)
 
-    assert view["summary"] == "describe by operator, details not recorded"
+    assert view["summary"] == "Describe by operator, details not recorded"
     store.close()
 
 
@@ -111,3 +111,13 @@ def test_a_reparent_emits_exactly_as_before(
     monkeypatch.setattr(fc, "_details", lambda *_: {})
 
     assert with_details == emitted(tmp_path / "before") and with_details
+
+
+def test_each_event_is_said_in_words(tmp_path: Path) -> None:
+    fleet, store = _world(tmp_path)
+
+    _apply(fleet, store, "remove_edge", **{"from": "g_a", "to": "g_b"})
+
+    (view,) = fc.structure_act_views(store, fleet)
+    assert [e["summary"] for e in view["events"]] == ["A was told it no longer reads a source"]
+    store.close()

@@ -36,10 +36,15 @@ WORLD = {
 
 OPEN = """
 const posted = [];
+const read = { acts: 0, skills: 0, fleet: 0 };
+const file = { etag: "e1", yaml: "scopes: []" };
 let reloaded = 0;
 const answer = async (path, options) => {
-  if (path === "/scopes") return { status: 200, body: { ...world, fleet_file_warning: null } };
+  if (path === "/scopes") {
+    return { status: 200, body: { ...world, automation: "manual", fleet_file_warning: null } };
+  }
   if (path === "/skills") {
+    read.skills += 1;
     return { status: 200, body: { any_skill: [], skills: [
       { name: "dev", description: "", on_disk: true, scopes: ["yard"], default_in: ["yard"] },
       { name: "ops", description: "", on_disk: true, scopes: [], default_in: [] }] } };
@@ -51,6 +56,7 @@ const answer = async (path, options) => {
   }
   if (path === "/fleet/apply") {
     posted.push(["apply", JSON.parse(options.body)]);
+    file.etag = "e2";
     return { status: 200, body: { status: "applied", notices: [] } };
   }
   if (path === "/fleet/reload") {
@@ -58,10 +64,17 @@ const answer = async (path, options) => {
     return { status: 200, body: { scopes: 4, edges: 2, warning: world.warning || null,
       scope_ids: ["dock", "hq", "new_one", "yard"] } };
   }
-  if (path === "/fleet") {
-    return { status: 200, body: { yaml: "scopes: []", etag: "e", path: "/p/fleet.yaml" } };
+  if (path === "/fleet" && options && options.method === "PUT") {
+    return { status: 422, body: { detail: { detail: "Edge to an unknown scope." } } };
   }
-  if (path === "/fleet/acts") return { status: 200, body: { acts: [] } };
+  if (path === "/fleet") {
+    read.fleet += 1;
+    return { status: 200, body: { ...file, path: "/p/fleet.yaml" } };
+  }
+  if (path === "/fleet/acts") {
+    read.acts += 1;
+    return { status: 200, body: { acts: [] } };
+  }
   if (path === "/attention") {
     return { status: 200, body: { count: 0, items: [], judge_worded: [] } };
   }
@@ -74,7 +87,17 @@ await page.click(link());
 await page.until(() => page.all("[data-scope]").length > 0, "the scopes");
 const open = async (scope, form) => {
   const where = scope ? `[data-scope="${scope}"] ` : "";
+  if (scope) await page.click(page.one(`${where}button[data-menu]`));
   await page.click(page.one(`${where}button[data-form="${form}"]`));
+};
+const box = () => page.one(".fleet-edit-textarea");
+const rename = async () => {
+  await open("dock", "rename");
+  await type("name", "Quay");
+  await submit();
+  await page.until(() => posted.length === 1, "the check");
+  await submit();
+  await page.until(() => page.all("dialog").length === 0, "the dialog closing");
 };
 const type = async (field, value) => page.set(page.one(`dialog [data-field="${field}"] input`), value);
 const pick = async (field, label) => page.click(
@@ -211,3 +234,105 @@ def test_no_two_page_files_declare_the_same_name() -> None:
             declared.setdefault(name, []).append(path.name)
 
     assert {name: files for name, files in declared.items() if len(files) > 1} == {}
+
+
+def test_one_row_per_scope_with_one_menu_and_a_name_filter() -> None:
+    out = _run(
+        """
+        const rows = () => page.all("[data-scope]").map((r) => r.getAttribute("data-scope"));
+        const shut = page.all("button[data-form]").length;
+        await page.click(page.one('[data-scope="dock"] button[data-menu]'));
+        const offered = page.all('[data-scope="dock"] button[data-form]').length;
+        const row = page.text('[data-scope="dock"]');
+        await page.set(page.one('input[type="search"][data-find]'), "ya");
+        return { shut, offered, row, found: rows() };
+        """
+    )
+
+    assert (out["shut"], out["offered"]) == (2, 9)  # only "Add a scope" and "Who decides"
+    assert "Teams" in out["row"] and "below Head office" in out["row"]
+    assert out["found"] == ["yard"]
+
+
+def test_an_applied_change_reads_the_lists_and_the_file_again() -> None:
+    out = _run(
+        """
+        await page.until(() => read.acts && read.fleet && read.skills, "the first reads");
+        const before = { ...read };
+        await rename();
+        await page.until(() => read.acts > before.acts && read.fleet > before.fleet, "again");
+        return { before, after: { ...read } };
+        """
+    )
+
+    assert all(out["after"][key] > out["before"][key] for key in ("acts", "skills", "fleet"))
+
+
+def test_an_applied_change_keeps_an_unsaved_edit_and_says_the_file_changed() -> None:
+    out = _run(
+        """
+        await page.until(() => page.all(".fleet-edit-textarea").length === 1, "the box");
+        await page.set(box(), "scopes: [mine]");
+        await rename();
+        await page.until(() => page.root.textContent.includes("changed underneath"), "a word");
+        return box().value;
+        """
+    )
+
+    assert out == "scopes: [mine]"
+
+
+def test_a_refused_save_is_said_beside_the_button_and_clears_applied() -> None:
+    out = _run(
+        """
+        await rename();
+        await page.until(() => page.all(".fleet-edit-textarea").length === 1, "the box");
+        const applied = page.root.textContent.includes("Applied.");
+        await page.set(box(), "scopes: [broken]");
+        await page.click(page.button("Save"));
+        await page.until(() => page.all("[data-save]").length === 1
+          && page.text("[data-save]").includes("unknown scope"), "the refusal");
+        return { applied, still: page.root.textContent.includes("Applied.") };
+        """
+    )
+
+    assert out == {"applied": True, "still": False}
+
+
+def test_who_decides_shows_the_level_in_force_and_what_each_does() -> None:
+    out = _run(
+        """
+        await open(null, "automation");
+        const on = page.all('dialog button[aria-pressed="true"]').map((b) => b.textContent);
+        return { on, text: page.text("dialog") };
+        """
+    )
+
+    assert out["on"] == ["manual"]
+    for sentence in (
+        "Nothing is held.",
+        "A retire or a supersede is held for you; an addition still applies.",
+        "Every directive change is held for you.",
+    ):
+        assert sentence in out["text"]
+
+
+def test_move_offers_only_the_layer_above_and_says_where_the_scope_is() -> None:
+    out = _run(
+        """
+        const offered = () => page.all('dialog [data-field="new_parent_id"] button')
+          .map((b) => b.textContent);
+        await open("yard", "move");
+        const yard = offered();
+        await page.click(page.button("Cancel"));
+        await open("dock", "move");
+        const dock = page.text("dialog");
+        await page.click(page.button("Cancel"));
+        await open("hq", "move");
+        return { yard, dock, hq: page.text("dialog") };
+        """
+    )
+
+    assert out["yard"] == ["Head office"]
+    assert "Now below Head office" in out["dock"]
+    assert "top layer" in out["hq"]
