@@ -2001,7 +2001,12 @@ src/strata/              # Python backend package
     reference.html       # Every ds.jsx component in every state; served at /ui/reference.html
     graph.jsx            # The main screen: scope graph, list view and side panel
     graph-layout.js      # Where the graph puts each scope and how it cuts long names
-    scope-detail.jsx     # Scope drill-in: backend summary + scope info
+    scope-panel.jsx      # A scope's panel beside the graph: its tabs, About, and the search results
+    scope-parts.jsx      # What the panel's tabs share: reads, long lists, rows
+    scope-holds.jsx      # The Holds tab, and a directive's details with Replace and Retire
+    scope-reads.jsx      # The Agents see and Publishes tabs
+    scope-record.jsx     # The Record tab
+    scope-detail.jsx     # The scope page of 1.25; 1.26 no longer links to it
     settings.jsx         # Settings screen (display prefs + fleet read-only view)
     store.js             # API client (fetch /scopes, /scopes/{id}/summary)
     atlas.css            # Atlas design system tokens + component classes

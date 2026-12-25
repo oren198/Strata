@@ -449,7 +449,7 @@ def test_publishes_shows_the_items_their_readers_and_the_earlier_acts(answers: A
     assert out["acts"][0].startswith("Published Send cold goods to gate 3.")
     assert "What the judge said: It rests on a standing directive." in out["acts"][0]
     assert "Gate 2 takes cold goods." in out["acts"][1] and "withdraws act_1" in out["acts"][1]
-    assert "pub_speed" in out["unsure"] and "unresolved unreadable" in out["unsure"]
+    assert "pub_speed" in out["unsure"] and "gave no answer that could be read" in out["unsure"]
 
 
 @pytest.mark.parametrize(

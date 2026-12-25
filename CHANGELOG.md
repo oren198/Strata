@@ -59,6 +59,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - `strata perspective <scope> --sizes`: how many words, bytes and estimated tokens an agent reads,
   part by part, with the operator's share. `GET /scopes/{id}/perspective` and the metadata of
   `strata_read_perspective` carry the same numbers; the text an agent reads is unchanged (#136).
+- A click on a scope in the Console opens everything about it beside the graph, in five tabs: what it
+  holds, exactly what its agents see, what it publishes, its record, and its details. A directive's
+  details show the text as sent beside the text as stored, and light the scopes it binds on the
+  graph. The older Record, View as and Publications pages leave the menu (#304, #288, #210).
+- A search box in the Console's top bar looks through every scope at once (#288).
 
 ### Fixed
 - `GET /scopes` failed in the Console that `strata start` serves, since scopes got their own word

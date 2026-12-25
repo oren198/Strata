@@ -304,6 +304,11 @@
   }
 
   // How a correction found the item it withdrew (CorrectionWithdrawalRow.method).
+  const NOT_SAID = {
+    unresolved_overflow: "more items than the judge reads at once, so it did not get to this one",
+    unresolved_unreadable: "the judge gave no answer that could be read",
+  };
+
   const FOUND_BY = {
     verbatim: "it says the same, word for word",
     "judge carries": "the judge found the same claim in it",
@@ -367,7 +372,7 @@
             {unresolved.length > 0 && (
               <DS.Section title="Published, and the judge could not say whether a correction touches it" count={unresolved.length}>
                 <Long items={unresolved}>
-                  {(row) => <li key={row.id}><code>{row.item_id}</code> <span className="ds-muted">{String(row.outcome).replace(/_/g, " ")}</span></li>}
+                  {(row) => <li key={row.id}><code>{row.item_id}</code> <span className="ds-muted">{NOT_SAID[row.outcome] || row.outcome}</span></li>}
                 </Long>
               </DS.Section>
             )}
