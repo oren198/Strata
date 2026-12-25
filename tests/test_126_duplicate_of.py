@@ -286,6 +286,60 @@ def test_the_ids_offered_are_this_scopes_recent_notes_and_never_the_judged_one(
     assert judge.offered() == [second, third, None]
 
 
+def test_a_full_window_is_not_back_filled_when_judged_again(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    scope = w.fleet.get_scope("g_web")
+
+    def append(text: str) -> str:
+        return w.store.append_contribution(
+            scope_id="g_web",
+            content=text,
+            proposed_classification="context",
+            subject=None,
+            supersedes=None,
+            contributor=ContributorRef(
+                scope_id="g_web", skill=None, session_id="s", ts="2026-12-22T00:00:00Z"
+            ),
+        ).id
+
+    def judge_it(ident: str, judge: Judge) -> None:
+        answer = judge.manager._client.messages.create.side_effect  # noqa: SLF001
+
+        def create(**kwargs):  # noqa: ANN003, ANN202
+            if kwargs["tools"][0]["name"] != "submit_judgment":
+                return _fake_response({"rules": []})  # the inherited-rule question
+            return answer(**kwargs)
+
+        judge.manager._client.messages.create.side_effect = create  # noqa: SLF001
+        _judge_and_record(
+            contribution=w.store.get_contribution(ident),
+            scope=scope,
+            stratum=next(s for s in w.fleet.strata if s.id == scope.stratum_id),
+            fleet=w.fleet,
+            record_store=w.store,
+            summary_store=w.summaries,
+            scope_manager=judge.manager,
+            summary_max_words=500,
+            recency_window_size=3,
+        )
+
+    ids = [append("The oldest note."), append("The second note."), append("The third note.")]
+    judge_it(ids[2], Judge(ADMIT))
+    judged = append("The note being judged.")
+    ids.append(judged)
+    judge = Judge(_dup(ids[1]), _dup(None))
+    judge_it(judged, judge)
+
+    def listed(call: int) -> list[str]:
+        text = str(judge.requests[call]["messages"])
+        return [i for i in ids if f"[{i}] at=" in text]
+
+    # the first list is the window of three; the second is that list without the row that is
+    # not in memory, and the oldest note does not take its place
+    assert listed(0) == [ids[1], ids[2], judged]
+    assert listed(1) == [ids[2], judged]
+
+
 def test_stats_show_repeated_claims_on_their_own_line_only_when_there_are_any() -> None:
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE contributions (id TEXT, scope_id TEXT)")

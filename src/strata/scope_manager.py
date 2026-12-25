@@ -602,6 +602,17 @@ def _row_admitted(row: RecentContribution) -> bool:
     )
 
 
+def _rows_to_judge_again(
+    rows: Sequence[RecentContribution], contribution_id: str
+) -> list[RecentContribution]:
+    """The recent list of a judgment made again over a duplicate claim (#279): the rows in
+    memory and the note itself.
+
+    A stated limit: a full recency window is not back-filled, so the list is then shorter than the
+    one the note would have got had the left-out notes never been sent."""
+    return [r for r in rows if r.contribution.id == contribution_id or _row_admitted(r)]
+
+
 def _claimed_duplicate(block: object, contribution_id: str | None = None) -> str | None:
     """The `duplicate_of` a verdict in *block* carries, or ``None``. *contribution_id* picks the
     verdict of a batch answer."""
@@ -12899,11 +12910,7 @@ class ScopeManager:
             elif claim in _dup_ids and _duplicate is None:
                 # judged again from the start, as if no note outside memory had been sent: no
                 # added sentence, only the rows in memory and the note itself
-                kept = [
-                    r
-                    for r in recent_contributions
-                    if r.contribution.id == new_contribution.id or _row_admitted(r)
-                ]
+                kept = _rows_to_judge_again(recent_contributions, new_contribution.id)
                 again = {"recent_contributions": kept, "_duplicate": ("", _metrics_before)}
                 with judge_usage.duplicate_rejudge():
                     return self.judge(**{**_call_kwargs, **again})
