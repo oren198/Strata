@@ -6678,6 +6678,17 @@ def cmd_fleet(args: argparse.Namespace) -> int:
     """``strata fleet`` — apply or review fleet structure changes as the operator."""
     from strata.fleet_changes import cli_fleet
 
+    # #210: ask a person for a new scope's purpose. --description, even blank, is the answer.
+    if args.fleet_command == "add-scope" and args.description is None and _interactive_terminal():
+        try:
+            answer = input(
+                "What is this scope's memory for? One line (Enter to skip). Without a "
+                "description, the judge can't decline off-purpose notes.\n> "
+            )
+        except (EOFError, OSError):
+            answer = ""
+        args.description = answer.strip() or None
+
     return cli_fleet(args)
 
 
