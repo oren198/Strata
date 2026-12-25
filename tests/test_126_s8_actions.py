@@ -28,6 +28,9 @@ from tests.v121_126_support import World, directive_answer
 from tests.v124_2c_support import CondenseWorld, resp, text, verdict
 
 
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
+
 def _env(monkeypatch: pytest.MonkeyPatch, root: Path, fleet: Path, db: str, summaries: str) -> None:
     monkeypatch.chdir(root)
     monkeypatch.setenv("STRATA_FLEET_CONFIG", str(fleet))
@@ -205,7 +208,7 @@ class _Judge:
     """A client whose answers come from a script."""
 
     def __init__(self, create: Any) -> None:  # noqa: ANN401
-        self.messages = self
+        self.messages, self.api_key = self, "not-a-key"
         self.create = create
 
 
