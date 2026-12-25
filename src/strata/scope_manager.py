@@ -564,7 +564,7 @@ def _raw_context_lineage(raw: object) -> list | None:
 
 
 #: The line the recency paragraph gains on a call that offers ``duplicate_of`` (#279).
-_DUPLICATE_RULE = " In short: a duplicate must repeat a row whose decision admitted it."
+_DUPLICATE_RULE = " A duplicate must repeat a row whose decision admitted it."
 _RECENCY_ANCHOR = "except that it was declined."
 
 
