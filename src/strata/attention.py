@@ -22,6 +22,7 @@ from strata import alerts, forgetting, memory_settings, notices, publication, re
 from strata.fingerprints import ItemTexts, by_operator, canonical, fingerprint
 from strata.fleet_changes import Actor, list_approvable
 from strata.integrity import missing_directives
+from strata.operator import read_operator_layer
 from strata.record_store import is_engine_note, judge_queue
 from strata.review_pass import dismissed_fingerprints, report_fingerprint
 from strata.summary_scope_check import FLAG_KIND
@@ -248,9 +249,19 @@ def _fleet_file_item(fault: FleetFileFault, why: str) -> dict[str, Any]:
     )  # fmt: skip
 
 
+def _active_texts(r: _Reader, scope_id: str) -> set[str]:
+    """The texts that bind at *scope_id* now: its directives and the operator's there."""
+    summary = r.summaries.read(scope_id)
+    own = summary.directives if summary is not None else []
+    mine = read_operator_layer(scope_id, summaries_dir=r.summaries.summaries_dir)
+    return {canonical(d.content) for d in (*own, *mine)}
+
+
 def _directive_missing(r: _Reader) -> Iterator[dict[str, Any]]:
     for gone in missing_directives(fleet=r.fleet, record_store=r.store, summary_store=r.summaries):
         note = r.store.get_contribution(gone.directive_id)
+        if canonical(note.content) in _active_texts(r, gone.scope_id):  # it is back, however
+            continue
         drops = r.store.list_directive_drops(scope_id=gone.scope_id, directive_id=gone.directive_id)
         yield _item(
             "directive_missing",

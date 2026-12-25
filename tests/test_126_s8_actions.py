@@ -115,7 +115,7 @@ def test_a_candidate_whose_directive_is_gone_is_not_listed(world: World) -> None
 
     report = attention.attention_report(world.store, world.summaries, world.fleet, config_path=None)
 
-    assert report["items"] == []
+    assert report["settled"] == []
 
 
 @pytest.mark.parametrize("kind", ["review_report", "operator_report"])
@@ -194,7 +194,7 @@ def test_publish_back(world: World, http: TestClient) -> None:
     _do(http, "directive_missing", "publish_back")
 
     assert [a["action"] for a in world.store.list_attention_acts("c_gone")] == ["publish_back"]
-    assert http.get("/attention", params={"settled": True}).json()["items"] == []
+    assert http.get("/attention", params={"settled": True}).json()["settled"] == []
 
 
 def test_publishing_the_lost_text_by_hand_clears_the_entry(world: World) -> None:
