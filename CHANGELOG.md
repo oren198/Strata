@@ -10,6 +10,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ### Added
 - `strata fleet add-scope`, run in a terminal without `--description`, asks what the new scope's
   memory is for; blank is allowed, and a script is never asked (#210).
+- `strata config get`, `set` and `unset`, and a Console Settings page that shows every setting with
+  where it comes from and its default, and saves to `.strata/config.toml`. API keys are never
+  written, and settings that could redirect them or run a command stay read-only (#298).
 - One scope can have its own word budget: `settings: {summary_max_words: ...}` under the scope in
   `fleet.yaml`, or `strata fleet set <scope> summary_max_words <words>` as the operator. Above 5000
   words it is saved with a warning; a value that is not accepted is ignored with a warning and a
