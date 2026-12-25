@@ -444,6 +444,8 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
     (the original 8 from ADR 0002, plus ADR 0004's and ADR 0008's) and
     reports success or the first error encountered.
     """
+    import yaml  # noqa: PLC0415
+
     from strata.bootstrap import load_fleet_config
     from strata.fleet_config import FleetConfigError
 
@@ -461,8 +463,9 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
 
     try:
         config = load_fleet_config(config_path)
-    except FleetConfigError as exc:
-        print(f"Fleet config invalid [{exc.kind}]: {exc.message}", file=sys.stderr)
+    except (FleetConfigError, yaml.YAMLError) as exc:
+        kind = getattr(exc, "kind", "yaml")
+        print(f"Fleet config invalid [{kind}]: {exc}", file=sys.stderr)
         return 1
 
     print(f"Fleet config valid: {config_path}")
@@ -1300,11 +1303,19 @@ def cmd_attention(args: argparse.Namespace) -> int:
     import json
 
     from strata import attention, memory_settings  # noqa: PLC0415
-    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+    from strata.stores import (  # noqa: PLC0415
+        EmbeddedStoreError,
+        FleetFileInvalid,
+        open_embedded_stores,
+    )
 
     try:
         stores = open_embedded_stores()
     except EmbeddedStoreError as exc:
+        if isinstance(exc, FleetFileInvalid) and not args.settled and args.scope is None:
+            report = attention.fleet_file_report(exc.fault)
+            print(json.dumps(report, indent=2) if args.json else attention.format_attention(report))
+            return 0
         print(exc.message, file=sys.stderr)
         return 1
     with stores:

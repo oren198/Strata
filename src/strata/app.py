@@ -5515,12 +5515,14 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 return attention.settled_report(
                     record_store, request.app.state.fleet_reloader.get(), scope_id=scope
                 )
+            fleet, fault = request.app.state.fleet_reloader.get_with_fault()
             return attention.attention_report(
                 record_store,
                 summary_store,
-                request.app.state.fleet_reloader.get(),
+                fleet,
                 config_path=_memory_settings.project_config_path(),
                 scope_id=scope,
+                fleet_fault=fault,
             )
         except attention.UnknownScope as exc:
             raise HTTPException(status_code=404, detail="Scope not found") from exc
@@ -5534,14 +5536,16 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         summary_store: SummaryStore = Depends(get_summary_store),
     ) -> dict:
         """Mark an entry as handled, as ``strata operator attention settle`` does."""
+        fleet, fault = request.app.state.fleet_reloader.get_with_fault()
         try:
             return attention.settle(
                 item_id,
                 reason=body.reason,
                 record_store=record_store,
                 summary_store=summary_store,
-                fleet=request.app.state.fleet_reloader.get(),
+                fleet=fleet,
                 config_path=_memory_settings.project_config_path(),
+                fleet_fault=fault,
             )
         except attention.NothingToSettle as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

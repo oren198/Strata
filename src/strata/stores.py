@@ -18,7 +18,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from strata.fleet_config import FleetConfig, FleetConfigError
+from strata.fleet_reload import FleetFileFault, edited_at
 from strata.locks import configure_lock_dir
 from strata.migrator import run_migrations
 from strata.project_config import resolve_storage_paths
@@ -35,6 +38,14 @@ class EmbeddedStoreError(Exception):
     def __init__(self, message: str) -> None:
         super().__init__(message)
         self.message = message
+
+
+class FleetFileInvalid(EmbeddedStoreError):
+    """The fleet file is there and does not load."""
+
+    def __init__(self, fault: FleetFileFault) -> None:
+        super().__init__(fault.text)
+        self.fault = fault
 
 
 @dataclass
@@ -84,8 +95,9 @@ def open_embedded_stores() -> EmbeddedStores:
         )
     try:
         fleet_config = FleetConfig.load(fleet_path)
-    except FleetConfigError as exc:
-        raise EmbeddedStoreError(f"Fleet config invalid [{exc.kind}]: {exc.message}") from exc
+    except (FleetConfigError, yaml.YAMLError) as exc:
+        text = f"Fleet config invalid [{getattr(exc, 'kind', 'yaml')}]: {exc}"
+        raise FleetFileInvalid(FleetFileFault(text, fleet_path, edited_at(fleet_path))) from exc
 
     run_migrations(paths.db_path)
     configure_lock_dir(Path(paths.db_path).parent / ".locks")

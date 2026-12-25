@@ -5,9 +5,10 @@ judged again."""
 from __future__ import annotations
 
 import json
+import os
 import shlex
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -209,7 +210,10 @@ KINDS: dict[str, tuple[Callable[[Path], Any], str]] = {
 
 
 def test_the_table_above_has_every_kind() -> None:
-    assert [f"_{kind}" for kind in KINDS] == [find.__name__ for find in attention._KINDS]
+    """All but ``fleet_file``, which is about the fleet itself and has its own tests below."""
+    assert ["_fleet_file", *(f"_{kind}" for kind in KINDS)] == [
+        find.__name__ for find in attention._KINDS
+    ]
     assert set(KINDS) > attention.SETTLED_BY_HAND
 
 
@@ -339,6 +343,100 @@ def test_an_unknown_id_and_an_empty_reason_are_refused(
     _settle(world, "c_gone")
     with pytest.raises(attention.NothingToSettle):  # it is no longer on the list
         _settle(world, "c_gone")
+
+
+async def test_a_settled_notice_still_reaches_the_next_session(tmp_path: Path) -> None:
+    """Settling takes the entry off the list. The session that reads next is told all the same."""
+    from tests.test_v124_s4_acks import _mod, _read, _retire, _rows
+
+    mod = _mod(tmp_path)
+    await _retire(mod)
+    where: dict[str, Any] = {
+        "record_store": mod._record_store,
+        "summary_store": mod._summary_store,
+        "fleet": FleetConfig.load(tmp_path / "fleet.yaml"),
+        "config_path": None,
+        "now": datetime.now(tz=UTC) + timedelta(hours=25),
+    }
+
+    def unread() -> dict[str, str]:
+        items = attention.attention_items(**where)
+        return {i["scope_id"]: i["ids"][0] for i in items if i["kind"] == "undelivered_notice"}
+
+    assert "g_backend" in unread()
+    for event_id in unread().values():
+        attention.settle(event_id, reason="I told them.", **where)
+    assert unread() == {} and _rows(mod) == []
+
+    perspective = await _read(mod, "s_b1")
+    assert "directive_retired" in [change["kind"] for change in perspective["input_changes"]]
+    assert [row["session_id"] for row in _rows(mod)] == ["s_b1"]
+
+
+# -- a fleet file that does not load --------------------------------------------------------------
+
+BROKEN = {
+    "a stratum that isn't there": "strata: []\nscopes:\n  - {id: g_x, name: X, stratum_id: NOPE}\n",
+    "not YAML": "strata: [\nscopes: oops: no\n",
+}
+
+
+@pytest.mark.parametrize("text", BROKEN.values(), ids=list(BROKEN))
+def test_a_fleet_file_that_does_not_load_is_listed_until_it_does(
+    world: World, root: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    path = root / "fleet.yaml"
+    good = path.read_text(encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
+
+    capsys.readouterr()
+    assert main(["attention", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    (item,) = report["items"]
+    assert (item["kind"], item["group"], item["scope_id"]) == ("fleet_file", "fault", None)
+    assert report["count"] == 1 and "\n" not in item["what"]
+    assert "anything else that needs you isn't listed here" in item["why"]
+    (action,) = item["actions"]
+    assert str(path) in action["label"]
+
+    check = shlex.split(action["cli"])[1:]
+    assert main(check) == 1
+    assert " ".join(capsys.readouterr().err.split()) == item["what"]
+    for argv in (["attention", "--settled"], ["attention", "--scope", "g_web"]):
+        assert main(argv) == 1  # both need the fleet
+
+    path.write_text(good, encoding="utf-8")
+    assert main(check) == 0
+    capsys.readouterr()
+    assert main(["attention"]) == 0
+    assert capsys.readouterr().out == "Nothing needs you.\n"
+
+
+def test_a_running_server_lists_the_fleet_file_beside_the_rest(world: World, root: Path) -> None:
+    _missing(world)
+    path = root / "fleet.yaml"
+    good, stat = path.read_text(encoding="utf-8"), path.stat()
+    with TestClient(create_app(settings=get_settings())) as http:
+
+        def kinds(**params: str) -> list[str]:
+            return [i["kind"] for i in http.get("/attention", params=params).json()["items"]]
+
+        assert kinds() == ["directive_missing"]
+        path.write_text(next(iter(BROKEN.values())), encoding="utf-8")
+        assert sorted(kinds()) == ["directive_missing", "fleet_file"]
+        assert kinds(scope="g_web") == ["directive_missing"]  # it is about the whole fleet
+        item = next(i for i in http.get("/attention").json()["items"] if i["kind"] == "fleet_file")
+        assert item["what"] == http.get("/scopes").json()["fleet_file_warning"]
+        refused = http.post("/attention/fleet.yaml/settle", json={"reason": "no"})
+        assert refused.status_code == 409
+        assert item["actions"][0]["cli"] in refused.json()["detail"]
+
+        path.unlink()
+        gone = next(i for i in http.get("/attention").json()["items"] if i["kind"] == "fleet_file")
+        assert "is missing" in gone["what"] and "Put the file back" in gone["actions"][0]["label"]
+        path.write_text(good, encoding="utf-8")  # the very same file, put back
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        assert kinds() == ["directive_missing"]
 
 
 # -- HTTP ----------------------------------------------------------------------------------------

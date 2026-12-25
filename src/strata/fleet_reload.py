@@ -34,6 +34,8 @@ from __future__ import annotations
 
 import logging
 import threading
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from strata.fleet_config import FleetConfig
@@ -46,6 +48,20 @@ logger = logging.getLogger(__name__)
 _EMPTY_FLEET = FleetConfig(strata=[], scopes=[], edges=[])
 
 
+@dataclass(frozen=True)
+class FleetFileFault:
+    """Why the fleet file is not in effect, for ``strata attention`` (1.26, #289)."""
+
+    text: str
+    path: Path
+    since: datetime
+
+
+def edited_at(path: Path) -> datetime:
+    """When the file at *path* was last written."""
+    return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
+
+
 class FleetReloader:
     """Serves a :class:`FleetConfig`, reloading from *path* only when it changed.
 
@@ -56,10 +72,11 @@ class FleetReloader:
 
     def __init__(self, path: Path) -> None:
         self._path = Path(path)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()  # get_with_fault holds it around get_with_warning
         self._config: FleetConfig | None = None
         self._stat_key: tuple[int, int] | None = None
         self._warning: str | None = None
+        self._fault_since = datetime.now(tz=UTC)
         # True once a stat() has succeeded — distinguishes "this file has
         # never existed" (never sets a warning; an empty fleet is a normal
         # fresh-install shape) from "this file existed and then vanished"
@@ -118,6 +135,14 @@ class FleetReloader:
         fleet, _ = self.get_with_warning()
         return fleet
 
+    def get_with_fault(self) -> tuple[FleetConfig, FleetFileFault | None]:
+        """:meth:`get_with_warning`, with the warning's file and time beside its text."""
+        with self._lock:
+            fleet, warning = self.get_with_warning()
+            if warning is None:
+                return fleet, None
+            return fleet, FleetFileFault(warning, self._path, self._fault_since)
+
     def get_with_warning(self) -> tuple[FleetConfig, str | None]:
         """Return ``(fleet, warning)`` atomically, reloading if *path* changed.
 
@@ -146,7 +171,11 @@ class FleetReloader:
                             f"fleet.yaml is missing (expected at {self._path}); "
                             "serving the last known-good fleet."
                         )
+                        if not self._source_missing:
+                            self._fault_since = datetime.now(tz=UTC)
                         self._source_missing = True
+                        # the same file put back is read again, which clears the warning
+                        self._stat_key = None
                         logger.warning("fleet.yaml missing, serving stale fleet: %s", self._path)
                     return self._config, self._warning
                 # Never existed — an empty fleet is the normal shape here,
@@ -171,6 +200,7 @@ class FleetReloader:
                 )
                 if self._config is not None:
                     self._warning = message
+                    self._fault_since = datetime.fromtimestamp(st.st_mtime, tz=UTC)
                     logger.warning("fleet reload failed, serving stale fleet: %s", exc)
                     return self._config, self._warning
                 # Nothing to fall back to — the caller (startup path) needs
@@ -185,4 +215,4 @@ class FleetReloader:
                 return self._config, self._warning
 
 
-__all__ = ["FleetReloader"]
+__all__ = ["FleetFileFault", "FleetReloader", "edited_at"]

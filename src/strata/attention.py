@@ -27,6 +27,7 @@ from strata.review_pass import dismissed_fingerprints, report_fingerprint
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
+    from strata.fleet_reload import FleetFileFault
     from strata.record_store import Contribution, RecordStore
     from strata.summary_store import Directive, SummaryStore
 
@@ -141,6 +142,7 @@ class _Reader:
     config_path: Path | None
     now: datetime
     texts: ItemTexts
+    fleet_fault: FleetFileFault | None = None
 
     @property
     def scope_ids(self) -> list[str]:
@@ -199,6 +201,33 @@ def _reworded(r: _Reader) -> list[_Reworded]:
 
 
 # -- faults ---------------------------------------------------------------------------------------
+
+
+def _fleet_file(r: _Reader) -> Iterator[dict[str, Any]]:
+    if r.fleet_fault is not None:
+        yield _fleet_file_item(
+            r.fleet_fault,
+            "The last change to the file has no effect here, and a new session can't read it.",
+        )
+
+
+def _fleet_file_item(fault: FleetFileFault, why: str) -> dict[str, Any]:
+    fix = "Correct what it names in" if fault.path.exists() else "Put the file back at"
+    return _item(
+        "fleet_file",
+        FAULT,
+        None,
+        {"fleet.yaml": canonical(fault.text)},
+        what=canonical(fault.text),
+        why=f"{why} It leaves this list when the file loads.",
+        actions=[
+            _action(
+                f"{fix} {fault.path}, then check it",
+                "bootstrap", "--config", str(fault.path),
+            )
+        ],
+        created_at=fault.since.isoformat(),
+    )  # fmt: skip
 
 
 def _directive_missing(r: _Reader) -> Iterator[dict[str, Any]]:
@@ -524,6 +553,7 @@ def _decline_run(r: _Reader) -> Iterator[dict[str, Any]]:
 
 
 _KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
+    _fleet_file,
     _directive_missing,
     _text_differs,
     _not_stored,
@@ -548,10 +578,11 @@ def _reader(
     fleet: FleetConfig,
     config_path: Path | None,
     now: datetime | None,
+    fleet_fault: FleetFileFault | None = None,
 ) -> _Reader:
     texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
     now = now or datetime.now(tz=UTC)
-    return _Reader(record_store, summary_store, fleet, config_path, now, texts)
+    return _Reader(record_store, summary_store, fleet, config_path, now, texts, fleet_fault)
 
 
 def attention_items(
@@ -561,13 +592,15 @@ def attention_items(
     *,
     config_path: Path | None,
     now: datetime | None = None,
+    fleet_fault: FleetFileFault | None = None,
 ) -> list[dict[str, Any]]:
     """Everything that needs the operator, faults first, then newest first.
 
     Each item is ``{kind, group, scope_id, ids, what, why, actions, created_at, fingerprint}``;
     ``scope_id`` is ``None`` for an item about the whole fleet. ``text_differs`` and
     ``not_stored`` also carry ``sent_text`` and ``stored_text``, and ``decline_run`` its
-    ``session_id``.
+    ``session_id``. *fleet_fault* is why the fleet file did not load, when *fleet* is an earlier
+    version of it.
 
     An entry the operator marked as handled is left out while its fingerprint stays the same,
     unless it arose again since (a directive restored and then lost a second time).
@@ -585,7 +618,7 @@ def attention_items(
 
     No label or prefix is stripped from a directive when it is stored, so there is no exclusion
     for one."""
-    reader = _reader(record_store, summary_store, fleet, config_path, now)
+    reader = _reader(record_store, summary_store, fleet, config_path, now, fleet_fault)
     settled = settlements.latest(record_store)
     items = [
         item
@@ -626,6 +659,7 @@ def attention_report(
     config_path: Path | None,
     scope_id: str | None = None,
     now: datetime | None = None,
+    fleet_fault: FleetFileFault | None = None,
 ) -> dict[str, Any]:
     """What ``strata attention --json`` prints and ``GET /attention`` returns: ``{count, items,
     judge_worded}``. With *scope_id*, only what is about that scope.
@@ -638,10 +672,24 @@ def attention_report(
     def wanted(row: dict[str, Any]) -> bool:
         return scope_id is None or row["scope_id"] == scope_id
 
-    items = attention_items(record_store, summary_store, fleet, config_path=config_path, now=now)
+    items = attention_items(
+        record_store,
+        summary_store,
+        fleet,
+        config_path=config_path,
+        now=now,
+        fleet_fault=fleet_fault,
+    )
     items = [item for item in items if wanted(item)]
     worded = [row for row in judge_worded(record_store, summary_store, fleet) if wanted(row)]
     return {"count": len(items), "items": items, "judge_worded": worded}
+
+
+def fleet_file_report(fault: FleetFileFault) -> dict[str, Any]:
+    """:func:`attention_report` where there is no earlier version of the fleet to go by, as on the
+    command line: the fault and nothing else."""
+    why = "No command can read the fleet, so anything else that needs you isn't listed here."
+    return {"count": 1, "items": [_fleet_file_item(fault, why)], "judge_worded": []}
 
 
 class NothingToSettle(KeyError):  # noqa: N818
@@ -665,6 +713,7 @@ def settle(
     config_path: Path | None,
     settled_by: str = "operator",
     now: datetime | None = None,
+    fleet_fault: FleetFileFault | None = None,
 ) -> dict[str, Any]:
     """Mark the entry *item_id* as handled, and return the settlement as
     :func:`settled_report` lists it. *item_id* is the entry's first id.
@@ -678,7 +727,14 @@ def settle(
         HasItsOwnCommand: the entry is of a kind another command settles."""
     if not reason.strip():
         raise ValueError("Marking an entry as handled needs a reason.")
-    items = attention_items(record_store, summary_store, fleet, config_path=config_path, now=now)
+    items = attention_items(
+        record_store,
+        summary_store,
+        fleet,
+        config_path=config_path,
+        now=now,
+        fleet_fault=fleet_fault,
+    )
     found = sorted(
         (item for item in items if item["ids"][0] == item_id),
         key=lambda item: item["kind"] not in SETTLED_BY_HAND,
