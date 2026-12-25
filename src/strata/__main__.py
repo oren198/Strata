@@ -1330,7 +1330,7 @@ def _print_read(
 ) -> int:
     """Run *read* over the opened stores and print it: with ``--json`` what its route returns,
     else *as_text* of it."""
-    from strata.memory_search import QueryTooShort  # noqa: PLC0415
+    from strata.memory_search import SearchRefused  # noqa: PLC0415
     from strata.scope_reads import UnknownDirective, UnknownScope  # noqa: PLC0415
     from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
 
@@ -1352,7 +1352,7 @@ def _print_read(
         except UnknownDirective as exc:
             print(f"There is no directive {str(exc)!r}.", file=sys.stderr)
             return 1
-        except QueryTooShort as exc:
+        except SearchRefused as exc:
             print(str(exc), file=sys.stderr)
             return 1
     print(json.dumps(report, indent=2) if args.json else as_text(report))
@@ -1367,10 +1367,12 @@ def cmd_knowledge(args: argparse.Namespace) -> int:
 
 
 def cmd_search(args: argparse.Namespace) -> int:
-    """``strata search <text> [--scope S] [--json]``: what matches, in memory and on record."""
+    """``strata search <text> [--scope S] [--limit N] [--json]``: what matches, in memory and on
+    record."""
     from strata.memory_search import format_search, search  # noqa: PLC0415
 
-    return _print_read(args, partial(search, args.q, scope_id=args.scope), format_search)
+    read = partial(search, args.q, scope_id=args.scope, limit=args.limit)
+    return _print_read(args, read, format_search)
 
 
 def cmd_binds(args: argparse.Namespace) -> int:
@@ -7152,8 +7154,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_search = sub.add_parser(
         "search", help="Search what scopes hold, what they read from others, and the record."
     )
-    p_search.add_argument("q", metavar="text", help="What to look for, two characters or more.")
+    p_search.add_argument("q", metavar="text", help="What to look for, 2 to 200 characters.")
     p_search.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_search.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="How many results each group gives, the newest first (default 100, at most 500).",
+    )
     p_search.add_argument("--json", action="store_true", help="Print as JSON.")
     p_search.set_defaults(func=cmd_search)
 

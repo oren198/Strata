@@ -5343,20 +5343,23 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         request: Request,
         q: str = "",
         scope: str | None = None,
+        limit: int = memory_search.DEFAULT_LIMIT,
         record_store: RecordStore = Depends(get_record_store),
         summary_store: SummaryStore = Depends(get_summary_store),
     ) -> dict:
-        """What matches ``q``, as ``strata search --json`` prints it. A query of fewer than two
-        characters is refused with 422."""
+        """What matches ``q``, as ``strata search --json`` prints it: the newest ``limit`` results
+        of each group, and each group's full count. A query that is too short or too long, or a
+        limit over 500, is refused with 422."""
         try:
             return memory_search.search(
                 q,
                 scope_id=scope,
+                limit=limit,
                 fleet=request.app.state.fleet_reloader.get(),
                 record_store=record_store,
                 summary_store=summary_store,
             )
-        except memory_search.QueryTooShort as exc:
+        except memory_search.SearchRefused as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except scope_reads.UnknownScope as exc:
             raise HTTPException(status_code=404, detail="Scope not found") from exc

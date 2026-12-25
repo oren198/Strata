@@ -1,39 +1,64 @@
 """Search the memory: what scopes hold, what they read from others, and what is only on record.
 
-Text matching only: no ranking, no model and no judge call. Results come in reading order, scope
-by scope, and none is left out."""
+Text matching only: no ranking, no model and no judge call. Each group gives its newest results
+and says how many there are in all."""
 
 from __future__ import annotations
 
 import re
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
+from strata.health import parse_at
 from strata.note_status import SummaryMembership, summary_membership
 from strata.operator import read_operator_layer
 from strata.perspective import compose_perspective
 from strata.publication import read_publication
 from strata.record_store import is_engine_note
-from strata.scope_reads import CachedSummaries, UnknownScope, knowledge
+from strata.scope_reads import CachedSummaries, UnknownScope, knowledge, newest_note_at
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from strata.fleet_config import FleetConfig, Scope
     from strata.record_store import ContributionState, RecordStore
     from strata.summary_store import SummaryStore
 
-#: A shorter query would match nearly everything.
+#: A shorter query would match nearly everything, and a longer one is a pasted text.
 MIN_QUERY_LENGTH = 2
+MAX_QUERY_LENGTH = 200
+
+#: How many results each group gives, unless asked for another number up to the most.
+DEFAULT_LIMIT = 100
+MAX_LIMIT = 500
 
 #: How much text a snippet shows on each side of the first match.
 _AROUND = 80
 
 
-class QueryTooShort(ValueError):  # noqa: N818
+class SearchRefused(ValueError):  # noqa: N818
+    """What was asked for can't be searched for; the message says what can."""
+
+
+class QueryTooShort(SearchRefused):
     """The query has fewer than :data:`MIN_QUERY_LENGTH` characters."""
 
     def __init__(self) -> None:
         super().__init__(f"Type at least {MIN_QUERY_LENGTH} characters to search for.")
+
+
+class QueryTooLong(SearchRefused):
+    """The query has more than :data:`MAX_QUERY_LENGTH` characters."""
+
+    def __init__(self) -> None:
+        super().__init__(f"Search for {MAX_QUERY_LENGTH} characters or fewer.")
+
+
+class LimitOutOfRange(SearchRefused):
+    """The limit is not from 1 to :data:`MAX_LIMIT`."""
+
+    def __init__(self) -> None:
+        super().__init__(f"The limit is a number from 1 to {MAX_LIMIT}.")
 
 
 class Query:
@@ -44,9 +69,11 @@ class Query:
 
     def __init__(self, text: str) -> None:
         words = text.split()
-        if len(" ".join(words)) < MIN_QUERY_LENGTH:
-            raise QueryTooShort()
         self.text = " ".join(words)
+        if len(self.text) < MIN_QUERY_LENGTH:
+            raise QueryTooShort()
+        if len(self.text) > MAX_QUERY_LENGTH:
+            raise QueryTooLong()
         self._whole = re.compile(r"\s+".join(re.escape(w) for w in words), re.IGNORECASE)
         self._words = [re.compile(re.escape(w), re.IGNORECASE) for w in dict.fromkeys(words)]
 
@@ -91,7 +118,7 @@ class Query:
 
 
 def _result(query: Query, scope: Scope, item: dict[str, Any], **more: Any) -> dict[str, Any]:
-    """One result: *item* has ``id``, ``kind``, ``subject`` and ``text``."""
+    """One result: *item* has ``id``, ``kind``, ``subject``, ``text`` and ``created_at``."""
     return {
         "scope_id": scope.id,
         "scope": scope.name,
@@ -100,8 +127,24 @@ def _result(query: Query, scope: Scope, item: dict[str, Any], **more: Any) -> di
         "subject": item["subject"],
         "subject_marks": query.marks(item["subject"]),
         **query.snippet(item["text"]),
+        "created_at": item["created_at"],
         **more,
     }
+
+
+def _newest(
+    matches: list[tuple[str | None, Callable[[], dict[str, Any]]]], limit: int
+) -> list[dict[str, Any]]:
+    """The *limit* newest of *matches*, each its date and how to make its result. Matches of the
+    same second keep their order, and what has no date comes last."""
+
+    def at(match: tuple[str | None, Any]) -> tuple[bool, str]:
+        try:  # the record and the memory files write the same moment in different forms
+            return True, parse_at(match[0] or "").isoformat()
+        except ValueError:
+            return False, ""
+
+    return [result() for _, result in sorted(matches, key=at, reverse=True)[:limit]]
 
 
 def _held(scope: Scope, **stores: Any) -> Iterator[dict[str, Any]]:
@@ -118,6 +161,8 @@ def _held(scope: Scope, **stores: Any) -> Iterator[dict[str, Any]]:
                     "kind": kind,
                     "subject": group["subject"],
                     "text": item["text"],
+                    "created_at": item.get("created_at"),
+                    "rests_on": item.get("rests_on", []),
                 }
 
 
@@ -151,6 +196,7 @@ def _received(
                     "kind": kind,
                     "subject": item["subject"],
                     "text": item["content"],
+                    "created_at": item.get("published_at") or item["created_at"],
                 },
             )
 
@@ -191,8 +237,9 @@ def search(
     record_store: RecordStore,
     summary_store: SummaryStore,
     scope_id: str | None = None,
+    limit: int = DEFAULT_LIMIT,
 ) -> dict[str, Any]:
-    """Everything that matches *q*, in every active scope or only in *scope_id*, as three groups:
+    """What matches *q*, in every active scope or only in *scope_id*, as three groups:
 
     - ``held``: a scope's own directives and context lines;
     - ``received``: what a scope reads from others, each with its ``source_scope_id``: inherited
@@ -203,10 +250,16 @@ def search(
 
     A subject is searched like the text. ``marks`` says where the match is in ``snippet``.
 
+    Each group gives its newest *limit* results, by ``created_at``, and ``counts`` says how many
+    each has in all. A context line is as new as the newest note it rests on, and has no date when
+    no note is known.
+
     Raises:
-        QueryTooShort: *q* is empty or one character.
+        SearchRefused: *q* is too short or too long, or *limit* is out of range.
         UnknownScope: *scope_id* is not in the fleet."""
     query = Query(q)
+    if not 1 <= limit <= MAX_LIMIT:
+        raise LimitOutOfRange()
     if scope_id is None:
         scopes = fleet.active_scopes()
     else:
@@ -216,25 +269,26 @@ def search(
         scopes = [only]
     summaries = CachedSummaries(summary_store)
     names = {s.id: s.name for s in fleet.scopes}
-    held: list[dict[str, Any]] = []
-    received: list[dict[str, Any]] = []
-    record: list[dict[str, Any]] = []
+    found: dict[str, list[tuple[str | None, Callable[[], dict[str, Any]]]]] = {
+        "held": [],
+        "received": [],
+        "record": [],
+    }
+
+    def add(group: str, scope: Scope, item: dict[str, Any], **more: Any) -> None:
+        found[group].append((item["created_at"], partial(_result, query, scope, item, **more)))
+
     stores: dict[str, Any] = {"record_store": record_store, "summary_store": summaries}
     for scope in scopes:
         for item in _held(scope, fleet=fleet, **stores):
             if query.matches(item["text"], item["subject"]):
-                held.append(_result(query, scope, item))
+                if item["kind"] == "context":
+                    item["created_at"] = newest_note_at(item["rests_on"], record_store)
+                add("held", scope, item)
         for source, item in _received(scope, fleet, summaries):
             if query.matches(item["text"], item["subject"]):
-                received.append(
-                    _result(
-                        query,
-                        scope,
-                        item,
-                        source_scope_id=source,
-                        source_scope=names.get(source, source),
-                    )
-                )
+                origin = {"source_scope_id": source, "source_scope": names.get(source, source)}
+                add("received", scope, item, **origin)
         matching = [
             c
             for c in record_store.list_contributions(scope_id=scope.id)
@@ -246,7 +300,7 @@ def search(
             s.contribution_id: s for s in record_store.list_contribution_states(scope_id=scope.id)
         }
         membership = summary_membership(scope.id, seed=False, **stores)
-        for note in reversed(matching):  # newest first, as the record is shown
+        for note in reversed(matching):  # of one second, the note that came last is first
             state = _outside_memory(states.get(note.id), membership)
             if state is None:
                 continue
@@ -255,14 +309,15 @@ def search(
                 "kind": note.proposed_classification,
                 "subject": note.subject,
                 "text": note.content,
+                "created_at": note.created_at,
             }
-            record.append(_result(query, scope, item, state=state, created_at=note.created_at))
+            add("record", scope, item, state=state)
     return {
         "query": query.text,
         "scope_id": scope_id,
-        "held": held,
-        "received": received,
-        "record": record,
+        "limit": limit,
+        "counts": {group: len(matches) for group, matches in found.items()},
+        **{group: _newest(matches, limit) for group, matches in found.items()},
     }
 
 
@@ -278,17 +333,19 @@ def format_search(report: dict[str, Any]) -> str:
     """*report* (what :func:`search` gives) as the text ``strata search`` prints: each match in
     square brackets."""
     groups = (
-        ("Held", report["held"]),
-        ("Received from other scopes", report["received"]),
-        ("Only in the record: agents do not see these", report["record"]),
+        ("Held", "held"),
+        ("Received from other scopes", "received"),
+        ("Only in the record: agents do not see these", "record"),
     )
-    if not any(results for _, results in groups):
+    if not any(report["counts"].values()):
         return f"Nothing matches {report['query']!r}."
     lines: list[str] = []
-    for title, results in groups:
+    for title, group in groups:
+        results, count = report[group], report["counts"][group]
         if not results:
             continue
-        lines += [""] * bool(lines) + [f"{title} ({len(results)})"]
+        cut = f"the newest {len(results)} of " if len(results) < count else ""
+        lines += [""] * bool(lines) + [f"{title} ({cut}{count})"]
         for r in results:
             kind = r["kind"].replace("_", " ")
             where = f"  {r['scope_id']}  {kind}{'  ' + r['id'] if r['id'] else ''}"
