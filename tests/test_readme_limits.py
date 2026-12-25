@@ -219,18 +219,18 @@ _CHANGELOG_ALL = " ".join((_ROOT / "CHANGELOG.md").read_text(encoding="utf-8").s
 _CHANGELOG_124 = _CHANGELOG_ALL.split("## 1.24.0", 1)[1].split("## 1.23.1", 1)[0]
 _PLACES = {**_NORM, "CHANGELOG 1.24.0": _CHANGELOG_124}
 
-_LIMIT_RESTATEMENT = (
+_LIMIT_RESTATEMENT_1_24 = (
     "A scope's own rule may be declined as a restatement of an operator rule, even when the scope "
     "wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. "
     "A fix is planned for 1.25."
 )
-_LIMIT_EXCEPTION_WORDS = (
+_LIMIT_EXCEPTION_WORDS_1_24 = (
     "A note that follows or tightens an operator rule may be declined when its wording resembles "
     "an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that "
     "states it follows the rule. A fix is planned for 1.25."
 )
-_LIMIT_SMALL_MEMORY_NOTICE = "If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25."  # noqa: E501 - verbatim text
-_LIMIT_CONDENSE = "When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25."  # noqa: E501 - verbatim text
+_LIMIT_SMALL_MEMORY_NOTICE_1_24 = "If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25."  # noqa: E501 - verbatim text
+_LIMIT_CONDENSE_1_24 = "When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25."  # noqa: E501 - verbatim text
 _LIMIT_BUDGET = "A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. From 1.26 one scope can have its own budget: `strata fleet set <scope> summary_max_words <words>`."  # noqa: E501 - verbatim text
 _LIMIT_BUDGET_1_24 = "A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25."  # noqa: E501 - verbatim text
 _OFF_REVIEW = "The review pass is OFF by default; turn it on with `strata review-pass enable`."
@@ -240,25 +240,37 @@ _OFF_CONDENSE = (
 )
 
 
+# The 1.24.0 CHANGELOG keeps the words it shipped with; README and REFERENCE say what holds now.
+_LIMIT_RESTATEMENT = "A scope's own rule that repeats an operator rule without citing it may still be declined, even when it was written independently. Cite the operator rule, or resubmit saying how it differs."  # noqa: E501 - verbatim text
+_LIMIT_EXCEPTION_WORDS = "The judge may still decline a note that follows or tightens an operator rule. Resubmit it saying which rule it follows and how."  # noqa: E501 - verbatim text
+_LIMIT_SMALL_MEMORY_NOTICE = "If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. Last checked in 1.24."  # noqa: E501 - verbatim text
+_LIMIT_CONDENSE = "When condense-first is turned on, it may reword a source attribution in a line it shortens, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. Last checked in 1.24."  # noqa: E501 - verbatim text
+_LIMIT_COPY_DECLINE = "A note that cites an operator rule is admitted when the judge declines it only for the missing citation. A decline for any other reason stands; the contributor is told, and can resubmit."  # noqa: E501 - verbatim text
+
+
 def _in_every_place(text: str, places: tuple[str, ...]) -> None:
     for place in places:
         assert text in _PLACES[place], f"missing in {place}: {text[:60]}"
 
 
 def test_the_restatement_decline_limit_is_stated() -> None:
-    _in_every_place(_LIMIT_RESTATEMENT, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+    _in_every_place(_LIMIT_RESTATEMENT, ("REFERENCE", "README"))
+    _in_every_place(_LIMIT_RESTATEMENT_1_24, ("CHANGELOG 1.24.0",))
 
 
 def test_the_exception_wording_decline_limit_is_stated() -> None:
-    _in_every_place(_LIMIT_EXCEPTION_WORDS, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+    _in_every_place(_LIMIT_EXCEPTION_WORDS, ("REFERENCE", "README"))
+    _in_every_place(_LIMIT_EXCEPTION_WORDS_1_24, ("CHANGELOG 1.24.0",))
 
 
 def test_the_small_memory_notice_limit_is_stated() -> None:
-    _in_every_place(_LIMIT_SMALL_MEMORY_NOTICE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+    _in_every_place(_LIMIT_SMALL_MEMORY_NOTICE, ("REFERENCE", "README"))
+    _in_every_place(_LIMIT_SMALL_MEMORY_NOTICE_1_24, ("CHANGELOG 1.24.0",))
 
 
 def test_the_condense_limit_is_stated_once() -> None:
-    _in_every_place(_LIMIT_CONDENSE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+    _in_every_place(_LIMIT_CONDENSE, ("REFERENCE", "README"))
+    _in_every_place(_LIMIT_CONDENSE_1_24, ("CHANGELOG 1.24.0",))
     for place in ("REFERENCE", "CHANGELOG 1.24.0"):  # the old 2c wording is gone: no duplicate
         assert "may paraphrase a source attribution" not in _PLACES[place], place
 
@@ -276,11 +288,12 @@ def test_condense_first_is_stated_off_by_default_next_to_the_limits() -> None:
     _in_every_place(_OFF_CONDENSE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
 
 
-_LIMIT_COPY_DECLINE = "A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25."  # noqa: E501 - verbatim text
+_LIMIT_COPY_DECLINE_1_24 = "A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25."  # noqa: E501 - verbatim text
 
 
 def test_the_cited_note_copy_decline_limit_is_stated() -> None:
-    _in_every_place(_LIMIT_COPY_DECLINE, ("REFERENCE", "README", "CHANGELOG 1.24.0"))
+    _in_every_place(_LIMIT_COPY_DECLINE, ("REFERENCE", "README"))
+    _in_every_place(_LIMIT_COPY_DECLINE_1_24, ("CHANGELOG 1.24.0",))
 
 
 _LIMIT_RESTORE_NEEDS_OPERATOR = "Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it."  # noqa: E501
