@@ -5270,7 +5270,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
     @application.get("/scopes")
     def list_scopes_endpoint(
-        request: Request, summary_store: SummaryStore = Depends(get_summary_store)
+        request: Request,
+        summary_store: SummaryStore = Depends(get_summary_store),
+        request_settings: Settings = Depends(get_settings),
     ) -> dict:
         """Return active scopes and strata from the in-memory FleetConfig.
 
@@ -5296,7 +5298,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         return {
             "strata": [s.model_dump() for s in fleet.strata],
-            "scopes": [_scope_with_description_fields(s, summary_store, settings) for s in active],
+            "scopes": [
+                _scope_with_description_fields(s, summary_store, request_settings) for s in active
+            ],
             # ``kind`` (ADR 0010) tells a client which edges bind: a chain
             # edge always runs child→parent after load canonicalization, a
             # reference edge always runs referencer→referenced.
