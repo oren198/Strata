@@ -2,6 +2,9 @@
 
 ``strata attention``, ``GET /attention`` and the digest's count all come from
 :func:`attention_items`. It only reads, and it calls no judge. An empty list is the usual state.
+
+Every entry names at least one command that settles it. :func:`settle` marks an entry as handled
+where no other command does; it is the only function here that writes.
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from strata import alerts, forgetting, memory_settings, notices, publication, review
+from strata import alerts, forgetting, memory_settings, notices, publication, review, settlements
 from strata.fingerprints import ItemTexts, by_operator, canonical, fingerprint
 from strata.fleet_changes import Actor, list_approvable
 from strata.integrity import missing_directives
@@ -25,10 +28,23 @@ from strata.summary_scope_check import FLAG_KIND
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
+    from strata.fleet_reload import FleetFileFault
     from strata.record_store import Contribution, RecordStore
     from strata.summary_store import Directive, SummaryStore
 
 FAULT, WAITING = "fault", "waiting"
+
+#: The kinds :func:`settle` works on. Every other kind has a command of its own.
+SETTLED_BY_HAND = frozenset(
+    {
+        "directive_missing",
+        "not_stored",
+        "correction_withdrawal",
+        "undelivered_notice",
+        "decline_run",
+        FLAG_KIND,
+    }
+)
 
 #: Text quoted in a sentence is cut to this many characters. The full texts are in the item.
 _QUOTE_CHARS = 120
@@ -86,6 +102,10 @@ def _history(item_id: str) -> dict[str, str]:
     return _action("See its history", "history", item_id)
 
 
+def _settle(item_id: str, label: str = "Mark it as handled") -> dict[str, str]:
+    return _action(label, "operator", "attention", "settle", item_id, "--reason", "TEXT")
+
+
 def _item(  # noqa: PLR0913
     kind: str,
     group: str,
@@ -124,6 +144,7 @@ class _Reader:
     config_path: Path | None
     now: datetime
     texts: ItemTexts
+    fleet_fault: FleetFileFault | None = None
 
     @property
     def scope_ids(self) -> list[str]:
@@ -184,6 +205,33 @@ def _reworded(r: _Reader) -> list[_Reworded]:
 # -- faults ---------------------------------------------------------------------------------------
 
 
+def _fleet_file(r: _Reader) -> Iterator[dict[str, Any]]:
+    if r.fleet_fault is not None:
+        yield _fleet_file_item(
+            r.fleet_fault,
+            "The last change to the file has no effect here, and a new session can't read it.",
+        )
+
+
+def _fleet_file_item(fault: FleetFileFault, why: str) -> dict[str, Any]:
+    fix = "Correct what it names in" if fault.path.exists() else "Put the file back at"
+    return _item(
+        "fleet_file",
+        FAULT,
+        None,
+        {"fleet.yaml": canonical(fault.text)},
+        what=canonical(fault.text),
+        why=f"{why} It leaves this list when the file loads.",
+        actions=[
+            _action(
+                f"{fix} {fault.path}, then check it",
+                "bootstrap", "--config", str(fault.path),
+            )
+        ],
+        created_at=fault.since.isoformat(),
+    )  # fmt: skip
+
+
 def _directive_missing(r: _Reader) -> Iterator[dict[str, Any]]:
     for gone in missing_directives(fleet=r.fleet, record_store=r.store, summary_store=r.summaries):
         note = r.store.get_contribution(gone.directive_id)
@@ -201,6 +249,7 @@ def _directive_missing(r: _Reader) -> Iterator[dict[str, Any]]:
                     "Set it again as your own directive",
                     "operator", "publish", gone.scope_id, "--content", note.content,
                 ),
+                _settle(gone.directive_id),
             ],
             created_at=max([d.created_at for d in drops], key=_utc, default=note.created_at),
         )  # fmt: skip
@@ -251,7 +300,11 @@ def _not_stored(r: _Reader) -> Iterator[dict[str, Any]]:
                 what=f"A note from {scope_id} was admitted but nothing was stored: "
                 f"{_quote(note.content)}",
                 why="Its author was told it was admitted, and no session will ever read it.",
-                actions=[_action("Read the note", "contribution", note.id), _history(note.id)],
+                actions=[
+                    _action("Read the note", "contribution", note.id),
+                    _history(note.id),
+                    _settle(notice.id),
+                ],
                 created_at=notice.created_at,
                 sent_text=note.content,
                 stored_text="",
@@ -271,7 +324,10 @@ def _judge_failed(r: _Reader) -> Iterator[dict[str, Any]]:
             what=f"The judge gave no usable answer on a note in {row['scope_id']}: "
             f"{_quote(note.content)}",
             why=f"It has no decision and is not in memory (last error: {row['error_class']}).",
-            actions=[_action("Read the note and the error", "contribution", note.id)],
+            actions=[
+                _action("Read the note and the error", "contribution", note.id),
+                _action("Have it judged again", "operator", "rejudge", note.id),
+            ],
             created_at=row["created_at"],
         )
 
@@ -336,6 +392,7 @@ def _correction_withdrawal(r: _Reader) -> Iterator[dict[str, Any]]:
                 actions=[
                     _action("Compare it with the correction", "record", scope_id, "--swept"),
                     _action("Restore it", "operator", "restore", scope_id, item_id),
+                    _settle(item_id, "Keep it withdrawn"),
                 ],
                 created_at=row.act.created_at,
             )
@@ -450,6 +507,7 @@ def _undelivered_notice(r: _Reader) -> Iterator[dict[str, Any]]:
             actions=[
                 _action("Judge the scope's pending changes now", "refresh", event.scope_id),
                 _history(event.item_id),
+                _settle(event.id),
             ],
             created_at=event.created_at,
         )
@@ -485,8 +543,13 @@ def _decline_run(r: _Reader) -> Iterator[dict[str, Any]]:
             what=f"The judge declined {len(declined)} notes from one session within {hours} "
             f"hours, the last one {_quote(newest['content'])}",
             why="The session may be working from a wrong idea of what belongs in this scope.",
-            actions=[_action("Read the last note and the reason", "contribution", newest["id"])],
+            actions=[
+                _action("Read the last note and the reason", "contribution", newest["id"]),
+                _settle(newest["id"]),
+            ],
             created_at=newest["created_at"],
+            # the newest decline alone: older ones leave the window, which is nothing new
+            mark=fingerprint("decline_run", {newest["id"]: newest["content"]}),
             session_id=session_id,
         )
 
@@ -514,12 +577,16 @@ def _unsourced_scope(r: _Reader) -> Iterator[dict[str, Any]]:
             what=f"A line in {scope_id}'s memory names {', '.join(flag['scope_ids'])}, which no "
             f"note it rests on accounts for: {_quote(line.text)}",
             why="The summary step may have added it, so sessions may read a wrong attribution.",
-            actions=[_action("Read a note it rests on", "contribution", line.rests_on[0])],
+            actions=[
+                _action("Read a note it rests on", "contribution", line.rests_on[0]),
+                _settle(line_id),
+            ],
             created_at=flag["flagged_at"],
         )
 
 
 _KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
+    _fleet_file,
     _directive_missing,
     _text_differs,
     _not_stored,
@@ -545,10 +612,11 @@ def _reader(
     fleet: FleetConfig,
     config_path: Path | None,
     now: datetime | None,
+    fleet_fault: FleetFileFault | None = None,
 ) -> _Reader:
     texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
     now = now or datetime.now(tz=UTC)
-    return _Reader(record_store, summary_store, fleet, config_path, now, texts)
+    return _Reader(record_store, summary_store, fleet, config_path, now, texts, fleet_fault)
 
 
 def attention_items(
@@ -558,13 +626,18 @@ def attention_items(
     *,
     config_path: Path | None,
     now: datetime | None = None,
+    fleet_fault: FleetFileFault | None = None,
 ) -> list[dict[str, Any]]:
     """Everything that needs the operator, faults first, then newest first.
 
     Each item is ``{kind, group, scope_id, ids, what, why, actions, created_at, fingerprint}``;
     ``scope_id`` is ``None`` for an item about the whole fleet. ``text_differs`` and
     ``not_stored`` also carry ``sent_text`` and ``stored_text``, and ``decline_run`` its
-    ``session_id``.
+    ``session_id``. *fleet_fault* is why the fleet file did not load, when *fleet* is an earlier
+    version of it.
+
+    An entry the operator marked as handled is left out while its fingerprint stays the same,
+    unless it arose again since (a directive restored and then lost a second time).
 
     ``text_differs`` compares each current directive with the note it came from, whitespace
     aside. It leaves out:
@@ -579,8 +652,15 @@ def attention_items(
 
     No label or prefix is stripped from a directive when it is stored, so there is no exclusion
     for one."""
-    reader = _reader(record_store, summary_store, fleet, config_path, now)
-    items = [item for kind in _KINDS for item in kind(reader)]
+    reader = _reader(record_store, summary_store, fleet, config_path, now, fleet_fault)
+    settled = settlements.latest(record_store)
+    items = [
+        item
+        for kind in _KINDS
+        for item in kind(reader)
+        if item["kind"] not in SETTLED_BY_HAND
+        or item["created_at"] > settled.get(item["fingerprint"], "")
+    ]
     items.sort(key=lambda item: item["created_at"], reverse=True)
     items.sort(key=lambda item: item["group"] != FAULT)
     return items
@@ -613,6 +693,7 @@ def attention_report(
     config_path: Path | None,
     scope_id: str | None = None,
     now: datetime | None = None,
+    fleet_fault: FleetFileFault | None = None,
 ) -> dict[str, Any]:
     """What ``strata attention --json`` prints and ``GET /attention`` returns: ``{count, items,
     judge_worded}``. With *scope_id*, only what is about that scope.
@@ -625,10 +706,115 @@ def attention_report(
     def wanted(row: dict[str, Any]) -> bool:
         return scope_id is None or row["scope_id"] == scope_id
 
-    items = attention_items(record_store, summary_store, fleet, config_path=config_path, now=now)
+    items = attention_items(
+        record_store,
+        summary_store,
+        fleet,
+        config_path=config_path,
+        now=now,
+        fleet_fault=fleet_fault,
+    )
     items = [item for item in items if wanted(item)]
     worded = [row for row in judge_worded(record_store, summary_store, fleet) if wanted(row)]
     return {"count": len(items), "items": items, "judge_worded": worded}
+
+
+def fleet_file_report(fault: FleetFileFault) -> dict[str, Any]:
+    """:func:`attention_report` where there is no earlier version of the fleet to go by, as on the
+    command line: the fault and nothing else."""
+    why = "No command can read the fleet, so anything else that needs you isn't listed here."
+    return {"count": 1, "items": [_fleet_file_item(fault, why)], "judge_worded": []}
+
+
+class NothingToSettle(KeyError):  # noqa: N818
+    """No entry on the list has the id."""
+
+    def __str__(self) -> str:
+        return str(self.args[0])
+
+
+class HasItsOwnCommand(ValueError):  # noqa: N818
+    """The entry is settled by another command, which the message names."""
+
+
+def settle(
+    item_id: str,
+    *,
+    reason: str,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    fleet: FleetConfig,
+    config_path: Path | None,
+    settled_by: str = "operator",
+    now: datetime | None = None,
+    fleet_fault: FleetFileFault | None = None,
+) -> dict[str, Any]:
+    """Mark the entry *item_id* as handled, and return the settlement as
+    :func:`settled_report` lists it. *item_id* is the entry's first id.
+
+    Memory stays as it is. A correction withdrawal is also acknowledged, which is what the
+    Console's "keep withdrawn" does.
+
+    Raises:
+        ValueError: *reason* is empty.
+        NothingToSettle: no entry on the list has that id.
+        HasItsOwnCommand: the entry is of a kind another command settles."""
+    if not reason.strip():
+        raise ValueError("Marking an entry as handled needs a reason.")
+    items = attention_items(
+        record_store,
+        summary_store,
+        fleet,
+        config_path=config_path,
+        now=now,
+        fleet_fault=fleet_fault,
+    )
+    found = sorted(
+        (item for item in items if item["ids"][0] == item_id),
+        key=lambda item: item["kind"] not in SETTLED_BY_HAND,
+    )
+    if not found:
+        raise NothingToSettle(f"Nothing on the list has the id {item_id!r}.")
+    item = found[0]
+    if item["kind"] not in SETTLED_BY_HAND:
+        commands = "\n".join(f"  {act['label']}: {act['cli']}" for act in item["actions"])
+        raise HasItsOwnCommand(f"{item_id} is settled by its own command:\n{commands}")
+    if item["kind"] == "correction_withdrawal":
+        publication.acknowledge_correction_withdrawal(
+            item["scope_id"], item_id, record_store=record_store
+        )
+    settlement_id = settlements.add(
+        record_store, item, reason=reason.strip(), settled_by=settled_by
+    )
+    return next(row for row in settlements.rows(record_store) if row["id"] == settlement_id)
+
+
+def settled_report(
+    record_store: RecordStore, fleet: FleetConfig, *, scope_id: str | None = None
+) -> dict[str, Any]:
+    """What ``strata attention --settled --json`` prints and ``GET /attention?settled=true``
+    returns: ``{count, settled}``, newest first.
+
+    Raises:
+        UnknownScope: *scope_id* is not in the fleet."""
+    if scope_id is not None and fleet.get_scope(scope_id) is None:
+        raise UnknownScope(scope_id)
+    rows = settlements.rows(record_store, scope_id=scope_id)
+    return {"count": len(rows), "settled": rows}
+
+
+def format_settled(report: dict[str, Any]) -> str:
+    """The settled entries as text."""
+    if not report["settled"]:
+        return "Nothing was marked as handled."
+    lines = [f"Marked as handled: {report['count']}"]
+    for row in report["settled"]:
+        lines += [
+            "",
+            f"  {row['what']}",
+            f"    {row['settled_at']}, {row['settled_by']}: {canonical(row['reason'])}",
+        ]
+    return "\n".join(lines)
 
 
 def format_attention(report: dict[str, Any]) -> str:

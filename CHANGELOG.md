@@ -25,6 +25,13 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   the digest. Each entry says what happened, why it matters and which command settles it, and
   "Nothing needs you." is the usual answer. Settings: `[alerts] undelivered_notice_hours`,
   `decline_run_count` and `decline_run_hours` (#289).
+- Every entry of that list can be settled. `strata operator attention settle <id> --reason TEXT`
+  (`POST /attention/{id}/settle`) marks one as handled where no other command does, without
+  changing memory, and it comes back when its text changes or the same thing happens again.
+  `strata attention --settled` lists what was marked. `strata operator rejudge <id>` has a note
+  without a verdict judged again (#289).
+- A `fleet.yaml` that doesn't load is listed there too, with the error and the file to correct
+  (#289).
 - The review pass doesn't raise a finding again after you dismissed it, until the text of an item
   it is about changes. `strata review-pass status` counts what it left out (#268).
 - `.strata/config.toml` can set the judge model, provider, address, daily token cap, batch cap and
@@ -42,6 +49,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - `strata scope-starts` and `GET /scope-starts`: when each scope started (#291).
 
 ### Fixed
+- A `fleet.yaml` that isn't valid YAML gives a plain message on the command line instead of a
+  Python traceback, and a server notices when a deleted file is put back unchanged (#289).
 - A report of a habit is no longer stored as a one-time departure from an inherited rule. A few
   reports may now be declined with a request to name the occasion (setting
   `[judge] first_quote_checks`; `0` restores the earlier behaviour) (#296).

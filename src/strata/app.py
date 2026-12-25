@@ -602,6 +602,12 @@ class DismissCandidateRequest(BaseModel):
         return value
 
 
+class SettleAttentionRequest(BaseModel):
+    """Mark an entry of ``GET /attention`` as handled."""
+
+    reason: str
+
+
 class RestoreCorrectionWithdrawalRequest(BaseModel):
     """Operator restore, in person — a published item a correction sweep wrongly
     withdrew, back under its original id and bytes (the restore act design)."""
@@ -5618,20 +5624,55 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     def get_attention(
         request: Request,
         scope: str | None = None,
+        settled: bool = False,
         record_store: RecordStore = Depends(get_record_store),
         summary_store: SummaryStore = Depends(get_summary_store),
     ) -> dict:
-        """What needs the operator (#289), as ``strata attention --json`` prints it."""
+        """What needs the operator (#289), as ``strata attention --json`` prints it; with
+        ``settled``, what was marked as handled, as ``--settled --json`` prints it."""
         try:
+            if settled:
+                return attention.settled_report(
+                    record_store, request.app.state.fleet_reloader.get(), scope_id=scope
+                )
+            fleet, fault = request.app.state.fleet_reloader.get_with_fault()
             return attention.attention_report(
                 record_store,
                 summary_store,
-                request.app.state.fleet_reloader.get(),
+                fleet,
                 config_path=_memory_settings.project_config_path(),
                 scope_id=scope,
+                fleet_fault=fault,
             )
         except attention.UnknownScope as exc:
             raise HTTPException(status_code=404, detail="Scope not found") from exc
+
+    @application.post("/attention/{item_id}/settle")
+    def settle_attention(
+        item_id: str,
+        body: SettleAttentionRequest,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """Mark an entry as handled, as ``strata operator attention settle`` does."""
+        fleet, fault = request.app.state.fleet_reloader.get_with_fault()
+        try:
+            return attention.settle(
+                item_id,
+                reason=body.reason,
+                record_store=record_store,
+                summary_store=summary_store,
+                fleet=fleet,
+                config_path=_memory_settings.project_config_path(),
+                fleet_fault=fault,
+            )
+        except attention.NothingToSettle as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except attention.HasItsOwnCommand as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/removals")
     def get_removals(

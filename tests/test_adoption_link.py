@@ -428,6 +428,7 @@ def test_migration_0022_applies_on_a_populated_0021_database(tmp_path: Path) -> 
         "0045_review_fingerprints.sql",
         "0046_operator_approved_retire_provenance.sql",
         "0047_summary_scope_flags.sql",
+        "0048_attention_settled.sql",
     ]
 
     conn = sqlite3.connect(db_path)
