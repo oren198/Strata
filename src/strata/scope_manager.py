@@ -11839,7 +11839,7 @@ class ScopeManager:
         _duplicates = memory_settings.read(self.config_path, memory_settings.DUPLICATE_REASK)
         _prior_rows = [r for r in recent_contributions if r.contribution.id != new_contribution.id]
         _dup_ids = _shown_ids(_prior_rows, user_message) if _duplicates else []
-        if _duplicate:
+        if _duplicate and _duplicate[0]:
             user_message = f"{user_message}\n{_duplicate[0]}"
         # ADR 0017 P3: a failed_* disposition replaces `acted_on` through the #199
         # path exactly like an ordinary `supersedes` reference does — but only when
@@ -12897,12 +12897,18 @@ class ScopeManager:
                     update={"engine_notes": [*final.engine_notes, f"Duplicate of {claim}"]}
                 )
             elif claim in _dup_ids and _duplicate is None:
-                line = _duplicate_line([claim])
-                return self.judge(**{**_call_kwargs, "_duplicate": (line, _metrics_before)})
+                # judged again from the start, as if no note outside memory had been sent: no
+                # added sentence, only the rows in memory and the note itself
+                kept = [
+                    r
+                    for r in recent_contributions
+                    if r.contribution.id == new_contribution.id or _row_admitted(r)
+                ]
+                again = {"recent_contributions": kept, "_duplicate": ("", _metrics_before)}
+                with judge_usage.duplicate_rejudge():
+                    return self.judge(**{**_call_kwargs, **again})
             else:
                 notes = list(final.engine_notes)
-                if _duplicate and claim in _dup_ids:
-                    notes.append(f"Duplicate claim on {claim}, not in memory")
                 final = final.model_copy(update={"duplicate_of": None, "engine_notes": notes})
         settled = self._settle_admit_nothing_stored(
             final,

@@ -12,12 +12,15 @@ a judgment that has already started is not checked: that judgment finishes.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 import secrets
 import sqlite3
 import time
+from collections.abc import Iterator
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -87,6 +90,18 @@ _SCOPE_MARK = "SCOPE: "
 _CONTRIBUTION_MARK = "NEW CONTRIBUTION TO JUDGE:\n- id: "
 
 _bound_db: str | None = None
+#: set while a note is judged again from the start (#279): the request says nothing about it
+_judging_again: ContextVar[bool] = ContextVar("strata_judging_again", default=False)
+
+
+@contextlib.contextmanager
+def duplicate_rejudge() -> Iterator[None]:
+    """Count the judgment calls made inside as ``duplicate_reask``."""
+    token = _judging_again.set(True)
+    try:
+        yield
+    finally:
+        _judging_again.reset(token)
 
 
 class JudgeDailyCapReached(RuntimeError):
@@ -207,6 +222,8 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
     if tool in ("submit_judgment", "submit_batch_judgment") and _last_user_ends(
         messages, DUPLICATE_REASK_TAIL
     ):
+        return "duplicate_reask"
+    if tool == "submit_judgment" and _judging_again.get():
         return "duplicate_reask"
     return _FIRST_KIND.get(tool, tool)
 
