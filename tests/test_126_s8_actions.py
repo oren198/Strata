@@ -5,6 +5,7 @@ The judge-calling actions run with a scripted judge. No live call.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,8 @@ from fastapi.testclient import TestClient
 
 from strata import attention
 from strata.app import create_app
+from strata.operator import operator_supersede_item
+from strata.record_store import RecordStore
 from strata.settings import Settings, get_settings
 from tests.test_126_s6a_attention import (
     _directive,
@@ -303,3 +306,67 @@ def test_the_write_route_works_as_strata_start_serves_it(world: World) -> None:
     app = protect_console(create_app())
     with TestClient(app, base_url="http://127.0.0.1:8000") as http:
         _do(http, "directive_missing", "publish_back")
+
+
+def test_a_report_about_a_retired_rule_says_so_and_names_it(world: World, http: TestClient) -> None:
+    mine = _operator_rule(world)
+    rule_text = world.store.list_operator_acts(target_scope_id="g_org")[0].content
+    _note(world, "c_report", "No.", decision="accept_as_context")
+    world.store.append_operator_evidence(
+        operator_item_id=mine,
+        raised_from="c_report",
+        reporter=_reporter(),
+        content="It blocked a fix.",
+    )
+    from strata.__main__ import main  # noqa: PLC0415
+
+    assert main(["operator", "retire-item", "g_org", mine]) == 0
+
+    (item,) = _items(http, "operator_report")
+
+    assert rule_text in item["what"] and "already retired" in item["what"]
+    assert "Only you can change" not in item["why"] and item["scope_id"] == "g_org"
+    assert [a.get("run") for a in item["actions"]] == ["mark_seen"]
+
+
+def test_a_report_about_a_replaced_rule_says_replaced(world: World, http: TestClient) -> None:
+    mine = _operator_rule(world)
+    _note(world, "c_report", "No.", decision="accept_as_context")
+    world.store.append_operator_evidence(
+        operator_item_id=mine, raised_from="c_report", reporter=_reporter(), content="Too strict."
+    )
+    operator_supersede_item(
+        "g_org",
+        mine,
+        "Deploy any day.",
+        record_store=world.store,
+        summaries_dir=world.summaries.summaries_dir,
+        fleet=world.fleet,
+    )
+
+    (item,) = _items(http, "operator_report")
+
+    assert "already replaced" in item["what"]
+
+
+def test_an_action_that_cannot_be_recorded_still_succeeds_and_says_so(
+    world: World,
+    http: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def fail(*_: Any, **__: Any) -> None:  # noqa: ANN401
+        raise sqlite3.OperationalError("database is locked")
+
+    _missing(world)
+    monkeypatch.setattr(RecordStore, "record_attention_act", fail)
+    (item,) = _items(http, "directive_missing")
+    body = {"fingerprint": item["fingerprint"], "action": "publish_back"}
+
+    answer = http.post("/attention/act", json=body)
+
+    assert (answer.status_code, answer.json()) == (200, {"done": True, "recorded": False})
+    assert item["fingerprint"] not in {i["fingerprint"] for i in _items(http)}  # it happened
+    assert http.post("/attention/act", json=body).status_code == 409  # and can't happen twice
+    said = [r for r in caplog.records if "history" in r.getMessage()]
+    assert len(said) == 1 and "publish_back" in said[0].getMessage()

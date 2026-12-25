@@ -3,8 +3,8 @@
 The Console is the local, browser-based operator view that ships with Strata
 (`strata start`, then open `http://127.0.0.1:8000/`). It runs entirely
 against your own machine — no external service, no account, nothing hosted.
-It opens on the graph. The top bar links to the graph, to History and to
-Settings, and its **Earlier pages** menu holds the pages that 1.26 has not
+It opens on the graph. The top bar links to the graph, to History, to Fleet
+and to Settings, and its **Earlier pages** menu holds the pages that 1.26 has not
 rebuilt yet: **Freshness**, **Fleet changes**, **Judge usage**, **Held** and
 **Edit fleet**. A click on a scope opens its panel beside the graph.
 **Operator corrections** (the "Replace" / "Retire" actions) are in the
@@ -103,9 +103,11 @@ shows the newest results of each kind, and says how many there are.
 What left memory, or never got in, and why. The page only reads. The chips at
 the top pick one scope, for everything on the page.
 
-- **Life of each scope**: a bar from the day a scope started until now. With
-  one scope picked, each of its directives has a bar of its own, with the
-  cause at its end.
+- **Life of each scope**: a bar from the day a scope started until now. The
+  whole time fits in the width, and the dates above it follow its length:
+  days, months, quarters or years. With one scope picked, each of its
+  directives has a bar of its own, with the cause at its end: the first 10,
+  and the rest with **Show all**.
 - **Left memory or never got in**: one list, newest first, of what was
   removed, what the judge declined, what you rejected, what lapsed while it
   was held for you, notes the judge failed on, and notes that were **closed

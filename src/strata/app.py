@@ -157,14 +157,19 @@ from strata.fingerprints import ItemTexts
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
+    apply_as_operator,
     list_approvable,
     names_an_actor,
+    preview_as_operator,
     structure_act_views,
 )
 from strata.fleet_changes import (
     approve as approve_fleet_change,
 )
 from strata.fleet_changes import flag_phrases as fleet_flag_phrases
+from strata.fleet_changes import (
+    parse_change as parse_fleet_change,
+)
 from strata.fleet_changes import reject as reject_fleet_change
 from strata.fleet_config import (
     FleetConfig,
@@ -257,6 +262,7 @@ from strata.session_state import (
 from strata.settings import Settings, get_settings
 from strata.settings_view import view as view_settings
 from strata.single_line import collapse, collapse_noting, note_for
+from strata.skill_folders import skill_list
 from strata.summary_scope_check import (
     FLAG_KIND,
     UNCHECKED_KIND,
@@ -547,6 +553,13 @@ class FleetYamlBody(BaseModel):
     """Request body for ``POST /fleet/validate`` — the raw text to check."""
 
     yaml: str
+
+
+class FleetChangeBody(BaseModel):
+    """Request body for ``POST /fleet/changes`` and ``/fleet/dry-run``."""
+
+    change_type: str
+    payload: dict
 
 
 class FleetSaveBody(BaseModel):
@@ -5669,8 +5682,60 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             _raise_fleet_change(exc)
         return _fleet_change_body(result)
 
+    def _parse_fleet_body(body: FleetChangeBody) -> Any:  # noqa: ANN401
+        try:
+            return parse_fleet_change(body.change_type, body.payload)
+        except FleetChangeError as exc:
+            _raise_fleet_change(exc)
+
+    @application.post("/fleet/apply")
+    async def post_fleet_change(
+        body: FleetChangeBody,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """Apply a change as the operator, as the ``strata fleet`` commands do (#299)."""
+        await _refuse_scoped_fleet_actor(request)
+        change = _parse_fleet_body(body)
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        try:
+            # off the event loop, as is every route that waits for the fleet file lock
+            result = await run_in_threadpool(apply_as_operator, fleet, record_store, change)
+        except FleetChangeError as exc:
+            _raise_fleet_change(exc)
+        except FleetConfigError as exc:
+            raise HTTPException(status_code=422, detail=exc.message) from exc
+        return _fleet_change_body(result)
+
+    @application.post("/fleet/dry-run")
+    async def preview_fleet_change(body: FleetChangeBody, request: Request) -> dict:
+        """What applying the change would answer, without writing anything."""
+        await _refuse_scoped_fleet_actor(request)
+        change = _parse_fleet_body(body)
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        return await run_in_threadpool(preview_as_operator, fleet, change)
+
+    @application.post("/fleet/reload")
+    async def reload_fleet(request: Request) -> dict:
+        """Read the fleet file again, as every read does, and say what it gave."""
+        await _refuse_scoped_fleet_actor(request)
+        reloader: FleetReloader = request.app.state.fleet_reloader
+        fleet, warning = await run_in_threadpool(reloader.get_with_warning)
+        return {
+            "scopes": len(fleet.scopes),
+            "edges": len(fleet.edges),
+            "scope_ids": sorted(scope.id for scope in fleet.scopes),
+            "warning": warning,
+        }
+
+    @application.get("/skills")
+    def get_skills(request: Request) -> dict:
+        """The one skill list, as ``strata fleet skills --json`` prints it (#299)."""
+        return skill_list(request.app.state.fleet_reloader.get())
+
     @application.get("/fleet/acts")
     def get_fleet_acts(
+        request: Request,
         record_store: RecordStore = Depends(get_record_store),
     ) -> dict:
         """Applied structure acts, with the events and conflict lines already recorded.
@@ -5678,7 +5743,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         Read-only. Nothing here emits. The operator re-runs emission with
         ``strata fleet reemit``.
         """
-        return {"acts": structure_act_views(record_store)}
+        return {"acts": structure_act_views(record_store, request.app.state.fleet_reloader.get())}
 
     # -----------------------------------------------------------------------
     # GET /judge-usage — read-only (#246). Same numbers as `strata stats judge`.
@@ -5842,7 +5907,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         await _refuse_scoped_fleet_actor(request)
         fleet, fault = request.app.state.fleet_reloader.get_with_fault()
 
-        def run() -> None:
+        def run() -> bool:
             config_path = _memory_settings.project_config_path()
 
             def judge() -> ScopeManager:
@@ -5868,7 +5933,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 record_store, summary_store, fleet, config_path=config_path, fleet_fault=fault
             )
             try:
-                attention_actions.perform(
+                return attention_actions.perform(
                     items,
                     body.fingerprint,
                     body.action,
@@ -5882,8 +5947,30 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         # off the event loop: an action may call the judge, which takes seconds
-        await run_in_threadpool(run)
-        return {"done": True}
+        recorded = await run_in_threadpool(run)
+        return {"done": True} if recorded else {"done": True, "recorded": False}
+
+    @application.get("/held/{item_id}")
+    def get_review_held_item(
+        item_id: str,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """A held condensation as ``strata operator review show`` gives it, with the context
+        it would replace."""
+        from strata.review import show_held  # noqa: PLC0415
+
+        try:
+            shown = show_held(item_id, record_store=record_store)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=exc.args[0]) from exc
+        current = summary_store.read(shown["scope_id"])
+        notes = [(i, record_store.get_contribution(i)) for i in shown["dropped_note_ids"]]
+        return {
+            **shown,
+            "current_context": "" if current is None else current.context,
+            "dropped_notes": [{"id": i, "text": "" if n is None else n.content} for i, n in notes],
+        }
 
     @application.get("/review/held")
     def get_review_held(

@@ -1060,7 +1060,23 @@ operator. `strata fleet add-scope`, `remove-scope`, `reparent`, `add-edge`,
 `remove-edge`, and `describe` apply immediately, also as the operator. Run in
 a terminal without `--description`, `add-scope` asks what the scope's memory is
 for (Enter skips it; Ctrl-C adds nothing). Without a description, the judge
-can't decline off-purpose notes. A script is never asked. A
+can't decline off-purpose notes. A script is never asked.
+
+Three changes are the operator's alone, and `strata_fleet_propose` refuses them.
+`strata fleet rename <scope> --name NAME` renames a scope. `strata fleet set-skills
+<scope> [--permitted a,b] [--default a]` replaces its skills: left out, any skill
+is allowed and there is no default. The default must be among the permitted ones and
+an empty list is refused. A name with no folder under the project's
+`.claude/skills` is set with a notice: agents can still bind it by name. `strata fleet set-layer <scope> <layer>
+[--name NAME --ordinal N]` moves it to another layer; a new layer takes a name and
+a free ordinal in the same change. A move that would change what an edge means is
+refused.
+
+`strata fleet skills [--json]` lists the skills in the project's `.claude/skills`
+and those fleet.yaml names, with where each is permitted and the default. The
+Console's Fleet page shows the same list (`GET /skills`).
+
+A
 scope proposes the same changes with the MCP tools `strata_fleet_propose`,
 `strata_fleet_pending`, `strata_fleet_approve`, and `strata_fleet_reject`;
 the acting scope is the session's binding. The Console's Fleet changes tab

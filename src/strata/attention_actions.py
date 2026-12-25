@@ -7,6 +7,7 @@ nothing.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -23,6 +24,8 @@ from strata.operator import (
     operator_supersede,
 )
 from strata.pending import dismiss_unjudged
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
@@ -218,8 +221,10 @@ def perform(
     reason: str | None,
     days: int | None,
     context: Context,
-) -> None:
-    """Run action *run* of the entry with *fingerprint* in *items*, the list as it is now."""
+) -> bool:
+    """Run action *run* of the entry with *fingerprint* in *items*, the list as it is now.
+
+    False when the action happened but could not be added to the history."""
     item, action = next(
         (
             (item, a)
@@ -246,11 +251,16 @@ def perform(
     # the entry's ids and whatever the action works on, so history finds it under any of them
     args = action["args"]
     worked_on = [args.get("id"), args.get("directive_id"), *args.get("replaces", "").split(",")]
-    context.record_store.record_attention_act(
-        action=run,
-        kind=item["kind"],
-        scope_id=item["scope_id"],
-        ids=list(dict.fromkeys(i for i in [*item["ids"], *worked_on] if i)),
-        actor="operator",
-        reason=reason or None,
-    )
+    try:
+        context.record_store.record_attention_act(
+            action=run,
+            kind=item["kind"],
+            scope_id=item["scope_id"],
+            ids=list(dict.fromkeys(i for i in [*item["ids"], *worked_on] if i)),
+            actor="operator",
+            reason=reason or None,
+        )
+    except Exception:  # the action has happened: an error here would invite doing it twice
+        logger.exception("%s was done but could not be added to the history", run)
+        return False
+    return True

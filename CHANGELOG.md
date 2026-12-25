@@ -14,6 +14,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A note that was never judged can be dismissed with a reason, by a session of its scope
   (`strata_dismiss_pending`) or with `strata operator dismiss-note`. It stays in the record, is not
   judged and no longer counts as waiting (#280).
+- A Console Fleet page shows one list of the skills, the applied fleet changes and the fleet file,
+  with forms to add, move, connect, change and remove scopes, each checked before it is applied;
+  `strata fleet skills` prints the same list (#299).
+- `strata fleet rename`, `set-skills` and `set-layer` change a scope's name, skills and layer (a
+  new layer is created in the same change). Only the operator makes these (#299).
 - `strata fleet add-scope`, run in a terminal without `--description`, asks what the new scope's
   memory is for; blank is allowed, and a script is never asked (#210).
 - `strata config get`, `set` and `unset`, and a Console Settings page that shows every setting with
@@ -57,6 +62,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   plain words and a filter for each kind, the full history of any directive or note, and the life of
   each scope month by month. It takes the place of the page "Turned down". The list is also
   `strata left-memory` and `GET /left-memory` (#291).
+- The Console writes every date in one style, in the reader's language and clock ("Nov 3, 2026,
+  12:00 PM"), with the seconds in its tooltip.
 - A note that was closed without a verdict is called `dismissed` in `strata search`, `GET /search`
   and the record, and "Closed unjudged" in the Console. No judge declined it (#291).
 - `strata knowledge <scope>` and `GET /scopes/{id}/knowledge`: what a scope holds, grouped by

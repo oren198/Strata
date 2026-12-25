@@ -576,6 +576,8 @@ button.ds-life-name { cursor: pointer; }
 .ds-dialog-actions { justify-content: flex-end; margin-top: var(--sp-4); }
 .ds-dialog-failure { margin: var(--sp-3) 0 0; font-size: 14px; overflow-wrap: anywhere; }
 .ds-field { display: block; font-size: 14px; font-weight: 600; }
+.ds-field > span { display: block; margin-bottom: var(--sp-1); }
+.ds-field { margin-top: var(--sp-2); }
 .ds-field input, .ds-field textarea {
   display: block; width: 100%; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400;
@@ -594,6 +596,19 @@ button.ds-life-name { cursor: pointer; }
 .ds-needs-entry { padding: var(--sp-3) 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
 .ds-needs-entry p { margin: 0 0 var(--sp-1); }
 .ds-needs-entry code { margin-right: var(--sp-2); }
+.ds-pre { white-space: pre-wrap; max-height: 30vh; overflow: auto; }
+.ds-held-view { width: min(900px, 94vw); max-height: 92vh; }
+/* the reason, both texts and the buttons stay in sight: only the texts and notes scroll */
+.ds-held-view[open] { display: flex; flex-direction: column; }
+.ds-held-view > * { flex: none; }
+.ds-held-view h3 { margin: var(--sp-2) 0 var(--sp-1); font-size: 14px; }
+.ds-held-view > .ds-held-columns { flex: 0 1 auto; min-height: 120px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: var(--sp-3); }
+.ds-held-columns section { display: flex; flex-direction: column; min-height: 0; }
+.ds-held-columns .ds-pre { flex: 0 1 auto; min-height: 0; max-height: none; }
+.ds-held-notes { max-height: 18vh; overflow: auto; }
+.ds-scope-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.ds-scope-row p { margin: 0; }
+@media (max-width: 640px) { .ds-held-view > .ds-held-columns { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
 .ds-needs-entry .ds-link { font-size: 14px; font-weight: 400; }
 .graph-needs circle { fill: var(--primary); }
 .graph-needs text { fill: var(--onp); font-size: 11px; text-anchor: middle; }
