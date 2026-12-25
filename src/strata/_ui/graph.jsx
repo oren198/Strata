@@ -3,13 +3,14 @@
 //
 // Where things go is decided in graph-layout.js; the look is in atlas.css (.graph-* classes, tokens
 // only). This file reads GET /staleness and GET /scopes/{id}/summary; the scopes and connections
-// come from app.jsx, which polls GET /scopes. Nothing here writes.
+// come from app.jsx, which polls GET /scopes. What the panel shows is in the scope-*.jsx files.
 //
 // Wrapped in a function because the pages' scripts share one global scope.
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
   const { makePlan, arrange, dragTo, carry, tree } = window.STRATA_GRAPH;
+  const { plural, ScopePanel, SearchResults, useSearch, searchLights } = window.SCOPE_PARTS;
   const DAY_MS = 86400000;
   const MOVE_MS = 350; // how long scopes take to slide to a new place
   const HOLD_MS = 500; // how long a finger rests on a scope before its preview opens
@@ -17,10 +18,6 @@
   const PREVIEWED = 3; // directives shown in the preview
 
   const LENSES = [{ id: "knowledge", label: "Knowledge" }, { id: "activity", label: "Activity" }];
-
-  function plural(n, word) {
-    return `${n} ${word}${n === 1 ? "" : "s"}`;
-  }
 
   // ── What each scope holds ──────────────────────────────────────────
   // GET /scopes has no counts, so each scope's summary is read once, a few at a time, and kept for as
@@ -50,15 +47,15 @@
   }
 
   // `version` is the newest one known for the scope, if any. `first` is for the scope the person is
-  // looking at.
-  function read(id, { version, first } = {}) {
+  // looking at, and `again` for one that the person just changed.
+  function read(id, { version, first, again } = {}) {
     const known = summaries.get(id) || {};
     if (known.wanted) {
       const at = queue.indexOf(id);
       if (first && at > 0) queue.unshift(...queue.splice(at, 1));
       return;
     }
-    if (known.summary && !known.failed && (version === undefined || version === known.version)) return;
+    if (!again && known.summary && !known.failed && (version === undefined || version === known.version)) return;
     summaries.set(id, { ...known, wanted: true });
     queue[first ? "unshift" : "push"](id);
     readNext();
@@ -223,7 +220,8 @@
     );
   }
 
-  function Scope({ node, plan, place, scope, lens, held, row, chosen, describedBy, handlers }) {
+  // light: "here" | "near" | "dim" while the graph points out some scopes, and nothing otherwise.
+  function Scope({ node, plan, place, scope, lens, held, row, chosen, light, describedBy, handlers }) {
     const total = (held.directives || 0) + (held.notes || 0);
     const warm = warmth(row);
     const activity = lens === "activity";
@@ -233,7 +231,7 @@
     const line = (step) => { y += step; return y - step * 0.25; };
     return (
       <g
-        className={`graph-node${chosen ? " graph-chosen" : ""}`}
+        className={`graph-node${chosen ? " graph-chosen" : ""}${light ? ` graph-${light}` : ""}`}
         transform={`translate(${place.x},${place.y})`}
         data-scope={scope.id}
         role="button" tabIndex={0}
@@ -302,7 +300,9 @@
     );
   }
 
-  function Graph({ state, lens, holdings, learned, selectedId, onSelect }) {
+  // lights: { here, near } are the scopes to point out (sets of ids), and with `chain` also the arrows
+  // between them. null shows every scope alike.
+  function Graph({ state, lens, holdings, learned, selectedId, lights, onSelect }) {
     const frame = React.useRef(null);
     const svg = React.useRef(null);
     const press = React.useRef(null); // the scope being held: { id, x, y, moved, timer, previewed }
@@ -405,6 +405,10 @@
       },
     });
 
+    const lit = (edge) => (lights && lights.chain
+      ? edge.kind !== "reference" && lights.here.has(edge.from) && lights.here.has(edge.to)
+      : [edge.from, edge.to].some((id) => id === shown || id === selectedId));
+    const light = (id) => (lights ? (lights.here.has(id) ? "here" : lights.near.has(id) ? "near" : "dim") : null);
     const node = shown && !dragging && plan && plan.nodes.find((n) => n.id === shown);
     return (
       <div className="graph-frame" ref={frame}>
@@ -428,13 +432,13 @@
             {state.edges.map((edge) => (
               <Arrow
                 key={`${edge.kind} ${edge.from} ${edge.to}`} edge={edge} plan={plan} places={places}
-                lit={[edge.from, edge.to].some((id) => id === shown || id === selectedId)}
+                lit={lit(edge)}
               />
             ))}
             {plan.nodes.map((n) => places[n.id] && byId[n.id] && (
               <Scope
                 key={n.id} node={n} plan={plan} place={places[n.id]} scope={byId[n.id]} lens={lens}
-                held={holdings[n.id]} row={learned && learned[n.id]} chosen={selectedId === n.id}
+                held={holdings[n.id]} row={learned && learned[n.id]} chosen={selectedId === n.id} light={light(n.id)}
                 describedBy={shown === n.id ? tip : undefined} handlers={handlers(n.id)}
               />
             ))}
@@ -449,10 +453,14 @@
     );
   }
 
-  // What the drawing means. Each lens has its own first sentence.
-  function Key({ lens }) {
+  // What the drawing means. Each lens has its own first sentence, and so has what is pointed out.
+  function Key({ lens, bound, found }) {
     return (
       <div className="graph-key">
+        {bound && <p>Lit: the scopes this directive binds.</p>}
+        {!bound && found && (
+          <p>Filled: something about “{found.query}” is in this scope. Outlined: bound by a directive that matches.</p>
+        )}
         {lens === "activity" ? (
           <p>
             Stronger colour: learned more recently.{" "}
@@ -526,16 +534,42 @@
   }
 
   // Everything picked here (view, lens, open scope) lives as long as the page is shown, so a link that
-  // leads here always starts from the plain graph.
-  function GraphPage({ state, onOption, onOpenScope, onExpandSummary }) {
+  // leads here always starts from the plain graph, or from the scope the link names (`start`).
+  // query: what is typed in the top bar's search box.
+  function GraphPage({ state, start, query, onQuery, onOption, onEditFleet, onFlash }) {
     const [view, setView] = React.useState("graph");
     const [lens, setLens] = React.useState("knowledge");
     const [layout, setLayout] = React.useState(false);
-    const [selectedId, setSelectedId] = React.useState(null);
+    const [opened, setOpened] = React.useState(start ? { id: start, turn: 0 } : null); // { id, part, turn }
+    const [bound, setBound] = React.useState(null); // the scopes the open directive binds
     const side = React.useRef(null);
+    const card = React.useRef(null);
     const { byId: learned, error } = useLearned();
     const holdings = useHoldings(state.scopes, learned);
+    const found = useSearch(state, query);
+    const selectedId = opened && opened.id;
     const selected = state.scopes.find((s) => s.id === selectedId);
+
+    // part: what of the scope to show first; ScopePanel says which there are. Each opening is a new
+    // one, so nothing picked in the last one is carried to it.
+    function openScope(id, part) {
+      setOpened((was) => ({ id, part, turn: was ? was.turn + 1 : 0 }));
+    }
+    function choose(id) {
+      if (id !== selectedId) openScope(id);
+    }
+    function closeScope() {
+      const node = card.current && [...card.current.querySelectorAll("[data-scope]")].find((el) => el.getAttribute("data-scope") === selectedId);
+      setOpened(null);
+      if (node) node.focus({ preventScroll: true });
+    }
+
+    // Something new to look for replaces the open scope.
+    const looked = React.useRef(query);
+    React.useEffect(() => {
+      if (looked.current !== query && query) setOpened(null);
+      looked.current = query;
+    }, [query]);
 
     // On a narrow window the panel opens under the graph, so bring it into view.
     React.useEffect(() => {
@@ -550,21 +584,24 @@
         />
       );
     }
-    const lane = selected && state.strata.find((s) => s.id === selected.stratum_id);
+    const lights = bound ? { here: new Set(bound), near: new Set(), chain: true } : searchLights(found);
+    const open = !!selected || !!found;
     return (
       <React.Fragment>
         {error && !state.error && (
           <DS.MessageBar title="Could not read when each scope last learned.">{error}</DS.MessageBar>
         )}
-        <div className={selected ? "graph-page graph-page-open" : "graph-page"}>
-          <section className="graph-card" aria-label="Memory graph">
+        <div className={open ? "graph-page graph-page-open" : "graph-page"}>
+          <section className="graph-card" aria-label="Memory graph" ref={card}>
             <div className="graph-bar">
               <Choice label="View" active={view} onPick={setView} items={[{ id: "graph", label: "Graph" }, { id: "list", label: "List" }]} />
               {view === "graph" && <Choice label="Lens" active={lens} onPick={setLens} items={LENSES} />}
               {view === "graph" && (
                 <button type="button" className="ds-btn" aria-expanded={layout} onClick={() => setLayout(!layout)}>Layout</button>
               )}
-              {selected && <button type="button" className="ds-btn" onClick={() => setSelectedId(null)}>Clear</button>}
+              {open && (
+                <button type="button" className="ds-btn" onClick={() => { setOpened(null); onQuery(""); }}>Clear</button>
+              )}
               <span className="graph-counts">
                 {plural(state.strata.length, "layer")} · {plural(state.scopes.length, "scope")} · {plural(state.edges.length, "connection")}
               </span>
@@ -577,20 +614,24 @@
             )}
             {view === "graph" ? (
               <React.Fragment>
-                <Graph state={state} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} onSelect={setSelectedId} />
-                <Key lens={lens} />
+                <Graph state={state} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} lights={lights} onSelect={choose} />
+                <Key lens={lens} bound={bound} found={found} />
               </React.Fragment>
-            ) : <ScopeList state={state} holdings={holdings} learned={learned} onSelect={setSelectedId} />}
+            ) : <ScopeList state={state} holdings={holdings} learned={learned} onSelect={choose} />}
           </section>
-          {selected && (
+          {selected ? (
             <div className="graph-side" ref={side}>
-              <DS.Panel title={selected.name} tabs={{ items: [] }} onClose={() => setSelectedId(null)}>
-                <p className="ds-muted">{lane && `${lane.name} · `}{scopeDescriptionText(selected)}</p>
-                <div className="ds-actions">
-                  <button type="button" className="ds-btn" onClick={() => onOpenScope(selected.id)}>Open scope page</button>
-                  <button type="button" className="ds-btn" onClick={() => onExpandSummary(selected.id)}>Show summary</button>
-                </div>
-              </DS.Panel>
+              <ScopePanel
+                key={`${selected.id} ${opened.turn}`}
+                state={state} scope={selected} held={holdings[selected.id]} start={opened.part}
+                version={learned && learned[selected.id] ? learned[selected.id].summary_version : undefined}
+                onScope={openScope} onClose={closeScope} onBound={setBound}
+                onEditFleet={onEditFleet} onFlash={onFlash} onChanged={(id) => read(id, { first: true, again: true })}
+              />
+            </div>
+          ) : found && (
+            <div className="graph-side graph-side-found">
+              <SearchResults state={state} found={found} onOpen={openScope} onClose={() => onQuery("")} />
             </div>
           )}
         </div>

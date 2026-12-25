@@ -161,6 +161,18 @@
     return resp.json(); // { scope_id, directives, context, updated_at, retirements }
   }
 
+  // What the scope panel and the search read from 1.26 on. The server's own words come with a refusal.
+  async function _read(path) {
+    const resp = await fetch(`${getApiBase()}${path}`);
+    if (!resp.ok) throw new Error((await refusalText(resp)) || `GET ${path} returned ${resp.status}`);
+    return resp.json();
+  }
+  const fetchScopeKnowledge = (scope_id) => _read(`/scopes/${encodeURIComponent(scope_id)}/knowledge`);
+  const fetchRemovals = (scope_id) => _read(`/removals?scope=${encodeURIComponent(scope_id)}`);
+  const fetchDirectiveBinds = (directive_id) => _read(`/directives/${encodeURIComponent(directive_id)}/binds`);
+  const fetchItemHistory = (item_id) => _read(`/history/${encodeURIComponent(item_id)}`);
+  const searchMemory = (query) => _read(`/search?q=${encodeURIComponent(query)}`);
+
   // Fetch one page of a scope's declined contributions (UI-only endpoint).
   async function fetchScopeDeclines(scope_id, { limit, before_id } = {}) {
     const base = getApiBase();
@@ -248,11 +260,11 @@
   }
 
   // Operator correction, in person: replace a directive in a scope's summary.
-  async function supersedeDirective(scope_id, directive_id, { content, subject }) {
+  async function supersedeDirective(scope_id, directive_id, { content, subject, reason }) {
     const base = getApiBase();
     return _post(
       `${base}/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/supersede`,
-      { content, subject: subject || null },
+      { content, subject: subject || null, reason: reason || undefined },
     );
   }
 
@@ -422,6 +434,11 @@
     makeEmpty,
     fetchFleet,
     fetchScopeSummary,
+    fetchScopeKnowledge,
+    fetchRemovals,
+    fetchDirectiveBinds,
+    fetchItemHistory,
+    searchMemory,
     fetchScopeDeclines,
     fetchStaleness,
     fetchScopeRecord,

@@ -417,35 +417,12 @@ def test_a_scope_opens_in_the_panel_and_clear_closes_it(harbour: dict[str, Any],
     assert out == {
         "title": "Dock",
         "row": 1,
-        "tabs": 0,
+        "tabs": 5,
         "chosen": True,
         "lit": 3,
         "after": 0,
         "clear": False,
     }
-
-
-def test_the_panel_leads_to_todays_scope_page_and_summary(harbour: dict[str, Any]) -> None:
-    out = _console(
-        harbour,
-        """await settled(4);
-        await page.click(node("dock"));
-        await page.click(page.button("Show summary"));
-        await page.wait(50);
-        const summary = page.root.textContent.includes("Rule number 5.");
-        await page.click(page.all("button").filter((b) => b.textContent === "Close").pop());
-        await page.click(page.button("Open scope page"));
-        await page.wait(50);
-        const scope = page.text(".shell-main");
-        await page.click(page.button("Back to graph"));
-        await page.wait(50);
-        const count = (selector) => page.all(selector).length;
-        return { summary, scope, graph: count(".graph-node"), panel: count(".ds-panel") };""",
-    )
-    assert out["summary"]
-    assert "Scope page" in out["scope"] and "Rule number 5." in out["scope"]
-    assert out["graph"] == 4
-    assert out["panel"] == 0
 
 
 def test_a_link_never_inherits_what_was_picked_before(harbour: dict[str, Any]) -> None:
@@ -512,9 +489,6 @@ def test_the_list_is_nested_under_the_parent(harbour: dict[str, Any]) -> None:
 EARLIER = [
     "Turned down",
     "Freshness",
-    "Record",
-    "View as",
-    "Publications",
     "Fleet changes",
     "Judge usage",
     "Held",
@@ -535,13 +509,13 @@ def test_the_top_bar_links_only_pages_that_exist(harbour: dict[str, Any]) -> Non
         return {
           links: page.all(".shell-nav button").map((b) => b.textContent), closed, opened,
           escaped: menu.hasAttribute("hidden"),
-          search: [search.hasAttribute("disabled"), search.getAttribute("title")],
+          search: [search.hasAttribute("disabled"), search.getAttribute("placeholder")],
           operator: page.text(".shell-operator"),
         };""",
     )
     assert out["links"] == ["Graph", "Settings", "Earlier pages ▾", *EARLIER]
     assert (out["closed"], out["opened"], out["escaped"]) == (True, True, True)
-    assert out["search"] == [True, "Search arrives with the scope panel"]
+    assert out["search"] == [False, "Search all scopes"]
     assert out["operator"] == "operator"
 
 
