@@ -18,6 +18,7 @@
     const { label } = stateWords(standing, attempts, contribution.subject);
     const kind = review ? (judgment.disposition === "held" ? "waiting" : "declined")
       : standing && standing.state === "note" ? "note"
+        : standing && standing.state === "dismissed" ? "dismissed"
         : standing && standing.state === "judged" ? (standing.decision === "decline" ? "declined" : "accepted")
           : "waiting";
     const tone = standing && standing.state === "judge_failed" ? "bad" : { accepted: "ok", declined: "warn" }[kind] || "info";

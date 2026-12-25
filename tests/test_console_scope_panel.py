@@ -910,8 +910,12 @@ def test_the_invented_answers_have_the_shape_of_the_real_ones(
         },
     }  # fmt: skip
     unknown = [key for path, body in real.items() for key in _unknown(answers[path], body, path)]
-    # A line of context leaves memory only with a judge; the tests of S6c pin its two extra keys.
+    # What this store has no example of. A line of context leaves memory only with a judge; the
+    # tests of S6c pin its two extra keys. Each directive here has a subject; without one it says
+    # why, in the two keys that a line of context has.
     lines = {
+        "/scopes/dock/knowledge.directives[].items[].reason",
+        "/scopes/dock/knowledge.directives[].items[].reason_text",
         "/removals?scope=dock.removals[].sentences",
         "/removals?scope=dock.removals[].before_125",
     }

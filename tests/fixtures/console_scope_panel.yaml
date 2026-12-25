@@ -9,21 +9,18 @@
   - id: company
     name: Harbour Freight
     stratum_id: top
-    color: "#c026d3"
     description: Rules for everyone who works here.
     effective_settings: &fleet_budget {summary_max_words: {value: 800, source: fleet}}
     counts: {own_directives: 1, inherited_directives: {total: 1, operator: 1, parent: 0}, context_words: 12, last_learned: "2026-12-20T08:00:00Z", read: {sessions: 9, window_days: 30}}
   - id: dock
     name: Dock
     stratum_id: teams
-    color: "#16a34a"
     description: Loading, unloading and the forklifts at gate 3.
     effective_settings: {summary_max_words: {value: 400, source: scope}}
     counts: {own_directives: 2, inherited_directives: {total: 2, operator: 1, parent: 1}, context_words: 41, last_learned: "2026-12-24T09:30:00Z", read: {sessions: 14, window_days: 30}}
   - id: night
     name: Night shift
     stratum_id: teams
-    color: "#7c3aed"
     description: null
     description_suggestion: Work at the dock between 22:00 and 06:00.
     effective_settings: *fleet_budget
@@ -31,7 +28,6 @@
   - id: office
     name: Office
     stratum_id: teams
-    color: "#2563eb"
     description: Invoices and customer mail.
     effective_settings: {summary_max_words: {value: 800, source: default}}
     counts: {own_directives: 0, inherited_directives: {total: 0, operator: 0, parent: 0}, context_words: 0, last_learned: null, read: {sessions: 0, window_days: 30}}
