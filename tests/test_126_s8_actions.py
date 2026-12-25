@@ -303,3 +303,24 @@ def test_the_write_route_works_as_strata_start_serves_it(world: World) -> None:
     app = protect_console(create_app())
     with TestClient(app, base_url="http://127.0.0.1:8000") as http:
         _do(http, "directive_missing", "publish_back")
+
+
+def test_a_report_about_a_retired_rule_says_so_and_names_it(world: World, http: TestClient) -> None:
+    mine = _operator_rule(world)
+    rule_text = world.store.list_operator_acts(target_scope_id="g_org")[0].content
+    _note(world, "c_report", "No.", decision="accept_as_context")
+    world.store.append_operator_evidence(
+        operator_item_id=mine,
+        raised_from="c_report",
+        reporter=_reporter(),
+        content="It blocked a fix.",
+    )
+    from strata.__main__ import main  # noqa: PLC0415
+
+    assert main(["operator", "retire-item", "g_org", mine]) == 0
+
+    (item,) = _items(http, "operator_report")
+
+    assert rule_text in item["what"] and "already retired" in item["what"]
+    assert "Only you can change" not in item["why"] and item["scope_id"] == "g_org"
+    assert [a.get("run") for a in item["actions"]] == ["mark_seen"]

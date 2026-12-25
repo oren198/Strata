@@ -18,6 +18,7 @@ const answer = async (path, options) => {
     const { strata, scopes, edges } = world;
     return { status: 200, body: { strata, scopes, edges, fleet_file_warning: null } };
   }
+  if (path === "/held/hc_1") return { status: 200, body: world.held };
   if (path === "/attention/act") {
     const body = JSON.parse(options.body);
     posted.push(body);
@@ -222,3 +223,34 @@ def test_scopes_are_named_as_on_the_graph_and_quoted_words_are_left_alone() -> N
 
     said = f'A note in {out["name"]}: "keep dock dry".'
     assert said in out["shown"] and said in out["dialog"]
+
+
+def test_a_held_condensation_is_read_on_the_page_and_decided_from_there() -> None:
+    item = _item("held", "held_approve")
+    item["ids"] = ["hc_1"]
+    item["actions"].insert(0, {"label": "Read it", "cli": "strata operator review show hc_1"})
+    held = {
+        "id": "hc_1", "reason": "Too much was dropped.", "old_words": 900, "new_words": 20,
+        "current_context": "The old long text.", "proposed_context": "The short text.",
+        "dropped_note_ids": ["c_9"],
+    }  # fmt: skip
+    out = _page(
+        """
+        await open();
+        const commands = page.all("[data-item] code").length;
+        await page.click(page.one("[data-item] button[data-read]"));
+        await page.until(() => page.all(".ds-held-view").length > 0, "the held text");
+        const view = page.text(".ds-held-view");
+        await page.click(page.one('.ds-held-view button[data-run="held_approve"]'));
+        const left = page.all(".ds-held-view").length;
+        await confirm();
+        return { commands, view, left, posted };
+        """,
+        [item],
+        held=held,
+    )
+
+    for words in ("Too much was dropped.", "The old long text.", "The short text.", "c_9"):
+        assert words in out["view"]
+    assert (out["commands"], out["left"]) == (0, 0)
+    assert out["posted"] == [{"fingerprint": "held", "action": "held_approve"}]
