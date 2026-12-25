@@ -354,7 +354,7 @@ def test_the_command_makes_a_new_skill_only_with_new(
     edit = ["skills", "edit", "--from-file", str(source), "--reason", "r"]
 
     assert main([*edit, "deploy"]) == 1
-    assert "There is no skill named deploy" in capsys.readouterr().err
+    assert "There is no skill named deploy. Add it with --new." in capsys.readouterr().err
     assert main([*edit, "reviewer", "--new"]) == 1
     assert "already a skill named reviewer" in capsys.readouterr().err
     assert main([*edit, "deploy", "--new"]) == 0

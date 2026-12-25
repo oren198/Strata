@@ -62,7 +62,7 @@ function ChangeRow({ act }) {
   return (
     <div className="ds-needs-entry" data-act={act.id} title={act.id}>
       <p><b>{act.summary || act.change_type}</b></p>
-      <p className="ds-muted">{`${who} · ${act.created_at || ""}`} <small>{act.id}</small></p>
+      <p className="ds-muted">{`${who} · ${act.created_at ? absoluteTime(act.created_at) : ""}`} <small>{act.id}</small></p>
       {(act.events || []).length > 0 && (
         <ul className="ds-muted">
           {act.events.map((e) => <li key={e.id}>{e.summary}</li>)}

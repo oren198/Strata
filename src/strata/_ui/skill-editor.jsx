@@ -18,10 +18,16 @@ function DiffSide({ title, lines, near }) {
     rows.push(<div key={i} className={changed ? "ds-line-changed" : undefined}>{text || "\u00a0"}</div>);
   });
   gap();
+  // a narrow box is only a few lines tall: it opens at its first change
+  const box = React.useRef(null);
+  React.useEffect(() => {
+    const changed = box.current && box.current.querySelector(".ds-line-changed");
+    if (changed && changed.offsetTop !== undefined) box.current.scrollTop = changed.offsetTop - box.current.offsetTop - 24;
+  }, [lines, near]);
   return (
     <section>
       <h3>{title}</h3>
-      <div className="ds-pre">{rows}</div>
+      <div className="ds-pre" ref={box}>{rows}</div>
     </section>
   );
 }
@@ -124,7 +130,8 @@ function SkillEditor({ name, onDone, onClose }) {
             )}
             <p>
               {seen.who.named.length ? `Named by: ${seen.who.named.join(", ")}. ` : "No scope names it. "}
-              {seen.who.any_skill.length ? `Allow any skill: ${seen.who.any_skill.join(", ")}.` : ""}
+              {seen.who.any_skill.length === 1 ? `${seen.who.any_skill[0]} allows any skill, so its agents get it.` : ""}
+              {seen.who.any_skill.length > 1 ? `${andList(seen.who.any_skill)} allow any skill, so their agents get it.` : ""}
             </p>
             {Object.keys(seen.recent).length > 0 && (
               <p>{`Recent contributions under this name: ${Object.entries(seen.recent).map(([s, n]) => `${s} ${n}`).join(", ")}.`}</p>
