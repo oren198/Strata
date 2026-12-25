@@ -21,7 +21,8 @@ from strata.fleet_changes import (
 )
 from strata.fleet_config import FleetConfig
 from strata.record_store import RecordStore
-from tests.test_fleet_changes import _world
+from strata.skill_folders import skill_list
+from tests.test_fleet_changes import _FLEET, _world
 
 NEW_TYPES = {
     "rename": {"scope_id": "g_a", "name": "Alpha"},
@@ -188,8 +189,6 @@ def _skills(permitted: list[str] | None, default: str | None) -> dict[str, Any]:
         ("set_layer", {"scope_id": "g_a1", "stratum_id": "s2"}, "already in layer"),
         ("set_layer", {"scope_id": "g_a1", "stratum_id": "s0"}, "edge"),
         ("rename", {"scope_id": "g_none", "name": "N"}, "g_none"),
-        ("set_skills", _skills(["dev", "nope"], None), "nope"),
-        ("set_skills", _skills(None, "nope"), "nope"),
         ("set_skills", _skills(["dev"], "ops"), "ops"),
         ("set_skills", _skills([], None), "empty"),
     ],
@@ -225,3 +224,37 @@ def test_a_name_another_scope_has_is_warned_about_not_refused(world: Any) -> Non
     assert FleetConfig.load(world[2]).get_scope("g_a").name == "b"
     (warning,) = result.notices
     assert "g_b" in warning and "name" in warning
+
+
+@pytest.mark.parametrize("payload", [_skills(["dev", "nope"], None), _skills(None, "nope")])
+def test_a_skill_without_a_folder_is_set_with_a_notice(world: Any, payload: dict) -> None:
+    fleet, store, path = world
+    change = parse_change("set_skills", payload)
+
+    preview = preview_as_operator(fleet, change)
+    result = apply_as_operator(fleet, store, change)
+
+    said = "No skill folder for nope under .claude/skills; agents can still bind it by name."
+    assert preview == {"refused": None, "notices": [said]}
+    assert list(result.notices) == [said]
+    scope = FleetConfig.load(path).get_scope("g_a")
+    assert "nope" in [*(scope.permitted_skills or []), scope.default_skill]
+
+
+@pytest.mark.parametrize("under", [".strata", "."])
+def test_the_folders_are_those_of_the_fleet_files_project_wherever_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, under: str
+) -> None:
+    project = tmp_path / "project"
+    (project / under).mkdir(parents=True, exist_ok=True)
+    _skill(project, "dev")
+    fleet_path = project / under / "fleet.yaml"
+    fleet_path.write_text(_FLEET, encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"
+    _skill(elsewhere, "nope")
+    monkeypatch.chdir(elsewhere)
+    fleet = FleetConfig.load(fleet_path)
+
+    assert [row["name"] for row in skill_list(fleet)["skills"]] == ["dev"]
+    change = parse_change("set_skills", _skills(["dev"], "dev"))
+    assert preview_as_operator(fleet, change) == {"refused": None, "notices": []}
