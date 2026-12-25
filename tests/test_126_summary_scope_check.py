@@ -219,7 +219,7 @@ def test_the_migration_leaves_existing_lines_as_they_are(tmp_path: Path) -> None
     store = RecordStore(db)
     store.sync_context_lines("g_web", 1, ADDS)
     lines = store.current_context_lines("g_web")
-    assert "0048_summary_scope_flags.sql" in run_migrations(db)
+    assert "0047_summary_scope_flags.sql" in run_migrations(db)
     fresh = RecordStore(db)
     assert fresh.current_context_lines("g_web") == lines
     assert fresh.list_summary_scope_flags() == []
