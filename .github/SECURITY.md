@@ -1,5 +1,7 @@
 # Security Policy
 
+<!-- description: How to report a security problem in Strata privately, and what to keep in mind when assessing one. -->
+
 ## Reporting a vulnerability
 
 **Please do not report security vulnerabilities through public GitHub issues,

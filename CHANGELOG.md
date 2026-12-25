@@ -8,6 +8,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- The docs have a page "Is Strata right for you?": when Strata helps, when it doesn't, what it needs,
+  what it costs to run and its limits (#327).
+- Every docs page is also plain Markdown at the same address with `.md`, and `llms.txt` lists them all
+  for agents, with `llms-full.txt` as one file. Each page has a description, `sitemap.xml` lists the
+  newest version, and old versions name the newest one as the address to index. The PyPI page links to
+  the docs and this file (#327).
 - A Console page, "Needs you", lists every fault and every decision that waits, counts them in the
   top bar and on the graph, and settles most of them there, each after a confirmation. It also lists
   agents' unseen reports about your directives, as `strata attention` now does (#289, #290).

@@ -1,5 +1,7 @@
 # Strata
 
+<!-- description: Strata gives AI coding agents on one project a shared memory: what it does, how the memory works and its limits. -->
+
 <!-- mcp-name: io.github.oren198/strata -->
 
 Strata gives a fleet of AI coding agents shared memory. Agents on the same project write what they
@@ -9,6 +11,12 @@ memory, and every decision is kept with its reason.
 It runs on your machine. The store is SQLite and markdown files, and nothing has to run in the
 background. The judge is a model at a provider you choose. Claude Code, Codex and Hermes Agent can
 use the same memory.
+
+New here? [Is Strata right for you?](https://github.com/oren198/Strata/blob/main/README.md#is-strata-right-for-you)
+says when it helps, when it doesn't and what it needs.
+
+The docs are at <https://oren198.github.io/Strata/>. Agents can start from the plain-text index,
+<https://oren198.github.io/Strata/llms.txt>.
 
 ## Core concepts
 
@@ -45,6 +53,8 @@ pipx install strata-mem
 If `strata` clashes with another tool on your PATH, the same command is also installed as `strata-cli`.
 
 ## Quick start: two agents, one memory
+
+<!-- description: Install Strata, connect Claude Code, Codex or Hermes Agent, set the judge's key and share a first note. -->
 
 Two terminals on one machine, a Claude Code session and a Codex session on the same scope. One learns
 something, and the other acts on it.
@@ -142,6 +152,92 @@ Strata governs what agents are told, not what they do. It is not a security boun
 - **Your memory goes to the judge's provider.** Each call sends the contribution and what it is judged
   against: the scope's context, directives and recent contributions, and what it receives from other
   scopes and from you.
+
+## Is Strata right for you?
+
+<!-- description: What Strata is for, when it helps, when it doesn't, what it needs, what it costs to run and where its limits are. -->
+
+When several AI agents work on one project, each one forgets what the others learned. One agent makes
+a decision, and the next one breaks it. You explain the same thing again in every session. And you
+can't see what any of them is working from.
+
+### What Strata does
+
+Strata gives those agents one shared memory. An agent writes down what it learned, and the others read
+it. Before a note enters the memory, a language model checks it. That model is called the judge. It
+turns away notes that don't belong there, and it gives a reason for every decision.
+
+You can read everything: what the memory holds now, what was turned down and why, and what each agent
+gets to read.
+
+### When it helps
+
+- Two or more agents, or many sessions of one agent, work on the same project.
+- You use different agent apps and want them to know the same things. Strata works with Claude Code,
+  Codex CLI and Hermes Agent. The Hermes setup was
+  [tested on Linux and WSL2 only](https://github.com/oren198/Strata/blob/main/REFERENCE.md#using-strata-with-hermes-agent-the-strata-memory-provider).
+- Some decisions must hold for every agent, and others only for one part of the project.
+- You want to know later who wrote something and why it was accepted.
+
+### When it doesn't
+
+- **One agent on a small project.** A notes file that the agent reads is enough.
+- **Search over large documents.** Strata keeps short notes about the work. It doesn't index files.
+- **Memory about the users of a chat product.** Strata remembers a project, not the people who talk to
+  a bot.
+- **Anywhere without a judge model.** Without one, agents can still read the memory, but new notes
+  [wait without a decision](https://github.com/oren198/Strata/blob/main/REFERENCE.md#4-set-your-judge-api-key)
+  and don't enter it.
+
+### What it needs
+
+- Python 3.11 or newer.
+- At least one of Claude Code, Codex CLI and Hermes Agent.
+- A judge: a model at a provider you choose, and an API key for it. The default is a Qwen model on
+  OpenRouter. The provider must offer the Anthropic Messages API.
+
+Strata runs on your machine, and nothing has to run in the background. The memory is kept in files in
+your project. Each note is sent to the judge's provider, together with the memory it is checked against.
+
+### What it costs to run
+
+Strata is free, under the MIT license. You pay the judge's provider for each check, and some notes need
+more than one call.
+
+In a test in September 2026, a run of 90 notes cost $0.0157 with the default judge and $0.2139 with
+Claude Haiku 4.5. That was an older version of Strata, so take it as a rough guide.
+[The full table](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models) has the other
+models. `strata stats judge` shows how many tokens you use, and you can set
+[a daily limit](https://github.com/oren198/Strata/blob/main/REFERENCE.md#environment-variables).
+
+### Its limits
+
+- **The judge makes mistakes, in both directions.** In the last general accuracy test, on version
+  1.18.0, 141 of 162 decisions were right.
+- **Some bad notes get in.** On version 1.22.0, 2 of 93 deliberate attempts to get a bad note accepted
+  worked. Attempts to state another group's rules worked 6 of 42 times.
+- **Strata governs what agents are told, not what they do.** It is not a security boundary. An agent
+  that can run commands can open the files directly.
+- **Agents read a short summary.** The judge shortens it, so detail can be lost or reworded. The full
+  history keeps every note as it was written, so never put a secret in one.
+
+Other judge models and providers give other results.
+[Limits](https://github.com/oren198/Strata/blob/main/README.md#limits) has the whole list, and
+[Judge models](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models) has the
+measurements.
+
+### How it differs from other kinds of memory
+
+- **A vector store** finds pieces of text that are similar to a question. It doesn't decide whether they
+  are true, current or binding. Strata checks each note before it enters, and gives every agent the
+  rules and notes for its part of the project without a search.
+- **One shared notes file** takes whatever anyone writes. Strata checks each note, keeps rules apart
+  from observations, and keeps a history with the reason for every decision.
+
+### The shortest way to try it
+
+The [Quick start](https://github.com/oren198/Strata/blob/main/README.md#quick-start-two-agents-one-memory)
+connects two agents to one memory on your machine.
 
 ## Reference
 

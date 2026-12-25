@@ -1,5 +1,7 @@
 # Strata reference
 
+<!-- description: The full manual of Strata, one page per section: commands, settings, measurements and limits. -->
+
 The full manual: every command, setting, measurement and limit. New to Strata? Start with the
 [README](https://github.com/oren198/Strata/blob/main/README.md).
 
@@ -9,6 +11,8 @@ already wrote — and every write is checked by an LLM judge before it lands,
 so one agent's mistake never corrupts what the rest of the fleet reads.
 
 ## Core concepts
+
+<!-- description: Fleet, scope, contribution, judge and record, and which files Claude Code is told not to open. -->
 
 - **Fleet** — the whole set of scopes and agents sharing one Strata memory.
 - **Scope** — one node agents bind to and read/write; scopes are grouped
@@ -55,6 +59,8 @@ every part of the codebase uses — 23 terms, no synonyms).
 
 ## Install and run
 
+<!-- description: The two commands that install Strata and wire it into a project. -->
+
 ```bash
 pipx install strata-mem      # strata + strata-mcp on PATH, in an isolated env
 cd your-project
@@ -71,6 +77,8 @@ notes — lives under `docs/` and is linked from the relevant section.
 ---
 
 ## Quick start: two agents, one memory
+
+<!-- description: The first run step by step, with every prompt Claude Code and Codex show, and a table of fixes. -->
 
 The first run this release is built around: **two terminals on one machine, a
 Claude Code session and a Codex session bound to the same scope.** One session
@@ -318,6 +326,8 @@ resolves the skill, generates a session ID and starts the harness already bound
 
 ## What the demo shows
 
+<!-- description: What one recorded run with Claude Code and Codex showed, with the measurements and known limits behind it. -->
+
 From one recorded run on 2026-09-19: strata build `f4e7272` (release/v1.12.0-mvp,
 installed non-editably into a fresh virtualenv), **codex-cli 0.153.4**,
 **Claude Code 2.1.278**, and the judge **`qwen/qwen3-235b-a22b-2507` via
@@ -340,6 +350,8 @@ rates.
 
 ## Out of the MVP
 
+<!-- description: What the first release left out. -->
+
 Out of the MVP: multi-human teams (the hosted memfleet platform, Phase B),
 cloud, retrieval sophistication, dashboard metrics, a third harness beyond Claude
 Code and Codex, and per-user profile state.
@@ -347,6 +359,8 @@ Code and Codex, and per-user profile state.
 ---
 
 ## Adding Strata to an existing project
+
+<!-- description: What strata register changes in a project, binding a session to a scope, Codex and Hermes Agent, and how to undo it. -->
 
 The [Quick start](#quick-start-two-agents-one-memory) commands work on an
 existing project unchanged — no clone of this repo and no change to your
@@ -979,6 +993,8 @@ detect the partial case.
 
 ## More commands
 
+<!-- description: Commands to inspect memory, check the judge, change the fleet and launch a session. -->
+
 **`strata-cli`** is the same command as `strata`, installed alongside it. Use it when `strata` clashes with another tool on your PATH (the name is shared by other programs).
 
 ### Inspect memory from the terminal
@@ -1233,6 +1249,8 @@ backend, edit the `<meta name="strata-api-base" content="...">` tag in
 
 ## Console
 
+<!-- description: The optional web view of the memory, who can reach it, and the HTTP API. -->
+
 `strata start` exists for exactly one reason: to serve the Console, a local
 web view of memory. Nothing else in Strata needs it running — the MCP server
 and CLI read and write storage directly, with or without a backend up.
@@ -1473,6 +1491,8 @@ The review pass's `lost_rule` finding adds `unexplained_drop_ids` when a directi
 
 ## Human review
 
+<!-- description: How to approve directive changes yourself before they bind. -->
+
 By default a scope's judge decides what binds it. For a scope where directives are rare and weighty you can take that decision back. Set a review level on the scope in `fleet.yaml`:
 
 ```yaml
@@ -1571,6 +1591,8 @@ Limits: Console review is read-only, and approve and reject are CLI only. There 
 
 ## Forgetting
 
+<!-- description: How a directive ends, and who can end it. -->
+
 A directive stops binding only when someone with authority over it ends it. Being old or unused never ends it.
 
 **No grace period.** When a scope ends one of its directives, the directive leaves every reader's binding layers on that reader's next read.
@@ -1603,6 +1625,8 @@ A read that delivers a `directive_retired`, `directive_superseded` or `directive
 - `strata stats forgetting` counts scope retirements and candidates. It does not count operator items.
 
 ## Configuration
+
+<!-- description: Every setting and environment variable, the judge models that were measured, and their costs and limits. -->
 
 ### Per-project: `.strata/config.toml`
 
@@ -1816,6 +1840,8 @@ report the verdict outcome. (Migration 0035 adds the `held_condenses` table.)
 
 ## The pending list (1.24.0)
 
+<!-- description: What waits for a scope to handle, and how an agent answers or dismisses each item. -->
+
 A scope's perspective starts with ONE `pending` list, every session, until each item is handled.
 It is absent when nothing is pending, so a quiet scope's perspective is unchanged. Each item has
 `id`, `kind`, `since`, `about`, `reason` (verbatim) and `how_to_handle`. Kinds, in list order:
@@ -1994,6 +2020,8 @@ folder `strata judge-check` saves its report under).
 
 ## Project layout
 
+<!-- description: Which folder of the repository holds what. -->
+
 ```
 README.md                # The short introduction
 REFERENCE.md             # This file
@@ -2058,6 +2086,8 @@ pyproject.toml           # Project metadata + deps + ruff/pytest config
 ---
 
 ## Running Strata in Claude Code
+
+<!-- description: Running the server from a clone of the repository, with a worked example of several sessions. -->
 
 The MCP server operates directly on the SQLite record store and summary files
 (ADR 0004 Decision 1, "embedded mode"). The FastAPI backend is the Console UI
@@ -2190,6 +2220,8 @@ process; across processes it does not — see ADR 0012.)
 
 ## Developing
 
+<!-- description: How to set up a development environment and run the tests. -->
+
 Working on Strata itself (not just using it) needs a clone of this repo,
 not a `pipx install`:
 
@@ -2230,6 +2262,8 @@ and are the fastest path when hacking on Strata itself.
 
 ## Git workflow
 
+<!-- description: The branches of the repository and how changes reach a release. -->
+
 - `main` — the last verified version of Strata.
 - `dev` — the integration branch. All feature work merges here first.
 - `feature/*` — branched from `dev`, merged back into `dev` via PR.
@@ -2238,6 +2272,8 @@ and are the fastest path when hacking on Strata itself.
 ---
 
 ## Architecture decisions
+
+<!-- description: The recorded architecture decisions, one line for each. -->
 
 ADRs live under `docs/adr/`. Each captures a hard-to-reverse decision with
 context, alternatives, and consequences. The future direction —
@@ -2266,5 +2302,7 @@ Current ADRs:
 ---
 
 ## License
+
+<!-- description: The license Strata is published under. -->
 
 See [`LICENSE`](https://github.com/oren198/Strata/blob/main/LICENSE).
