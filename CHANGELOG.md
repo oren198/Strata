@@ -12,6 +12,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- Edit a skill, or write a new one, from the Fleet page or with `strata skills show|edit`: previewed,
+  saved with a reason, the old text backed up, and listed in "Applied changes" (migration 0052) (#300).
 - `strata health` and `GET /health`: a daily series of notes, judge use, sessions and removals,
   with how long since each scope learned and a comparison around an upgrade; the store now records
   each engine version it was opened by (migration 0051) (#292).

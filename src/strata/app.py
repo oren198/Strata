@@ -121,6 +121,7 @@ from strata import (
     perspective_view,
     relations,
     scope_reads,
+    skill_edit,
 )
 from strata import alerts as _alerts
 from strata import context_guard as _context_guard
@@ -328,6 +329,22 @@ class AttentionAction(BaseModel):
     action: str
     reason: str | None = None
     days: int | None = None
+
+
+class SkillText(BaseModel):
+    """The body of ``POST /skills/diff``: the whole file, or its description and body."""
+
+    name: str
+    text: str | None = None
+    description: str | None = None
+    body: str | None = None
+
+
+class SkillSave(SkillText):
+    """The body of ``POST /skills/save``."""
+
+    reason: str
+    base_hash: str
 
 
 class SettingChange(BaseModel):
@@ -5739,7 +5756,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         Read-only. Nothing here emits. The operator re-runs emission with
         ``strata fleet reemit``.
         """
-        return {"acts": structure_act_views(record_store, request.app.state.fleet_reloader.get())}
+        acts = structure_act_views(record_store, request.app.state.fleet_reloader.get())
+        acts += skill_edit.edit_views(record_store)
+        return {"acts": sorted(acts, key=lambda act: act["created_at"])}
 
     # -----------------------------------------------------------------------
     # GET /judge-usage — read-only (#246). Same numbers as `strata stats judge`.
@@ -5912,6 +5931,64 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         # off the event loop: an action may call the judge, which takes seconds
         recorded = await run_in_threadpool(run)
         return {"done": True} if recorded else {"done": True, "recorded": False}
+
+    def _skill_refused(exc: skill_edit.SkillRefused) -> HTTPException:
+        status = {"not_found": 404, "stale": 409}.get(exc.kind, 422)
+        return HTTPException(status_code=status, detail=str(exc))
+
+    @application.get("/skills/{name}")
+    def get_skill(name: str, request: Request) -> dict:
+        """One skill's text, as ``strata skills show`` reads it (#300)."""
+        try:
+            return skill_edit.read_skill(request.app.state.fleet_reloader.get(), name)
+        except skill_edit.SkillRefused as exc:
+            raise _skill_refused(exc) from exc
+
+    @application.post("/skills/diff")
+    async def post_skill_preview(
+        body: SkillText,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """What saving would write and who gets it. Writes nothing."""
+        await _refuse_scoped_fleet_actor(request)
+        fleet = request.app.state.fleet_reloader.get()
+        try:
+            return await run_in_threadpool(
+                skill_edit.preview,
+                fleet,
+                record_store,
+                body.name,
+                text=body.text,
+                description=body.description,
+                body=body.body,
+            )
+        except skill_edit.SkillRefused as exc:
+            raise _skill_refused(exc) from exc
+
+    @application.post("/skills/save")
+    async def post_skill_save(
+        body: SkillSave,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """Save a skill's text as the operator: backed up first, then recorded."""
+        await _refuse_scoped_fleet_actor(request)
+        fleet = request.app.state.fleet_reloader.get()
+        try:
+            return await run_in_threadpool(
+                skill_edit.save,
+                fleet,
+                record_store,
+                body.name,
+                reason=body.reason,
+                base_hash=body.base_hash,
+                text=body.text,
+                description=body.description,
+                body=body.body,
+            )
+        except skill_edit.SkillRefused as exc:
+            raise _skill_refused(exc) from exc
 
     @application.get("/health")
     def get_health(

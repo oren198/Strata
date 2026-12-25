@@ -3950,6 +3950,29 @@ class RecordStore:
         )
         self._conn.commit()
 
+    def append_skill_edit(
+        self,
+        *,
+        skill: str,
+        action: str,
+        reason: str,
+        backup_path: str | None,
+        before_hash: str | None,
+        after_hash: str,
+    ) -> None:
+        """Record one saved skill file (``skill_edits``, migration 0052)."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO skill_edits (skill, action, reason, backup_path, before_hash, "
+                "after_hash) VALUES (?, ?, ?, ?, ?, ?)",
+                (skill, action, reason, backup_path, before_hash, after_hash),
+            )
+
+    def list_skill_edits(self) -> list[dict[str, Any]]:
+        """The saved skill files, oldest first."""
+        rows = self._conn.execute("SELECT * FROM skill_edits ORDER BY id").fetchall()
+        return [dict(row) for row in rows]
+
     def append_fleet_structure_act(
         self,
         *,

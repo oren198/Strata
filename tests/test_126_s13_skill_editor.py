@@ -212,7 +212,7 @@ def test_applied_changes_names_the_edit_and_the_routes_answer(world: World) -> N
     body = {"name": "reviewer", "text": "Do less.\n"}
     with TestClient(protect_console(create_app()), base_url=URL) as http:
         shown = http.get("/skills/reviewer").json()
-        seen = http.post("/skills/preview", json=body).json()
+        seen = http.post("/skills/diff", json=body).json()
         saved = http.post(
             "/skills/save", json={**body, "reason": "Short.", "base_hash": seen["base_hash"]}
         )
@@ -227,17 +227,13 @@ def test_applied_changes_names_the_edit_and_the_routes_answer(world: World) -> N
     assert acts[-1]["summary"] == "Operator edited skill reviewer: Short."
 
 
-@pytest.mark.parametrize("url", ["/skills/preview", "/skills/save"])
-def test_the_write_routes_are_the_operators_and_behind_the_checks(
-    world: World, monkeypatch: pytest.MonkeyPatch, url: str
-) -> None:
+@pytest.mark.parametrize("url", ["/skills/diff", "/skills/save"])
+def test_the_write_routes_are_the_operators_and_behind_the_checks(world: World, url: str) -> None:
     body = {"name": "reviewer", "text": "x", "reason": "r", "base_hash": ""}
     with TestClient(protect_console(create_app()), base_url=URL) as http:
         foreign = http.post(url, json=body, headers={"Origin": "http://evil.example"})
-        scoped = http.post(url, json={**body, "scope_id": "g_web"})
-    monkeypatch.setenv("STRATA_CONSOLE_TOKEN", "a-token")
-    get_settings.cache_clear()
-    with TestClient(protect_console(create_app()), base_url=URL) as http:
+        scoped = http.post(url, json={**body, "bound_scope": "g_web"})
+    with TestClient(protect_console(create_app(), token="a-token"), base_url=URL) as http:
         bare = http.post(url, json=body)
 
     assert (foreign.status_code, scoped.status_code, bare.status_code) == (403, 400, 401)
@@ -280,8 +276,8 @@ def test_the_page_previews_the_engines_answer_as_plain_text_and_saves(world: Wor
                 "/attention",
             )  # fmt: skip
         }
-        answers["/skills/preview"] = http.post(
-            "/skills/preview", json={"name": "reviewer", "description": "d", "body": "Plain.\n"}
+        answers["/skills/diff"] = http.post(
+            "/skills/diff", json={"name": "reviewer", "description": "d", "body": "Plain.\n"}
         ).json()
     out = _node(
         """
@@ -291,7 +287,7 @@ def test_the_page_previews_the_engines_answer_as_plain_text_and_saves(world: Wor
             posted.push(JSON.parse(options.body));
             return { status: 200, body: { saved: true, recorded: true, backup: "b" } };
           }
-          if (path === "/skills/preview") posted.push(JSON.parse(options.body));
+          if (path === "/skills/diff") posted.push(JSON.parse(options.body));
           return answers[path] ? { status: 200, body: answers[path] } : { status: 404, body: {} };
         };
         const page = require(DOM).open(UI, { answer });
@@ -317,5 +313,5 @@ def test_the_page_previews_the_engines_answer_as_plain_text_and_saves(world: Wor
     assert out["images"] == 0
     assert out["saved"] == {
         "name": "reviewer", "description": "d", "body": "Plain.\n", "reason": "Plainer.",
-        "base_hash": answers["/skills/preview"]["base_hash"],
+        "base_hash": answers["/skills/diff"]["base_hash"],
     }  # fmt: skip

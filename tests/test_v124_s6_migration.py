@@ -17,7 +17,7 @@ def _tables(db: str) -> set[str]:
 
 def test_0037_applies_on_a_fresh_store_and_twice_is_a_no_op(tmp_path: Path) -> None:
     db = str(tmp_path / "fresh.db")
-    assert run_migrations(db)[-1] == "0051_engine_versions.sql"
+    assert run_migrations(db)[-1] == "0052_skill_edits.sql"
     assert {"alerts", "alert_eval_state"} <= _tables(db)
     assert run_migrations(db) == []
 
@@ -53,6 +53,7 @@ def test_0037_adds_the_tables_over_a_0036_store_and_keeps_its_rows(tmp_path: Pat
         "0049_note_dismissals.sql",
         "0050_fleet_structure_act_details.sql",
         "0051_engine_versions.sql",
+        "0052_skill_edits.sql",
     ]
     with sqlite3.connect(db) as conn:
         assert (
