@@ -1548,6 +1548,47 @@ def cmd_digest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_health(args: argparse.Namespace) -> int:
+    """``strata health``: notes, judge use and sessions per day, and comparisons."""
+    import json
+
+    from strata import health_series as hs  # noqa: PLC0415
+    from strata.session_state import SessionStateStore, sessions_dir_for  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        shared = {
+            "scope_id": args.scope,
+            "fleet": stores.fleet_config,
+            "record_store": stores.record_store,
+            "session_store": SessionStateStore(
+                sessions_dir_for(stores.summary_store.summaries_dir)
+            ),
+        }
+        comparing = args.compare_version is not None or args.compare_date is not None
+        try:
+            if comparing:
+                report = hs.compare(
+                    version=args.compare_version, at=args.compare_date, days=args.days, **shared
+                )
+            else:
+                since, until = hs.default_range(args.since, args.until)
+                report = hs.health_series(since=since, until=until, **shared)
+        except hs.HealthRefused as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if args.json:  # the bytes GET /health answers
+        print(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+    else:
+        print(hs.format_comparison(report) if comparing else hs.format_series(report))
+    return 0
+
+
 def cmd_stats_root(args: argparse.Namespace) -> int:
     """``strata stats`` with no subcommand — print the group's help."""
     if _stats_parser is not None:
@@ -7360,6 +7401,23 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_rp_status.add_argument("--json", action="store_true")
     p_rp_status.set_defaults(func=cmd_review_pass)
+
+    p_health = sub.add_parser(
+        "health",
+        help="Notes, judge use and sessions per day, and since when each scope learned nothing.",
+        description="Notes, judge use and sessions per UTC day, and since when each scope learned "
+        "nothing. Reads only.",
+    )
+    p_health.add_argument("--since", help="First day, YYYY-MM-DD (default: 30 days back).")
+    p_health.add_argument("--until", help="Last day, YYYY-MM-DD (default: today).")
+    p_health.add_argument("--scope", help="One scope only.")
+    p_health.add_argument("--json", action="store_true", help="Print what GET /health answers.")
+    p_health.add_argument(
+        "--compare-version", help="Compare before and from when a version was first seen."
+    )
+    p_health.add_argument("--compare-date", help="Compare before and from a day, YYYY-MM-DD.")
+    p_health.add_argument("--days", type=int, default=14, help="Days on each side of a comparison.")
+    p_health.set_defaults(func=cmd_health)
 
     p_digest = sub.add_parser(
         "digest",

@@ -371,7 +371,11 @@ def test_migration_0023_applies_on_a_populated_database(tmp_path: Path) -> None:
     without = tmp_path / "migrations"
     without.mkdir()
     for path in _default_migrations_dir().glob("*.sql"):
-        if path.name != "0023_fleet_structure_act.sql":
+        # 0050 adds a column to the table 0023 makes, so it waits for it
+        if path.name not in (
+            "0023_fleet_structure_act.sql",
+            "0050_fleet_structure_act_details.sql",
+        ):
             shutil.copy(path, without / path.name)
     db_path = str(tmp_path / "populated.db")
     run_migrations(db_path, migrations_dir=without)
@@ -398,7 +402,7 @@ def test_migration_0023_applies_on_a_populated_database(tmp_path: Path) -> None:
     store.close()
 
     applied = run_migrations(db_path)
-    assert applied == ["0023_fleet_structure_act.sql"]
+    assert applied == ["0023_fleet_structure_act.sql", "0050_fleet_structure_act_details.sql"]
     store = RecordStore(db_path)
     assert store.get_operator_act(act.id).content == "keep this"
     assert store.get_contribution(contribution.id).content == "kept contribution"

@@ -3117,7 +3117,9 @@ async def strata_retirement_candidates() -> dict:
     from strata.forgetting import visible_candidates  # noqa: PLC0415
     from strata.forgetting_surface import present_candidate  # noqa: PLC0415
 
-    rows = visible_candidates(actor.scope_id, actor, record_store=_record_store)
+    rows = visible_candidates(
+        actor.scope_id, actor, record_store=_record_store, summary_store=_summary_store
+    )
     return {"candidates": [present_candidate(row) for row in rows]}
 
 

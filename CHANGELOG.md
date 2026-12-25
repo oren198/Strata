@@ -5,9 +5,18 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
+### Fixed
+- A directive the operator replaces is no longer asked about: its retirement candidates close, and
+  one left open by an earlier version is not listed anywhere.
+
 ## Unreleased
 
 ### Added
+- `strata health` and `GET /health`: a daily series of notes, judge use, sessions and removals,
+  with how long since each scope learned and a comparison around an upgrade; the store now records
+  each engine version it was opened by (migration 0051) (#292).
+- The applied-changes line for who decides directive changes says the old and the new level
+  (migration 0050 adds `fleet_structure_acts.details_json`).
 - A Console page, "Needs you", lists every fault and every decision that waits, counts them in the
   top bar and on the graph, and settles most of them there, each after a confirmation. It also lists
   agents' unseen reports about your directives, as `strata attention` now does (#289, #290).
