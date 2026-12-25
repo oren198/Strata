@@ -18,8 +18,8 @@
   function Lines({ lines, onEntry }) {
     return (
       <Long items={lines}>
-        {(line) => (
-          <li key={line.line_id}>
+        {(line, i) => (
+          <li key={line.line_id || i}>
             <span className="scope-text">{line.text}</span>
             {line.also_about.length > 0 && <p className="ds-muted">Also about: {line.also_about.join(", ")}</p>}
             {line.rests_on.some((id) => id.startsWith("c_")) && (

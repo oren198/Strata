@@ -19,8 +19,8 @@
     const kind = review ? (judgment.disposition === "held" ? "waiting" : "declined")
       : standing && standing.state === "note" ? "note"
         : standing && standing.state === "dismissed" ? "dismissed"
-        : standing && standing.state === "judged" ? (standing.decision === "decline" ? "declined" : "accepted")
-          : "waiting";
+          : standing && standing.state === "judged" ? (standing.decision === "decline" ? "declined" : "accepted")
+            : "waiting";
     const tone = standing && standing.state === "judge_failed" ? "bad" : { accepted: "ok", declined: "warn" }[kind] || "info";
     return { label: review || label, kind, tone };
   }
@@ -209,7 +209,7 @@
     const removedRows = removals.body ? [...removals.body.removals].reverse() : [];
     function details(entry) {
       const id = entry.contribution.id;
-      const drops = (first.body.condensation_drops || []).filter((d) => d.contribution_id === id);
+      const drops = ((first.body && first.body.condensation_drops) || []).filter((d) => d.contribution_id === id);
       const removed = removedRows.filter((row) => row.kind === "context_line" && row.rests_on.includes(id));
       return <Entry state={state} scope={scope} entry={entry} drops={drops} removed={removed} onEntry={onEntry} />;
     }
@@ -229,7 +229,7 @@
                     <DS.StateLabel state={words.tone}>{words.label}</DS.StateLabel>{" "}
                     <span className="ds-muted">{body.contribution.subject}</span>
                   </p>
-                  {first.body ? details(entry) : <DS.Loading />}
+                  {first.body || first.error ? details(entry) : <DS.Loading />}
                   {body.in_summary === false && body.dropped_at && (
                     <p className="ds-muted">It is no longer in memory. It left <When at={body.dropped_at} />.</p>
                   )}
