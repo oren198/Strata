@@ -115,7 +115,7 @@ def test_a_candidate_whose_directive_is_gone_is_not_listed(world: World) -> None
 
     report = attention.attention_report(world.store, world.summaries, world.fleet, config_path=None)
 
-    assert report["settled"] == []
+    assert report["items"] == []
 
 
 @pytest.mark.parametrize("kind", ["review_report", "operator_report"])
