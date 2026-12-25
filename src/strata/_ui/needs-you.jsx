@@ -117,18 +117,24 @@ function HeldView({ item, id, hasKey, onPick, onClose }) {
       {error && <p className="ds-tone-bad">{error}</p>}
       {!held && !error && <DS.Loading />}
       {held && (
-        <dl>
-          <dt>Held because</dt><dd>{plain(held.reason)}</dd>
+        <React.Fragment>
+          <p><b>Held because</b> {plain(held.reason)}</p>
           <div className="ds-held-columns">
-            <div><dt>{`Now (${held.old_words} words)`}</dt><dd className="ds-pre">{held.current_context}</dd></div>
-            <div><dt>{`Proposed (${held.new_words} words)`}</dt><dd className="ds-pre">{held.proposed_context}</dd></div>
+            <section>
+              <h3>{`Now (${held.old_words} words)`}</h3>
+              <div className="ds-pre">{held.current_context}</div>
+            </section>
+            <section>
+              <h3>{`Proposed (${held.new_words} words)`}</h3>
+              <div className="ds-pre">{held.proposed_context}</div>
+            </section>
           </div>
-          <dt>Notes it drops</dt>
-          <dd>
+          <div className="ds-held-notes">
+            <h3>Notes it drops</h3>
             {(held.dropped_notes || []).map((n) => <p key={n.id}>{n.text} <small className="ds-muted">{n.id}</small></p>)}
-            {!(held.dropped_notes || []).length && "None"}
-          </dd>
-        </dl>
+            {!(held.dropped_notes || []).length && <p>None</p>}
+          </div>
+        </React.Fragment>
       )}
       <div className="ds-actions">
         {held && item.actions.filter((a) => a.run).map((action) => (

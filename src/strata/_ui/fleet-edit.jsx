@@ -9,7 +9,7 @@
 // (ADR 0002) — the save banner says so every time.
 // ─────────────────────────────────────────────────────────────────────
 
-function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded }) {
+function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded, version }) {
   const apiBase = STRATA_STORE.getApiBase();
 
   const [yaml, setYaml] = React.useState("");
@@ -36,6 +36,7 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded }) {
       setDirty(false);
       setValidation(null);
       setConflict(null);
+      setUnderneath(false);
     } catch (err) {
       setLoadError(err.message);
     } finally {
@@ -46,6 +47,23 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded }) {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  // The fleet changed elsewhere on this page: show the file as it is now, but never over an edit.
+  const [underneath, setUnderneath] = React.useState(false);
+  const latest = React.useRef({});
+  latest.current = { dirty, etag };
+  React.useEffect(() => {
+    if (!version) return;
+    window.strataFetch(`${apiBase}/fleet`)
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((data) => {
+        if (!data || data.etag === latest.current.etag) return;
+        if (latest.current.dirty) return setUnderneath(true);
+        setYaml(data.yaml);
+        setEtag(data.etag);
+        setPath(data.path);
+      }, () => {});
+  }, [version, apiBase]);
 
   React.useEffect(() => {
     if (onDirtyChange) onDirtyChange(dirty);
@@ -91,6 +109,7 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded }) {
   }
 
   async function handleSave() {
+    if (onFlash) onFlash(null);
     setBusy(true);
     setValidation(null);
     setSaveResult(null);
@@ -170,36 +189,10 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded }) {
         </div>
       </div>
 
-      {loading && (
-        <div style={{ color: "var(--at-muted)", fontSize: 13 }}>Loading fleet.yaml…</div>
-      )}
-
-      {loadError && (
-        <div style={{
-          fontSize: 13, color: "var(--at-bear)",
-          background: "var(--at-bg)", border: "1px solid var(--at-rule)",
-          borderRadius: 8, padding: "10px 12px",
-        }}>
-          Could not load fleet.yaml: {loadError}
-        </div>
-      )}
-
-      {!loading && !loadError && (
-        <textarea
-          className="fleet-edit-textarea"
-          value={yaml}
-          onChange={handleChange}
-          spellCheck={false}
-          style={{
-            flex: 1, minHeight: 360, width: "100%", resize: "vertical",
-            fontFamily: "var(--font-mono)", fontSize: 13, lineHeight: 1.5,
-            padding: 14, whiteSpace: "pre", tabSize: 2,
-            background: "var(--at-bg)", color: "var(--at-ink)",
-            border: "1px solid var(--at-rule)", borderRadius: 10,
-          }}
-        />
-      )}
-
+      <div data-save="">
+        {underneath && (
+          <p className="ds-tone-bad" role="alert">The fleet file has changed underneath. Your edit is kept; "Reload file" drops it.</p>
+        )}
       {conflict && (
         <div style={{
           fontSize: 13, color: "var(--at-bear)",
@@ -230,6 +223,38 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded }) {
         }}>
           This fleet is valid — {validation.scopes} scope{validation.scopes === 1 ? "" : "s"}, {validation.edges} edge{validation.edges === 1 ? "" : "s"}.
         </div>
+      )}
+
+      </div>
+
+      {loading && (
+        <div style={{ color: "var(--at-muted)", fontSize: 13 }}>Loading fleet.yaml…</div>
+      )}
+
+      {loadError && (
+        <div style={{
+          fontSize: 13, color: "var(--at-bear)",
+          background: "var(--at-bg)", border: "1px solid var(--at-rule)",
+          borderRadius: 8, padding: "10px 12px",
+        }}>
+          Could not load fleet.yaml: {loadError}
+        </div>
+      )}
+
+      {!loading && !loadError && (
+        <textarea
+          className="fleet-edit-textarea"
+          value={yaml}
+          onChange={handleChange}
+          spellCheck={false}
+          style={{
+            flex: 1, minHeight: 360, width: "100%", resize: "vertical",
+            fontFamily: "var(--font-mono)", fontSize: 13, lineHeight: 1.5,
+            padding: 14, whiteSpace: "pre", tabSize: 2,
+            background: "var(--at-bg)", color: "var(--at-ink)",
+            border: "1px solid var(--at-rule)", borderRadius: 10,
+          }}
+        />
       )}
 
       {saveResult && (

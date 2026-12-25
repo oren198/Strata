@@ -394,4 +394,5 @@ def scopes_report(
             if e.from_ in active_ids and e.to in active_ids
         ],
         "fleet_file_warning": fleet_file_warning,
+        "automation": fleet.automation,
     }

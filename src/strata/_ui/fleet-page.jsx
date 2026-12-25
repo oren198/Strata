@@ -9,14 +9,14 @@ async function fetchSkills() {
   return res.json();
 }
 
-function SkillList({ scopes }) {
+function SkillList({ scopes, version }) {
   const [state, setState] = React.useState({ report: null, error: null });
   React.useEffect(() => {
     fetchSkills().then(
       (report) => setState({ report, error: null }),
       (e) => setState({ report: null, error: e.message }),
     );
-  }, []);
+  }, [version]);
   const name = (id) => (scopes.find((s) => s.id === id) || { name: id }).name;
   const { report, error } = state;
   if (error) return <DS.MessageBar title="The skills could not be read.">{error}</DS.MessageBar>;
@@ -48,7 +48,7 @@ function ChangeRow({ act }) {
       <p className="ds-muted">{`${who} · ${act.created_at || ""}`} <small>{act.id}</small></p>
       {(act.events || []).length > 0 && (
         <ul className="ds-muted">
-          {act.events.map((e) => <li key={e.id}>{`${e.kind} — ${e.scope_id}`}</li>)}
+          {act.events.map((e) => <li key={e.id}>{e.summary}</li>)}
         </ul>
       )}
       {(act.conflict_lines || []).map((line) => <p key={line}>{line}</p>)}
@@ -56,14 +56,14 @@ function ChangeRow({ act }) {
   );
 }
 
-function AppliedChanges() {
+function AppliedChanges({ version }) {
   const [state, setState] = React.useState({ acts: null, error: null });
   React.useEffect(() => {
     STRATA_STORE.fetchFleetActs().then(
       (d) => setState({ acts: (d.acts || []).slice().reverse(), error: null }),
       (e) => setState({ acts: null, error: e.message }),
     );
-  }, []);
+  }, [version]);
   if (state.error) return <DS.MessageBar title="The changes could not be read.">{state.error}</DS.MessageBar>;
   if (!state.acts) return <DS.Loading />;
   return (
@@ -76,14 +76,20 @@ function AppliedChanges() {
 const andList = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
 function FleetScreen({ scopes, onFlash, onFleetSaved, onDirtyChange }) {
+  // bumped after anything changes the fleet, so that every list here is read again
+  const [version, setVersion] = React.useState(0);
+  const changed = React.useCallback(async () => {
+    setVersion((v) => v + 1);
+    if (onFleetSaved) await onFleetSaved();
+  }, [onFleetSaved]);
   return (
     <div className="ds-needs-page">
       <DS.PageHeader title="Fleet" />
-      <FleetForms onChanged={onFleetSaved} onFlash={onFlash} />
-      <SkillList scopes={scopes} />
-      <AppliedChanges />
+      <FleetForms version={version} onChanged={changed} onFlash={onFlash} />
+      <SkillList scopes={scopes} version={version} />
+      <AppliedChanges version={version} />
       <DS.Section title="Fleet file">
-        <FleetEditView embedded onFleetSaved={onFleetSaved} onDirtyChange={onDirtyChange} onFlash={onFlash} />
+        <FleetEditView embedded version={version} onFleetSaved={changed} onDirtyChange={onDirtyChange} onFlash={onFlash} />
       </DS.Section>
     </div>
   );

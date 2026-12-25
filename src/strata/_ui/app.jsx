@@ -119,7 +119,7 @@ function App() {
     }
   }, [state.scopes, openScopeId]);
 
-  function flash(text) { setToast({ text, id: Date.now() }); }
+  function flash(text) { setToast(text ? { text, id: Date.now() } : null); }
   const attention = useAttention();
   const needs = {};
   (attention.items || []).forEach((i) => {

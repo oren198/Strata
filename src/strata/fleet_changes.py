@@ -969,6 +969,16 @@ def _transform_reparent(raw: dict, scope_id: str, new_parent_id: str) -> dict:
             "no_change", f"Scope {scope_id!r} is already parented at {new_parent_id!r}."
         )
     edge = {"from": scope_id, "to": new_parent_id, "kind": "chain"}
+    held = {entry.get("id"): entry for entry in raw["scopes"]}
+    ordinals = {layer.get("id"): layer.get("ordinal") for layer in raw["strata"]}
+    below, above = (ordinals.get(held[s].get("stratum_id")) for s in (scope_id, new_parent_id))
+    if below is not None and above is not None and below - above != 1:
+        child, parent = (held[s].get("name", s) for s in (scope_id, new_parent_id))
+        raise FleetChangeError(
+            "wrong_layer",
+            f"{child} can only sit below a scope in the layer directly above its own; "
+            f"{parent} is not there.",
+        )
     if index is None:
         raw["edges"].append(edge)
     else:
@@ -1461,12 +1471,28 @@ def unemitted_structure_acts(record_store: RecordStore) -> list[tuple[str, str]]
     return missing
 
 
+def _capitalised(words: str) -> str:
+    return words[:1].upper() + words[1:]
+
+
+def _event_sentence(event: dict, fleet: FleetConfig | None) -> str:
+    scope_id = event.get("scope_id")
+    scope = None if fleet is None else fleet.get_scope(scope_id)
+    name = scope_id if scope is None else scope.name
+    kind = str(event.get("kind"))
+    said = {
+        change_events.CHAIN_CHANGED: "the scopes above it changed",
+        change_events.CHANNEL_REMOVED: "it no longer reads a source",
+    }.get(kind, kind.replace("_", " "))
+    return f"{name} was told {said}"
+
+
 def act_sentence(act: Any, fleet: FleetConfig | None) -> str:  # noqa: ANN401
     """What an applied act changed, with scopes by name."""
-    unknown = f"{act.change_type} by {act.proposer_position}, details not recorded"
+    unknown = _capitalised(f"{act.change_type} by {act.proposer_position}, details not recorded")
     before, after = act.before_topology, act.after_topology
     if act.change_type == "set_automation":  # no scope is touched, so the level is not held
-        return f"{act.proposer_position} changed who decides directive changes"
+        return _capitalised(f"{act.proposer_position} changed who decides directive changes")
     found = next(
         (
             scope_id
@@ -1545,6 +1571,7 @@ def structure_act_views(record_store: RecordStore, fleet: FleetConfig | None = N
                     {
                         "id": event.get("id"),
                         "kind": event.get("kind"),
+                        "summary": _event_sentence(event, fleet),
                         "scope_id": event.get("scope_id"),
                         "created_at": event.get("created_at"),
                     }

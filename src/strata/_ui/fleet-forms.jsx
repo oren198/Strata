@@ -21,6 +21,18 @@ async function fleetCall(path, body) {
 const chips = (rows) => rows.map((r) => ({ id: r.id, label: r.name }));
 const value = (text) => text.trim() || null;
 
+// What each level does, as REFERENCE.md says it.
+const LEVELS = [
+  ["auto", "Nothing is held."],
+  ["supervised", "A retire or a supersede is held for you; an addition still applies."],
+  ["manual", "Every directive change is held for you."],
+];
+
+const parentOf = (fleet, id) => {
+  const edge = fleet.edges.find((e) => e.kind === "chain" && e.from_scope_id === id);
+  return edge ? fleet.scopes.find((s) => s.id === edge.to_scope_id) : null;
+};
+
 // The fields of each form and the change they make. `scope` is null for the fleet-wide ones.
 function formFor(kind, scope, fleet, skills) {
   const { scopes, strata, edges } = fleet;
@@ -56,12 +68,21 @@ function formFor(kind, scope, fleet, skills) {
         fields: [{ key: "description", label: "Description" }],
         build: (v) => ["describe", { scope_id: id, description: value(v.description) }],
       };
-    case "move":
+    case "move": {
+      const ordinal = (x) => (strata.find((l) => l.id === x.stratum_id) || {}).ordinal;
+      const parent = parentOf(fleet, id);
+      const above = others.filter((s) => ordinal(scope) - ordinal(s) === 1);
+      const offered = above.filter((s) => !parent || s.id !== parent.id);
+      const why = above.length === 0 ? " It is in the top layer, or the layer above has no scope; change its layer first."
+        : offered.length === 0 ? " No other scope is in the layer above." : "";
       return {
         title: `Move ${scope.name}`, start: { new_parent_id: "" },
-        fields: [{ key: "new_parent_id", label: "Sits below", pick: chips(others) }],
+        note: `${parent ? `Now below ${parent.name}.` : "Now below nothing."}${why}`,
+        fields: offered.length ? [{ key: "new_parent_id", label: "Sits below", pick: chips(offered) }] : [],
+        stuck: offered.length === 0,
         build: (v) => ["reparent", { scope_id: id, new_parent_id: v.new_parent_id }],
       };
+    }
     case "connect":
       return {
         title: `${scope.name} reads another scope`, start: { to: "" },
@@ -130,11 +151,9 @@ function formFor(kind, scope, fleet, skills) {
     }
     case "automation":
       return {
-        title: "Who decides directive changes", start: { level: "" },
-        fields: [{
-          key: "level", label: "For the whole fleet",
-          pick: ["auto", "supervised", "manual"].map((l) => ({ id: l, label: l })),
-        }],
+        title: "Who decides directive changes", start: { level: fleet.automation || "auto" },
+        fields: [{ key: "level", label: "For the whole fleet", pick: LEVELS.map(([l]) => ({ id: l, label: l })) }],
+        lines: LEVELS.map(([l, says]) => `${l}: ${says}`),
         build: (v) => ["set_automation", { level: v.level }],
       };
     default:
@@ -216,6 +235,7 @@ function FleetForm({ form, onDone, onClose }) {
         {form.fields.filter((f) => !f.when || f.when(values)).map((f) => (
           <FleetField key={f.key} field={f} values={values} onSet={set} />
         ))}
+        {(form.lines || []).map((line) => <p key={line} className="ds-muted">{line}</p>)}
         {checked && checked.refused && <p className="ds-tone-bad" role="alert"><b>Not possible.</b> {checked.refused}</p>}
         {ready && (checked.notices.length
           ? checked.notices.map((n) => <p key={n}>{n}</p>)
@@ -223,7 +243,7 @@ function FleetForm({ form, onDone, onClose }) {
         {failure && <p className="ds-tone-bad" role="alert"><b>Not done.</b> {failure}</p>}
         <div className="ds-actions ds-dialog-actions">
           <button type="button" className="ds-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="ds-btn ds-btn-primary" disabled={busy}>{ready ? "Apply" : "Check"}</button>
+          <button type="submit" className="ds-btn ds-btn-primary" disabled={busy || form.stuck}>{ready ? "Apply" : "Check"}</button>
         </div>
       </form>
     </dialog>
@@ -236,7 +256,29 @@ const SCOPE_FORMS = [
   ["remove", "Remove"],
 ];
 
-function FleetForms({ onChanged, onFlash }) {
+// One scope: what it is, and its changes behind one button.
+function ScopeRow({ scope, layer, parent, onPick }) {
+  const [menu, setMenu] = React.useState(false);
+  return (
+    <div className="ds-needs-entry" data-scope={scope.id}>
+      <div className="ds-scope-row">
+        <p><b>{scope.name}</b> <span className="ds-muted">{`${layer} · ${parent ? `below ${parent.name}` : "below nothing"}`}</span></p>
+        <button type="button" className="ds-btn" data-menu="" aria-expanded={menu} onClick={() => setMenu(!menu)}>Change ▾</button>
+      </div>
+      {menu && (
+        <div className="ds-actions">
+          {SCOPE_FORMS.map(([kind, label]) => (
+            <button key={kind} type="button" className="ds-btn" data-form={kind} onClick={() => { setMenu(false); onPick(kind); }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FleetForms({ onChanged, onFlash, version }) {
   const [fleet, setFleet] = React.useState(null);
   const [skills, setSkills] = React.useState([]);
   const [open, setOpen] = React.useState(null); // { kind, scopeId }
@@ -253,7 +295,8 @@ function FleetForms({ onChanged, onFlash }) {
       setError(err.message);
     }
   }, []);
-  React.useEffect(() => { read(); }, [read]);
+  const [find, setFind] = React.useState("");
+  React.useEffect(() => { read(); }, [read, version]);
 
   async function reloadNow() {
     setReload(null);
@@ -264,7 +307,6 @@ function FleetForms({ onChanged, onFlash }) {
       const gone = before.filter((x) => !now.scope_ids.includes(x));
       const said = [added.length && `Appeared: ${added.join(", ")}.`, gone.length && `Gone: ${gone.join(", ")}.`];
       setReload(now.warning || said.filter(Boolean).join(" ") || "Read again. The scopes are the same.");
-      await read();
       if (onChanged) await onChanged();
     } catch (err) {
       setReload(err.message);
@@ -274,7 +316,6 @@ function FleetForms({ onChanged, onFlash }) {
   async function done(result) {
     setOpen(null);
     if (onFlash) onFlash((result.notices || [])[0] || "Applied.");
-    await read();
     if (onChanged) await onChanged();
   }
 
@@ -290,17 +331,15 @@ function FleetForms({ onChanged, onFlash }) {
         <button type="button" className="ds-btn" onClick={reloadNow}>Reload now</button>
       </div>
       {reload && <p data-reload="">{reload}</p>}
-      {fleet.scopes.map((s) => (
-        <div className="ds-needs-entry" key={s.id} data-scope={s.id}>
-          <p><b>{s.name}</b> <span className="ds-muted">{`${s.id} · ${layer(s)}`}</span></p>
-          <div className="ds-actions">
-            {SCOPE_FORMS.map(([kind, label]) => (
-              <button key={kind} type="button" className="ds-btn" data-form={kind} onClick={() => setOpen({ kind, scopeId: s.id })}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+      <label className="ds-field">
+        Find a scope
+        <input type="search" data-find="" value={find} onChange={(ev) => setFind(ev.target.value)} />
+      </label>
+      {fleet.scopes.filter((s) => `${s.name} ${s.id}`.toLowerCase().includes(find.trim().toLowerCase())).map((s) => (
+        <ScopeRow
+          key={s.id} scope={s} layer={layer(s)} parent={parentOf(fleet, s.id)}
+          onPick={(kind) => setOpen({ kind, scopeId: s.id })}
+        />
       ))}
       {open && (
         <FleetForm
