@@ -2887,8 +2887,9 @@ async def strata_contribute(
 async def strata_dismiss_pending(item_id: str, reason: str) -> dict:
     """Dismiss an item in the ``pending`` list at the top of your perspective.
 
-    Works on a ``declined`` or ``not_stored`` item (``pn_...``) and on a
-    ``suggested_wording`` item (``dp_...``). A ``retire_proposal`` is handled
+    Works on a ``declined`` or ``not_stored`` item (``pn_...``), on a
+    ``suggested_wording`` item (``dp_...``) and on a note of your scope that was never judged
+    (``c_...``), which then is not judged. A ``retire_proposal`` is handled
     with ``strata_dismiss_candidate`` or ``strata_retire``; a ``held_review``
     waits for the operator and is not yours to dismiss.
 

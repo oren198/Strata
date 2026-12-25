@@ -703,6 +703,7 @@ def _operator_retire_locked(
         )
     remaining = [it for it in items if it.id != item_id]
     _write_operator_layer(target_scope_id, remaining, summaries_dir=summaries_dir)
+    record_store.close_retirement_candidates(scope_id=target_scope_id, directive_id=item_id)
     _emit_operator_layer_change(
         fleet,
         record_store=record_store,
@@ -1144,6 +1145,7 @@ def operator_retire(
             before=existing.content,
             by_operator=True,
         )
+        record_store.close_retirement_candidates(scope_id=scope_id, directive_id=directive_id)
         return retirement
 
 

@@ -108,10 +108,12 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
+from starlette.concurrency import run_in_threadpool
 
 from strata import (
     __version__,
     attention,
+    attention_actions,
     history,
     list_hit,
     memory_search,
@@ -310,6 +312,15 @@ def get_record_store(
 #: change notices together. The batch code stays for #144. Only tests set this, and no setting or
 #: environment variable does.
 BATCHES_ENABLED = False
+
+
+class AttentionAction(BaseModel):
+    """The body of ``POST /attention/act``."""
+
+    fingerprint: str
+    action: str
+    reason: str | None = None
+    days: int | None = None
 
 
 class SettingChange(BaseModel):
@@ -2299,6 +2310,23 @@ def _judge_and_record(
         record_store=record_store,
         results=[(contribution.id, judgment.decision, None)],
     )
+
+    # #280: the note may have been dismissed since it was queued. The verdict is kept in the
+    # record and nothing is applied from it.
+    if record_store.dismissed_notes([contribution.id]):
+        record_store.record_judgment(
+            contribution_id=contribution.id,
+            decision=judgment.decision,
+            judged_by="scope-manager",
+            notes=judgment.record_notes,
+            lapsed=True,
+        )
+        return ContributionOutcome(
+            contribution_id=contribution.id,
+            decision=judgment.decision,
+            reasoning="The note was dismissed while it was being judged: nothing was stored.",
+            summary_updated=False,
+        )
 
     # The record's decision prefix names the directive an append mints by this
     # contribution's id; a judge that did not set it (a stand-in or out-of-repo
@@ -4431,6 +4459,11 @@ def rejudge_contribution(
     ensure_scope_files_free(fleet, scope.id, summary_store.summaries_dir, ("summary",))  # D5
     with _scope_lock(scope.id):
         existing = record_store.get_judgment(contribution_id)
+        if existing is None and record_store.dismissed_notes([contribution_id]):
+            raise RuntimeError(
+                f"Contribution {contribution_id} was dismissed unjudged; it is not judged. "
+                "Contribute it again if it still holds."
+            )
         if existing is not None:
             # Idempotent: a verdict already exists — return it, touch nothing.
             return ContributionOutcome(
@@ -5754,6 +5787,62 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         """When each scope started, as ``strata scope-starts --json`` prints it."""
         fleet: FleetConfig = request.app.state.fleet_reloader.get()
         return {"scopes": history.scope_starts(record_store, fleet)}
+
+    @application.post("/attention/act")
+    async def post_attention_action(
+        body: AttentionAction,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+        settings: Settings = Depends(get_settings),
+    ) -> dict:
+        """Run one action of the Needs-you list, as the operator (#290). 409 when the list no
+        longer offers it, and then nothing is written."""
+        await _refuse_scoped_fleet_actor(request)
+        fleet, fault = request.app.state.fleet_reloader.get_with_fault()
+
+        def run() -> None:
+            config_path = _memory_settings.project_config_path()
+
+            def judge() -> ScopeManager:
+                return ScopeManager(
+                    client=settings.build_judge_client(),
+                    model=settings.manager_model,
+                    judge_provider=settings.judge_provider,
+                    config_path=config_path,
+                )
+
+            context = attention_actions.Context(
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                config_path=config_path,
+                summary_max_words=settings.summary_max_words,
+                judge=judge,
+                window_verbatim_tail=settings.window_verbatim_tail,
+                recency_window_size=settings.recency_window_size,
+                fleet_fault=fault,
+            )
+            items = attention.attention_items(
+                record_store, summary_store, fleet, config_path=config_path, fleet_fault=fault
+            )
+            try:
+                attention_actions.perform(
+                    items,
+                    body.fingerprint,
+                    body.action,
+                    reason=body.reason,
+                    days=body.days,
+                    context=context,
+                )
+            except attention_actions.ActionNotOffered as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except attention_actions.ActionRefused as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        # off the event loop: an action may call the judge, which takes seconds
+        await run_in_threadpool(run)
+        return {"done": True}
 
     @application.get("/review/held")
     def get_review_held(

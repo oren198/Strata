@@ -1490,6 +1490,14 @@ Approving a held item writes one `rule_change` metrics row per op it applies, na
 
 **`strata digest [--since YYYY-MM-DD] [--json]`.** One read-only report: a "Needs you: N" line that counts what `strata attention` lists (1.26); rule changes by requester scope and effective level (added / retired / superseded / restored); what waits for you (held items, judge proposals, escalated items); declines; a per-scope health table (last success, failures since, waiting contributions, context against the budget with the over-budget hint, `memory_health` open or closed, the partial-condense streak); large condense drops (every context shrink that was drastic or dropped notes, notice lines re-inserted, notice holds); and the judge token use, daily cap hits and acknowledgement deliveries in the window. The window is `digest_days` (default 7) unless `--since` is given. It writes nothing.
 
+**Needs you in the Console (1.26).** The page reads `GET /attention`. Its buttons send
+`POST /attention/act` with the entry's `fingerprint`, the action, and a reason or a number of days
+where the action needs one. Each does what its command does, as the operator, behind the Console's
+request checks. An action the list no longer offers is answered 409 and nothing is written. The
+actions that judge (a held condensation, a pending structure change) need the judge key in the
+server process. Removing or replacing a rule needs a reason. Every action taken there is recorded
+with its reason, and `strata history <id>` shows it for a note or a directive that came from one.
+
 **What needs you (1.26).** `strata attention [--scope S] [--json]` lists every fault and every decision that waits for you, faults first, then newest first. Each entry says what happened, why it matters and which command settles it. "Nothing needs you." is the usual answer. `GET /attention?scope=` returns the same body as `--json`. Listing only reads, and it never calls the judge. With `--scope`, entries about the whole fleet are left out.
 
 | Kind | What it is |
@@ -1804,6 +1812,11 @@ still binds), `suggested_wording`, and `held_review` (waiting for the operator, 
 - `strata_contribute(..., answers_pending=<item id>)` (optional): the item becomes `resubmitted`
   when the new contribution is recorded, and `acted` if that contribution is then admitted. A
   decline leaves it `resubmitted` and files its own new item.
+- **A note that was never judged (1.26)** is not in the `pending` list, but its id works here too:
+  `strata_dismiss_pending(<contribution id>, reason)` from a session of the note's scope, or
+  `strata operator dismiss-note <contribution id> --reason <why>` as the operator. The note stays
+  in the record with your reason, shows as dismissed, is not judged (`strata_rejudge` refuses it),
+  and no longer counts as waiting.
 - `strata_dismiss_pending(item_id, reason)`: `reason` is required; only a session bound to the
   item's scope may dismiss a `declined`, `not_stored` or `suggested_wording` item. Retirement
   proposals are handled with `strata_dismiss_candidate` / `strata_retire`.
