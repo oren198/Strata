@@ -17,6 +17,9 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+# imported here, before any test: a first import inside a test would keep that test's guarded
+# project loader (conftest) for the rest of the run
+import strata.config_report  # noqa: F401
 import strata.mcp.server as mcp_server
 from strata.__main__ import _build_parser, cmd_doctor, cmd_register, main
 from strata.app import create_app, run_contribution
