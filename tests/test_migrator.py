@@ -131,6 +131,8 @@ def test_full_chain_drops_fleet_tables_and_preserves_record(tmp_path: Path) -> N
         "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
         "0049_note_dismissals.sql",
+        "0050_fleet_structure_act_details.sql",
+        "0051_engine_versions.sql",
     ]
 
     # Fleet tables gone.
@@ -428,6 +430,8 @@ def test_idempotent_reapply(tmp_path: Path) -> None:
         "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
         "0049_note_dismissals.sql",
+        "0050_fleet_structure_act_details.sql",
+        "0051_engine_versions.sql",
     ]
 
     second = run_migrations(db_path, migrations_dir=migrations_dir)
@@ -673,6 +677,8 @@ def test_crash_at_tracking_insert_rolls_back_script_too(
         "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
         "0049_note_dismissals.sql",
+        "0050_fleet_structure_act_details.sql",
+        "0051_engine_versions.sql",
     ]
 
 
@@ -1077,6 +1083,8 @@ def test_0011_preserves_change_events_written_before_it(tmp_path: Path) -> None:
         "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
         "0049_note_dismissals.sql",
+        "0050_fleet_structure_act_details.sql",
+        "0051_engine_versions.sql",
     ]
 
     conn = sqlite3.connect(db_path)

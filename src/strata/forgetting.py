@@ -906,17 +906,38 @@ def compute_retirement_candidates(
     return opened
 
 
+def in_force(
+    candidates: Sequence[RetirementCandidate], summary_store: SummaryStore
+) -> list[RetirementCandidate]:
+    """Scope candidates whose directive is still in the scope's memory. One whose directive was
+    replaced or retired is never offered, also where an earlier version left it open."""
+    held: dict[str, set[str] | None] = {}
+    for candidate in candidates:
+        if candidate.scope_id not in held:
+            summary = summary_store.read(candidate.scope_id)
+            held[candidate.scope_id] = (
+                None if summary is None else {d.id for d in summary.directives}
+            )
+    # a scope with no memory yet says nothing about what is gone
+    return [c for c in candidates if held[c.scope_id] is None or c.directive_id in held[c.scope_id]]
+
+
 def visible_candidates(
-    scope_id: str, actor: ContributorRef, *, record_store: RecordStore
+    scope_id: str,
+    actor: ContributorRef,
+    *,
+    record_store: RecordStore,
+    summary_store: SummaryStore | None = None,
 ) -> list[RetirementCandidate]:
     """The open candidates, for a session bound to *scope_id* only. Never a descendant's."""
     if actor.scope_id != scope_id:
         return []
-    return [
+    rows = [
         c
         for c in record_store.list_retirement_candidates(scope_id=scope_id)
         if not c.directive_id.startswith("op_")
     ]
+    return rows if summary_store is None else in_force(rows, summary_store)
 
 
 def operator_candidates(
@@ -930,12 +951,13 @@ def operator_candidates(
         if scope_id is not None
         else sorted({c.scope_id for c in record_store.list_all_retirement_candidates()})
     )
-    retired = {act.retires for act in record_store.list_operator_acts() if act.retires}
+    acts = record_store.list_operator_acts()
+    ended = {item_id for act in acts for item_id in (act.retires, act.supersedes) if item_id}
     return [
         c
         for sid in scopes
         for c in record_store.list_retirement_candidates(scope_id=sid)
-        if c.directive_id.startswith("op_") and c.directive_id not in retired
+        if c.directive_id.startswith("op_") and c.directive_id not in ended
     ]
 
 

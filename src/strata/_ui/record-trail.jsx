@@ -31,7 +31,7 @@ const REFRESH_PENDING_META = { label: "Refresh pending", chipClass: "at-pill", i
 const ENGINE_NOTE_META = { label: "Engine note", chipClass: "at-pill", icon: "info" };
 
 // An unjudged note its scope or the operator closed. It is not waiting for anything.
-const DISMISSED_META = { label: "Dismissed, not in memory", chipClass: "at-pill", icon: "info" };
+const DISMISSED_META = { label: "Closed unjudged", chipClass: "at-pill", icon: "info" };
 
 // Pure — decides the plain-language label, chip class, and icon for one
 // contribution's state. The single place these words are decided.
@@ -265,7 +265,7 @@ function RecordEntryRow({
         </span>
         <time
           dateTime={contribution.created_at}
-          title={absoluteTime(contribution.created_at)}
+          title={exactTime(contribution.created_at)}
           style={{ flexShrink: 0, fontSize: 12, color: "var(--at-muted)" }}
         >
           {humanAgo(contribution.created_at)}

@@ -58,7 +58,7 @@ function makeInitialState() {
 
 function App() {
   const [state, dispatch] = React.useReducer(reducer, undefined, makeInitialState);
-  const [tab, setTab] = React.useState("graph"); // graph | scope | settings | an earlier page
+  const [tab, setTab] = React.useState("graph"); // graph | history | scope | settings | an earlier page
   const [visit, setVisit] = React.useState(0); // counts page openings, so that each starts fresh
   const [openScopeId, setOpenScopeId] = React.useState(null);
   const [openPart, setOpenPart] = React.useState(undefined); // what of that scope the graph page opens first
@@ -170,6 +170,17 @@ function App() {
             onQuery={setQuery}
             onEditFleet={() => openPage("fleet-edit")}
             onFlash={flash}
+            onHistory={(id) => openPage("history", null, { part: { id } })}
+          />
+        )}
+
+        {tab === "history" && (
+          <HistoryPage
+            key={visit}
+            state={state}
+            start={openPart}
+            onScope={openScope}
+            onEntry={(scopeId, entry) => openPage("graph", scopeId, { part: { tab: "record", entry } })}
           />
         )}
 
@@ -317,13 +328,12 @@ function EarlierPages({ tab, onTab }) {
     <span className="shell-menu" ref={ref} onKeyDown={onKeyDown} onBlur={onBlur}>
       <button
         type="button" ref={button} aria-expanded={open} aria-controls="earlier-pages"
-        className={["graph", "scope", "settings", "needs-you", "fleet"].includes(tab) ? undefined : "shell-here"}
+        className={["graph", "history", "scope", "settings", "needs-you", "fleet"].includes(tab) ? undefined : "shell-here"}
         onClick={() => setOpen(!open)}
       >
         Earlier pages <span aria-hidden="true">▾</span>
       </button>
       <span className="shell-menu-list" id="earlier-pages" hidden={!open}>
-        {page("declined", "Turned down", () => onTab("declined"))}
         {page("freshness", "Freshness", () => onTab("freshness"))}
         {page("fleet-changes", "Fleet changes", () => onTab("fleet-changes"))}
         {page("judge-usage", "Judge usage", () => onTab("judge-usage"))}
@@ -344,6 +354,7 @@ function TopBar({ tab, onTab, query, onQuery, needCount, dark, onToggleDark }) {
       <span className="shell-operator">operator</span>
       <nav className="shell-nav" aria-label="Pages">
         <button type="button" aria-current={tab === "graph" ? "page" : undefined} onClick={() => onTab("graph")}>Graph</button>
+        <button type="button" aria-current={tab === "history" ? "page" : undefined} onClick={() => onTab("history")}>History</button>
         <button type="button" aria-current={tab === "fleet" ? "page" : undefined} onClick={() => onTab("fleet")}>Fleet</button>
         <button type="button" aria-current={tab === "settings" ? "page" : undefined} onClick={() => onTab("settings")}>Settings</button>
         <EarlierPages tab={tab} onTab={onTab} />

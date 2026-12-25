@@ -320,6 +320,7 @@ def record_fleet_structure_act(
     before_topology: dict,
     after_topology: dict,
     proposal_id: str | None = None,
+    details: dict | None = None,
 ) -> FleetStructureAct:
     """Append the one operator-act record for an applied fleet structure change.
 
@@ -343,6 +344,7 @@ def record_fleet_structure_act(
         before_topology=before_topology,
         after_topology=after_topology,
         proposal_id=proposal_id,
+        details=details,
     )
 
 
@@ -627,6 +629,7 @@ def operator_supersede_item(
             before=existing.content,
             after=content,
         )
+        record_store.close_retirement_candidates(scope_id=target_scope_id, directive_id=item_id)
         return new_item
 
 
@@ -1080,6 +1083,7 @@ def operator_supersede(
             after=f"{new_directive.id}: {content}",
             by_operator=True,
         )
+        record_store.close_retirement_candidates(scope_id=scope_id, directive_id=directive_id)
         return new_directive
 
 

@@ -778,7 +778,7 @@ def _record_verdict(contribution: Contribution, state: ContributionState | None)
     if state.state == "judge_failed":
         return f"(judge errored — {state.error_class})"
     if state.state == "dismissed":
-        return "(dismissed, not in memory)"
+        return "(dismissed: closed unjudged, not in memory)"
     return str(state.decision)
 
 
@@ -1375,6 +1375,25 @@ def cmd_search(args: argparse.Namespace) -> int:
     return _print_read(args, read, format_search)
 
 
+def cmd_left_memory(args: argparse.Namespace) -> int:
+    """``strata left-memory [--scope S] [--since D] [--until D] [--states a,b] [--limit N]
+    [--before KEY] [--json]``: what left memory or never got in, and why."""
+    from strata import memory_settings  # noqa: PLC0415
+    from strata.left_memory import format_left_memory, left_memory  # noqa: PLC0415
+
+    read = partial(
+        left_memory,
+        scope_id=args.scope,
+        since=args.since,
+        until=args.until,
+        states=args.states,
+        limit=args.limit,
+        before=args.before,
+        config_path=memory_settings.project_config_path(),
+    )
+    return _print_read(args, read, format_left_memory)
+
+
 def cmd_binds(args: argparse.Namespace) -> int:
     """``strata binds <id> [--json]``: the scopes that receive a directive."""
     from strata.scope_reads import binds, format_binds  # noqa: PLC0415
@@ -1545,6 +1564,47 @@ def cmd_digest(args: argparse.Namespace) -> int:
             print(f"--since must be a date, YYYY-MM-DD (got {args.since!r}).", file=sys.stderr)
             return 1
     print(json.dumps(report, indent=2) if args.json else format_digest(report))
+    return 0
+
+
+def cmd_health(args: argparse.Namespace) -> int:
+    """``strata health``: notes, judge use and sessions per day, and comparisons."""
+    import json
+
+    from strata import health_series as hs  # noqa: PLC0415
+    from strata.session_state import SessionStateStore, sessions_dir_for  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        shared = {
+            "scope_id": args.scope,
+            "fleet": stores.fleet_config,
+            "record_store": stores.record_store,
+            "session_store": SessionStateStore(
+                sessions_dir_for(stores.summary_store.summaries_dir)
+            ),
+        }
+        comparing = args.compare_version is not None or args.compare_date is not None
+        try:
+            if comparing:
+                report = hs.compare(
+                    version=args.compare_version, at=args.compare_date, days=args.days, **shared
+                )
+            else:
+                since, until = hs.default_range(args.since, args.until)
+                report = hs.health_series(since=since, until=until, **shared)
+        except hs.HealthRefused as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if args.json:  # the bytes GET /health answers
+        print(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+    else:
+        print(hs.format_comparison(report) if comparing else hs.format_series(report))
     return 0
 
 
@@ -7200,6 +7260,27 @@ def _build_parser() -> argparse.ArgumentParser:
     p_removals.add_argument("--json", action="store_true", help="Print as JSON.")
     p_removals.set_defaults(func=cmd_removals)
 
+    p_left = sub.add_parser(
+        "left-memory", help="List what left memory or never got in, newest first, with the cause."
+    )
+    p_left.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_left.add_argument("--since", default=None, help="From this date, YYYY-MM-DD.")
+    p_left.add_argument("--until", default=None, help="Up to this date, YYYY-MM-DD.")
+    p_left.add_argument(
+        "--states",
+        default=None,
+        help="Only these, with commas between: removed, declined, rejected, lapsed, "
+        "judge_failed, dismissed (default: all).",
+    )
+    p_left.add_argument(
+        "--limit", type=int, default=50, help="How many to list (default 50, at most 500)."
+    )
+    p_left.add_argument(
+        "--before", default=None, help="Go on from here: the next_before of the page before."
+    )
+    p_left.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_left.set_defaults(func=cmd_left_memory)
+
     p_history = sub.add_parser("history", help="What happened to one note or directive.")
     p_history.add_argument("item_id", help="A contribution or directive id (c_...).")
     p_history.add_argument("--json", action="store_true", help="Print as JSON.")
@@ -7360,6 +7441,23 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_rp_status.add_argument("--json", action="store_true")
     p_rp_status.set_defaults(func=cmd_review_pass)
+
+    p_health = sub.add_parser(
+        "health",
+        help="Notes, judge use and sessions per day, and since when each scope learned nothing.",
+        description="Notes, judge use and sessions per UTC day, and since when each scope learned "
+        "nothing. Reads only.",
+    )
+    p_health.add_argument("--since", help="First day, YYYY-MM-DD (default: 30 days back).")
+    p_health.add_argument("--until", help="Last day, YYYY-MM-DD (default: today).")
+    p_health.add_argument("--scope", help="One scope only.")
+    p_health.add_argument("--json", action="store_true", help="Print what GET /health answers.")
+    p_health.add_argument(
+        "--compare-version", help="Compare before and from when a version was first seen."
+    )
+    p_health.add_argument("--compare-date", help="Compare before and from a day, YYYY-MM-DD.")
+    p_health.add_argument("--days", type=int, default=14, help="Days on each side of a comparison.")
+    p_health.set_defaults(func=cmd_health)
 
     p_digest = sub.add_parser(
         "digest",

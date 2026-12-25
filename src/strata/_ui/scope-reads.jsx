@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, Safe, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId } = window.SCOPE_PARTS;
+  const { useRead, Safe, Part, Long, plural, When, Stamp, nameOf, endsText, DirectiveRow, EntryId } = window.SCOPE_PARTS;
 
   // ── Agents see ─────────────────────────────────────────────────────
   function layerName(state, layer, scope) {
@@ -449,7 +449,7 @@
                 <RestsOn anchors={act.anchors} summary={summary} onEntry={onEntry} />
                 <p className="ds-muted">
                   <code>{act.id}</code>{act.withdraws && <React.Fragment> · withdraws <code>{act.withdraws}</code></React.Fragment>}
-                  {" "}· session {act.proposer.session_id} · {absoluteTime(act.created_at)}
+                  {" "}· session {act.proposer.session_id} · <Stamp at={act.created_at} />
                 </p>
               </details>
             </li>

@@ -34,6 +34,9 @@ GET /scopes
 GET /scopes/{scope_id}/knowledge
     What a scope holds, grouped by subject. Read-only.
 
+GET /left-memory
+    What left memory or never got in, newest first, with the cause. Read-only.
+
 GET /search
     What matches a text, in memory and on record. Read-only.
 
@@ -114,7 +117,9 @@ from strata import (
     __version__,
     attention,
     attention_actions,
+    health_series,
     history,
+    left_memory,
     list_hit,
     memory_search,
     perspective_view,
@@ -5835,6 +5840,39 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=f"Not a date: {exc}") from exc
 
+    @application.get("/left-memory")
+    def get_left_memory(
+        request: Request,
+        scope: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        states: str | None = None,
+        limit: int = left_memory.DEFAULT_LIMIT,
+        before: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What left memory or never got in (#291), as ``strata left-memory --json`` prints it: a
+        page of ``limit`` rows, and the full count of each state. A date, a state or a limit that
+        can't be is refused with 422."""
+        try:
+            return left_memory.left_memory(
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_id=scope,
+                since=since,
+                until=until,
+                states=states,
+                limit=limit,
+                before=before,
+                config_path=_memory_settings.project_config_path(),
+            )
+        except memory_search.SearchRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except scope_reads.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
+
     @application.get("/history/{item_id}")
     def get_history(
         item_id: str,
@@ -5913,6 +5951,29 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         recorded = await run_in_threadpool(run)
         return {"done": True} if recorded else {"done": True, "recorded": False}
 
+    @application.get("/health")
+    def get_health(
+        request: Request,
+        since: str | None = None,
+        until: str | None = None,
+        scope: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        session_store: SessionStateStore = Depends(get_session_store),
+    ) -> dict:
+        """What the engine recorded per day, as ``strata health --json`` prints it (#292)."""
+        first, last = health_series.default_range(since, until)
+        try:
+            return health_series.health_series(
+                since=first,
+                until=last,
+                scope_id=scope,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                session_store=session_store,
+            )
+        except health_series.HealthRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.get("/held/{item_id}")
     def get_review_held_item(
         item_id: str,
@@ -5971,15 +6032,18 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         scope_id: str,
         request: Request,
         record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
     ) -> dict:
         """Open scope candidates. Operator items are left out. No dismiss here."""
+        from strata.forgetting import in_force  # noqa: PLC0415
         from strata.forgetting_surface import present_candidate  # noqa: PLC0415
 
         fleet: FleetConfig = request.app.state.fleet_reloader.get()
         if fleet.get_scope(scope_id) is None:
             raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
         rows = record_store.list_retirement_candidates(scope_id=scope_id, states=("open",))
-        visible = [present_candidate(row) for row in rows if not row.directive_id.startswith("op_")]
+        rows = [row for row in rows if not row.directive_id.startswith("op_")]
+        visible = [present_candidate(row) for row in in_force(rows, summary_store)]
         return {"candidates": visible}
 
     @application.get("/operator/retirement-candidates")

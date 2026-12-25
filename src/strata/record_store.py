@@ -731,6 +731,7 @@ class FleetStructureAct:
     before_topology: dict
     after_topology: dict
     created_at: str
+    details: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -1531,6 +1532,15 @@ class RecordStore:
             sql = base + " ORDER BY created_at ASC, rowid ASC"
             rows = self._conn.execute(sql, params).fetchall()
         return [self._with_ids(_contribution_from_row(row)) for row in rows]
+
+    def first_contribution_at(self, scope_id: str) -> str | None:
+        """When *scope_id* was sent its oldest contribution, or ``None`` when it has none."""
+        row = self._conn.execute(
+            "SELECT created_at FROM contributions WHERE scope_id = ? "
+            "ORDER BY created_at, rowid LIMIT 1",
+            (scope_id,),
+        ).fetchone()
+        return None if row is None else str(row[0])
 
     def list_accepted_context_contributions(self, *, scope_id: str) -> list[Contribution]:
         """Return *scope_id*'s contributions judged ``accept_as_context``, oldest first.
@@ -3571,6 +3581,19 @@ class RecordStore:
         rows = self._conn.execute("SELECT contribution_id, reason FROM note_dismissals")
         return {r["contribution_id"]: r["reason"] for r in rows if r["contribution_id"] in wanted}
 
+    def list_note_dismissals(self) -> list[dict[str, Any]]:
+        """Every note closed unjudged (#280): its id, why, by whom (``None`` for the operator)
+        and when."""
+        rows = self._conn.execute(
+            "SELECT contribution_id, reason, dismissed_by_scope, dismissed_at FROM note_dismissals"
+        )
+        return [dict(row) for row in rows]
+
+    def recorded_scope_ids(self) -> list[str]:
+        """The scopes that were ever sent something, also those no longer in the fleet."""
+        rows = self._conn.execute("SELECT DISTINCT scope_id FROM contributions ORDER BY scope_id")
+        return [row[0] for row in rows]
+
     def dismiss_note(
         self,
         contribution_id: str,
@@ -3961,6 +3984,7 @@ class RecordStore:
         before_topology: dict,
         after_topology: dict,
         proposal_id: str | None = None,
+        details: dict | None = None,
     ) -> FleetStructureAct:
         """Append the one operator-act record for an applied fleet change.
 
@@ -3976,8 +4000,8 @@ class RecordStore:
             INSERT INTO fleet_structure_acts (
                 id, proposal_id, change_type, proposer_position, approver_position,
                 widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                before_topology, after_topology
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                before_topology, after_topology, details_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 act_id,
@@ -3990,6 +4014,7 @@ class RecordStore:
                 owner_scope_id,
                 json.dumps(before_topology, sort_keys=True),
                 json.dumps(after_topology, sort_keys=True),
+                None if details is None else json.dumps(details, sort_keys=True),
             ),
         )
         self._conn.commit()
@@ -4005,7 +4030,7 @@ class RecordStore:
             """
             SELECT id, proposal_id, change_type, proposer_position, approver_position,
                    widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                   before_topology, after_topology, created_at
+                   before_topology, after_topology, created_at, details_json
             FROM fleet_structure_acts WHERE id = ?
             """,
             (act_id,),
@@ -4020,7 +4045,7 @@ class RecordStore:
             """
             SELECT id, proposal_id, change_type, proposer_position, approver_position,
                    widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                   before_topology, after_topology, created_at
+                   before_topology, after_topology, created_at, details_json
             FROM fleet_structure_acts
             ORDER BY created_at ASC, rowid ASC
             """
@@ -6317,6 +6342,8 @@ def _fleet_structure_act_from_row(row: sqlite3.Row) -> FleetStructureAct:
     data = dict(row)
     data["before_topology"] = json.loads(data["before_topology"])
     data["after_topology"] = json.loads(data["after_topology"])
+    details = data.pop("details_json", None)
+    data["details"] = None if details is None else json.loads(details)
     data["widens_proposer_reach"] = bool(data["widens_proposer_reach"])
     data["changes_proposer_binding"] = bool(data["changes_proposer_binding"])
     return FleetStructureAct(**data)

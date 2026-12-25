@@ -544,7 +544,7 @@
   // leads here always starts from the plain graph, or from the scope the link names (`start`),
   // at the part it names (`startPart`, as `part` below).
   // query: what is typed in the top bar's search box. needs: how many entries wait for you, by scope.
-  function GraphPage({ state, needs = {}, start, startPart, query, onQuery, onOption, onEditFleet, onFlash }) {
+  function GraphPage({ state, needs = {}, start, startPart, query, onQuery, onOption, onEditFleet, onFlash, onHistory }) {
     const [view, setView] = React.useState("graph");
     const [lens, setLens] = React.useState("knowledge");
     const [layout, setLayout] = React.useState(false);
@@ -634,7 +634,7 @@
                 state={state} scope={selected} held={holdings[selected.id]} start={opened.part}
                 version={learned && learned[selected.id] ? learned[selected.id].summary_version : undefined}
                 onScope={openScope} onClose={closeScope} onBound={setBound}
-                onEditFleet={onEditFleet} onFlash={onFlash} onChanged={(id) => read(id, { first: true, again: true })}
+                onEditFleet={onEditFleet} onFlash={onFlash} onHistory={onHistory} onChanged={(id) => read(id, { first: true, again: true })}
               />
             </div>
           ) : found && (
