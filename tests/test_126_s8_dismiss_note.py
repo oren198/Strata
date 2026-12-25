@@ -14,7 +14,7 @@ from strata import alerts, health
 from strata.__main__ import main
 from strata.record_store import ContributorRef, judge_queue
 from tests.fixtures.aged_store import AgedStore, build_aged_store
-from tests.test_v124_s3_pending_handling import _contribute, mod  # noqa: F401
+from tests.test_v124_s3_pending_handling import _contribute, _judgment, mod  # noqa: F401
 
 
 @pytest.fixture
@@ -126,3 +126,25 @@ def test_the_operator_command_refuses_what_it_cannot_dismiss(
     ):
         assert main(["operator", "dismiss-note", *argv]) == 1
     assert note in _waiting(aged.store, "g_live")
+
+
+async def test_a_note_dismissed_during_the_judge_call_is_not_stored(mod) -> None:  # noqa: F811
+    note = _note(mod)
+    before = mod._summary_store.read("g_backend")
+
+    def dismiss_then_admit(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        mod._record_store.dismiss_note(note, "Out of date.", by_scope=None, by_session=None)
+        return _judgment("accept_as_context")
+
+    with patch("strata.scope_manager.ScopeManager.judge", side_effect=dismiss_then_admit):
+        out = await mod.strata_rejudge(note)
+
+    assert out["judgment"]["summary_updated"] is False
+    assert mod._record_store.get_judgment(note).decision == "accept_as_context"
+    assert mod._summary_store.read("g_backend") == before
+    state = _state(mod, note)
+    assert (state.state, state.accepted, state.dismissed_reason) == (
+        "dismissed",
+        False,
+        "Out of date.",
+    )
