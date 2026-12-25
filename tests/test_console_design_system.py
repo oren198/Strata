@@ -16,8 +16,8 @@ UI = Path(strata.__file__).resolve().parent / "_ui"
 
 # What the pages still write themselves instead of using the design system. Both numbers only go
 # down: a change that removes some lowers the number here, and no change raises it.
-COLOUR_RATCHET = 88
-STYLE_RATCHET = 388
+COLOUR_RATCHET = 15
+STYLE_RATCHET = 351
 
 COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(")
 INLINE_STYLE = "style={{"

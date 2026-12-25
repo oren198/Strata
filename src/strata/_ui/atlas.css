@@ -458,7 +458,7 @@ p.ds-muted { margin: var(--sp-1) 0; }
 }
 .ds-btn:focus-visible, .ds-link:focus-visible, .ds-tabs button:focus-visible, .ds-chips button:focus-visible,
 .ds-section-head:focus-visible, .ds-needs-you:focus-visible, .ds-life:focus-visible, .ds-life-name:focus-visible,
-.ds-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ds-field input:focus-visible, .ds-field textarea:focus-visible, .shell-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ds-tabs button:focus-visible, .ds-life-name:focus-visible { outline-offset: -2px; }
 
 .ds-page-header {
@@ -574,7 +574,7 @@ button.ds-life-name { cursor: pointer; }
 .ds-field { display: block; font-size: 14px; font-weight: 600; }
 .ds-field > span { display: block; margin-bottom: var(--sp-1); }
 .ds-field { margin-top: var(--sp-2); }
-.ds-field input {
+.ds-field input, .ds-field textarea {
   display: block; width: 100%; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400;
 }
@@ -640,7 +640,6 @@ button.ds-life-name { cursor: pointer; }
   flex: 1 1 160px; min-width: 0; max-width: 380px; margin-left: auto; padding: 7px var(--sp-3);
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14px;
 }
-.shell-search:disabled { opacity: .7; cursor: not-allowed; }
 .shell-main {
   display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 1500px; min-height: 0;
   margin: 0 auto; padding: 20px 24px 28px;
@@ -668,15 +667,15 @@ button.ds-life-name { cursor: pointer; }
 .graph-layout input { width: 140px; accent-color: var(--accent); }
 .graph-choice button:focus-visible, .graph-layout input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* The gutter is kept free, so that a scrollbar coming or going never changes the drawing's width. */
 .graph-frame {
   position: relative; height: calc(100vh - 235px); min-height: 460px;
-  overflow: hidden auto; scrollbar-gutter: stable;
+  overflow: hidden auto;
 }
-.graph { display: block; touch-action: pan-y; }
+/* The drawing is planned a scrollbar narrower than its frame; its lanes reach the edge. */
+.graph { display: block; width: 100%; touch-action: pan-y; }
 .graph text { user-select: none; -webkit-user-select: none; pointer-events: none; }
 .graph marker path { fill: var(--muted); }
-.graph-lane rect { fill: var(--surface); }
+.graph-lane rect { width: 100%; fill: var(--surface); }
 .graph-lane:nth-of-type(even) rect { fill: var(--lane); }
 .graph-lane text { fill: var(--muted); font-weight: 600; }
 .graph-edge { stroke: var(--muted); stroke-width: 1.5; opacity: .6; }
@@ -690,6 +689,11 @@ button.ds-life-name { cursor: pointer; }
 .graph-bare { stroke-width: 2; stroke-dasharray: 4 4; }
 .graph-focus { fill: none; stroke: none; stroke-width: 2; }
 .graph-chosen .graph-focus { stroke: var(--ink); }
+/* What a search found, or what the open directive binds: here, near it, and the rest. */
+.graph-here .graph-circle { fill-opacity: .75; stroke-opacity: 1; }
+.graph-near .graph-circle { stroke-width: 4; stroke-opacity: 1; }
+.graph-dim { opacity: .3; }
+.graph-dim:focus-visible, .graph-dim:hover { opacity: 1; }
 .graph-node:focus-visible .graph-focus { stroke: var(--accent); stroke-width: 3; }
 .graph-name { fill: var(--ink); font-weight: 600; text-anchor: middle; }
 .graph-under { fill: var(--muted); text-anchor: middle; }
@@ -717,6 +721,46 @@ button.ds-life-name { cursor: pointer; }
 .graph-side .ds-panel { max-height: calc(100vh - 24px); overflow: auto; overflow-wrap: anywhere; }
 .graph-side .ds-actions { margin-top: var(--sp-3); }
 
+/* ── The panel beside the graph (scope-*.jsx) ───────────────────────── */
+
+.scope-panel { margin-top: var(--sp-3); }
+.scope-panel p { margin: 0 0 var(--sp-2); }
+.scope-panel p:last-child { margin-bottom: 0; }
+.scope-lede .ds-link { font-size: 14px; }
+.scope-panel .ds-section > div > p:first-child, .scope-reason > p:first-child { margin-top: var(--sp-2); }
+.scope-panel > .ds-muted, .scope-panel > .ds-btn + .ds-muted { margin-top: var(--sp-3); }
+.scope-panel > .scope-lede { margin-top: 0; }
+.scope-rows { margin: 0; padding: 0; list-style: none; }
+.scope-rows > li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule); }
+.scope-rows > li:last-child { border-bottom: 0; }
+.scope-rows + .ds-btn { margin-top: var(--sp-2); }
+.scope-rows .ds-muted { margin: 2px 0 0; font-size: 13.5px; }
+.scope-open {
+  display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.scope-open:hover .scope-text, .scope-open:hover b { text-decoration: underline; text-decoration-color: var(--muted); }
+.scope-open:focus-visible, .scope-more summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scope-brief { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.scope-full, .scope-text, .scope-before, .scope-after { white-space: pre-wrap; }
+.scope-heading { margin: var(--sp-3) 0 var(--sp-1); font-size: 16px; }
+.scope-directive > * { margin-top: var(--sp-2); }
+.scope-ids code { margin-right: var(--sp-1); }
+.scope-reason + .scope-reason { margin-top: var(--sp-3); }
+.scope-form { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); }
+.scope-note { padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--warn); background: var(--lane); }
+.scope-weight { color: var(--muted); font-size: 14px; font-weight: 400; }
+.scope-share { display: block; width: 100%; height: 14px; margin: var(--sp-2) 0; border-radius: 4px; }
+.scope-rests { margin: 2px 0 var(--sp-2); padding-left: 18px; }
+.scope-quote { margin: 2px 0 var(--sp-2); padding-left: var(--sp-3); border-left: 2px solid var(--rule); white-space: pre-wrap; }
+.scope-more summary { cursor: pointer; }
+.scope-entry { margin-top: var(--sp-2); padding-left: var(--sp-3); border-left: 2px solid var(--rule); }
+.scope-pair, .scope-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
+.scope-pair dt, .scope-facts dt { color: var(--muted); }
+.scope-pair dd, .scope-facts dd { margin: 0; }
+.scope-panel mark { border-radius: 3px; background: var(--hi); color: inherit; font-weight: 700; }
+.scope-panel .ds-chips { margin: var(--sp-2) 0; }
+
 .graph-depth { display: inline-block; }
 .graph-depth .ds-dot { margin-right: 6px; vertical-align: -1px; }
 .graph-depth-1 { padding-left: 22px; }
@@ -729,10 +773,12 @@ button.ds-life-name { cursor: pointer; }
 @media (max-width: 1050px) {
   .graph-page-open { grid-template-columns: minmax(0, 1fr); }
   .graph-side .ds-panel { max-height: none; }
+  .graph-side-found { order: -1; } /* beside the search box, not under the graph */
   .graph-frame { height: 70vh; min-height: 380px; }
 }
 @media (max-width: 600px) {
   .shell-top { padding: 10px var(--sp-3); }
+  .graph-side .ds-tabs button { padding: var(--sp-2) 6px; font-size: 14px; }
   .shell-main, .shell-graph .shell-main { padding: var(--sp-3); }
   .graph-depth-2 { padding-left: 34px; }
   .graph-depth-3, .graph-depth-4, .graph-depth-5, .graph-depth-6 { padding-left: 46px; }

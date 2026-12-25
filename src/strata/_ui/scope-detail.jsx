@@ -547,7 +547,7 @@ function BackendScopeSummary({ scope, summary, loading, error, onRefetch, onFlas
 
       {updated_at && (
         <div style={{ fontSize: 11, color: "var(--at-muted)", fontFamily: "var(--font-mono)" }}>
-          Updated {new Date(updated_at).toLocaleString()}
+          Updated {absoluteTime(updated_at)}
         </div>
       )}
 

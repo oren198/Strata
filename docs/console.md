@@ -5,14 +5,15 @@ The Console is the local, browser-based operator view that ships with Strata
 against your own machine — no external service, no account, nothing hosted.
 It opens on the graph. The top bar links to the graph and to Settings, and
 its **Earlier pages** menu holds the pages that 1.26 has not rebuilt yet:
-**Turned down**, **Freshness**, **Record**, **View as**, **Publications**,
-**Fleet changes**, **Judge usage**, **Held** and **Edit fleet**.
-**Operator corrections** (the "Replace" / "Retire" actions) are not a page —
-they are row-level actions on a directive in a scope's own page. The pages
-are described below: what each shows, where the number comes from, and what
-it proves.
+**Turned down**, **Freshness**, **Fleet changes**, **Judge usage**, **Held**
+and **Edit fleet**. A click on a scope opens its panel beside the graph.
+**Operator corrections** (the "Replace" / "Retire" actions) are in the
+details of a directive there. The pages are described below: what each
+shows, where the number comes from, and what it proves.
 
 The Console's endpoints (`GET /scopes/{id}/declines`, `GET /staleness`,
+`GET /scopes/{id}/knowledge`, `GET /directives/{id}/binds`,
+`GET /removals`, `GET /history/{id}`, `GET /search`,
 `GET /scopes/{id}/record`, `GET /scopes/{id}/record/{contribution_id}`,
 `GET /scopes/{id}/perspective`, `POST /scopes/{id}/directives/{id}/supersede`,
 `POST /scopes/{id}/directives/{id}/retire`, `GET /fleet`,
@@ -47,13 +48,54 @@ Two lenses show the same scopes differently:
 
 **List** shows the same scopes as a table, each under its parent. Point at a
 scope, move to it with Tab, or hold it on a touch screen to see its full
-name, its purpose and its first directives. A click opens a panel beside the
-graph, with a link to the scope's own page. A long name is cut in the
-middle, and two scopes never get the same cut name.
+name, its purpose and its first directives. A click opens the scope's panel
+beside the graph. A long name is cut in the middle, and two scopes never get
+the same cut name.
 
 When the backend refuses a request, the page shows the reason the backend
 gave. "Can't reach the Strata backend" appears only when there is no usable
 answer.
+
+## A scope's panel
+
+Five tabs hold everything about one scope. Each tab, section and row can be
+reached with the keyboard, and Esc closes the panel. A long list shows its
+first rows and a "Show all" button with the full count.
+
+- **Holds**: what the scope knows now. Its directives, with an end date where
+  one is set; its context by subject; what may no longer be needed, and why;
+  and what was retired, by whom, when and why. Context with no subject is
+  grouped by the reason it has none. On a fleet from before 1.25, older
+  context shows as "source not recorded" until it is rewritten.
+- **Agents see**: exactly what an agent of this scope reads, in the same order
+  and words that the MCP server gives it. Each part says whether it binds and
+  about how large it is. Changes the scope's judge has not looked at yet, and
+  agents' reports about your own directives, are listed here in full.
+- **Publishes**: what the scope publishes now and what each item rests on, who
+  reads it, what a correction withdrew, and earlier acts. **Restore** needs a
+  reason. **Keep withdrawn** is final, so it asks you to confirm.
+- **Record**: the record, described below.
+- **About**: the scope's name, id, layer, colour and description, the scopes
+  it is connected to, when it last learned something, how many sessions read
+  it, and its word budget with where that number is set. A scope without a
+  description is marked, with the command that adds one.
+
+A click on a directive opens its details: the full text, the sent text beside
+the stored text when they differ, the engine's note, and the scopes it binds,
+which are lit on the graph at the same time. If someone else has replaced or
+retired it since the page was read, the dialog shows why your change was
+refused, and the panel is read again.
+
+The sizes are an **estimate**: characters divided by four. They compare the
+parts with each other. They are not a tokenizer's count or a cost.
+
+## Search
+
+The box in the top bar searches every scope: directives, context, what is
+published, and notes that are only in the record. Results are grouped, each
+group with its count, and the scopes that hold a match are filled on the
+graph. A query has 2 to 200 characters. A word that matches a great deal
+shows the newest results of each kind, and says how many there are.
 
 ## Turned down
 
@@ -99,47 +141,38 @@ in this engine, which is why this differs from a count of distinct agents.)
 
 ## Record
 
-One scope's append-only contribution record, newest first, rendered as a
-collapsible list rather than a raw table. Each entry is labelled in plain
-language — "Accepted as directive," "Accepted as context," "Declined,"
-"Judgment failed," or "Awaiting judgment" — and expands to show the full
-text, the judge's notes (if any), and, for a failed judgment, the error class
-and how many attempts were made. Nothing here is ever edited or deleted;
-this view is a read over the same record the engine writes to on every
-contribution.
+One scope's append-only contribution record, newest first, in the **Record**
+tab of its panel. Each entry has its state in plain words: "Accepted as
+directive," "Accepted as context," "Declined," "Judgment failed," "Held for
+your review" and so on. A click opens the full text with the judge's words,
+who sent it and in which session, failed attempts, and what became of a note
+that was shortened or reworded: each sentence that left beside the closest
+one that is there now, with no claim that they mean the same. Nothing here is
+ever edited or deleted; this is a read over the same record the engine writes
+to on every contribution.
 
-## View as
+What the engine writes itself, such as a notice that a directive above this
+scope was replaced, is said in plain words. A click also shows its own text.
 
-Composes and displays exactly what an agent bound to the selected scope
-would receive on a read — the same composition the MCP server produces,
-built from the same `compose_perspective` call, including inherited layers,
-operator-set memory, and publications from peer scopes the selected scope
-references. Each layer is shown as its own card, in the order an agent
-actually receives them, along with a rough weight bar.
-
-The weight next to each layer is an **estimate**, computed as
-characters divided by four, and labelled "est." everywhere it appears. It is
-not a tokenizer count and it is not a prediction of cost — its only job is
-comparing layers against each other ("the operator layer is a third of what
-this scope reads"). This view never shows a forecast, a budget, or "days
-remaining"; there is no quota concept in this engine to meter against.
+Filters show the accepted, declined and waiting entries, replacements,
+pending refreshes and the engine's own notes. **Removed** lists what left the
+scope's memory and why. The tab shows how many entries are loaded out of the
+total, and **Load older entries** gets the rest.
 
 ## Operator corrections
 
 Two actions — **Replace directive** and **Retire directive** — let the
 operator correct a scope's own directive in person, going around the
 automatic scope-manager judgment for that one directive. Both are always
-available on a directive in the Console; there is no separate "operator
+available in the details of a directive in the scope's panel; there is no separate "operator
 mode" to switch on first, because a local Console has exactly one user, and
 that user is the operator.
 
-Each action opens a modal before anything is written, and the modal **is**
-the confirmation: it shows the directive being changed, states plainly what
-will happen to it (a replace shows the new text you're about to write; a
-retire states that the directive stops binding agents but is not deleted),
-and requires an explicit click on **Replace directive** or **Retire
-directive** inside the modal. Nothing fires from a single click on the row
-itself. Both actions call the same library functions the command line uses
+Each action opens a dialog before anything is written, and the dialog **is**
+the confirmation: it shows the directive as it is now and what it becomes (a
+retire says that it stops binding agents but is not deleted), asks for a
+reason, and requires an explicit click on **Replace directive** or **Retire
+directive**. Nothing fires from a single click on the row itself. Both actions call the same library functions the command line uses
 (`strata operator supersede` / `strata operator retire`) under the same
 cross-process per-scope lock, so a correction made from the Console and one
 made from the CLI go through the identical path.
@@ -149,11 +182,9 @@ Because the Console can now write, the badge in the top-right corner reads
 a local, single-operator surface that can make changes, not a warning that
 something is misconfigured.
 
-Retired directives stay visible on the scope ("retired here"), read from the
-same scope summary response as everything else in the drawer, but that list
+Retired directives stay visible in the scope's **Holds** tab, but that list
 is capped at the 50 most recent retirements for the scope — older ones stay
-in the record and are still retired, they just drop off this convenience
-list.
+in the record and are still retired, they just drop off this list.
 
 ## Fleet changes
 
@@ -169,8 +200,8 @@ and conflict lines are the ones `events_for_act` and
 nothing here emits a change event. The operator re-runs emission with
 `strata fleet reemit`.
 
-The perspective view ("View as") shows the `annotation` the engine put on
-an own directive in the self layer. The Console does not derive that line.
+**Agents see** shows the `annotation` the engine put on an own directive in
+the self layer. The Console does not derive that line.
 
 ## Judge usage
 

@@ -575,6 +575,7 @@ class SupersedeDirectiveRequest(BaseModel):
 
     content: str = Field(min_length=1)
     subject: str | None = None
+    reason: str | None = None
 
     @field_validator("content")
     @classmethod
@@ -6696,7 +6697,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         (ADR 0012) the CLI and the contribute path take. This route deliberately takes
         NO lock of its own. UI-only surface (constraint G1): no engine flow calls it.
         """
-        from strata.operator import operator_supersede
+        from strata.operator import keep_replace_reason, operator_supersede
 
         _reject_operator_stratum_id(directive_id)
         fleet: FleetConfig = request.app.state.fleet_reloader.get()
@@ -6719,6 +6720,10 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             "superseded_directive_id": directive_id,
             "directive": new_directive.model_dump(),
         }
+        if not keep_replace_reason(
+            record_store, scope_id, directive_id, new_directive.id, body.reason
+        ):
+            result["reason_kept"] = False
         if body.subject is not None and collapse(body.subject) != body.subject:
             result["label_note"] = note_for("subject")
         return result
