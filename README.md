@@ -66,20 +66,28 @@ cd your-project                # a project root: it has .git, pyproject.toml, ..
 strata register --harness claude-code --harness codex
 ```
 
+The folder needs a project marker: `.git`, `pyproject.toml`, `package.json`, `Cargo.toml` or `go.mod`.
+Without one, `strata register` asks whether to go on. With nobody at the terminal it stops and changes
+nothing. In a new folder, run `git init` first.
+
 **2. Set the judge's key** in a `.env` file at the project root. `strata register` adds `.env` to
-`.gitignore`, and it can save the key for you. The default judge runs on OpenRouter
-([get a key](https://openrouter.ai/keys)).
+`.gitignore`. The default judge runs on OpenRouter ([get a key](https://openrouter.ai/keys)).
 
 ```
 JUDGE_API_KEY=sk-or-...
 ```
 
+In a terminal, `strata register` asks for the key and saves it for you. With nobody at the terminal it
+doesn't ask. When it gets no key, it leaves `.env` as it was, or doesn't create it, and prints how to
+add the key later.
+
 If Strata recognises that your judge key belongs to a different provider than `JUDGE_BASE_URL`, it doesn't send it. It can't recognise every mismatch.
 
 **3. Open both agents** in the project folder, each in its own terminal: `claude` and `codex`.
 
-- **Claude Code** asks about a new MCP server. Pick *Use this MCP server*. The highlighted default
-  leaves the session without memory.
+- **Claude Code** asks whether you trust the folder, and then about a new MCP server. Pick *Yes, I trust
+  this folder* and *Use this MCP server*. The highlighted default of the second question leaves the
+  session without memory. A person has to accept both.
 - **Codex** asks you to review hooks. Pick *Trust all and continue*. Allow the Strata tools when it
   asks.
 
