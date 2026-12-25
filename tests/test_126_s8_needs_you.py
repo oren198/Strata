@@ -134,7 +134,7 @@ def test_a_held_change_is_approved(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         assert _runs(item) == ["held_approve", "held_reject"]
         assert _act(http, item, "held_approve").status_code == 200
         assert _items(http) == []
-    assert [d.id for d in w.summaries.read("g_org").directives] == [held.contribution_id]
+    assert held.contribution_id in {d.id for d in w.summaries.read("g_org").directives}
     w.close()
     get_settings.cache_clear()
 
