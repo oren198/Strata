@@ -620,6 +620,22 @@ button.ds-life-name { cursor: pointer; }
 .ds-scope-row p { margin: 0; }
 @media (max-width: 640px) { .ds-held-view > .ds-held-columns { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
 .ds-needs-entry .ds-link { font-size: 14px; font-weight: 400; }
+
+.ds-health { max-width: 1120px; width: 100%; margin: 0 auto; padding-bottom: var(--sp-5); }
+.ds-health-window { margin: var(--sp-2) 0; }
+.ds-health-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--sp-3); margin: var(--sp-3) 0 var(--sp-2);
+}
+.ds-health-stats > div {
+  padding: var(--sp-3); border: 1px solid var(--rule); border-radius: 10px; background: var(--surface);
+}
+.ds-health-stats dt { color: var(--muted); font-size: 13px; margin-bottom: var(--sp-1); }
+.ds-health-stats dd { margin: 0; color: var(--ink); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.ds-health-filters {
+  display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2);
+}
+.ds-health-more { margin-top: var(--sp-3); }
 .graph-needs circle { fill: var(--primary); }
 .graph-needs text { fill: var(--onp); font-size: 11px; text-anchor: middle; }
 
