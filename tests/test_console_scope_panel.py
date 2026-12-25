@@ -130,6 +130,7 @@ def test_a_time_without_a_zone_is_utc_wherever_the_reader_is(
 ) -> None:
     """SQLite writes its times in UTC and does not say so."""
     monkeypatch.setenv("TZ", "Asia/Jerusalem")
+    monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
     five_ago = datetime.now(UTC) - timedelta(minutes=5)
     rows = answers["/scopes/dock/record?limit=50"]["contributions"]
     rows[0]["created_at"] = five_ago.strftime("%Y-%m-%d %H:%M:%S")
@@ -141,12 +142,14 @@ def test_a_time_without_a_zone_is_utc_wherever_the_reader_is(
           "2026-12-25T18:12:59+02:00", "2026-12-25 16:12:59.250"];
         return { hours: new Date(2026, 11, 25).getTimezoneOffset() / -60,
           rows: page.all(".scope-panel .scope-rows li").slice(0, 2).map((li) => li.textContent),
-          shown: [...new Set(same.map(absoluteTime))], at: new Date(2026, 11, 25, 18, 12, 59)
-            .toLocaleString(), none: [humanAgo(null), humanAgo("soon"), absoluteTime("soon")] };""",
+          shown: [...new Set(same.map(absoluteTime))], exact: exactTime(same[0]),
+          none: [humanAgo(null), humanAgo("soon"), absoluteTime("soon")] };""",
     )
     assert out["hours"] == 2
     assert all("5 minutes ago" in row for row in out["rows"])
-    assert out["shown"] == [out["at"]]
+    # The browser puts a narrow space before "PM".
+    assert [" ".join(shown.split()) for shown in out["shown"]] == ["Dec 25, 2026, 6:12 PM"]
+    assert " ".join(out["exact"].split()) == "Dec 25, 2026, 6:12:59 PM"
     assert out["none"] == ["never", "unknown", "soon"]
 
 

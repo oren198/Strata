@@ -778,7 +778,7 @@ def _record_verdict(contribution: Contribution, state: ContributionState | None)
     if state.state == "judge_failed":
         return f"(judge errored — {state.error_class})"
     if state.state == "dismissed":
-        return "(dismissed, not in memory)"
+        return "(dismissed: closed unjudged, not in memory)"
     return str(state.decision)
 
 
@@ -1373,6 +1373,25 @@ def cmd_search(args: argparse.Namespace) -> int:
 
     read = partial(search, args.q, scope_id=args.scope, limit=args.limit)
     return _print_read(args, read, format_search)
+
+
+def cmd_left_memory(args: argparse.Namespace) -> int:
+    """``strata left-memory [--scope S] [--since D] [--until D] [--states a,b] [--limit N]
+    [--before KEY] [--json]``: what left memory or never got in, and why."""
+    from strata import memory_settings  # noqa: PLC0415
+    from strata.left_memory import format_left_memory, left_memory  # noqa: PLC0415
+
+    read = partial(
+        left_memory,
+        scope_id=args.scope,
+        since=args.since,
+        until=args.until,
+        states=args.states,
+        limit=args.limit,
+        before=args.before,
+        config_path=memory_settings.project_config_path(),
+    )
+    return _print_read(args, read, format_left_memory)
 
 
 def cmd_binds(args: argparse.Namespace) -> int:
@@ -7240,6 +7259,27 @@ def _build_parser() -> argparse.ArgumentParser:
     p_removals.add_argument("--until", default=None, help="Up to this date, YYYY-MM-DD.")
     p_removals.add_argument("--json", action="store_true", help="Print as JSON.")
     p_removals.set_defaults(func=cmd_removals)
+
+    p_left = sub.add_parser(
+        "left-memory", help="List what left memory or never got in, newest first, with the cause."
+    )
+    p_left.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_left.add_argument("--since", default=None, help="From this date, YYYY-MM-DD.")
+    p_left.add_argument("--until", default=None, help="Up to this date, YYYY-MM-DD.")
+    p_left.add_argument(
+        "--states",
+        default=None,
+        help="Only these, with commas between: removed, declined, rejected, lapsed, "
+        "judge_failed, dismissed (default: all).",
+    )
+    p_left.add_argument(
+        "--limit", type=int, default=50, help="How many to list (default 50, at most 500)."
+    )
+    p_left.add_argument(
+        "--before", default=None, help="Go on from here: the next_before of the page before."
+    )
+    p_left.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_left.set_defaults(func=cmd_left_memory)
 
     p_history = sub.add_parser("history", help="What happened to one note or directive.")
     p_history.add_argument("item_id", help="A contribution or directive id (c_...).")

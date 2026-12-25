@@ -146,7 +146,7 @@ function PublishesNowPanel({ state, scopeId }) {
               <span style={{ flex: 1 }} />
               <time
                 dateTime={item.published_at}
-                title={absoluteTime(item.published_at)}
+                title={exactTime(item.published_at)}
                 style={{ fontSize: 12, color: "var(--at-muted)" }}
               >
                 {humanAgo(item.published_at)}
@@ -324,7 +324,7 @@ function PublicationHistoryPanel({ state, scopeId }) {
               </span>
               <time
                 dateTime={act.created_at}
-                title={absoluteTime(act.created_at)}
+                title={exactTime(act.created_at)}
                 style={{ flexShrink: 0, fontSize: 12, color: "var(--at-muted)" }}
               >
                 {humanAgo(act.created_at)}
@@ -597,7 +597,7 @@ function CorrectionWithdrawalsPanel({ scopeId }) {
                     <span style={{ flex: 1 }} />
                     <time
                       dateTime={row.act.created_at}
-                      title={absoluteTime(row.act.created_at)}
+                      title={exactTime(row.act.created_at)}
                       style={{ fontSize: 12, color: "var(--at-muted)" }}
                     >
                       {humanAgo(row.act.created_at)}

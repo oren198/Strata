@@ -234,7 +234,7 @@
 
   // directive: { id, subject, text, scopeId }, where scopeId is the scope it was opened from.
   // onBound gets the ids of the scopes it binds, for the graph, and null when the details close.
-  function DirectiveDetails({ state, directive, onBack, onScope, onEntry, onBound, onFlash, onChanged }) {
+  function DirectiveDetails({ state, directive, onBack, onScope, onEntry, onBound, onFlash, onHistory, onChanged }) {
     const { id } = directive;
     const operators = id.startsWith("op_");
     const history = useRead(() => (operators ? Promise.resolve({ steps: [] }) : STRATA_STORE.fetchItemHistory(id)), [id]);
@@ -299,6 +299,9 @@
 
         {seen.error && <DS.MessageBar title="Could not read the engine's notes on it.">{seen.error}</DS.MessageBar>}
         {notes.map((note) => <p key={note} className="scope-note"><b>The engine's note:</b> {note}</p>)}
+        {!operators && onHistory && (
+          <p><button type="button" className="ds-link" onClick={() => onHistory(id)}>Full history</button></p>
+        )}
 
         {standing && operators && (
           <DS.Explain>

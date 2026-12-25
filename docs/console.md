@@ -3,17 +3,18 @@
 The Console is the local, browser-based operator view that ships with Strata
 (`strata start`, then open `http://127.0.0.1:8000/`). It runs entirely
 against your own machine — no external service, no account, nothing hosted.
-It opens on the graph. The top bar links to the graph and to Settings, and
-its **Earlier pages** menu holds the pages that 1.26 has not rebuilt yet:
-**Turned down**, **Freshness**, **Fleet changes**, **Judge usage**, **Held**
-and **Edit fleet**. A click on a scope opens its panel beside the graph.
+It opens on the graph. The top bar links to the graph, to History, to Fleet
+and to Settings, and its **Earlier pages** menu holds the pages that 1.26 has not
+rebuilt yet: **Freshness**, **Fleet changes**, **Judge usage**, **Held** and
+**Edit fleet**. A click on a scope opens its panel beside the graph.
 **Operator corrections** (the "Replace" / "Retire" actions) are in the
 details of a directive there. The pages are described below: what each
 shows, where the number comes from, and what it proves.
 
 The Console's endpoints (`GET /scopes/{id}/declines`, `GET /staleness`,
 `GET /scopes/{id}/knowledge`, `GET /directives/{id}/binds`,
-`GET /removals`, `GET /history/{id}`, `GET /search`,
+`GET /removals`, `GET /left-memory`, `GET /history/{id}`,
+`GET /scope-starts`, `GET /search`,
 `GET /scopes/{id}/record`, `GET /scopes/{id}/record/{contribution_id}`,
 `GET /scopes/{id}/perspective`, `POST /scopes/{id}/directives/{id}/supersede`,
 `POST /scopes/{id}/directives/{id}/retire`, `GET /fleet`,
@@ -97,22 +98,47 @@ group with its count, and the scopes that hold a match are filled on the
 graph. A query has 2 to 200 characters. A word that matches a great deal
 shows the newest results of each kind, and says how many there are.
 
-## Turned down
+## History
 
-Every contribution the scope-manager judged and refused for the selected
-scope, newest first, with the reason the judge gave. Nothing shown here ever
-entered the scope's memory — a decline is not a record entry.
+What left memory, or never got in, and why. The page only reads. The chips at
+the top pick one scope, for everything on the page.
 
-Alongside the judged list, the page also shows a mechanical counter: the
-number of sessions that read this scope inside the staleness window and
-closed out having recorded nothing. This is **not** a count of declines of
-this scope. The underlying data has no way to say that: a session's
-"nothing to record" closeout is a fact about the session, not about which
-scope it was reading when it decided that. The nearest honest number is
-"sessions that had a read receipt for this scope and ended up recording
-nothing" — so that is exactly what the label says, and it is reported
-separately from the judged declines above it, never folded into the same
-count.
+- **Life of each scope**: a bar from the day a scope started until now. The
+  whole time fits in the width, and the dates above it follow its length:
+  days, months, quarters or years. With one scope picked, each of its
+  directives has a bar of its own, with the cause at its end: the first 10,
+  and the rest with **Show all**.
+- **Left memory or never got in**: one list, newest first, of what was
+  removed, what the judge declined, what you rejected, what lapsed while it
+  was held for you, notes the judge failed on, and notes that were **closed
+  unjudged**. Each kind is a filter with its count, and **From** and **Until**
+  limit the days, in your own time zone. The page says how many rows there are and
+  **Load more** brings the next 50. What it can't place it counts under the
+  list: a note that left at a time nobody recorded, when days are chosen, and
+  an accepted note of which the record can't say whether it is still in memory.
+- **Month by month**, with one scope picked: what came into its memory, on
+  the day it was sent, and what left, on the day it left.
+
+A click on a row opens the item's full history: what was sent and by whom,
+the verdict with its reason, and each later act. For a directive it is the
+whole chain, from the first text through every replacement, whichever of them
+you opened. **Full history** in a directive's details on the scope panel, and
+the box at the top of the page, which takes the id of a directive or a note,
+lead to the same place. Where nothing recorded why something left, it says
+"Left memory; no act records why", and never guesses. For a context line, each
+sentence that left stands beside the closest one that is there now. That is
+for you to compare, and doesn't say that the content survived.
+
+With one scope picked, the list also has a mechanical counter: the number of
+sessions that read this scope inside the staleness window and closed out
+having recorded nothing. This is **not** a count of declines of this scope.
+The underlying data has no way to say that: a session's "nothing to record"
+closeout is a fact about the session, not about which scope it was reading
+when it decided that. So the page says exactly that, and never adds it to the
+declines.
+
+The same answers come from `strata left-memory`, `strata history <id>` and
+`strata scope-starts`.
 
 ## Freshness
 

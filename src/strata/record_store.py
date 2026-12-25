@@ -1533,6 +1533,15 @@ class RecordStore:
             rows = self._conn.execute(sql, params).fetchall()
         return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
+    def first_contribution_at(self, scope_id: str) -> str | None:
+        """When *scope_id* was sent its oldest contribution, or ``None`` when it has none."""
+        row = self._conn.execute(
+            "SELECT created_at FROM contributions WHERE scope_id = ? "
+            "ORDER BY created_at, rowid LIMIT 1",
+            (scope_id,),
+        ).fetchone()
+        return None if row is None else str(row[0])
+
     def list_accepted_context_contributions(self, *, scope_id: str) -> list[Contribution]:
         """Return *scope_id*'s contributions judged ``accept_as_context``, oldest first.
 
@@ -3571,6 +3580,19 @@ class RecordStore:
         wanted = set(contribution_ids)
         rows = self._conn.execute("SELECT contribution_id, reason FROM note_dismissals")
         return {r["contribution_id"]: r["reason"] for r in rows if r["contribution_id"] in wanted}
+
+    def list_note_dismissals(self) -> list[dict[str, Any]]:
+        """Every note closed unjudged (#280): its id, why, by whom (``None`` for the operator)
+        and when."""
+        rows = self._conn.execute(
+            "SELECT contribution_id, reason, dismissed_by_scope, dismissed_at FROM note_dismissals"
+        )
+        return [dict(row) for row in rows]
+
+    def recorded_scope_ids(self) -> list[str]:
+        """The scopes that were ever sent something, also those no longer in the fleet."""
+        rows = self._conn.execute("SELECT DISTINCT scope_id FROM contributions ORDER BY scope_id")
+        return [row[0] for row in rows]
 
     def dismiss_note(
         self,

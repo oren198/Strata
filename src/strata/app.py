@@ -34,6 +34,9 @@ GET /scopes
 GET /scopes/{scope_id}/knowledge
     What a scope holds, grouped by subject. Read-only.
 
+GET /left-memory
+    What left memory or never got in, newest first, with the cause. Read-only.
+
 GET /search
     What matches a text, in memory and on record. Read-only.
 
@@ -116,6 +119,7 @@ from strata import (
     attention_actions,
     health_series,
     history,
+    left_memory,
     list_hit,
     memory_search,
     perspective_view,
@@ -5835,6 +5839,39 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             return {"removals": rows}
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=f"Not a date: {exc}") from exc
+
+    @application.get("/left-memory")
+    def get_left_memory(
+        request: Request,
+        scope: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        states: str | None = None,
+        limit: int = left_memory.DEFAULT_LIMIT,
+        before: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What left memory or never got in (#291), as ``strata left-memory --json`` prints it: a
+        page of ``limit`` rows, and the full count of each state. A date, a state or a limit that
+        can't be is refused with 422."""
+        try:
+            return left_memory.left_memory(
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_id=scope,
+                since=since,
+                until=until,
+                states=states,
+                limit=limit,
+                before=before,
+                config_path=_memory_settings.project_config_path(),
+            )
+        except memory_search.SearchRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except scope_reads.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
 
     @application.get("/history/{item_id}")
     def get_history(
