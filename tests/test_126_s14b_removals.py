@@ -127,7 +127,7 @@ def test_the_reason_of_an_older_replacement_stays_with_it(world: World) -> None:
 
 
 def test_the_removals_of_a_large_store_answer_quickly(world: World) -> None:
-    """300 replaced directives among 9,000 notes. 
+    """300 replaced directives among 9,000 notes.
 
     Alone on this machine: 0.15 s (25 s with one read per row)."""
     conn = world.store._conn
