@@ -23,9 +23,9 @@ const value = (text) => text.trim() || null;
 
 // What each level does, as REFERENCE.md says it.
 const LEVELS = [
-  ["auto", "Nothing is held."],
-  ["supervised", "A retire or a supersede is held for you; an addition still applies."],
-  ["manual", "Every directive change is held for you."],
+  ["auto", "Auto", "Nothing is held."],
+  ["supervised", "Supervised", "A retire or a supersede is held for you; an addition still applies."],
+  ["manual", "Manual", "Every directive change is held for you."],
 ];
 
 const parentOf = (fleet, id) => {
@@ -152,8 +152,8 @@ function formFor(kind, scope, fleet, skills) {
     case "automation":
       return {
         title: "Who decides directive changes", start: { level: fleet.automation || "auto" },
-        fields: [{ key: "level", label: "For the whole fleet", pick: LEVELS.map(([l]) => ({ id: l, label: l })) }],
-        lines: LEVELS.map(([l, says]) => `${l}: ${says}`),
+        fields: [{ key: "level", label: "For the whole fleet", pick: LEVELS.map(([id, label]) => ({ id, label })) }],
+        lines: LEVELS.map(([, label, says]) => `${label}: ${says}`),
         build: (v) => ["set_automation", { level: v.level }],
       };
     default:
@@ -259,11 +259,19 @@ const SCOPE_FORMS = [
 // One scope: what it is, and its changes behind one button.
 function ScopeRow({ scope, layer, parent, onPick }) {
   const [menu, setMenu] = React.useState(false);
+  const button = React.useRef(null);
+  function onKeyDown(ev) {
+    if (ev.key === "Escape" && menu) {
+      ev.preventDefault();
+      setMenu(false);
+      if (button.current) button.current.focus();
+    }
+  }
   return (
-    <div className="ds-needs-entry" data-scope={scope.id}>
+    <div className="ds-needs-entry" data-scope={scope.id} onKeyDown={onKeyDown}>
       <div className="ds-scope-row">
         <p><b>{scope.name}</b> <span className="ds-muted">{`${layer} · ${parent ? `below ${parent.name}` : "below nothing"}`}</span></p>
-        <button type="button" className="ds-btn" data-menu="" aria-expanded={menu} onClick={() => setMenu(!menu)}>Change ▾</button>
+        <button ref={button} type="button" className="ds-btn" data-menu="" aria-expanded={menu} onClick={() => setMenu(!menu)}>Change ▾</button>
       </div>
       {menu && (
         <div className="ds-actions">

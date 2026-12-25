@@ -190,7 +190,7 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded, version
       </div>
 
       <div data-save="">
-        {underneath && (
+        {underneath && !conflict && (
           <p className="ds-tone-bad" role="alert">The fleet file has changed underneath. Your edit is kept; "Reload file" drops it.</p>
         )}
       {conflict && (
