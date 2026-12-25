@@ -136,8 +136,9 @@ harness it finds). It creates `.strata/` (config, a one-scope `fleet.yaml`, the
 database directory), appends a `# Strata` block to `.gitignore`, and then:
 
 - **Claude Code:** copies the Strata skills into `.claude/skills/`, adds the
-  `strata` server to `.mcp.json`, and installs the freshness `Stop` hook under
-  `.claude/`.
+  `strata` server to `.mcp.json`, and installs the freshness `Stop` hook and a
+  `SessionStart` hook under `.claude/`. It also adds rules to
+  `.claude/settings.json` that tell Claude Code not to open the files in `.strata/`.
 - **Codex:** merges the `strata` MCP server and the same `Stop` hook into Codex's
   own config, `$CODEX_HOME/config.toml` (default `~/.codex/config.toml` — a
   machine-level file, not a per-project one), and seeds this project's
@@ -398,7 +399,10 @@ Then, per resolved harness:
   `mcpServers` key in its schema); installs the freshness `Stop`-hook
   (copies `.claude/hooks/strata-stop-hook` and merges a `hooks.Stop` entry
   into `.claude/settings.json`, which IS the right place for hooks — see
-  [Memory-freshness Stop-hook](#memory-freshness-stop-hook)). If an earlier
+  [Memory-freshness Stop-hook](#memory-freshness-stop-hook)); installs a
+  `SessionStart` hook the same way (`.claude/hooks/strata-session-start-hook`),
+  which tells the agent to read its perspective first; adds `permissions.deny`
+  rules for the files in `.strata/` to `.claude/settings.json`. If an earlier
   Strata release had written the `mcpServers.strata` entry into
   `.claude/settings.json` (a location Claude Code never reads for MCP
   servers), register migrates it into `.mcp.json` and prints a "moved" line;
