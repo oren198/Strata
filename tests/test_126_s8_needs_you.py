@@ -5,6 +5,7 @@ An action runs only when the list offers it now. No judge is called.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from strata import alerts
+from strata import alerts, attention_actions
+from strata.__main__ import main
 from strata.app import create_app
 from strata.console_guard import protect_console
 from strata.record_store import ContributorRef
@@ -146,7 +148,8 @@ def test_a_reworded_directive_takes_back_the_text_that_was_sent(
     item = _one(http, "text_differs")
 
     assert _runs(item) == ["use_sent_text", "retire_directive"]
-    assert _act(http, item, "use_sent_text").status_code == 200
+    assert _act(http, item, "use_sent_text").status_code == 400  # it replaces a rule
+    assert _act(http, item, "use_sent_text", reason="As sent.").status_code == 200
 
     assert [d.content for d in world.summaries.read("g_web").directives] == ["Sent."]
 
@@ -187,3 +190,116 @@ def test_the_route_is_behind_the_console_checks(world: World) -> None:
 
     assert refused.status_code == 403
     assert world.store.dismissed_notes(["c_failed"]) == {}
+
+
+@pytest.mark.parametrize("run", ["use_sent_text", "retire_directive"])
+def test_removing_or_replacing_a_rule_needs_a_reason(
+    world: World, http: TestClient, run: str
+) -> None:
+    _directive(world, "c_x", "Sent.", "Stored.", prefix="[accept_as_directive; append c_x]")
+    item = _one(http, "text_differs")
+
+    assert _act(http, item, run).status_code == 400
+    assert [d.content for d in world.summaries.read("g_web").directives] == ["Stored."]
+
+
+def test_retiring_your_own_directive_needs_a_reason(world: World, http: TestClient) -> None:
+    mine = _operator_rule(world)
+    world.store.open_retirement_candidate(directive_id=mine, scope_id="g_org", ground="age")
+    item = _one(http, "operator_candidate")
+
+    assert _act(http, item, "retire_item").status_code == 400
+    assert _act(http, item, "retire_item", reason="Over.").status_code == 200
+
+
+def test_who_and_why_are_recorded_and_shown_in_history(
+    world: World, http: TestClient, capsys: pytest.CaptureFixture
+) -> None:
+    _directive(world, "c_x", "Sent.", "Stored.", prefix="[accept_as_directive; append c_x]")
+    item = _one(http, "text_differs")
+
+    assert _act(http, item, "retire_directive", reason="No longer so.").status_code == 200
+
+    (act,) = world.store.list_attention_acts("c_x")
+    assert (act["action"], act["kind"], act["actor"], act["reason"]) == (
+        "retire_directive",
+        "text_differs",
+        "operator",
+        "No longer so.",
+    )
+    assert "c_x" in act["ids"] and act["at"]
+    steps = http.get("/history/c_x").json()["steps"]
+    assert [s["reason"] for s in steps if s["step"] == "operator_action"] == ["No longer so."]
+    capsys.readouterr()
+    assert main(["history", "c_x"]) == 0
+    assert "No longer so." in capsys.readouterr().out
+
+
+def test_an_action_without_a_reason_is_recorded_too(world: World, http: TestClient) -> None:
+    mine, evidence = _evidence(world)
+
+    assert _act(http, _one(http, "operator_report"), "mark_seen").status_code == 200
+
+    (act,) = world.store.list_attention_acts(evidence)
+    assert (act["action"], act["reason"]) == ("mark_seen", None) and mine in act["ids"]
+
+
+def test_a_slow_action_does_not_hold_up_other_requests(
+    world: World, http: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _failed_note(world)
+    item = _one(http, "judge_failed")
+    started, release, seen = threading.Event(), threading.Event(), []
+
+    def slow(*_args: object) -> None:
+        started.set()
+        seen.append(release.wait(timeout=5))
+
+    monkeypatch.setitem(attention_actions._RUN, "dismiss_note", slow)  # noqa: SLF001
+    post = threading.Thread(target=_act, args=(http, item, "dismiss_note"), kwargs={"reason": "x"})
+    post.start()
+    assert started.wait(timeout=5)
+    assert http.get("/attention").status_code == 200
+    release.set()
+    post.join(timeout=10)
+
+    assert seen == [True]  # released by the test, not by the stub giving up
+
+
+def test_the_route_needs_the_token(world: World) -> None:
+    _failed_note(world)
+    app = create_app(settings=get_settings())
+    wrapped = protect_console(app, allowed_hosts=("testserver",), token="t0ken")
+    with TestClient(wrapped) as http:
+        item = http.get("/attention", headers={"Authorization": "Bearer t0ken"}).json()["items"]
+        body = {"fingerprint": item[0]["fingerprint"], "action": "dismiss_note", "reason": "x"}
+        refused = http.post("/attention/act", json=body)
+
+    assert refused.status_code in (401, 403)
+    assert world.store.dismissed_notes(["c_failed"]) == {}
+
+
+def test_approving_a_held_note_that_replaces_a_rule_needs_a_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    w = World(tmp_path, {"g_org": 1})
+    for name, value in (
+        ("STRATA_FLEET_CONFIG", "fleet.yaml"),
+        ("STRATA_DB_PATH", "strata.db"),
+        ("STRATA_SUMMARIES_DIR", "summaries"),
+    ):
+        monkeypatch.setenv(name, str(tmp_path / value))
+    get_settings.cache_clear()
+    held = w.propose(directive_answer([{"op": "retire", "id": "c_tokens"}]))
+    with TestClient(create_app(settings=get_settings())) as http:
+        item = _one(http, "held")
+        (approve,) = [a for a in item["actions"] if a.get("run") == "held_approve"]
+        assert approve["needs"] == ["reason"]
+        assert _act(http, item, "held_approve").status_code == 400
+        assert _act(http, item, "held_approve", reason="Agreed.").status_code == 200
+    assert "c_tokens" not in {d.id for d in w.summaries.read("g_org").directives}
+    assert [a["reason"] for a in w.store.list_attention_acts("c_tokens")] == ["Agreed."]
+    assert held.contribution_id in w.store.list_attention_acts("c_tokens")[0]["ids"]
+    w.close()
+    get_settings.cache_clear()

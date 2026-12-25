@@ -192,3 +192,16 @@ def test_the_graph_counts_what_needs_you_per_scope() -> None:
     marks = {scope: (count, label) for scope, count, label in out}
     assert marks["dock"][0] == 1 and "2 need you" in marks["dock"][1]
     assert marks["office"][0] == 0
+
+
+def test_the_graph_reads_the_list_once_however_many_scopes_there_are() -> None:
+    out = _page(
+        """
+        await page.until(() => page.all(".graph-needs").length > 0, "a mark on the graph");
+        await page.wait(200);
+        return page.asked.filter((u) => u.endsWith("/attention")).length;
+        """,
+        [_item("held", "held_approve")],
+    )
+
+    assert out == 1
