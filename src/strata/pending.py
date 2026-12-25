@@ -37,7 +37,8 @@ from strata import health as _health
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
 from strata import notices as _notices
-from strata.record_store import PendingNoticeInput
+from strata.locks import scope_lock
+from strata.record_store import PendingNoticeInput, is_engine_note, is_refresh_notice
 
 #: The characters of a contribution's text shown in an item's ``about``.
 ABOUT_CHARS = 120
@@ -500,8 +501,9 @@ def dismiss_pending(
     session_id: str | None,
     config_path: Path | None,
 ) -> dict[str, str]:
-    """Dismiss a ``declined`` / ``not_stored`` notice, a ``suggested_wording`` proposal or a
-    ``memory_health`` item (the dismissal covers the current episode only).
+    """Dismiss a ``declined`` / ``not_stored`` notice, a ``suggested_wording`` proposal, a
+    ``memory_health`` item (the dismissal covers the current episode only) or a note that was
+    never judged (#280).
 
     *reason* is required. Only a session bound to the item's own scope may dismiss it."""
     if not reason or not reason.strip():
@@ -554,6 +556,9 @@ def dismiss_pending(
         ):
             raise PendingRefused(f"{item_id!r} could not be dismissed: the store is not writable.")
         kind = "memory_health"
+    elif item_id.startswith("c_") and record_store.get_contribution(item_id) is not None:
+        dismiss_unjudged(record_store, item_id, reason, by_scope=agent_scope, by_session=session_id)
+        kind = "unjudged_note"
     elif item_id.startswith("rc_"):
         raise PendingRefused(
             f"{item_id!r} is a retirement proposal: dismiss it with strata_dismiss_candidate, or "
@@ -571,6 +576,41 @@ def dismiss_pending(
         config_path,
     )
     return {"item_id": item_id, "state": "dismissed", "kind": kind}
+
+
+def dismiss_unjudged(
+    record_store: Any,  # noqa: ANN401
+    contribution_id: str,
+    reason: str,
+    *,
+    by_scope: str | None,
+    by_session: str | None,
+) -> str:
+    """Close a note that has no verdict: it stays in the record and is not judged (#280).
+
+    *by_scope* is the dismissing session's scope, ``None`` for the operator. Returns the note's
+    scope. Takes the scope's judge lock, so a judgment in flight finishes first and then wins."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise PendingRefused("A dismissal needs a reason: say why.")
+    note = record_store.get_contribution(contribution_id)
+    if note is None:
+        raise PendingRefused(f"No note {contribution_id!r}.")
+    if by_scope is not None and note.scope_id != by_scope:
+        raise PendingRefused(
+            f"{contribution_id!r} belongs to another scope; only a session bound to it can "
+            "dismiss it."
+        )
+    if is_engine_note(note.subject) or is_refresh_notice(note.subject):
+        raise PendingRefused(f"{contribution_id!r} is the engine's own note, not one to judge.")
+    with scope_lock(note.scope_id):
+        if record_store.get_judgment(contribution_id) is not None:
+            raise PendingRefused(f"{contribution_id!r} already has a decision.")
+        if not record_store.dismiss_note(
+            contribution_id, reason, by_scope=by_scope, by_session=by_session
+        ):
+            raise PendingRefused(f"{contribution_id!r} is already dismissed.")
+    return note.scope_id
 
 
 # -- the operator and stats surfaces --------------------------------------------------------------

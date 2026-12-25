@@ -344,7 +344,7 @@ def test_each_summary_is_read_once_until_it_changes(harbour: dict[str, Any]) -> 
     )
     assert out["first"] == {"company": 1, "dock": 1, "night": 1, "office": 1}
     assert out["second"] == {"company": 1, "dock": 2, "night": 1, "office": 1}
-    assert set(out["routes"]) == {"/scopes", "/staleness", "/scopes/ID/summary"}
+    assert set(out["routes"]) == {"/scopes", "/staleness", "/scopes/ID/summary", "/attention"}
 
 
 # -- the preview -----------------------------------------------------------------------------------

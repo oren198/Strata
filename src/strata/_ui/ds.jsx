@@ -490,6 +490,7 @@
   // `inPlace` draws it in the page instead of over it (reference.html).
   function ConfirmDialog({
     title, before, after, needsReason, onConfirm, onCancel, confirmLabel = "Confirm", inPlace,
+    days, onDays,
   }) {
     const ref = React.useRef(null);
     const heading = React.useId();
@@ -506,7 +507,7 @@
       else if (onCancel) onCancel();
     }
 
-    const ready = !busy && (!needsReason || reason.trim() !== "");
+    const ready = !busy && (!needsReason || reason.trim() !== "") && (days === undefined || days >= 1);
     function submit(ev) {
       ev.preventDefault();
       if (!ready) return;
@@ -535,6 +536,12 @@
             <label className="ds-field">
               Reason (required)
               <input type="text" value={reason} onChange={(ev) => setReason(ev.target.value)} />
+            </label>
+          )}
+          {days !== undefined && (
+            <label className="ds-field">
+              Days
+              <input type="number" min="1" value={days} onChange={(ev) => onDays(parseInt(ev.target.value, 10) || 0)} />
             </label>
           )}
           {failure && <p className="ds-tone-bad ds-dialog-failure" role="alert"><b>Not done.</b> {failure}</p>}

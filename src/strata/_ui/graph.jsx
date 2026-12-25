@@ -222,7 +222,7 @@
     );
   }
 
-  function Scope({ node, plan, place, scope, lens, held, row, chosen, describedBy, handlers }) {
+  function Scope({ node, plan, place, scope, lens, held, row, need, chosen, describedBy, handlers }) {
     const total = (held.directives || 0) + (held.notes || 0);
     const warm = warmth(row);
     const activity = lens === "activity";
@@ -236,7 +236,7 @@
         transform={`translate(${place.x},${place.y})`}
         data-scope={scope.id}
         role="button" tabIndex={0}
-        aria-label={`${scope.name}, ${plan.lanes[node.lane].name}: ${parts.join(", ")}`}
+        aria-label={`${scope.name}, ${plan.lanes[node.lane].name}: ${parts.join(", ")}${need ? `, ${need} ${need === 1 ? "needs" : "need"} you` : ""}`}
         aria-describedby={describedBy}
         {...handlers}
       >
@@ -256,6 +256,12 @@
         {plan.under(parts).map((text, i) => (
           <text key={`u${i}`} className="graph-under" fontSize={plan.subSize} y={line(plan.subStep)}>{text}</text>
         ))}
+        {need > 0 && (
+          <g className="graph-needs" transform={`translate(${node.r * 0.72},${-node.r * 0.72})`} aria-hidden="true">
+            <circle r="9" />
+            <text y="3.5">{need}</text>
+          </g>
+        )}
       </g>
     );
   }
@@ -301,7 +307,7 @@
     );
   }
 
-  function Graph({ state, lens, holdings, learned, selectedId, onSelect }) {
+  function Graph({ state, needs, lens, holdings, learned, selectedId, onSelect }) {
     const frame = React.useRef(null);
     const svg = React.useRef(null);
     const press = React.useRef(null); // the scope being held: { id, x, y, moved, timer, previewed }
@@ -431,7 +437,8 @@
             {plan.nodes.map((n) => places[n.id] && byId[n.id] && (
               <Scope
                 key={n.id} node={n} plan={plan} place={places[n.id]} scope={byId[n.id]} lens={lens}
-                held={holdings[n.id]} row={learned && learned[n.id]} chosen={selectedId === n.id}
+                held={holdings[n.id]} row={learned && learned[n.id]} need={needs[n.id] || 0}
+                chosen={selectedId === n.id}
                 describedBy={shown === n.id ? tip : undefined} handlers={handlers(n.id)}
               />
             ))}
@@ -524,7 +531,7 @@
 
   // Everything picked here (view, lens, open scope) lives as long as the page is shown, so a link that
   // leads here always starts from the plain graph.
-  function GraphPage({ state, onOption, onOpenScope, onExpandSummary }) {
+  function GraphPage({ state, needs = {}, onOption, onOpenScope, onExpandSummary }) {
     const [view, setView] = React.useState("graph");
     const [lens, setLens] = React.useState("knowledge");
     const [layout, setLayout] = React.useState(false);
@@ -574,7 +581,7 @@
             )}
             {view === "graph" ? (
               <React.Fragment>
-                <Graph state={state} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} onSelect={setSelectedId} />
+                <Graph state={state} needs={needs} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} onSelect={setSelectedId} />
                 <Key lens={lens} />
               </React.Fragment>
             ) : <ScopeList state={state} holdings={holdings} learned={learned} onSelect={setSelectedId} />}

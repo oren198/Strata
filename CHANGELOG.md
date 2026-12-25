@@ -8,6 +8,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- A Console page, "Needs you", lists every fault and every decision that waits, counts them in the
+  top bar and on the graph, and settles most of them there, each after a confirmation. It also lists
+  agents' unseen reports about your directives, as `strata attention` now does (#289, #290).
+- A note that was never judged can be dismissed with a reason, by a session of its scope
+  (`strata_dismiss_pending`) or with `strata operator dismiss-note`. It stays in the record, is not
+  judged and no longer counts as waiting (#280).
 - `strata fleet add-scope`, run in a terminal without `--description`, asks what the new scope's
   memory is for; blank is allowed, and a script is never asked (#210).
 - `strata config get`, `set` and `unset`, and a Console Settings page that shows every setting with

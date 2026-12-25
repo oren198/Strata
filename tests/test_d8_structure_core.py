@@ -123,6 +123,7 @@ def test_0025_keeps_rows_and_admits_both_kinds(tmp_path: Path) -> None:
         "0046_operator_approved_retire_provenance.sql",
         "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
+        "0049_note_dismissals.sql",
     ]
 
     conn = sqlite3.connect(db)
