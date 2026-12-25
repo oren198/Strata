@@ -10048,6 +10048,26 @@ def _has_past_tense(span: str) -> bool:
     return False
 
 
+#: Words that carry one event forward into a standing practice (#296). Read on a quote only.
+_CARRIES_FORWARD_RE = re.compile(
+    r"\b(?:from (?:then|now) on|since then|ever since|going forward|until further notice)\b",
+    re.IGNORECASE,
+)
+
+
+def _quote_counts(quote: str) -> bool:
+    """A quote that reports one past event: past tense, anchored to a date or a countable
+    event, with no habitual marker and nothing that carries it forward (#295, #296).
+    Normative words are not refused: past reports use them ("was allowed to"). The caller
+    has already found the quote verbatim in the note."""
+    scanned = _blank_non_marker_clauses(_blank_negated_exemptions(quote))
+    return bool(
+        _has_past_tense(quote)
+        and _SPECIFICITY_ANCHOR_RE.search(quote)
+        and not any(p.search(scanned) for p in (*_HABITUAL_EXCEPTION_RES, _CARRIES_FORWARD_RE))
+    )
+
+
 _DATED_ANCHOR_RE = re.compile(
     rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTHS}\b"
     rf"|\b{_MONTHS}\.?\s+\d{{1,2}}\b"
@@ -15256,7 +15276,14 @@ class ScopeManager:
                 f"relation answer unreadable ({failure}); nothing was decided on it"
             )
         content = contribution.content
-        touched = relations.read(answer, content, [d[0] for d in shown], _has_past_tense)
+        checked = memory_settings.read(self.config_path, memory_settings.FIRST_QUOTE_CHECKS)
+        touched = relations.read(
+            answer,
+            content,
+            [d[0] for d in shown],
+            _has_past_tense,
+            _quote_counts if checked else None,
+        )
         if touched is not None:
             touched = self._requote(
                 answer, touched, content, shown, lambda line: ask(f"{user_message}\n{line}")
@@ -15295,7 +15322,7 @@ class ScopeManager:
         ask_again: Callable[[str], dict],
     ) -> list[relations.Touched]:
         """#295: ask once more for the quotes that are not in the note. A second quote must be
-        verbatim, past tense, anchored and unmarked. Any failure keeps the first answer."""
+        verbatim and pass :func:`_quote_counts`. Any failure keeps the first answer."""
         allowed = memory_settings.read(self.config_path, memory_settings.OCCURRENCE_REASK)
         missing = relations.missed(answer, touched)
         deciding = relations.deciding(touched)
@@ -15304,7 +15331,6 @@ class ScopeManager:
             return touched
         self.occurrence_reask_counts["reasks_fired"] += 1
         rule_ids = [d[0] for d in shown]
-        texts = {d[0]: d[2] for d in shown}
         line = f"Your occurrence for {', '.join(missing)} {judge_usage.OCCURRENCE_REASK_TAIL}"
         try:
             second = relations.read(ask_again(line), content, rule_ids, _has_past_tense)
@@ -15314,14 +15340,7 @@ class ScopeManager:
         if second is None:
             return touched
 
-        def keeps(rule_id: str, quote: str) -> bool:
-            return bool(
-                _has_past_tense(quote)
-                and _SPECIFICITY_ANCHOR_RE.search(quote)
-                and _exception_marker(quote, texts[rule_id]) is None
-            )
-
-        return relations.requoted(touched, second, missing, keeps)
+        return relations.requoted(touched, second, missing, _quote_counts)
 
     @staticmethod
     def _deciding_rule(

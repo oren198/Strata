@@ -29,6 +29,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - `strata scope-starts` and `GET /scope-starts`: when each scope started (#291).
 
 ### Fixed
+- A habit, or a practice carried forward from a day, quoted by the judge as a past event is no
+  longer stored as a one-time departure from an inherited rule (setting `[judge] first_quote_checks`) (#296).
 - A note that tightens an inherited rule by restating it could be declined: the judge was asked
   which directives the note replaces and could pick the inherited one. It is now asked only about
   the scope's own directives, and not at all when the scope has none (#278).
