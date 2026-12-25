@@ -641,8 +641,27 @@ def _preview(fleet: FleetConfig, change: FleetChange, proposer: Actor) -> _Previ
         raise FleetChangeError("invalid_id", " ".join(report.refusals))
     owner = owner_scope(fleet, change)
     widens, binds = change_flags(fleet, change, proposer.scope_id)
-    warnings = (*report.warnings, *_same_name(updated, change))
+    warnings = (
+        *report.warnings,
+        *_same_name(updated, change),
+        *_skills_without_folders(fleet, change),
+    )
     return _Preview(owner=owner, widens=widens, binds=binds, warnings=warnings)
+
+
+def _skills_without_folders(fleet: FleetConfig, change: FleetChange) -> tuple[str, ...]:
+    """A warning, not a refusal: a skill is a name a session binds, with or without a folder."""
+    if change.change_type != "set_skills":
+        return ()
+    default = change.payload["default_skill"]
+    named = {*(change.payload["permitted_skills"] or []), *([default] if default else [])}
+    unknown = sorted(named - set(skills_on_disk(fleet)))
+    if not unknown:
+        return ()
+    listed = ", ".join(unknown)
+    return (
+        f"No skill folder for {listed} under .claude/skills; agents can still bind it by name.",
+    )
 
 
 def _same_name(updated: dict, change: FleetChange) -> tuple[str, ...]:
@@ -1016,15 +1035,6 @@ def _transform_set_skills(
         raise FleetChangeError(
             "invalid_change",
             "An empty list of skills permits none. To allow any skill, leave the list out.",
-        )
-    named = [*(permitted_skills or []), *([default_skill] if default_skill else [])]
-    on_disk = set(skills_on_disk())
-    unknown = sorted(set(named) - on_disk)
-    if unknown:
-        raise FleetChangeError(
-            "unknown_skill",
-            f"No skill folder for {', '.join(unknown)} under .claude/skills "
-            f"(found: {', '.join(sorted(on_disk)) or 'none'}).",
         )
     for key, value in (("permitted_skills", permitted_skills), ("default_skill", default_skill)):
         if value is None:
