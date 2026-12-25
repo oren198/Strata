@@ -22,10 +22,10 @@ def _set(fleet, store, level: str) -> str:  # noqa: ANN001
 @pytest.mark.parametrize(
     ("levels", "line"),
     [
-        (["manual"], f"{SAID}: from the judge to the operator"),
-        (["supervised"], f"{SAID}: from the judge to the judge, with the operator deciding "
-                         "retirements and replacements"),
-        (["manual", "auto"], f"{SAID}: from the operator to the judge"),
+        (["manual"], f"{SAID}: from Auto to Manual (every directive change is held for you)."),
+        (["supervised"], f"{SAID}: from Auto to Supervised (a retire or a supersede is held for "
+                         "you; an addition still applies)."),
+        (["manual", "auto"], f"{SAID}: from Manual to Auto (nothing is held)."),
     ],
 )  # fmt: skip
 def test_the_line_says_the_old_and_the_new_level(

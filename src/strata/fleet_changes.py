@@ -1475,10 +1475,11 @@ def unemitted_structure_acts(record_store: RecordStore) -> list[tuple[str, str]]
     return missing
 
 
-_DECIDES = {
-    "auto": "the judge",
-    "supervised": "the judge, with the operator deciding retirements and replacements",
-    "manual": "the operator",
+# each level's sentence, as REFERENCE.md says it and the Fleet page shows it
+_HELD_AT = {
+    "auto": "nothing is held",
+    "supervised": "a retire or a supersede is held for you; an addition still applies",
+    "manual": "every directive change is held for you",
 }
 
 
@@ -1507,7 +1508,8 @@ def act_sentence(act: Any, fleet: FleetConfig | None) -> str:  # noqa: ANN401
         level = (act.details or {}).get("automation")
         if not level:
             return f"{said}, details not recorded"
-        return f"{said}: from {_DECIDES[level['from']]} to {_DECIDES[level['to']]}"
+        old, new = level["from"], level["to"]
+        return f"{said}: from {old.capitalize()} to {new.capitalize()} ({_HELD_AT[new]})."
     found = next(
         (
             scope_id
