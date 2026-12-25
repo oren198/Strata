@@ -75,6 +75,7 @@ def test_an_old_store_opens_with_its_candidate_rows_intact_and_accepts_the_new_g
         "0044_contribution_supersedes.sql",
         "0045_review_fingerprints.sql",
         "0046_operator_approved_retire_provenance.sql",
+        "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
     ]
     assert _rows(db) == before  # every old row carried across verbatim

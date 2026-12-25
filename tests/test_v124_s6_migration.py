@@ -48,6 +48,7 @@ def test_0037_adds_the_tables_over_a_0036_store_and_keeps_its_rows(tmp_path: Pat
         "0044_contribution_supersedes.sql",
         "0045_review_fingerprints.sql",
         "0046_operator_approved_retire_provenance.sql",
+        "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
     ]
     with sqlite3.connect(db) as conn:

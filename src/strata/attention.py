@@ -24,6 +24,7 @@ from strata.fleet_changes import Actor, list_approvable
 from strata.integrity import missing_directives
 from strata.record_store import is_engine_note, judge_queue
 from strata.review_pass import dismissed_fingerprints, report_fingerprint
+from strata.summary_scope_check import FLAG_KIND
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
@@ -41,6 +42,7 @@ SETTLED_BY_HAND = frozenset(
         "correction_withdrawal",
         "undelivered_notice",
         "decline_run",
+        FLAG_KIND,
     }
 )
 
@@ -552,6 +554,37 @@ def _decline_run(r: _Reader) -> Iterator[dict[str, Any]]:
         )
 
 
+def _unsourced_scope(r: _Reader) -> Iterator[dict[str, Any]]:
+    """#282: a flagged line, while it still stands as it was flagged."""
+    if not r.setting(memory_settings.SUMMARY_SCOPE_CHECK):
+        return
+    scope_ids, seen = r.scope_ids, set()
+    for flag in r.store.list_summary_scope_flags():
+        scope_id, line_id = flag["scope_id"], flag["line_id"]
+        if (scope_id, line_id) in seen or scope_id not in scope_ids:
+            continue
+        seen.add((scope_id, line_id))
+        line = next(
+            (x for x in r.store.current_context_lines(scope_id) if x.line_id == line_id), None
+        )
+        if line is None or line.text != flag["line_text"]:
+            continue
+        yield _item(
+            FLAG_KIND,
+            WAITING,
+            scope_id,
+            {line_id: line.text},
+            what=f"A line in {scope_id}'s memory names {', '.join(flag['scope_ids'])}, which no "
+            f"note it rests on accounts for: {_quote(line.text)}",
+            why="The summary step may have added it, so sessions may read a wrong attribution.",
+            actions=[
+                _action("Read a note it rests on", "contribution", line.rests_on[0]),
+                _settle(line_id),
+            ],
+            created_at=flag["flagged_at"],
+        )
+
+
 _KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
     _fleet_file,
     _directive_missing,
@@ -566,6 +599,7 @@ _KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
     _fleet_change,
     _undelivered_notice,
     _decline_run,
+    _unsourced_scope,
 )
 
 

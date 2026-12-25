@@ -122,6 +122,7 @@ from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.context_ops import PLAN_KEY as _PLAN_KEY
 from strata.context_ops import REMOVED_KEY as _REMOVED_KEY
 from strata.context_ops import lines_for
+from strata.fingerprints import ItemTexts
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
@@ -226,6 +227,14 @@ from strata.session_state import (
 )
 from strata.settings import Settings, get_settings
 from strata.single_line import collapse, collapse_noting, note_for
+from strata.summary_scope_check import (
+    FLAG_KIND,
+    UNCHECKED_KIND,
+    named_scopes,
+    source_scopes,
+    source_texts,
+    unsourced_scopes,
+)
 from strata.summary_store import Directive, ScopeSummary, SummaryStore, derive_condensed
 from strata.supersedes import supersedes_ids
 
@@ -876,6 +885,55 @@ def _resolve_lineage_view(
     return view
 
 
+def _check_line_scopes(
+    scope: Scope,
+    written: ScopeSummary,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> None:
+    """#282: after a summary write, flag each changed line that names a scope its sources do not.
+    Records metric events only, and never fails the write."""
+    try:
+        config_path = _memory_settings.project_config_path()
+        if not _memory_settings.read(config_path, _memory_settings.SUMMARY_SCOPE_CHECK):
+            return
+        texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+        scope_ids = [s.id for s in fleet.scopes]
+        events, unchecked = [], 0
+        for line in record_store.context_lines_at(scope.id, written.version):
+            if line.since_version != written.version:
+                continue
+            others = named_scopes(line.text, scope_ids, scope.id)
+            if not others:
+                continue
+            sources = source_texts(line.rests_on, texts.of(line.rests_on))
+            if sources is None:
+                unchecked += 1
+                continue
+            present = source_scopes(
+                line.rests_on,
+                record_store=record_store,
+                fleet=fleet,
+                summaries_dir=str(summary_store.summaries_dir),
+            )
+            named = unsourced_scopes(others, sources, present)
+            if named:
+                record_store.add_summary_scope_flag(scope.id, written.version, line, named)
+                detail = {
+                    "version": written.version,
+                    "line": line.position,
+                    "line_id": line.line_id,
+                    "scope_ids": named,
+                }
+                events.append(_MetricEvent(FLAG_KIND, scope_id=scope.id, detail=detail))
+        if unchecked:
+            events.append(_MetricEvent(UNCHECKED_KIND, scope_id=scope.id, value=unchecked))
+        record_store.record_metric_events(events)
+    except Exception:  # noqa: BLE001
+        _logger.warning("summary scope check failed for scope %r", scope.id, exc_info=True)
+
+
 def _record_lineage(
     *,
     scope: Scope,
@@ -947,6 +1005,7 @@ def _record_lineage(
     record_store.sync_context_lines(scope.id, written.version, written.context)
     if plan:
         record_store.apply_context_plan(scope.id, written.version, plan)
+    _check_line_scopes(scope, written, fleet, record_store, summary_store)
     if events:
         record_store.record_metric_events(events, retention_days=_retention_days())
     return record_store.settle_line_drops(

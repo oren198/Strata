@@ -128,6 +128,7 @@ def test_full_chain_drops_fleet_tables_and_preserves_record(tmp_path: Path) -> N
         "0044_contribution_supersedes.sql",
         "0045_review_fingerprints.sql",
         "0046_operator_approved_retire_provenance.sql",
+        "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
     ]
 
@@ -423,6 +424,7 @@ def test_idempotent_reapply(tmp_path: Path) -> None:
         "0044_contribution_supersedes.sql",
         "0045_review_fingerprints.sql",
         "0046_operator_approved_retire_provenance.sql",
+        "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
     ]
 
@@ -666,6 +668,7 @@ def test_crash_at_tracking_insert_rolls_back_script_too(
         "0044_contribution_supersedes.sql",
         "0045_review_fingerprints.sql",
         "0046_operator_approved_retire_provenance.sql",
+        "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
     ]
 
@@ -1068,6 +1071,7 @@ def test_0011_preserves_change_events_written_before_it(tmp_path: Path) -> None:
         "0044_contribution_supersedes.sql",
         "0045_review_fingerprints.sql",
         "0046_operator_approved_retire_provenance.sql",
+        "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
     ]
 

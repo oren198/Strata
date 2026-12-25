@@ -25,6 +25,7 @@ from strata.fleet_config import FleetConfig
 from strata.migrator import run_migrations
 from strata.record_store import PendingNoticeInput, RecordStore
 from strata.settings import Settings, get_settings
+from strata.summary_scope_check import FLAG_KIND
 from strata.summary_store import SummaryStore
 from tests.test_126_s6a_attention import (
     _directive,
@@ -33,6 +34,7 @@ from tests.test_126_s6a_attention import (
     _report,
     _retired_notice,
 )
+from tests.test_126_summary_scope_check import ADDS, NOTE, _write
 from tests.test_app_correction_withdrawals import _FLEET_YAML_SIMPLE, _seed_restorable_withdrawal
 from tests.v121_126_support import World, directive_answer
 from tests.v124_s7_support import put_rules, rule, tree_bytes
@@ -207,14 +209,14 @@ KINDS: dict[str, tuple[Callable[[Path], Any], str]] = {
     "fleet_change": (_in_a_world(_change), "Reject it"),
     "undelivered_notice": (_in_a_world(_unread), "Mark it as handled"),
     "decline_run": (_in_a_world(_declines), "Mark it as handled"),
+    FLAG_KIND: (_in_a_world(lambda w: _write(w, NOTE, ADDS)), "Mark it as handled"),
 }
 
 
 def test_the_table_above_has_every_kind() -> None:
     """All but ``fleet_file``, which is about the fleet itself and has its own tests below."""
-    assert ["_fleet_file", *(f"_{kind}" for kind in KINDS)] == [
-        find.__name__ for find in attention._KINDS
-    ]
+    names = [f"_{kind}" if kind != FLAG_KIND else "_unsourced_scope" for kind in KINDS]
+    assert ["_fleet_file", *names] == [find.__name__ for find in attention._KINDS]
     assert set(KINDS) > attention.SETTLED_BY_HAND
 
 

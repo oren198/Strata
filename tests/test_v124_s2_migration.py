@@ -68,6 +68,7 @@ def test_0033_applies_on_a_123_store_and_keeps_every_row(tmp_path):
         "0044_contribution_supersedes.sql",
         "0045_review_fingerprints.sql",
         "0046_operator_approved_retire_provenance.sql",
+        "0047_summary_scope_flags.sql",
         "0048_attention_settled.sql",
     ]
     assert _tables(db) >= NEW_TABLES
@@ -83,4 +84,4 @@ def test_0033_applies_on_a_123_store_and_keeps_every_row(tmp_path):
 def test_0033_is_the_only_slice_2_migration_in_the_package():
     names = sorted(p.name for p in PACKAGE_MIGRATIONS.glob("*.sql"))
     assert names[-1] == "0048_attention_settled.sql"
-    assert len([n for n in names if n >= "0033"]) == 15
+    assert len([n for n in names if n >= "0033"]) == 16

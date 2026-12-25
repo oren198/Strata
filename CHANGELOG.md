@@ -41,6 +41,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A report of a habit is no longer stored as a one-time departure from an inherited rule. A few
   reports may now be declined with a request to name the occasion (setting
   `[judge] first_quote_checks`; `0` restores the earlier behaviour) (#296).
+- A context line that names a scope none of its source notes names is now flagged in
+  `strata attention`. The memory is written as before (setting `[memory] summary_scope_check`)
+  (#282).
 - A note that tightens an inherited rule by restating it could be declined: the judge was asked
   which directives the note replaces and could pick the inherited one. It is now asked only about
   the scope's own directives, and not at all when the scope has none (#278).
