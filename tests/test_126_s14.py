@@ -199,7 +199,8 @@ def test_a_life_bar_has_no_notch_and_an_unexplained_end_is_amber(world: World) -
           from: "2026-10-01T00:00", to: "2026-12-25T00:00" }));
         await page.wait(50);
         const kid = host.querySelectorAll(".ds-life-row")[2];
-        return { corners: [...new Set(kid.querySelectorAll("rect").map((r) => r.getAttribute("rx")))],
+        const rx = kid.querySelectorAll("rect").map((r) => r.getAttribute("rx"));
+        return { corners: [...new Set(rx)],
           warn: kid.querySelectorAll(".ds-tone-warn").length,
           bad: kid.querySelectorAll(".ds-tone-bad").length };
         """,
