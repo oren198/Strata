@@ -7,18 +7,21 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
 
+import strata.app
 from strata import alerts, attention_actions
 from strata.__main__ import main
 from strata.app import create_app
 from strata.console_guard import protect_console
 from strata.record_store import ContributorRef
-from strata.settings import get_settings
+from strata.settings import Settings, get_settings
 from tests.test_126_s6a_attention import _directive, _note, _operator_rule, _report
 from tests.v121_126_support import World, directive_answer
 
@@ -68,6 +71,10 @@ def _failed_note(world: World) -> str:
     return "c_failed"
 
 
+def _recent(n: int) -> str:
+    return (datetime.now(UTC) - timedelta(minutes=30 - n)).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def _evidence(world: World) -> tuple[str, str]:
     mine = _operator_rule(world)
     _note(world, "c_report", "We could not follow it.", decision="accept_as_context")
@@ -100,7 +107,7 @@ def test_a_note_the_judge_failed_on_can_be_dismissed_with_a_reason(
     note = _failed_note(world)
     item = _one(http, "judge_failed")
 
-    assert _runs(item) == ["dismiss_note"]
+    assert _runs(item) == ["rejudge", "dismiss_note"]
     assert _act(http, item, "dismiss_note").status_code == 400  # it needs a reason
     assert _act(http, item, "dismiss_note", reason="Out of date.").status_code == 200
 
@@ -306,3 +313,32 @@ def test_approving_a_held_note_that_replaces_a_rule_needs_a_reason(
     assert held.contribution_id in w.store.list_attention_acts("c_tokens")[0]["ids"]
     w.close()
     get_settings.cache_clear()
+
+
+def test_settle_is_one_of_the_actions(world: World, http: TestClient) -> None:
+    for n in range(3):
+        _note(world, f"c_{n}", f"Try {n}.", decision="decline", at=_recent(n))
+    item = _one(http, "decline_run")
+
+    assert _runs(item) == ["settle"]
+    assert _act(http, item, "settle").status_code == 400  # it needs a reason
+    assert _act(http, item, "settle", reason="Spoke to them.").status_code == 200
+
+    assert _items(http) == []
+    assert [a["action"] for a in world.store.list_attention_acts("c_2")] == ["settle"]
+    assert http.post("/attention/c_2/settle", json={"reason": "x"}).status_code == 404
+
+
+def test_judge_again_runs_the_judge_on_the_note(
+    world: World, http: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    note = _failed_note(world)
+    item = _one(http, "judge_failed")
+    called = []
+    monkeypatch.setattr(Settings, "build_judge_client", lambda self: MagicMock())
+    monkeypatch.setattr(strata.app, "rejudge_contribution", lambda cid, **kw: called.append(cid))
+    (action,) = [a for a in item["actions"] if a.get("run") == "rejudge"]
+
+    assert action["spends"] is True
+    assert _act(http, item, "rejudge").status_code == 200
+    assert called == [note]
