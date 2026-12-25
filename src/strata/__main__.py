@@ -2180,8 +2180,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     message=(
                         f"no database at {db_file}, but this project has been used "
                         f"({', '.join(used)}): its memory may be lost. Restore the database "
-                        "from a backup; `strata start` or `strata register` would start an "
-                        "empty one."
+                        "from a backup before you start an agent or `strata start`: either "
+                        "would create an empty one."
                     ),
                 )
             )

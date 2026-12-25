@@ -171,6 +171,7 @@ def test_item1_a_used_project_whose_database_is_gone_still_fails(
     (db_line,) = [line for line in out.splitlines() if "Database:" in line]
     assert "no database at" in db_line and "has been used" in db_line
     assert "memory may be lost" in db_line
+    assert "before you start an agent or `strata start`" in db_line
     assert "not created yet" not in db_line
     assert not db_file.exists(), "strata doctor must not create strata.db"
 
