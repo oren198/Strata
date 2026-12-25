@@ -271,7 +271,8 @@
   const MARK = 3; // px, the least that a bar can be seen by
   const CORNER = 1.5; // the bar's and the mark's: rounder on the bar, the mark showed as a notch
 
-  const dayText = (ms) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  // Times of the timeline are numbers; format.jsx takes them as the record writes them.
+  const written = (ms) => new Date(ms).toISOString();
 
   // At most MOST_TICKS times between two others, as [{ at, label }]: days in a short time, else the
   // first day of months, quarters, halves of a year or years.
@@ -286,7 +287,7 @@
     }
     if (to - from <= 62 * DAY_MS) {
       const days = [1, 2, 7, 14].map((step) => every(step, (n) => new Date(y, m, day + n).getTime())).find((t) => t.length <= MOST_TICKS);
-      return days.map((at) => ({ at, label: new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }));
+      return days.map((at) => ({ at, label: inStyle(written(at), { day: "numeric", month: "short" }) }));
     }
     const years = [1, 2, 5, 10, 20, 50].map((n) => n * 12);
     for (const step of [1, 3, 6, ...years]) {
@@ -296,15 +297,15 @@
         return found.map((at, i) => {
           const month = step < 12 ? "short" : undefined;
           const year = step >= 12 || i === 0 || new Date(at).getMonth() === 0 ? "numeric" : undefined;
-          return { at, label: new Date(at).toLocaleDateString(undefined, { month, year }) };
+          return { at, label: inStyle(written(at), { month, year }) };
         });
       }
     }
     return [];
   }
 
-  function lifeNote(row) {
-    return row.end ? `${row.cause || "Ended"}, ${dayText(Date.parse(row.end))}` : `Since ${dayText(Date.parse(row.start))}`;
+  function lifeNote(row, time = dayOf) {
+    return row.end ? `${row.cause || "Ended"}, ${time(row.end)}` : `Since ${time(row.start)}`;
   }
 
   // Everything is placed in parts of the width, so the whole time always fits.
@@ -320,7 +321,7 @@
     return (
       <div className="ds-life-track">
         <svg width="100%" height="100%" role="img" aria-label={`${row.name}: ${lifeNote(row)}`}>
-          <title>{`${row.name}: ${lifeNote(row)}`}</title>
+          <title>{`${row.name}: ${lifeNote(row, child ? exactTime : dayOf)}`}</title>
           {ticks.map((t) => <line key={t.at} className="ds-life-month" x1={`${part(t.at)}%`} x2={`${part(t.at)}%`} y1="0" y2="100%" />)}
           {drawn && (
             <g className={row.end ? "ds-life-gone" : undefined} fill={color || "var(--muted)"}>

@@ -37,6 +37,7 @@ function inStyle(iso, style) {
 const dayOf = (iso) => inStyle(iso, DAY);
 const absoluteTime = (iso) => inStyle(iso, MINUTE);
 const exactTime = (iso) => inStyle(iso, { ...MINUTE, second: "2-digit" });
+const monthOfYear = (iso) => inStyle(iso, { month: "long", year: "numeric" });
 
 function formatNumber(n) {
   return new Intl.NumberFormat().format(n || 0);

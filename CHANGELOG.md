@@ -113,6 +113,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A search box in the Console's top bar looks through every scope at once (#288).
 
 ### Fixed
+- History: opening a row writes nothing to the store; dates read one way; a judge that did not
+  answer in time is said in plain words; replaced ids are links, and two bars of one subject can
+  be told apart (#291).
 - `GET /scopes` failed in the Console that `strata start` serves, since scopes got their own word
   budget earlier in this release.
 - A `fleet.yaml` that isn't valid YAML gives a plain message on the command line instead of a

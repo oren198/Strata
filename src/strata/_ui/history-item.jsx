@@ -18,6 +18,9 @@
   }
 
   // ── Words for a row of GET /left-memory ────────────────────────────
+  // The raw name of the error stays in the row's history.
+  const TOO_LATE = "The judge didn't answer in time; the note waits to be judged again.";
+
   const BECAME = {
     removed: { label: "Removed", tone: "info" },
     declined: { label: "Declined", tone: "warn", why: "Declined by the scope's judge" },
@@ -38,7 +41,8 @@
     const by = row.state === "dismissed" && row.by ? whoIs(state, row.by) : null;
     return {
       why: row.state === "removed" ? leftText(row.removed_by, row.kind) : BECAME[row.state].why + (by ? `, by ${by}` : ""),
-      more: kept ? "The line itself stayed, but no longer rests on all of its notes." : row.reason,
+      more: kept ? "The line itself stayed, but no longer rests on all of its notes." 
+        : row.state === "judge_failed" && /Timeout/.test(row.reason || "") ? TOO_LATE : row.reason,
     };
   }
 

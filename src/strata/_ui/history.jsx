@@ -73,7 +73,8 @@
       [scopeId, since, until, became],
     );
     const quiet = useRead(() => (scopeId ? STRATA_STORE.fetchScopeDeclines(scopeId, { limit: 1 }) : Promise.resolve(null)), [scopeId]);
-    const silent = scopeId && quiet.body && quiet.body.mechanical_declines;
+    const counted = scopeId && quiet.body && quiet.body.mechanical_declines;
+    const silent = counted && counted.sessions_that_read_and_recorded_nothing > 0 ? counted : null;
     const counts = list.fresh ? list.pages[0].counts : {};
     const sum = list.fresh ? Object.values(counts).reduce((a, b) => a + b, 0) : undefined;
     return (
@@ -196,7 +197,7 @@
   }
 
   function monthOf(at) {
-    return at ? parseTime(at).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "No date on record";
+    return at ? monthOfYear(at) : "No date on record";
   }
 
   function Moment({ state, moment, onRow, onId }) {
@@ -209,7 +210,17 @@
           <span className="ds-muted">{KIND[(row || moment).kind]} · <Day at={moment.at} /></span>
           <Brief row={row || moment} />
         </button>
-        {moment.replaces && <p className="ds-muted">In place of <code>{moment.replaces}</code></p>}
+        {moment.replaces && (
+          <p className="ds-muted">
+            In place of{" "}
+            {moment.replaces.split(",").map((id) => id.trim()).filter(Boolean).map((id, i) => (
+              <React.Fragment key={id}>
+                {i > 0 && ", "}
+                <button type="button" className="ds-link" onClick={() => onId(id)}><code>{id}</code></button>
+              </React.Fragment>
+            ))}
+          </p>
+        )}
         {cause && <p className="ds-muted">{cause.why}{cause.more && ` · ${cause.more}`}{row.stands && " · It is back since, and binds again."}</p>}
       </li>
     );
@@ -255,12 +266,19 @@
     const held = knowledge ? knowledge.directives.flatMap((group) => group.items.map((d) => ({ ...d, subject: group.subject }))) : [];
     const gone = pages.flatMap((page) => page.rows).filter((row) => row.kind === "directive" && !row.stands);
     const lives = [
-      ...held.filter((d) => d.created_at).map((d) => ({ id: d.id, name: d.subject || d.text, start: d.created_at })),
+      ...held.filter((d) => d.created_at).map((d) => ({ id: d.id, name: d.subject || d.text, text: d.text, start: d.created_at })),
       ...gone.filter((row) => row.at && row.sent_at).map((row) => ({
-        id: rowKey(row), name: row.subject || row.text || row.id, start: row.sent_at, end: row.at,
+        id: rowKey(row), name: row.subject || row.text || row.id, text: row.text, start: row.sent_at, end: row.at,
         cause: causeOf(state, row).why, fault: unexplained(row),
       })),
     ].map((life) => ({ ...life, start: iso(life.start), end: life.end && iso(life.end) }));
+    // Two of one subject are told apart by how their texts begin.
+    const names = lives.map((life) => life.name);
+    for (const life of lives) {
+      if (life.text && life.text !== life.name && names.indexOf(life.name) !== names.lastIndexOf(life.name)) {
+        life.name = `${life.name} · ${life.text.length > 40 ? `${life.text.slice(0, 40)}…` : life.text}`;
+      }
+    }
     return { lives: lives.sort((a, b) => (a.start < b.start ? -1 : 1)), undated: gone.filter((row) => !row.at).length };
   }
   const iso = (at) => parseTime(at).toISOString();
