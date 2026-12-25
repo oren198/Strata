@@ -8,6 +8,7 @@ import sqlite3
 import time
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
+from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from tests.v121_126_support import World
 
 DAY = "2026-12-10"
 NEXT = "2026-12-11"
+_ids = count()
 
 
 @pytest.fixture
@@ -65,7 +67,7 @@ def _usage(w: World, at: str, model: str = "m-1", scope: str | None = "g_web") -
         w,
         "INSERT INTO judge_usage (id, created_at, scope_id, call_kind, model, input_tokens, "
         "output_tokens) VALUES (?, ?, ?, 'judgment', ?, 1000000, 500000)",
-        f"ju_{at}_{model}_{scope}", at, scope, model,
+        f"ju_{next(_ids)}", at, scope, model,
     )  # fmt: skip
 
 
@@ -103,7 +105,7 @@ def test_each_note_is_counted_once_on_the_day_it_was_sent_by_its_state_now(world
 
     assert row == {
         "scope_id": "g_web", "kind": "directive", "sent": 7, "accepted": 1, "declined": 1,
-        "held": 1, "rejected": 1, "lapsed": 1, "judge_failed": 1, "waiting": 1, "removed": 0,
+        "held": 1, "rejected": 1, "lapsed": 1, "judge_failed": 1, "waiting": 1,
     }  # fmt: skip
     states = world.store.list_contribution_states(scope_id="g_web")
     assert row["accepted"] == sum(s.accepted for s in states)

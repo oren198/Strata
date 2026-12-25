@@ -12,6 +12,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- `strata health` and `GET /health`: a daily series of notes, judge use, sessions and removals,
+  with how long since each scope learned and a comparison around an upgrade; the store now records
+  each engine version it was opened by (migration 0051) (#292).
 - The applied-changes line for who decides directive changes says the old and the new level
   (migration 0050 adds `fleet_structure_acts.details_json`).
 - A Console page, "Needs you", lists every fault and every decision that waits, counts them in the

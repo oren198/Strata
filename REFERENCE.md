@@ -2263,3 +2263,19 @@ Current ADRs:
 ## License
 
 See [`LICENSE`](https://github.com/oren198/Strata/blob/main/LICENSE).
+
+### Health over time (`strata health`)
+
+`strata health [--since D] [--until D] [--scope S] [--json]` shows, per UTC day, what the engine
+recorded: notes sent and what became of them, judge calls and tokens, sessions by outcome, and
+removals, then how long since each scope learned. The default is the last 30 days; one series
+covers at most 366. `--json` prints what `GET /health?since=&until=&scope=` answers. It reads only.
+
+A source with no rows yet on a day is left out of that day and named in `not_kept`, never shown
+as 0. A session counts on its last activity day, under the scope it contributed from, else the one
+it read most. `cost_usd` needs a price table (`STRATA_JUDGE_PRICE_TABLE`).
+
+`--compare-version X` puts the `--days` (default 14) before version X was first seen beside the
+same number from it; `--compare-date D` does the same around a day you name, for upgrades older
+than the versions the store records. Versions are recorded from 1.26.
+

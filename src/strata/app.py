@@ -114,6 +114,7 @@ from strata import (
     __version__,
     attention,
     attention_actions,
+    health_series,
     history,
     list_hit,
     memory_search,
@@ -5911,6 +5912,29 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         # off the event loop: an action may call the judge, which takes seconds
         recorded = await run_in_threadpool(run)
         return {"done": True} if recorded else {"done": True, "recorded": False}
+
+    @application.get("/health")
+    def get_health(
+        request: Request,
+        since: str | None = None,
+        until: str | None = None,
+        scope: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        session_store: SessionStateStore = Depends(get_session_store),
+    ) -> dict:
+        """What the engine recorded per day, as ``strata health --json`` prints it (#292)."""
+        first, last = health_series.default_range(since, until)
+        try:
+            return health_series.health_series(
+                since=first,
+                until=last,
+                scope_id=scope,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                session_store=session_store,
+            )
+        except health_series.HealthRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/held/{item_id}")
     def get_review_held_item(
