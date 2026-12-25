@@ -53,6 +53,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - `strata history <id>` and `GET /history/{id}`: what happened to one note or directive, with
   gaps named where nothing recorded a cause (#291).
 - `strata scope-starts` and `GET /scope-starts`: when each scope started (#291).
+- The Console has a History page: one list of what left memory or never got in, with the cause in
+  plain words and a filter for each kind, the full history of any directive or note, and the life of
+  each scope month by month. It takes the place of the page "Turned down". The list is also
+  `strata left-memory` and `GET /left-memory` (#291).
+- A note that was closed without a verdict is called `dismissed` in `strata search`, `GET /search`
+  and the record, and "Closed unjudged" in the Console. No judge declined it (#291).
 - `strata knowledge <scope>` and `GET /scopes/{id}/knowledge`: what a scope holds, grouped by
   subject. What has no subject says why, and a line whose source is not recorded never gets a
   guessed one (#304).

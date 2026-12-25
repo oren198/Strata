@@ -34,6 +34,9 @@ GET /scopes
 GET /scopes/{scope_id}/knowledge
     What a scope holds, grouped by subject. Read-only.
 
+GET /left-memory
+    What left memory or never got in, newest first, with the cause. Read-only.
+
 GET /search
     What matches a text, in memory and on record. Read-only.
 
