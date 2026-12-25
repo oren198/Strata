@@ -166,6 +166,34 @@ def test_the_pages_together_are_the_whole_list(shop: dict[str, Any], size: int) 
     assert seen == [i for i, _, _ in EXPECTED]
 
 
+def test_times_written_in_two_forms_are_in_one_order(shop: dict[str, Any]) -> None:
+    """The record has "2026-10-10 10:00:00" and, from some writers, a "T" or a zone."""
+    store = shop["record_store"]
+    for table, column, key, at in (
+        ("directive_drops", "directive_id", "c_apron", "2026-10-12T09:30:00+00:00"),
+        ("directive_drops", "directive_id", "c_till", "2026-10-12T14:00:00+03:00"),
+        ("context_line_drops", "line_id", "L6", "2026-10-12 10:00:00"),
+    ):
+        changed = store._conn.execute(  # noqa: SLF001
+            f"UPDATE {table} SET created_at = ? WHERE {column} = ?", (at, key)
+        )
+        assert changed.rowcount == 1, key
+    first = left_memory(**shop, since="2026-10-12", until="2026-10-12")
+    assert [(r["id"], r["at"]) for r in first["rows"]] == [
+        ("c_till", "2026-10-12 11:00:00"),
+        ("L6", "2026-10-12 10:00:00"),
+        ("c_apron", "2026-10-12 09:30:00"),
+    ]
+    ids, before = [], None
+    while True:
+        page = left_memory(**shop, limit=1, before=before)
+        ids += _ids(page)
+        before = page["next_before"]
+        if before is None:
+            break
+    assert ids == _ids(left_memory(**shop)) and len(ids) == 24
+
+
 def test_what_cannot_be_asked_for_is_refused(shop: dict[str, Any]) -> None:
     for asked in ({"since": "yesterday"}, {"states": "gone"}, {"limit": 0}, {"limit": 501}):
         with pytest.raises(SearchRefused):
@@ -245,10 +273,12 @@ def test_reading_the_list_writes_nothing_and_asks_no_judge(shop, tmp_path: Path)
 # -- a large store ---------------------------------------------------------------------------------
 
 
-def fill_with_many(root: Path, notes: int = 9000) -> None:
-    """*notes* in the bakery's three scopes: of each ten, four declined, one failed, one waiting,
+def fill_with_many(
+    root: Path, notes: int = 9000, scopes: tuple[str, ...] = ("g_mill", "g_oven", "g_counter")
+) -> None:
+    """*notes* in *scopes*, the bakery's three: of each ten, four declined, one failed, one waiting,
     and four accepted, of which three have left, each by a write of its own."""
-    scopes = ("g_mill", "g_oven", "g_counter")
+    each = notes // len(scopes)
     words = "The baker wrote down one more thing about the day so that nobody forgets it."
     with RecordStore(str(root / "strata.db")) as store:
         conn = store._conn  # noqa: SLF001
@@ -256,7 +286,7 @@ def fill_with_many(root: Path, notes: int = 9000) -> None:
         for s, scope in enumerate(scopes):
             sent, judged, failed, drops, shots = [], [], [], [], []
             standing: list[tuple[str, str]] = []
-            for n in range(notes // 3):
+            for n in range(each):
                 i = f"c_{s}_{n:05}"
                 at = f"2025-{n // 280 + 1:02}-{n // 10 % 28 + 1:02} {n % 10 + 8:02}:{s:02}:00"
                 text = f"{words} Number {n}."
@@ -276,7 +306,7 @@ def fill_with_many(root: Path, notes: int = 9000) -> None:
                             (f"ld_{i}", scope, f"L{i}", text, json.dumps([i]), json.dumps([i]),
                              version, "judge", None, None, at)
                         )  # fmt: skip
-                        if len(drops) > notes // 3 * 0.3 - 80:  # the newest snapshots are kept
+                        if len(drops) > each * 0.3 - 80:  # the newest snapshots are kept
                             shots.append((scope, version, "\n".join(t for _, t in standing[-60:])))
             conn.executemany(
                 "INSERT INTO contributions (id, scope_id, content, proposed_classification, "

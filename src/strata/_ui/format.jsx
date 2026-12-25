@@ -25,11 +25,18 @@ function humanAgo(iso) {
   return `${value} ${label}${value === 1 ? "" : "s"} ago`;
 }
 
-function absoluteTime(iso) {
+// One style for every date, in the reader's own language, clock and time zone: "Nov 3, 2026",
+// "Nov 3, 2026, 12:00 PM", and with the seconds in a tooltip, where two notes of one minute differ.
+const DAY = { day: "numeric", month: "short", year: "numeric" };
+const MINUTE = { ...DAY, hour: "numeric", minute: "2-digit" };
+function inStyle(iso, style) {
   if (!iso) return "";
   const d = parseTime(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, style);
 }
+const dayOf = (iso) => inStyle(iso, DAY);
+const absoluteTime = (iso) => inStyle(iso, MINUTE);
+const exactTime = (iso) => inStyle(iso, { ...MINUTE, second: "2-digit" });
 
 function formatNumber(n) {
   return new Intl.NumberFormat().format(n || 0);
@@ -48,5 +55,7 @@ function receivedViaMark(receivedVia) {
 window.receivedViaMark = receivedViaMark;
 window.parseTime = parseTime;
 window.humanAgo = humanAgo;
+window.dayOf = dayOf;
 window.absoluteTime = absoluteTime;
+window.exactTime = exactTime;
 window.formatNumber = formatNumber;

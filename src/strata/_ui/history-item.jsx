@@ -7,15 +7,14 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, useEscape, Part, plural, nameOf, EntryId, Pairs, leftText, whoText } = window.SCOPE_PARTS;
+  const { useRead, useEscape, Part, plural, nameOf, EntryId, Pairs, Stamp, leftText, whoText } = window.SCOPE_PARTS;
 
   const NOT_KNOWN = "The record can't say whether this is still in memory";
   const inFleet = (state, id) => state.scopes.some((scope) => scope.id === id);
 
-  const DAY = { day: "numeric", month: "short", year: "numeric" };
   function Day({ at }) {
     if (!at) return <span className="ds-muted">No date on record</span>;
-    return <time dateTime={at} title={absoluteTime(at)}>{parseTime(at).toLocaleDateString(undefined, DAY)}</time>;
+    return <time dateTime={at} title={exactTime(at)}>{dayOf(at)}</time>;
   }
 
   // ── Words for a row of GET /left-memory ────────────────────────────
@@ -49,7 +48,9 @@
 
   // ── The steps of a history ─────────────────────────────────────────
   const VERDICT = {
-    accept_as_directive: "Accepted as a directive", accept_as_context: "Accepted as context", decline: "Declined",
+    accept_as_directive: "Accepted as a directive",
+    accept_as_context: "Accepted as context",
+    decline: "Declined",
   };
   const REVIEW = {
     held: ", and held for your review", approved: ", and approved by you after it was held",
@@ -203,10 +204,18 @@
   // row: the row that was opened, for what only it knows. alone: without what the note replaced and
   // what replaced it.
   function FullHistory({ state, id, row, alone, onEntry }) {
-    const read = useRead(() => (alone ? readNote(id).then((note) => ({ members: [note], unread: [] })) : chainOf(id)), [id, alone]);
+    const read = useRead(async () => {
+      try {
+        return alone ? { members: [await readNote(id)], unread: [] } : await chainOf(id);
+      } catch (err) {
+        if (err.status === 404) return { members: [], unread: [] };
+        throw err;
+      }
+    }, [id, alone]);
     return (
       <Part read={read} what="its history">
         {({ members, unread }) => {
+          if (members.length === 0) return <p>There is no item with this id.</p>;
           const now = nowOf(members[members.length - 1]);
           const steps = stepsOf(state, members, row).map((step, i) => {
             const facts = step.facts.filter(Boolean);
@@ -214,7 +223,7 @@
               id: i, type: step.type, title: step.title, text: step.text,
               meta: (
                 <React.Fragment>
-                  {step.at ? absoluteTime(step.at) : "The record has no date for it"}
+                  {step.at ? <Stamp at={step.at} /> : "The record has no date for it"}
                   {facts.map((fact, n) => <React.Fragment key={n}> · {fact}</React.Fragment>)}
                   {step.sender && <Sender member={step.sender} onEntry={inFleet(state, step.sender.history.scope_id) ? onEntry : undefined} />}
                 </React.Fragment>

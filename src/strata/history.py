@@ -168,11 +168,9 @@ def removal_rows(
     return sorted(rows, key=lambda r: (r["created_at"], r["scope_id"], r["version"]))
 
 
-def with_text(
-    row: dict[str, Any], record_store: RecordStore, *, config_path: Path | None = None
-) -> dict[str, Any]:
+def with_text(row: dict[str, Any], record_store: RecordStore, minimum: float) -> dict[str, Any]:
     """One of :func:`removal_rows` with the stored text and the reason of a directive, and with
-    the closest new sentences of a context line."""
+    the closest new sentences of a context line: *minimum* is ``closest_sentence_min``."""
     if row["kind"] == "directive":
         retirement = record_store.retirement_for_directive(row["id"], scope_id=row["scope_id"])
         return {
@@ -185,7 +183,6 @@ def with_text(
         note = record_store.get_contribution(row["rests_on"][0])
         text = "" if note is None else note.content
         more = {"note_text": text}
-    minimum = memory_settings.read(config_path, memory_settings.CLOSEST_SENTENCE_MIN)
     new = _new_sentences(record_store, row["scope_id"], row["version"])
     return {**row, **more, "sentences": closest_sentences(text, new, minimum)}
 
@@ -200,8 +197,9 @@ def removals(
 ) -> list[dict[str, Any]]:
     """Every directive and context line that left a summary and has a row, oldest first;
     fleet-wide when *scope_id* is ``None``."""
+    minimum = memory_settings.read(config_path, memory_settings.CLOSEST_SENTENCE_MIN)
     return [
-        with_text(row, record_store, config_path=config_path)
+        with_text(row, record_store, minimum)
         for row in removal_rows(record_store, scope_id, since, until)
     ]
 

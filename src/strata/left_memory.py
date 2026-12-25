@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from strata import history
+from strata import history, memory_settings
 from strata.memory_search import MAX_LIMIT, LimitOutOfRange, SearchRefused, outside_memory
 from strata.note_status import summary_membership
 from strata.record_store import is_engine_note, is_refresh_notice, verdict_admits
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from strata.fleet_config import FleetConfig
-    from strata.record_store import RecordStore
+    from strata.record_store import RecordStore, ReviewAct
     from strata.summary_store import SummaryStore
 
 #: What can have become of a row, and its words as the command prints them.
@@ -69,14 +69,19 @@ def _stamp(at: str) -> str:
 
 
 def _notes(
-    scope_id: str, record_store: RecordStore, summary_store: SummaryStore, removed: set[str]
+    scope_id: str,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    *,
+    removed: set[str],
+    acts: dict[str, ReviewAct],
+    closed: dict[str, dict[str, Any]],
 ) -> Iterator[dict[str, Any]]:
     """The notes of one scope that never got in, and those that got in, are not in memory now and
     are not in *removed*, the ids that a removal names. A note that the record can't place has the
-    state ``not_known``."""
+    state ``not_known``. *acts* and *closed* are the whole fleet's review acts and closed notes,
+    each by its note."""
     judged = {j.contribution_id: j for j in record_store.list_judgments(scope_id=scope_id)}
-    acts = {a.item_id: a for a in record_store.list_review_acts()}
-    closed = {d["contribution_id"]: d for d in record_store.list_note_dismissals()}
     notes = {c.id: c for c in record_store.list_contributions(scope_id=scope_id)}
     membership = summary_membership(
         scope_id, record_store=record_store, summary_store=summary_store, seed=False
@@ -196,33 +201,37 @@ def left_memory(
         raise UnknownScope(scope_id)
     try:
         low, high = history.parse_when(since), history.parse_when(until, end_of_day=True)
-        gone = history.removal_rows(record_store, scope_id, since, until)
-        ever = history.removal_rows(record_store, scope_id) if low or high else gone
     except ValueError as exc:
         raise NotADate(exc) from exc
 
-    rows: list[dict[str, Any]] = [
+    def asked_for(at: str) -> bool:
+        return (low is None or at >= low) and (high is None or at <= high)
+
+    gone: list[dict[str, Any]] = [
         {
             **{k: v for k, v in row.items() if k != "created_at"},
             "state": "removed",
             "subject": None,
             "by": None,
-            "at": row["created_at"],
+            "at": _stamp(row["created_at"]),
         }
-        for row in gone
+        for row in history.removal_rows(record_store, scope_id)
     ]
-    removed = {i for row in ever for i in row["rests_on"]}
+    rows = [row for row in gone if asked_for(row["at"])]
+    removed = {i for row in gone for i in row["rests_on"]}
+    acts = {a.item_id: a for a in record_store.list_review_acts()}
+    closed = {d["contribution_id"]: d for d in record_store.list_note_dismissals()}
     summaries: Any = CachedSummaries(summary_store)
     undated = not_known = 0
     for one in on_record if scope_id is None else [scope_id]:
-        for row in _notes(one, record_store, summaries, removed):
+        for row in _notes(one, record_store, summaries, removed=removed, acts=acts, closed=closed):
             if row["state"] == "not_known":
                 not_known += 1
             elif row["at"] is None:
                 undated += 1
                 if low is None and high is None:
                     rows.append(row)
-            elif (low is None or row["at"] >= low) and (high is None or row["at"] <= high):
+            elif asked_for(row["at"]):
                 rows.append(row)
 
     counts = dict.fromkeys(STATES, 0)
@@ -234,11 +243,12 @@ def left_memory(
         reverse=True,
     )
     page = found[:limit]
+    minimum = memory_settings.read(config_path, memory_settings.CLOSEST_SENTENCE_MIN)
 
     def whole(row: dict[str, Any]) -> dict[str, Any]:
         """*row* with what is read for the rows of one page only."""
         if row["removed_by"] and row["kind"] != "context":
-            row = history.with_text(row, record_store, config_path=config_path)
+            row = history.with_text(row, record_store, minimum)
         note = (
             record_store.get_contribution(row["rests_on"][0]) if len(row["rests_on"]) == 1 else None
         )

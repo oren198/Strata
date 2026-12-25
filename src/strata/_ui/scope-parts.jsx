@@ -128,7 +128,12 @@
 
   function When({ at }) {
     if (!at) return null;
-    return <time dateTime={at} title={absoluteTime(at)}>{humanAgo(at)}</time>;
+    return <time dateTime={at} title={exactTime(at)}>{humanAgo(at)}</time>;
+  }
+
+  // A time in full, to the minute; its seconds are in the tooltip.
+  function Stamp({ at }) {
+    return <time dateTime={at} title={exactTime(at)}>{absoluteTime(at)}</time>;
   }
 
   function nameOf(state, id) {
@@ -218,7 +223,7 @@
   }
 
   window.SCOPE_PARTS = {
-    useRead, useNews, useEscape, Safe, safeRow, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId,
+    useRead, useNews, useEscape, Safe, safeRow, Part, Long, plural, When, Stamp, nameOf, endsText, DirectiveRow, EntryId,
     QuietSessions, Pairs, leftText, whoText,
   };
 })();

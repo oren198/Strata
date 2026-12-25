@@ -109,7 +109,7 @@
                     { key: "when", label: "When", render: ({ row }) => (
                       <React.Fragment><Day at={row.at} /><span className="ds-spoken">, open its history</span></React.Fragment>
                     ) },
-                    { key: "scope", label: "Scope", render: ({ row }) => row.scope },
+                    { key: "scope", label: "Scope", render: ({ row }) => <span className="history-scope">{row.scope}</span> },
                     { key: "what", label: "What", render: ({ row }) => (
                       <React.Fragment>
                         <DS.StateLabel state={BECAME[row.state].tone}>{BECAME[row.state].label}</DS.StateLabel>{" "}
@@ -182,12 +182,14 @@
   // one of them has more, so a month there would look complete and not be.
   function momentsOf(record, left) {
     const noted = record.pages.flatMap((page) => page.contributions), rows = left.pages.flatMap((page) => page.rows);
-    const oldest = (list, at) => list.map(at).filter(Boolean).sort()[0];
+    const byTime = (a, b) => parseTime(a) - parseTime(b);
+    const oldest = (list, at) => list.map(at).filter(Boolean).sort(byTime)[0];
     const ends = [record.more && oldest(noted, (c) => c.created_at), left.more && oldest(rows, (row) => row.at)];
-    const back = ends.filter(Boolean).sort().pop() || null;
+    const back = ends.filter(Boolean).sort(byTime).pop() || null;
     const gone = rows.map((row) => ({ at: row.at, key: `out ${rowKey(row)}`, label: goneLabel(row), tone: unexplained(row) ? "warn" : "info", row }));
-    const all = [...cameIn(record.pages), ...gone].filter((m) => !back || (m.at && m.at >= back));
-    return { back, moments: all.sort((a, b) => (a.at === b.at ? 0 : (a.at || "") < (b.at || "") ? 1 : -1)) };
+    const all = [...cameIn(record.pages), ...gone].filter((m) => !back || (m.at && byTime(m.at, back) >= 0));
+    const time = (m) => (m.at ? parseTime(m.at).getTime() : 0); // what has no date comes last
+    return { back, moments: all.sort((a, b) => time(b) - time(a)) };
   }
   function goneLabel(row) {
     return { supersede: "Replaced", retire: "Retired", lapse: "Lapsed" }[row.removed_by] || "Removed";
@@ -325,33 +327,42 @@
     const [scopeId, setScopeId] = React.useState(null);
     const [opened, setOpened] = React.useState(start && start.id ? { id: start.id } : null); // { row } | { id }
     const [asked, setAsked] = React.useState("");
-    const from = React.useRef(null); // what had the focus when the details were opened
+    const from = React.useRef(null); // the row, or the field, that the details were opened from
     const side = React.useRef(null);
     const scope = state.scopes.find((s) => s.id === scopeId);
     const { record, left, knowledge } = useLife(scope ? scope.id : null);
     const key = opened && (opened.row ? rowKey(opened.row) : opened.id);
 
-    function open(item) {
-      if (!opened) from.current = document.activeElement;
-      setOpened(item);
+    // A click does not give a button the focus in every browser, so the row is taken from the click.
+    function pressed(ev) {
+      const row = ev.target.closest("tr, li");
+      if (row) from.current = row.querySelector("button");
     }
-    function close() {
-      setOpened(null);
-      if (from.current && document.contains(from.current)) from.current.focus({ preventScroll: true });
-    }
-    // On a narrow window the details open under the lists, so bring them into view.
+    // On a narrow window the details open under the lists: bring them into view, and once they are
+    // closed go back to where they were opened.
     React.useEffect(() => {
-      if (!key || !side.current) return;
+      if (!key) {
+        if (!from.current || !document.contains(from.current)) return;
+        from.current.focus({ preventScroll: true });
+        from.current.scrollIntoView({ block: "nearest" });
+        return;
+      }
       const button = side.current.querySelector("button");
       if (button) button.focus({ preventScroll: true });
       side.current.scrollIntoView({ block: "nearest" });
     }, [key]);
 
-    const onRow = (row) => open({ row }), onId = (id) => open({ id });
+    const close = () => setOpened(null), onRow = (row) => setOpened({ row }), onId = (id) => setOpened({ id });
+    function find(ev) {
+      ev.preventDefault();
+      if (!asked.trim()) return;
+      from.current = ev.currentTarget.querySelector("input");
+      onId(asked.trim());
+    }
     return (
       <React.Fragment>
         <DS.PageHeader title="History" lede="What left memory, or never got in, and why. Nothing here can be changed.">
-          <form className="history-find" onSubmit={(ev) => { ev.preventDefault(); if (asked.trim()) open({ id: asked.trim() }); }}>
+          <form className="history-find" onSubmit={find}>
             <input type="text" aria-label="Id of a directive or a note" placeholder="Id, such as c_1a2b3c" value={asked} onChange={(ev) => setAsked(ev.target.value)} />
             <button type="submit" className="ds-btn">Full history</button>
           </form>
@@ -361,7 +372,7 @@
           items={[{ id: "all", label: "All scopes" }, ...state.scopes.map((s) => ({ id: s.id, label: s.name, color: s.color }))]}
         />
         <div className={opened ? "history-page graph-page graph-page-open" : "history-page graph-page"}>
-          <div className="history-lists">
+          <div className="history-lists" onClickCapture={pressed}>
             <Life state={state} scope={scope} left={left} knowledge={knowledge} />
             <Left state={state} scopeId={scope ? scope.id : null} onRow={onRow} />
             {scope && !(record.fresh && left.fresh) && !record.read.error && !left.read.error && <DS.Loading />}

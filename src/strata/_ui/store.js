@@ -173,7 +173,7 @@
   async function _read(path) {
     const resp = await fetch(`${getApiBase()}${path}`);
     const data = await resp.json().catch(() => null);
-    if (!resp.ok) throw new Error(reasonOf(data) || `GET ${path} returned ${resp.status}`);
+    if (!resp.ok) throw Object.assign(new Error(reasonOf(data) || `GET ${path} returned ${resp.status}`), { status: resp.status });
     return data;
   }
   const fetchScopeKnowledge = (scope_id) => _read(`/scopes/${encodeURIComponent(scope_id)}/knowledge`);

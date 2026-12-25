@@ -265,7 +265,7 @@ function RecordEntryRow({
         </span>
         <time
           dateTime={contribution.created_at}
-          title={absoluteTime(contribution.created_at)}
+          title={exactTime(contribution.created_at)}
           style={{ flexShrink: 0, fontSize: 12, color: "var(--at-muted)" }}
         >
           {humanAgo(contribution.created_at)}

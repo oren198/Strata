@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import shutil
+from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -103,6 +104,8 @@ class Shop:
 
 def _open(root: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.chdir(root)
+    monkeypatch.setenv("LC_ALL", "en_US.UTF-8")  # the reader's
+    monkeypatch.setenv("TZ", "UTC")
     monkeypatch.setenv("STRATA_FLEET_CONFIG", str(root / "fleet.yaml"))
     monkeypatch.setenv("STRATA_DB_PATH", str(root / "strata.db"))
     monkeypatch.setenv("STRATA_SUMMARIES_DIR", str(root / "summaries"))
@@ -308,7 +311,7 @@ def test_a_row_opens_its_history(shop: Shop) -> None:
     assert "an agent of Counter · session s_baker · c_till" in sent
     assert judged.startswith("Accepted as a directive") and "It fits." in judged
     assert retired.startswith("Retired") and "The new till counts itself." in retired
-    assert "10/10/2026" in retired
+    assert "Oct 10, 2026, 10:00" in retired
 
     restored = _panel(shop, "blue apron")
     assert any(s.startswith("Restored") and "you, the operator" in s for s in restored["steps"])
@@ -358,9 +361,10 @@ def test_the_whole_chain_from_any_id_of_it(shop: Shop, asked: str) -> None:
     assert "3 texts in all" in out["text"] and out["text"].endswith("It is in memory now.")
 
 
-def test_an_id_that_nothing_has_is_said(shop: Shop) -> None:
-    out = shop.history('await find("c_nowhere"); return panel();')
-    assert "Could not read its history." in out and "c_nowhere" in out
+@pytest.mark.parametrize("asked", ["c_nowhere", "a/b", "?", "no such thing"])
+def test_an_id_that_nothing_has_is_said(shop: Shop, asked: str) -> None:
+    out = shop.history(f'await find("{asked}"); return panel();')
+    assert out.endswith("There is no item with this id.") and "Not Found" not in out
 
 
 def test_the_scope_panel_leads_to_a_directives_history(shop: Shop) -> None:
@@ -404,11 +408,22 @@ def test_escape_closes_the_details_and_the_keyboard_goes_back_to_the_row(shop: S
         const inside = Boolean(document.activeElement.closest(".ds-panel"));
         await page.fire(document.activeElement, "keydown", { key: "Escape" }); await idle();
         return { spoken: opener.textContent, inside, open: page.all(".ds-panel").length,
-          back: document.activeElement === opener,
+          back: document.activeElement === opener, inView: opener.scrolledTo === true,
           rows: lines().every((l) => l.querySelector("td").querySelector("button")) };"""
     )
     assert out == {"spoken": "Oct 9, 2026, open its history", "inside": True, "open": 0,
-                   "back": True, "rows": True}  # fmt: skip
+                   "back": True, "inView": True, "rows": True}  # fmt: skip
+
+
+def test_closing_goes_back_to_the_row_that_was_opened_last(shop: Shop) -> None:
+    """Also where a click gives no focus to a button, as in Safari."""
+    out = shop.history(
+        """await row("mouse"); await row("paper bags");
+        await press("Close");
+        return { at: document.activeElement.closest("tr").textContent,
+          inView: document.activeElement.scrolledTo };"""
+    )
+    assert "Hand out paper bags only." in out["at"] and out["inView"] is True
 
 
 # -- the life of a scope ---------------------------------------------------------------------------
@@ -417,21 +432,23 @@ def test_escape_closes_the_details_and_the_keyboard_goes_back_to_the_row(shop: S
 def test_every_scope_has_its_start(shop: Shop) -> None:
     out = shop.history('return box("Life of each scope").textContent;')
     for name, day in (("Mill Lane", "Mar 5"), ("Oven", "Mar 3"), ("Counter", "Mar 1")):
-        assert f"{name}: Since {day}" in out
+        assert f"{name}: Since {day}, 2026" in out
 
 
 def test_the_life_of_a_scope_month_by_month(shop: Shop) -> None:
     out = shop.history(
         """await chip("Counter");
         const life = box("Counter, month by month");
+        await press("Show all 12");
         return { bars: box("Life of Counter").textContent,
           months: life.querySelectorAll(".ds-section").map((month) => ({
             name: month.querySelector(".ds-section-head").textContent,
             moments: month.querySelectorAll("li").map((li) => li.textContent) })) };"""
     )
     assert "It started on Mar 1, 2026, with its first note." in out["bars"]
-    assert "cakes: Replaced, Apr 1" in out["bars"] and "cakes: Since Apr 1" in out["bars"]
-    assert f"Hand out paper bags only.: {GAP}, Nov 3" in out["bars"]
+    assert "cakes: Replaced, Apr 1, 2026" in out["bars"]
+    assert "cakes: Since Apr 1, 2026" in out["bars"]
+    assert f"Hand out paper bags only.: {GAP}, Nov 3, 2026" in out["bars"]
     names = [re.match(r"\w+ 2026", month["name"])[0] for month in out["months"]]
     assert names == [
         "November 2026", "October 2026", "September 2026", "May 2026", "April 2026", "March 2026",
@@ -445,6 +462,70 @@ def test_the_life_of_a_scope_month_by_month(shop: Shop) -> None:
     # What was declined, rejected or never judged did not come into its memory.
     said = str(out["months"])
     assert "gold" not in said and "first loaf" not in said and "at noon" not in said
+
+
+#: Reads the drawn timeline: each row's words, and the pieces of its bar in parts of the width.
+BARS = """
+const bars = () => page.all(".ds-life-track svg").filter((svg) => svg.getAttribute("role"))
+  .map((svg) => ({ said: svg.getAttribute("aria-label"),
+    pieces: svg.querySelectorAll("rect").map((r) => ["x", "width", "transform"]
+      .map((name) => r.getAttribute(name))) }));
+"""
+
+
+def test_the_whole_life_is_in_view_with_a_bar_for_everything_that_lived(shop: Shop) -> None:
+    out = shop.history(
+        BARS
+        + """await chip("Counter");
+        const before = bars().length;
+        await press("Show all 12");
+        return { before, bars: bars(), now: Date.now(),
+          ticks: page.all(".ds-life-track text").map((t) => t.textContent) };"""
+    )
+    assert out["before"] == 11 and len(out["bars"]) == 13  # the scope, and its directives
+    start = datetime(2026, 2, 27, 8, tzinfo=UTC).timestamp()
+    whole = out["now"] / 1000 - start
+
+    def part(day: str) -> float:
+        at = datetime.strptime(f"{day}, 2026", "%b %d, %Y").replace(tzinfo=UTC).timestamp()
+        return (at - start) / whole * 100
+
+    for drawn in out["bars"]:
+        (left, width, _), (mark, wide, moved) = drawn["pieces"]
+        left, width = float(left[:-1]), float(width[:-1])
+        assert left >= 0 and width >= 0 and left + width <= 100.001, drawn
+        # the least that is seen: 3 px at the start, moved so that it can't pass the right edge
+        assert mark == drawn["pieces"][0][0] and wide == "3"
+        assert float(re.match(r"translate\((\S+) ", moved)[1]) == pytest.approx(-0.03 * left)
+        end = re.search(r": (?!Since).*, (\w{3} \d+), 2026$", drawn["said"])
+        assert left + width == pytest.approx(part(end[1]) if end else 100, abs=0.5), drawn
+    assert 2 <= len(out["ticks"]) <= 6
+
+
+@pytest.mark.parametrize(
+    ("days", "labels"),
+    [
+        (3, ["Mar 2", "Mar 3", "Mar 4"]),
+        (30, ["Mar 8", "Mar 15", "Mar 22", "Mar 29"]),
+        (160, ["Apr 2026", "May", "Jun", "Jul", "Aug"]),
+        (400, ["Apr 2026", "Jul", "Oct", "Jan 2027", "Apr"]),
+        (900, ["Jul 2026", "Jan 2027", "Jul", "Jan 2028", "Jul"]),
+        (2000, ["2027", "2028", "2029", "2030", "2031"]),
+        (9000, ["2030", "2035", "2040", "2045", "2050"]),
+    ],
+)
+def test_the_scale_follows_the_age(shop: Shop, days: int, labels: list[str]) -> None:
+    out = shop.page(
+        f"""const at = Date.parse("2026-03-01T12:00:00Z"), host = document.createElement("div");
+        const iso = (days) => new Date(at + days * 86400000).toISOString();
+        const rows = [{{ id: "a", name: "A", start: iso(0) }},
+          {{ id: "b", name: "B", start: iso({days} * 0.999), end: iso({days} * 0.999) }}];
+        page.root.appendChild(host);
+        const el = React.createElement(DS.LifeTimeline, {{ rows, from: iso(0), to: iso({days}) }});
+        ReactDOM.createRoot(host).render(el); await page.wait(50);
+        return host.querySelectorAll("text").map((t) => t.textContent);"""
+    )
+    assert out == labels
 
 
 @pytest.mark.parametrize("busy_shop", [900], indirect=True)

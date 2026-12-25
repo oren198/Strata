@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, safeRow, Part, Long, plural, When, nameOf, endsText, EntryId, leftText, Pairs, QuietSessions } = window.SCOPE_PARTS;
+  const { useRead, safeRow, Part, Long, plural, When, Stamp, nameOf, endsText, EntryId, leftText, Pairs, QuietSessions } = window.SCOPE_PARTS;
   const PAGE = 50;
 
   // A verdict that a person had to look at says more than the verdict does (ADR 0018).
@@ -195,7 +195,7 @@
         {engine.corrected && <p><span className="ds-muted">Corrected by:</span> {engine.corrected}</p>}
         {engine.lines.map((line) => <p key={line} className="scope-note">{line}</p>)}
         <DS.Section title="As the engine wrote it" open={false}><p className="scope-full">{c.content}</p></DS.Section>
-        <p className="ds-muted">Written by the engine · {absoluteTime(c.created_at)} · <code>{c.id}</code></p>
+        <p className="ds-muted">Written by the engine · <Stamp at={c.created_at} /> · <code>{c.id}</code></p>
       </div>
     );
   }
@@ -233,13 +233,13 @@
           <div className="ds-muted">
             Failed attempts
             <ul className="scope-rests">
-              {attempts.map((a) => <li key={a.id}>{absoluteTime(a.attempted_at)}: {a.error_class}{a.message && `: ${a.message}`}</li>)}
+              {attempts.map((a) => <li key={a.id}><Stamp at={a.attempted_at} />: {a.error_class}{a.message && `: ${a.message}`}</li>)}
             </ul>
           </div>
         )}
         <p className="ds-muted">
           Sent by {nameOf(state, c.contributor.scope_id)}{c.contributor.skill && `, ${c.contributor.skill}`} · session {c.contributor.session_id}
-          {" "}· {absoluteTime(c.created_at)} · <code>{c.id}</code>
+          {" "}· <Stamp at={c.created_at} /> · <code>{c.id}</code>
         </p>
         {c.received_via && <p className="ds-muted" data-testid="received-via">{receivedViaMark(c.received_via)}</p>}
       </div>

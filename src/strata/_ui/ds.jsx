@@ -266,72 +266,77 @@
   }
 
   // ── Time ───────────────────────────────────────────────────────────
-  const PX_PER_DAY = 16;
-  const MIN_BAR = 6;
-  const ROW_HEIGHT = 34;
-  const CHILD_HEIGHT = 44;
+  const MOST_TICKS = 6;
+  const FIRST_KIDS = 10;
+  const MARK = 3; // px, the least that a bar can be seen by
 
-  // Days are UTC, as the record's times are.
-  function dayText(ms) {
-    const d = new Date(ms);
-    const firstOfYear = d.getUTCMonth() === 0 && d.getUTCDate() === 1;
-    return d.toLocaleDateString(undefined, {
-      day: "numeric", month: "short", year: firstOfYear ? "numeric" : undefined, timeZone: "UTC",
-    });
-  }
+  const dayText = (ms) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-  // The 1st and 15th of each month between two times.
+  // At most MOST_TICKS times between two others, as [{ at, label }]: days in a short time, else the
+  // first day of months, quarters, halves of a year or years.
   function ticksBetween(from, to) {
-    const ticks = [];
     const d = new Date(from);
-    for (let y = d.getUTCFullYear(), m = d.getUTCMonth(); Date.UTC(y, m, 1) <= to; m += 1) {
-      [1, 15].forEach((day) => {
-        const at = Date.UTC(y, m, day);
-        if (at >= from && at <= to) ticks.push({ at, month: day === 1 });
-      });
+    const y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
+    const within = (at) => at >= from && at <= to;
+    function every(step, time) {
+      const found = [];
+      for (let i = 0; time(i * step) <= to && found.length <= MOST_TICKS; i += 1) if (within(time(i * step))) found.push(time(i * step));
+      return found;
     }
-    return ticks;
+    if (to - from <= 62 * DAY_MS) {
+      const days = [1, 2, 7, 14].map((step) => every(step, (n) => new Date(y, m, day + n).getTime())).find((t) => t.length <= MOST_TICKS);
+      return days.map((at) => ({ at, label: new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }));
+    }
+    const years = [1, 2, 5, 10, 20, 50].map((n) => n * 12);
+    for (const step of [1, 3, 6, ...years]) {
+      const first = Math.floor((y * 12 + m) / step) * step;
+      const found = every(step, (n) => new Date(0, 0).setFullYear(0, first + n, 1));
+      if (found.length <= MOST_TICKS) {
+        return found.map((at, i) => {
+          const month = step < 12 ? "short" : undefined;
+          const year = step >= 12 || i === 0 || new Date(at).getMonth() === 0 ? "numeric" : undefined;
+          return { at, label: new Date(at).toLocaleDateString(undefined, { month, year }) };
+        });
+      }
+    }
+    return [];
   }
 
   function lifeNote(row) {
     return row.end ? `${row.cause || "Ended"}, ${dayText(Date.parse(row.end))}` : `Since ${dayText(Date.parse(row.start))}`;
   }
 
+  // Everything is placed in parts of the width, so the whole time always fits.
   function LifeTrack({ row, color, child, span }) {
-    const { from, to, width, ticks } = span;
-    const height = child ? CHILD_HEIGHT : ROW_HEIGHT;
+    const { from, to, ticks } = span;
     const bar = child ? 8 : 12;
-    const x = (ms) => ((ms - from) / DAY_MS) * PX_PER_DAY;
+    const part = (ms) => Math.min(100, Math.max(0, ((ms - from) / (to - from)) * 100));
     const start = Date.parse(row.start);
-    const end = row.end ? Date.parse(row.end) : null;
-    const drawn = Number.isFinite(start) && start <= to && (end === null || end >= from);
-    // A bar that runs past an edge of the window is cut there, so it has no rounded end.
-    const left = drawn ? Math.max(x(start), -MIN_BAR) : 0;
-    const right = end === null || end > to ? width + MIN_BAR : x(end);
+    const end = row.end ? Date.parse(row.end) : to;
+    const drawn = Number.isFinite(start) && start <= to && end >= from;
+    const left = part(start);
+    const middle = `translate(0 ${-bar / 2})`;
     return (
-      <svg className="ds-life-track" width={width} height={height} role="img" aria-label={`${row.name}: ${lifeNote(row)}`}>
-        <title>{`${row.name}: ${lifeNote(row)}`}</title>
-        {ticks.filter((t) => t.month).map((t) => (
-          <line key={t.at} className="ds-life-month" x1={x(t.at)} x2={x(t.at)} y1="0" y2={height} />
-        ))}
-        {drawn && (
-          <rect
-            className={end === null ? undefined : "ds-life-gone"}
-            x={left}
-            y={(height - bar) / 2}
-            width={Math.max(MIN_BAR, right - left)}
-            height={bar}
-            rx="4"
-            fill={color || "var(--muted)"}
-          />
-        )}
-      </svg>
+      <div className="ds-life-track">
+        <svg width="100%" height="100%" role="img" aria-label={`${row.name}: ${lifeNote(row)}`}>
+          <title>{`${row.name}: ${lifeNote(row)}`}</title>
+          {ticks.map((t) => <line key={t.at} className="ds-life-month" x1={`${part(t.at)}%`} x2={`${part(t.at)}%`} y1="0" y2="100%" />)}
+          {drawn && (
+            <g className={row.end ? "ds-life-gone" : undefined} fill={color || "var(--muted)"}>
+              <rect x={`${left}%`} y="50%" width={`${part(end) - left}%`} height={bar} rx="4" transform={middle} />
+              <rect x={`${left}%`} y="50%" width={MARK} height={bar} rx="1" transform={`translate(${(-MARK * left) / 100} ${-bar / 2})`} />
+            </g>
+          )}
+        </svg>
+      </div>
     );
   }
 
   function LifeRow({ row, span }) {
     const kids = row.children || [];
     const [open, setOpen] = React.useState(!!row.open);
+    const [all, setAll] = React.useState(false);
+    const shown = all ? kids : kids.slice(0, FIRST_KIDS);
     return (
       <React.Fragment>
         <div className="ds-life-row">
@@ -344,7 +349,7 @@
           )}
           <LifeTrack row={row} color={row.color} span={span} />
         </div>
-        {open && kids.map((kid) => (
+        {open && shown.map((kid) => (
           <div className="ds-life-row" key={kid.id}>
             <div className="ds-life-name ds-life-child" title={kid.name}>
               {kid.name}
@@ -354,32 +359,31 @@
             <LifeTrack row={kid} color={kid.color || row.color} child span={span} />
           </div>
         ))}
+        {open && shown.length < kids.length && (
+          <button type="button" className="ds-btn" onClick={() => setAll(true)}>Show all {kids.length}</button>
+        )}
       </React.Fragment>
     );
   }
 
   // rows: [{ id, name, color, start, end?, cause?, open?, children? }], one per scope; children are
   // its directives in the same shape, plus `fault` for an end that nothing explains. No `end` means
-  // still alive. Times are ISO dates. Opens scrolled to the newest day.
+  // still alive. Times are ISO dates. The whole time from `from` to `to` fits in the width.
   function LifeTimeline({ rows, from, to }) {
-    const scroller = React.useRef(null);
-    React.useEffect(() => {
-      if (scroller.current) scroller.current.scrollLeft = scroller.current.scrollWidth;
-    }, [from, to]);
-    const start = Date.parse(from);
-    const end = Date.parse(to);
-    const span = {
-      from: start, to: end, width: ((end - start) / DAY_MS) * PX_PER_DAY, ticks: ticksBetween(start, end),
-    };
+    const start = Date.parse(from), end = Date.parse(to);
+    const span = { from: start, to: end, ticks: ticksBetween(start, end) };
+    const part = (at) => ((at - start) / (end - start)) * 100;
     return (
-      <div className="ds-life" ref={scroller} tabIndex="0" role="group" aria-label="Timeline, scrolls sideways">
+      <div className="ds-life" role="group" aria-label="Timeline">
         <div className="ds-life-row">
           <div className="ds-life-name" />
-          <svg className="ds-life-track" width={span.width} height={24} aria-hidden="true">
-            {span.ticks.map((t) => (
-              <text key={t.at} x={((t.at - start) / DAY_MS) * PX_PER_DAY} y="16">{dayText(t.at)}</text>
-            ))}
-          </svg>
+          <div className="ds-life-track">
+            <svg width="100%" height="100%" aria-hidden="true">
+              {span.ticks.map((t) => (
+                <text key={t.at} x={`${part(t.at)}%`} y="16" textAnchor={part(t.at) > 85 ? "end" : "start"}>{t.label}</text>
+              ))}
+            </svg>
+          </div>
         </div>
         {rows.map((row) => <LifeRow key={row.id} row={row} span={span} />)}
       </div>
