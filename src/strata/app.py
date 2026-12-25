@@ -5869,7 +5869,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         await _refuse_scoped_fleet_actor(request)
         fleet, fault = request.app.state.fleet_reloader.get_with_fault()
 
-        def run() -> None:
+        def run() -> bool:
             config_path = _memory_settings.project_config_path()
 
             def judge() -> ScopeManager:
@@ -5895,7 +5895,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 record_store, summary_store, fleet, config_path=config_path, fleet_fault=fault
             )
             try:
-                attention_actions.perform(
+                return attention_actions.perform(
                     items,
                     body.fingerprint,
                     body.action,
@@ -5909,8 +5909,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         # off the event loop: an action may call the judge, which takes seconds
-        await run_in_threadpool(run)
-        return {"done": True}
+        recorded = await run_in_threadpool(run)
+        return {"done": True} if recorded else {"done": True, "recorded": False}
 
     @application.get("/held/{item_id}")
     def get_review_held_item(

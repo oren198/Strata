@@ -76,7 +76,7 @@ async function runAction(body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (res.ok) return;
+  if (res.ok) return res.json().catch(() => ({}));
   const answer = await res.json().catch(() => ({}));
   const detail = answer.detail;
   throw new Error((detail && detail.detail) || detail || `HTTP ${res.status}`);
@@ -214,13 +214,14 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
     const body = { fingerprint: item.fingerprint, action: action.run };
     if (action.needs.includes("reason")) body.reason = reason;
     if (action.needs.includes("days")) body.days = days;
+    let answered;
     try {
-      await runAction(body);
+      answered = await runAction(body);
     } finally {
       await reload();
     }
     setPicked(null);
-    if (onFlash) onFlash("Done.");
+    if (onFlash) onFlash(answered.recorded === false ? "Done; it could not be added to the history." : "Done.");
   }
 
   const groups = [["Faults", "fault"], ["Waiting for you", "waiting"]];

@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from strata import attention
 from strata.app import create_app
 from strata.operator import operator_supersede_item
+from strata.record_store import RecordStore
 from strata.settings import Settings, get_settings
 from tests.test_126_s6a_attention import (
     _directive,
