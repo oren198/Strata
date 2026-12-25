@@ -6705,6 +6705,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             entry.judgment,
             record_store=record_store,
             summary_store=summary_store,
+            seed=False,  # the Console only reads
         )
         if status is not None:
             payload.update(status)

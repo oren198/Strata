@@ -102,13 +102,14 @@ def note_status(
     *,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    seed: bool = True,
 ) -> dict | None:
     """The four note keys for an admitted note, or ``None`` for any other (declined, pending,
     held, rejected, lapsed, an engine note): those get none of the keys."""
     if not state.accepted or judgment is None:
         return None
     membership = summary_membership(
-        scope_id, record_store=record_store, summary_store=summary_store
+        scope_id, record_store=record_store, summary_store=summary_store, seed=seed
     )
     in_summary = membership.in_summary(contribution_id, judgment.decision)
     dropped_at: str | None = None

@@ -19,7 +19,7 @@
 
   // ── Words for a row of GET /left-memory ────────────────────────────
   // The raw name of the error stays in the row's history.
-  const TOO_LATE = "The judge didn't answer in time; the note waits to be judged again.";
+  const TOO_LATE = "The judge didn't answer in time, so there is no decision.";
 
   const BECAME = {
     removed: { label: "Removed", tone: "info" },
