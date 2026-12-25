@@ -3141,6 +3141,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                     record_store=stores.record_store,
                     summaries_dir=stores.summary_store.summaries_dir,
                     ends=ends,
+                    reason=args.reason,
                 )
             except (KeyError, ValueError) as exc:
                 print(str(exc), file=sys.stderr)
@@ -3159,6 +3160,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                     fleet=stores.fleet_config,
                     record_store=stores.record_store,
                     summary_store=stores.summary_store,
+                    reason=args.reason,
                 )
             except (ValueError, KeyError) as exc:
                 print(str(exc), file=sys.stderr)
@@ -7465,6 +7467,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     supersede_ends.add_argument(
         "--when", default=None, metavar="TEXT", help="Judged end condition, only for an op_ id."
+    )
+    p_op_supersede.add_argument(
+        "--reason", default=None, metavar="TEXT", help="Optional; kept in the history of both ids."
     )
     p_op_supersede.set_defaults(func=cmd_operator_supersede)
 

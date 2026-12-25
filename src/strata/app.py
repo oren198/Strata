@@ -562,6 +562,7 @@ class SupersedeDirectiveRequest(BaseModel):
 
     content: str = Field(min_length=1)
     subject: str | None = None
+    reason: str | None = None
 
     @field_validator("content")
     @classmethod
@@ -6622,6 +6623,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 fleet=fleet,
                 record_store=record_store,
                 summary_store=summary_store,
+                reason=body.reason,
             )
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

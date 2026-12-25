@@ -499,6 +499,22 @@ def operator_publish(
         return item
 
 
+def _keep_replace_reason(
+    record_store: RecordStore, scope_id: str, old_id: str, new_id: str, reason: str | None
+) -> None:
+    """Keep why the operator replaced *old_id* with *new_id*, so that the history of both has it.
+    Without a reason nothing is written."""
+    if reason and reason.strip():
+        record_store.record_attention_act(
+            action="replace_directive",
+            kind="directive",
+            scope_id=scope_id,
+            ids=[old_id, new_id],
+            actor="operator",
+            reason=reason.strip(),
+        )
+
+
 def operator_supersede_item(
     target_scope_id: str,
     item_id: str,
@@ -509,6 +525,7 @@ def operator_supersede_item(
     summaries_dir: str,
     fleet: FleetConfig | None = None,
     ends: Mapping[str, object] | None = None,
+    reason: str | None = None,
 ) -> OperatorItem:
     """Supersede an existing operator item attached at *target_scope_id*.
 
@@ -535,6 +552,7 @@ def operator_supersede_item(
         fleet: Optional; read to name the scopes this write affects (ADR 0014 D3). When
             omitted it is read from beside *record_store* (see
             :func:`_resolve_operator_fleet`).
+        reason: Optional; kept as the act's reason (see :func:`_keep_replace_reason`).
 
     Returns:
         The new :class:`OperatorItem` (``kind="directive"``).
@@ -598,6 +616,7 @@ def operator_supersede_item(
             before=existing.content,
             after=content,
         )
+        _keep_replace_reason(record_store, target_scope_id, item_id, new_item.id, reason)
         return new_item
 
 
@@ -933,6 +952,7 @@ def operator_supersede(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    reason: str | None = None,
 ) -> Directive:
     """Supersede a directive inside *scope_id*'s own summary, in person.
 
@@ -953,6 +973,7 @@ def operator_supersede(
             Must be present in *scope_id*'s CURRENT summary.
         content: Verbatim replacement directive text.
         subject: Optional short subject line for the replacement.
+        reason: Optional; kept as the act's reason (see :func:`_keep_replace_reason`).
 
     Returns:
         The new :class:`~strata.summary_store.Directive`, spliced into the
@@ -1051,6 +1072,7 @@ def operator_supersede(
             after=f"{new_directive.id}: {content}",
             by_operator=True,
         )
+        _keep_replace_reason(record_store, scope_id, directive_id, new_directive.id, reason)
         return new_directive
 
 
