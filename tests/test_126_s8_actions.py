@@ -293,3 +293,13 @@ def test_approve_a_held_condensation(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert w.rs.get_held_condense(row.id).disposition == "approved"
     w.close()
     get_settings.cache_clear()
+
+
+def test_the_write_route_works_as_strata_start_serves_it(world: World) -> None:
+    """The served smoke test calls only reads: this is the same app, no settings passed."""
+    from strata.console_guard import protect_console  # noqa: PLC0415
+
+    _missing(world)
+    app = protect_console(create_app())
+    with TestClient(app, base_url="http://127.0.0.1:8000") as http:
+        _do(http, "directive_missing", "publish_back")
