@@ -3571,6 +3571,19 @@ class RecordStore:
         rows = self._conn.execute("SELECT contribution_id, reason FROM note_dismissals")
         return {r["contribution_id"]: r["reason"] for r in rows if r["contribution_id"] in wanted}
 
+    def list_note_dismissals(self) -> list[dict[str, Any]]:
+        """Every note closed unjudged (#280): its id, why, by whom (``None`` for the operator)
+        and when."""
+        rows = self._conn.execute(
+            "SELECT contribution_id, reason, dismissed_by_scope, dismissed_at FROM note_dismissals"
+        )
+        return [dict(row) for row in rows]
+
+    def recorded_scope_ids(self) -> list[str]:
+        """The scopes that were ever sent something, also those no longer in the fleet."""
+        rows = self._conn.execute("SELECT DISTINCT scope_id FROM contributions ORDER BY scope_id")
+        return [row[0] for row in rows]
+
     def dismiss_note(
         self,
         contribution_id: str,

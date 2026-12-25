@@ -101,6 +101,95 @@ def _new_sentences(record_store: RecordStore, scope_id: str, version: int) -> li
     return [s for s in _sentences(parse_rendered(after).context) if s not in old]
 
 
+def removal_rows(
+    record_store: RecordStore,
+    scope_id: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[dict[str, Any]]:
+    """Which rows :func:`removals` has, in its order, without what is costly to read:
+    :func:`with_text` completes one."""
+    low, high = parse_when(since), parse_when(until, end_of_day=True)
+    rows: list[dict[str, Any]] = [
+        {
+            "kind": "directive",
+            "scope_id": drop.scope_id,
+            "id": drop.directive_id,
+            "rests_on": [drop.directive_id],
+            "version": drop.summary_version,
+            "removed_by": drop.path,
+            "ref": drop.cause_id,
+            "created_at": drop.created_at,
+        }
+        for drop in record_store.list_directive_drops(scope_id=scope_id)
+    ]
+    lines = record_store.list_removed_lines(scope_id=scope_id)
+    rows += [
+        {
+            "kind": "context_line",
+            "scope_id": line["scope_id"],
+            "id": line["line_id"],
+            "text": line["text"],
+            "rests_on": line["rests_on"],
+            "version": line["version"],
+            "removed_by": line["removed_by"],
+            "ref": line["ref"],
+            "reason": line["reason"],
+            "created_at": line["created_at"],
+            "before_125": False,
+        }
+        for line in lines
+    ]
+    # A condense drop from before 1.25 has its cd_ row only. A write that has line rows is
+    # listed by them, so its cd_ rows are the same drops again.
+    by_lines = {(line["scope_id"], line["version"]) for line in lines}
+    rows += [
+        {
+            "kind": "context_line",
+            "scope_id": old.scope_id,
+            "id": old.id,
+            "text": None,  # the old row never recorded what left; the note may
+            "rests_on": [old.contribution_id],  # have been only partly dropped
+            "version": old.summary_version,
+            "removed_by": "condense",
+            "ref": None,
+            "reason": None,
+            "created_at": old.created_at,
+            "before_125": True,
+        }
+        for old in record_store.list_condensation_drops(scope_id=scope_id)
+        if (old.scope_id, old.summary_version) not in by_lines
+    ]
+    rows = [
+        r
+        for r in rows
+        if (low is None or r["created_at"] >= low) and (high is None or r["created_at"] <= high)
+    ]
+    return sorted(rows, key=lambda r: (r["created_at"], r["scope_id"], r["version"]))
+
+
+def with_text(
+    row: dict[str, Any], record_store: RecordStore, *, config_path: Path | None = None
+) -> dict[str, Any]:
+    """One of :func:`removal_rows` with the stored text and the reason of a directive, and with
+    the closest new sentences of a context line."""
+    if row["kind"] == "directive":
+        retirement = record_store.retirement_for_directive(row["id"], scope_id=row["scope_id"])
+        return {
+            **row,
+            "text": _stored_directive(record_store, row["scope_id"], row["id"], row["version"]),
+            "reason": None if retirement is None else retirement.reason,
+        }
+    text, more = row["text"], {}
+    if row["before_125"]:
+        note = record_store.get_contribution(row["rests_on"][0])
+        text = "" if note is None else note.content
+        more = {"note_text": text}
+    minimum = memory_settings.read(config_path, memory_settings.CLOSEST_SENTENCE_MIN)
+    new = _new_sentences(record_store, row["scope_id"], row["version"])
+    return {**row, **more, "sentences": closest_sentences(text, new, minimum)}
+
+
 def removals(
     record_store: RecordStore,
     scope_id: str | None = None,
@@ -111,82 +200,10 @@ def removals(
 ) -> list[dict[str, Any]]:
     """Every directive and context line that left a summary and has a row, oldest first;
     fleet-wide when *scope_id* is ``None``."""
-    low, high = parse_when(since), parse_when(until, end_of_day=True)
-    minimum = memory_settings.read(config_path, memory_settings.CLOSEST_SENTENCE_MIN)
-    rows: list[dict[str, Any]] = []
-    for drop in record_store.list_directive_drops(scope_id=scope_id):
-        retirement = record_store.retirement_for_directive(
-            drop.directive_id, scope_id=drop.scope_id
-        )
-        rows.append(
-            {
-                "kind": "directive",
-                "scope_id": drop.scope_id,
-                "id": drop.directive_id,
-                "text": _stored_directive(
-                    record_store, drop.scope_id, drop.directive_id, drop.summary_version
-                ),
-                "rests_on": [drop.directive_id],
-                "version": drop.summary_version,
-                "removed_by": drop.path,
-                "ref": drop.cause_id,
-                "reason": None if retirement is None else retirement.reason,
-                "created_at": drop.created_at,
-            }
-        )
-    lines = record_store.list_removed_lines(scope_id=scope_id)
-
-    def neighbours(text: str, scope: str, version: int) -> list[dict[str, str | None]]:
-        return closest_sentences(text, _new_sentences(record_store, scope, version), minimum)
-
-    for line in lines:
-        rows.append(
-            {
-                "kind": "context_line",
-                "scope_id": line["scope_id"],
-                "id": line["line_id"],
-                "text": line["text"],
-                "rests_on": line["rests_on"],
-                "version": line["version"],
-                "removed_by": line["removed_by"],
-                "ref": line["ref"],
-                "reason": line["reason"],
-                "created_at": line["created_at"],
-                "sentences": neighbours(line["text"], line["scope_id"], line["version"]),
-                "before_125": False,
-            }
-        )
-    # A condense drop from before 1.25 has its cd_ row only. A write that has line rows is
-    # listed by them, so its cd_ rows are the same drops again.
-    by_lines = {(line["scope_id"], line["version"]) for line in lines}
-    for old in record_store.list_condensation_drops(scope_id=scope_id):
-        if (old.scope_id, old.summary_version) in by_lines:
-            continue
-        note = record_store.get_contribution(old.contribution_id)
-        text = "" if note is None else note.content
-        rows.append(
-            {
-                "kind": "context_line",
-                "scope_id": old.scope_id,
-                "id": old.id,
-                "text": None,  # the old row never recorded what left; the note may
-                "note_text": text,  # have been only partly dropped
-                "rests_on": [old.contribution_id],
-                "version": old.summary_version,
-                "removed_by": "condense",
-                "ref": None,
-                "reason": None,
-                "created_at": old.created_at,
-                "sentences": neighbours(text, old.scope_id, old.summary_version),
-                "before_125": True,
-            }
-        )
-    rows = [
-        r
-        for r in rows
-        if (low is None or r["created_at"] >= low) and (high is None or r["created_at"] <= high)
+    return [
+        with_text(row, record_store, config_path=config_path)
+        for row in removal_rows(record_store, scope_id, since, until)
     ]
-    return sorted(rows, key=lambda r: (r["created_at"], r["scope_id"], r["version"]))
 
 
 def format_removal(row: dict[str, Any]) -> str:

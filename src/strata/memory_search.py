@@ -201,7 +201,7 @@ def _received(
             )
 
 
-def _outside_memory(state: ContributionState | None, membership: SummaryMembership) -> str | None:
+def outside_memory(state: ContributionState | None, membership: SummaryMembership) -> str | None:
     """The state of a contribution that agents don't read, or ``None`` when it is in memory."""
     if state is None or state.state == "pending":
         return "waiting"
@@ -302,7 +302,7 @@ def search(
         }
         membership = summary_membership(scope.id, seed=False, **stores)
         for note in reversed(matching):  # of one second, the note that came last is first
-            state = _outside_memory(states.get(note.id), membership)
+            state = outside_memory(states.get(note.id), membership)
             if state is None:
                 continue
             item = {
