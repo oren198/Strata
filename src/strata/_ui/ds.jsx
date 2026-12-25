@@ -269,6 +269,7 @@
   const MOST_TICKS = 6;
   const FIRST_KIDS = 10;
   const MARK = 3; // px, the least that a bar can be seen by
+  const CORNER = 1.5; // the bar's and the mark's: rounder on the bar, the mark showed as a notch
 
   const dayText = (ms) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -323,8 +324,8 @@
           {ticks.map((t) => <line key={t.at} className="ds-life-month" x1={`${part(t.at)}%`} x2={`${part(t.at)}%`} y1="0" y2="100%" />)}
           {drawn && (
             <g className={row.end ? "ds-life-gone" : undefined} fill={color || "var(--muted)"}>
-              <rect x={`${left}%`} y="50%" width={`${part(end) - left}%`} height={bar} rx="4" transform={middle} />
-              <rect x={`${left}%`} y="50%" width={MARK} height={bar} rx="1" transform={`translate(${(-MARK * left) / 100} ${-bar / 2})`} />
+              <rect x={`${left}%`} y="50%" width={`${part(end) - left}%`} height={bar} rx={CORNER} transform={middle} />
+              <rect x={`${left}%`} y="50%" width={MARK} height={bar} rx={CORNER} transform={`translate(${(-MARK * left) / 100} ${-bar / 2})`} />
             </g>
           )}
         </svg>
@@ -354,7 +355,7 @@
             <div className="ds-life-name ds-life-child" title={kid.name}>
               {kid.name}
               <br />
-              <span className={kid.fault ? "ds-tone-bad" : "ds-muted"}>{lifeNote(kid)}</span>
+              <span className={kid.fault ? "ds-tone-warn" : "ds-muted"}>{lifeNote(kid)}</span>
             </div>
             <LifeTrack row={kid} color={kid.color || row.color} child span={span} />
           </div>

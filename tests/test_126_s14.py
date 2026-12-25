@@ -184,3 +184,26 @@ def test_the_scope_panel_shows_an_end_date_and_a_retraction_above(world: World) 
 
     assert "Ends on 2999-03-31" in out["holds"]
     assert "retracted: The host is gone." in out["sees"]
+
+
+def test_a_life_bar_has_no_notch_and_an_unexplained_end_is_amber(world: World) -> None:
+    rows = [{"id": "a", "name": "Rule", "start": "2026-10-01T00:00", "end": "2026-12-01",
+             "fault": True, "cause": "Left memory; no act records why"}]  # fmt: skip
+    out = _node(
+        """
+        const page = require(DOM).open(UI, { answer: async () => ({ status: 404, body: {} }) });
+        const host = document.createElement("div");
+        document.body.appendChild(host);
+        ReactDOM.createRoot(host).render(React.createElement(DS.LifeTimeline, {
+          rows: [{ id: "s", name: "Scope", start: "2026-10-01T00:00", open: true, children: rows }],
+          from: "2026-10-01T00:00", to: "2026-12-25T00:00" }));
+        await page.wait(50);
+        const kid = host.querySelectorAll(".ds-life-row")[2];
+        return { corners: [...new Set(kid.querySelectorAll("rect").map((r) => r.getAttribute("rx")))],
+          warn: kid.querySelectorAll(".ds-tone-warn").length,
+          bad: kid.querySelectorAll(".ds-tone-bad").length };
+        """,
+        rows=rows,
+    )
+
+    assert len(out["corners"]) == 1 and (out["warn"], out["bad"]) == (1, 0)
