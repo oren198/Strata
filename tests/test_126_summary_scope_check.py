@@ -138,3 +138,18 @@ def test_the_item_goes_when_the_line_does(tmp_path: Path) -> None:
     written = w.summaries.write("g_web", summary.model_copy(update={"context": "Nothing."}))
     w.store.sync_context_lines("g_web", written.version, written.context)
     assert _items(w) == []
+
+
+def test_the_engines_own_departure_label_is_not_a_scope_the_summary_added(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    note = "On 4 May we released without the full suite."
+    _write(w, note, f"Departure from c_suite (g_org): {note}")
+    assert _events(w, FLAG) == [] and _items(w) == []
+
+
+def test_a_scope_added_after_the_engines_label_is_still_flagged(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    note = "On 4 May we released without the full suite."
+    _write(w, note, f"Departure from c_suite (g_org): {note[:-1]}, as g_api asked.")
+    ((_value, detail),) = _events(w, FLAG)
+    assert '"g_api"' in detail and '"g_org"' not in detail
