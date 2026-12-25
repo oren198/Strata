@@ -19,7 +19,7 @@ from tests.v124_2c_support import CondenseWorld
 
 URL = "http://127.0.0.1:8000"
 RENAME = {"change_type": "rename", "payload": {"scope_id": "g_a", "name": "Alpha"}}
-ROUTES = [("/fleet/changes", RENAME), ("/fleet/changes/preview", RENAME), ("/fleet/reload", {})]
+ROUTES = [("/fleet/apply", RENAME), ("/fleet/dry-run", RENAME), ("/fleet/reload", {})]
 
 
 def _env(monkeypatch: pytest.MonkeyPatch, root: Path, db: str, summaries: str) -> None:
@@ -49,7 +49,7 @@ def _name(path: Path) -> str:
 
 
 def test_a_change_is_applied_as_the_operator_and_recorded(path: Path, http: TestClient) -> None:
-    answer = http.post("/fleet/changes", json=RENAME)
+    answer = http.post("/fleet/apply", json=RENAME)
 
     assert answer.status_code == 200, answer.text
     assert answer.json()["status"] == "applied" and _name(path) == "Alpha"
@@ -62,16 +62,16 @@ def test_a_preview_writes_nothing_and_says_why_a_change_is_refused(
     before = path.read_bytes()
     remove = {"change_type": "remove_scope", "payload": {"scope_id": "g_a"}}
 
-    fine = http.post("/fleet/changes/preview", json=RENAME).json()
-    refused = http.post("/fleet/changes/preview", json=remove).json()
+    fine = http.post("/fleet/dry-run", json=RENAME).json()
+    refused = http.post("/fleet/dry-run", json=remove).json()
 
     assert (fine["refused"], fine["notices"]) == (None, [])
     assert refused["refused"] and path.read_bytes() == before
-    applied = http.post("/fleet/changes", json=remove)
+    applied = http.post("/fleet/apply", json=remove)
     assert applied.status_code == 422 and applied.json()["detail"] == refused["refused"]
 
 
-@pytest.mark.parametrize("url", ["/fleet/changes", "/fleet/changes/preview"])
+@pytest.mark.parametrize("url", ["/fleet/apply", "/fleet/dry-run"])
 def test_a_change_of_the_wrong_shape_is_refused(http: TestClient, url: str) -> None:
     answer = http.post(url, json={"change_type": "rename", "payload": {"scope_id": "g_a"}})
 
@@ -121,14 +121,32 @@ def test_reload_shows_the_fleet_or_why_the_file_does_not_load(path: Path, http: 
     assert broken["scopes"] == 5 and broken["warning"]
 
 
+@pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
+def test_the_held_read_takes_no_other_method_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    w = CondenseWorld(tmp_path / "w")
+    w.seed()
+    row, _cid = _hold(w)
+    _env(monkeypatch, w.root, w.db, str(w.summaries.summaries_dir))
+    before = (w.context(), w.rs.get_held_condense(row.id).disposition)
+    with TestClient(protect_console(create_app()), base_url=URL) as http:
+        answer = getattr(http, method)(f"/held/{row.id}")
+
+    assert answer.status_code == 405
+    assert (w.context(), w.rs.get_held_condense(row.id).disposition) == before
+    w.close()
+    get_settings.cache_clear()
+
+
 def test_a_held_condensation_can_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = CondenseWorld(tmp_path / "w")
     w.seed()
     row, _cid = _hold(w)
     _env(monkeypatch, w.root, w.db, str(w.summaries.summaries_dir))
     with TestClient(protect_console(create_app()), base_url=URL) as http:
-        shown = http.get(f"/review/held/{row.id}").json()
-        missing = http.get("/review/held/hc_none")
+        shown = http.get(f"/held/{row.id}").json()
+        missing = http.get("/held/hc_none")
 
     assert shown["id"] == row.id and shown["proposed_context"] == row.new_context
     assert shown["current_context"] == w.context() and shown["reason"] == row.reason

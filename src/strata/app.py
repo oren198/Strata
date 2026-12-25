@@ -153,14 +153,19 @@ from strata.fingerprints import ItemTexts
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
+    apply_as_operator,
     list_approvable,
     names_an_actor,
+    preview_as_operator,
     structure_act_views,
 )
 from strata.fleet_changes import (
     approve as approve_fleet_change,
 )
 from strata.fleet_changes import flag_phrases as fleet_flag_phrases
+from strata.fleet_changes import (
+    parse_change as parse_fleet_change,
+)
 from strata.fleet_changes import reject as reject_fleet_change
 from strata.fleet_config import (
     FleetConfig,
@@ -543,6 +548,13 @@ class FleetYamlBody(BaseModel):
     """Request body for ``POST /fleet/validate`` — the raw text to check."""
 
     yaml: str
+
+
+class FleetChangeBody(BaseModel):
+    """Request body for ``POST /fleet/changes`` and ``/fleet/dry-run``."""
+
+    change_type: str
+    payload: dict
 
 
 class FleetSaveBody(BaseModel):
@@ -5664,6 +5676,44 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             _raise_fleet_change(exc)
         return _fleet_change_body(result)
 
+    def _parse_fleet_body(body: FleetChangeBody) -> Any:  # noqa: ANN401
+        try:
+            return parse_fleet_change(body.change_type, body.payload)
+        except FleetChangeError as exc:
+            _raise_fleet_change(exc)
+
+    @application.post("/fleet/apply")
+    async def post_fleet_change(
+        body: FleetChangeBody,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """Apply a change as the operator, as the ``strata fleet`` commands do (#299)."""
+        await _refuse_scoped_fleet_actor(request)
+        change = _parse_fleet_body(body)
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        try:
+            result = apply_as_operator(fleet, record_store, change)
+        except FleetChangeError as exc:
+            _raise_fleet_change(exc)
+        except FleetConfigError as exc:
+            raise HTTPException(status_code=422, detail=exc.message) from exc
+        return _fleet_change_body(result)
+
+    @application.post("/fleet/dry-run")
+    async def preview_fleet_change(body: FleetChangeBody, request: Request) -> dict:
+        """What applying the change would answer, without writing anything."""
+        await _refuse_scoped_fleet_actor(request)
+        change = _parse_fleet_body(body)
+        return preview_as_operator(request.app.state.fleet_reloader.get(), change)
+
+    @application.post("/fleet/reload")
+    async def reload_fleet(request: Request) -> dict:
+        """Read the fleet file again, as every read does, and say what it gave."""
+        await _refuse_scoped_fleet_actor(request)
+        fleet, warning = request.app.state.fleet_reloader.get_with_warning()
+        return {"scopes": len(fleet.scopes), "edges": len(fleet.edges), "warning": warning}
+
     @application.get("/fleet/acts")
     def get_fleet_acts(
         record_store: RecordStore = Depends(get_record_store),
@@ -5846,6 +5896,23 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         # off the event loop: an action may call the judge, which takes seconds
         await run_in_threadpool(run)
         return {"done": True}
+
+    @application.get("/held/{item_id}")
+    def get_review_held_item(
+        item_id: str,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """A held condensation as ``strata operator review show`` gives it, with the context
+        it would replace."""
+        from strata.review import show_held  # noqa: PLC0415
+
+        try:
+            shown = show_held(item_id, record_store=record_store)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=exc.args[0]) from exc
+        current = summary_store.read(shown["scope_id"])
+        return {**shown, "current_context": "" if current is None else current.context}
 
     @application.get("/review/held")
     def get_review_held(
