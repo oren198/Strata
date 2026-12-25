@@ -6130,6 +6130,22 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         visible = [present_candidate(row) for row in in_force(rows, summary_store)]
         return {"candidates": visible}
 
+    @application.get("/scopes/{scope_id}/review-reports")
+    def get_scope_review_reports(
+        scope_id: str,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """The open review-pass reports about a scope's own items. Its agents handle them."""
+        from strata.review_pass import open_review_reports  # noqa: PLC0415
+
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        if fleet.get_scope(scope_id) is None:
+            raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
+        texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+        return {"reports": open_review_reports(record_store, scope_id, texts)}
+
     @application.get("/operator/retirement-candidates")
     def get_operator_retirement_candidates(
         request: Request,

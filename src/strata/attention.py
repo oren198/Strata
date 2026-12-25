@@ -15,6 +15,7 @@ import shlex
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -22,10 +23,10 @@ from strata import alerts, forgetting, memory_settings, notices, publication, re
 from strata.fingerprints import ItemTexts, by_operator, canonical, fingerprint
 from strata.fleet_changes import Actor, flag_phrases, list_approvable, owner_label
 from strata.forgetting_surface import DISMISS_DAYS_DEFAULT, PROMPT_ONLY, present_candidate
-from strata.integrity import missing_directives
+from strata.integrity import MissingDirective, missing_directives
 from strata.operator import read_operator_layer
 from strata.record_store import is_engine_note, judge_queue
-from strata.review_pass import dismissed_fingerprints, report_fingerprint
+from strata.review_pass import dismissed_fingerprints, open_review_reports, report_fingerprint
 from strata.summary_scope_check import FLAG_KIND
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ SETTLED_BY_HAND = frozenset(
         "correction_withdrawal",
         "undelivered_notice",
         "decline_run",
+        "lost_rule",
         FLAG_KIND,
     }
 )
@@ -164,6 +166,13 @@ class _Reader:
     texts: ItemTexts
     fleet_fault: FleetFileFault | None = None
 
+    @cached_property
+    def missing(self) -> list[MissingDirective]:
+        """What the integrity check finds, once for the kinds that need it."""
+        return missing_directives(
+            fleet=self.fleet, record_store=self.store, summary_store=self.summaries
+        )
+
     @property
     def scope_ids(self) -> list[str]:
         return [scope.id for scope in self.fleet.scopes]
@@ -259,7 +268,7 @@ def _active_texts(r: _Reader, scope_id: str) -> set[str]:
 
 
 def _directive_missing(r: _Reader) -> Iterator[dict[str, Any]]:
-    for gone in missing_directives(fleet=r.fleet, record_store=r.store, summary_store=r.summaries):
+    for gone in r.missing:
         note = r.store.get_contribution(gone.directive_id)
         if canonical(note.content) in _active_texts(r, gone.scope_id):  # it is back, however
             continue
@@ -665,6 +674,61 @@ def _left_the_operator_layer(r: _Reader, item_id: str) -> tuple[str | None, str,
     return made.target_scope_id, made.content or "", how
 
 
+def _lost_rule(r: _Reader) -> Iterator[dict[str, Any]]:
+    """One line for each scope with rules the review pass found in no summary. A rule that is
+    back, was retired, or has its own entry as a missing directive is not counted."""
+    dismissed = dismissed_fingerprints(r.store, r.texts)
+    listed = {(gone.scope_id, gone.directive_id) for gone in r.missing}
+    for scope_id in r.scope_ids:
+        reports = [
+            report
+            for report in open_review_reports(r.store, scope_id, r.texts)
+            if report["kind"] == "lost_rule"
+            and ("operator", report["fingerprint"]) not in dismissed
+            and (scope_id, report["fingerprint"]) not in dismissed
+        ]
+        if not reports:
+            continue
+        summary = r.summaries.read(scope_id)
+        held = {d.id for d in summary.directives} if summary is not None else set()
+        rules: dict[str, list[str]] = {}  # fingerprint -> the ids this line covers
+        elsewhere = False
+        for report in reports:
+            for item_id in report["item_ids"]:
+                if item_id in held or r.store.retirement_for_directive(item_id, scope_id=scope_id):
+                    continue
+                if (scope_id, item_id) in listed:
+                    elsewhere = True
+                    continue
+                ids = rules.setdefault(report["fingerprint"], [])
+                if item_id not in ids:
+                    ids.append(item_id)
+        if not rules:
+            continue
+        one = len(rules) == 1
+        more = " more" if elsewhere else ""
+        aside = " (not counted under 'missing directives')" if elsewhere else ""
+        ids = sorted(i for group in rules.values() for i in group)
+        yield _item(
+            "lost_rule",
+            WAITING,
+            scope_id,
+            r.texts.of(ids),
+            what=f"{scope_id}: {len(rules)}{more} {'rule was' if one else 'rules were'} accepted "
+            f"but {'is' if one else 'are'} in no summary and {'was' if one else 'were'} never "
+            f"retired{aside}. Please look.",
+            why="The review pass found this. Nothing was changed.",
+            actions=[
+                _action(
+                    "Seen",
+                    "operator", "attention", "settle", ids[0], "--reason", "Seen",
+                    run="seen", id=ids[0],
+                )
+            ],
+            created_at=max((report["created_at"] for report in reports), key=_utc),
+        )  # fmt: skip
+
+
 def _operator_report(r: _Reader) -> Iterator[dict[str, Any]]:
     """An agent's report about one of the operator's directives that has not been seen."""
     for evidence in r.store.list_operator_evidence(unseen_only=True):
@@ -815,6 +879,7 @@ _KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
     _held,
     _correction_withdrawal,
     _review_report,
+    _lost_rule,
     _operator_report,
     _operator_candidate,
     _fleet_change,
@@ -875,13 +940,19 @@ def attention_items(
     for one."""
     reader = _reader(record_store, summary_store, fleet, config_path, now, fleet_fault)
     settled = settlements.latest(record_store)
-    items = [
-        item
-        for kind in _KINDS
-        for item in kind(reader)
-        if item["kind"] not in SETTLED_BY_HAND
-        or item["created_at"] > settled.get(item["fingerprint"], "")
-    ]
+    seen: dict[str, set[str]] = {}  # scope -> the rules of its newest "Seen"
+    for row in settlements.rows(record_store):
+        if row["kind"] == "lost_rule":
+            seen.setdefault(row["scope_id"], set(row["ids"]))
+
+    def open_still(item: dict[str, Any]) -> bool:
+        if item["kind"] == "lost_rule":  # back only for a rule that was not in it
+            return not set(item["ids"]) <= seen.get(item["scope_id"], set())
+        if item["kind"] not in SETTLED_BY_HAND:
+            return True
+        return item["created_at"] > settled.get(item["fingerprint"], "")
+
+    items = [item for kind in _KINDS for item in kind(reader) if open_still(item)]
     items.sort(key=lambda item: item["created_at"], reverse=True)
     items.sort(key=lambda item: item["group"] != FAULT)
     return items

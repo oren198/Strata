@@ -295,6 +295,7 @@ function App() {
             scopes={state.scopes}
             onFlash={flash}
             onOpenRecord={(id) => openPage("graph", id, { part: { tab: "record" } })}
+            onOpenReports={(id) => openPage("graph", id, { part: { tab: "holds", entry: "review" } })}
           />
         )}
 

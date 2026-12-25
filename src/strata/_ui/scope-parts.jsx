@@ -107,9 +107,9 @@
 
   // Every item, or the first of them and a button that says how many there are.
   const FIRST = 50;
-  function Long({ items, children }) {
+  function Long({ items, children, first = FIRST }) {
     const [all, setAll] = React.useState(false);
-    const shown = all ? items : items.slice(0, FIRST);
+    const shown = all ? items : items.slice(0, first);
     return (
       <React.Fragment>
         <ul className="scope-rows">{shown.map((item, i) => safeRow(() => children(item, i), i))}</ul>
