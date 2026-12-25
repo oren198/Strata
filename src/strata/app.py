@@ -100,7 +100,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
-from strata import __version__, history, list_hit, relations
+from strata import __version__, attention, history, list_hit, relations
 from strata import alerts as _alerts
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
@@ -5486,6 +5486,25 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     # GET /review/held: read-only (ADR 0018 D4). The held count, the age of the oldest, and each
     # held item across scopes. There is no write route for review; approve and reject are CLI only.
     # -----------------------------------------------------------------------
+
+    @application.get("/attention")
+    def get_attention(
+        request: Request,
+        scope: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What needs the operator (#289), as ``strata attention --json`` prints it."""
+        try:
+            return attention.attention_report(
+                record_store,
+                summary_store,
+                request.app.state.fleet_reloader.get(),
+                config_path=_memory_settings.project_config_path(),
+                scope_id=scope,
+            )
+        except attention.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
 
     @application.get("/removals")
     def get_removals(

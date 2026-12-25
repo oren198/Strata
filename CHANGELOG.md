@@ -8,6 +8,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- One list of everything that needs you: `strata attention` and `GET /attention`, with a count in
+  the digest. Each entry says what happened, why it matters and which command settles it, and
+  "Nothing needs you." is the usual answer. Settings: `[alerts] undelivered_notice_hours`,
+  `decline_run_count` and `decline_run_hours` (#289).
+- The review pass doesn't raise a finding again after you dismissed it, until the text of an item
+  it is about changes. `strata review-pass status` counts what it left out (#268).
 - `.strata/config.toml` can set the judge model, provider, address, daily token cap, batch cap and
   price table, the word budgets and windows, the page size and two timeouts, and the evaluator
   model. The file wins where it has the key; an install that sets none of them behaves as before.

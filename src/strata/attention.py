@@ -1,0 +1,619 @@
+"""What needs the operator (1.26 S6a, #289): every fault and every decision that waits, in one list.
+
+``strata attention``, ``GET /attention`` and the digest's count all come from
+:func:`attention_items`. It only reads, and it calls no judge. An empty list is the usual state.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from strata import alerts, forgetting, memory_settings, notices, publication, review
+from strata.fingerprints import ItemTexts, by_operator, canonical, fingerprint
+from strata.fleet_changes import Actor, list_approvable
+from strata.integrity import missing_directives
+from strata.record_store import is_engine_note, judge_queue
+from strata.review_pass import dismissed_fingerprints, report_fingerprint
+
+if TYPE_CHECKING:
+    from strata.fleet_config import FleetConfig
+    from strata.record_store import Contribution, RecordStore
+    from strata.summary_store import Directive, SummaryStore
+
+FAULT, WAITING = "fault", "waiting"
+
+#: Text quoted in a sentence is cut to this many characters. The full texts are in the item.
+_QUOTE_CHARS = 120
+
+#: The migration that came with 1.24, the release from which a scope's own directive is stored in
+#: the contributor's words. Its date tells an older judgment from a newer one.
+_OWN_WORDS_SINCE = "0032_directive_proposals.sql"
+
+#: The engine's account of the op that stored a directive: "[accept_as_directive; append c_x]".
+_STORED_BY = r"^\[accept_as_directive;[^\]]*\b(append|publish) {}\b"
+
+_ALERT_WHY = {
+    alerts.FAILURES_IN_ROW: "New notes in this scope get no decision until the judge works again.",
+    alerts.NO_SUCCESS_HOURS: "Notes are waiting and nothing has been judged for a long time.",
+    alerts.CONTEXT_LOSS_HOLD: "The scope's context stays as it was until the rewrite is decided.",
+    alerts.OVER_BUDGET_AFTER_REASK: "A context over its budget makes every session read more.",
+    alerts.DAILY_TOKEN_CAP: "Nothing more is judged today unless the cap is raised.",
+    alerts.CONDENSE_PARTIAL_STREAK: "The context stays over its budget.",
+    alerts.REVIEW_FINDINGS: "The review pass found something in memory that may be wrong.",
+    alerts.LIST_HIT: "The note may conflict with a directive from above.",
+    alerts.AUTOMATION_INVALID: "Changes you meant to approve yourself may take effect without you.",
+}
+
+_CANDIDATE_WHY = {
+    "date_near": "Its end date is near or has passed.",
+    "condition_evidence": "A note reports that the condition it was to end on may have been met.",
+    "age": "It has been in force for a long time.",
+    "disuse": "No note has reported acting on it for a long time.",
+    "judge_proposal": "The review pass found that it may no longer apply.",
+}
+
+_HELD_WHAT = {
+    "judgment": "A change to {scope} is held for review: {text}",
+    "retirement_request": "A session in {scope} asked to end a directive: {text}",
+    "restore_request": "A session in {scope} asked to bring a directive back: {text}",
+    "condense": "A shorter version of {scope}'s context is held for review: {text}",
+}
+
+
+def _utc(stamp: str) -> datetime:
+    parsed = datetime.fromisoformat(stamp.replace(" ", "T"))
+    return parsed.astimezone(UTC) if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def _quote(text: str) -> str:
+    flat = canonical(text)
+    return f'"{flat if len(flat) <= _QUOTE_CHARS else flat[: _QUOTE_CHARS - 1].rstrip() + "…"}"'
+
+
+def _action(label: str, *command: str) -> dict[str, str]:
+    return {"label": label, "cli": shlex.join(("strata", *command))}
+
+
+def _history(item_id: str) -> dict[str, str]:
+    return _action("See its history", "history", item_id)
+
+
+def _item(  # noqa: PLR0913
+    kind: str,
+    group: str,
+    scope_id: str | None,
+    texts: dict[str, str],
+    *,
+    what: str,
+    why: str,
+    actions: list[dict[str, str]],
+    created_at: str,
+    mark: str | None = None,
+    **extra: str,
+) -> dict[str, Any]:
+    """One entry about the items in *texts* (id to text)."""
+    return {
+        "kind": kind,
+        "group": group,
+        "scope_id": scope_id,
+        "ids": list(texts),
+        "what": what,
+        "why": why,
+        "actions": actions,
+        "created_at": _utc(created_at).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "fingerprint": mark or fingerprint(kind, texts),
+        **extra,
+    }
+
+
+@dataclass(frozen=True)
+class _Reader:
+    """What every kind reads from."""
+
+    store: RecordStore
+    summaries: SummaryStore
+    fleet: FleetConfig
+    config_path: Path | None
+    now: datetime
+    texts: ItemTexts
+
+    @property
+    def scope_ids(self) -> list[str]:
+        return [scope.id for scope in self.fleet.scopes]
+
+    def setting(self, spec: memory_settings.SettingSpec) -> Any:  # noqa: ANN401
+        return memory_settings.read(self.config_path, spec)
+
+
+# -- a directive's stored text beside the text that was sent --------------------------------------
+
+
+@dataclass(frozen=True)
+class _Reworded:
+    """A current directive whose stored text is not the text its contributor sent."""
+
+    scope_id: str
+    directive: Directive
+    note: Contribution
+    on_purpose: bool | None
+    """``True``: the judge was allowed to write it in its own words. ``False``: the engine should
+    have stored the sender's words. ``None``: the record does not say."""
+
+
+def _on_purpose(r: _Reader, scope_id: str, note: Contribution, since: str | None) -> bool | None:
+    """Was the judge allowed to reword *note*? The record names the op that stored a directive
+    from 1.17 on: ``append`` stores the sender's words, ``publish`` the judge's. The judge could
+    ``publish`` another scope's note, and before 1.24 any note."""
+    judgment = r.store.get_judgment(note.id)
+    stored_by = judgment and re.match(_STORED_BY.format(re.escape(note.id)), judgment.notes or "")
+    if stored_by and stored_by[1] == "append":
+        return False
+    if note.contributor.scope_id != scope_id:
+        return True
+    if judgment is None or since is None:
+        return None
+    return _utc(judgment.created_at) < _utc(since)
+
+
+def _reworded(r: _Reader) -> list[_Reworded]:
+    row = r.store._conn.execute(  # noqa: SLF001
+        "SELECT applied_at FROM _migrations WHERE name = ?", (_OWN_WORDS_SINCE,)
+    ).fetchone()
+    since = row[0] if row else None
+    found = []
+    for scope_id in r.scope_ids:
+        summary = r.summaries.read(scope_id)
+        for directive in summary.directives if summary is not None else ():
+            note = None if by_operator(directive) else r.store.get_contribution(directive.id)
+            if note is None or canonical(note.content) == canonical(directive.content):
+                continue
+            found.append(
+                _Reworded(scope_id, directive, note, _on_purpose(r, scope_id, note, since))
+            )
+    return found
+
+
+# -- faults ---------------------------------------------------------------------------------------
+
+
+def _directive_missing(r: _Reader) -> Iterator[dict[str, Any]]:
+    for gone in missing_directives(fleet=r.fleet, record_store=r.store, summary_store=r.summaries):
+        note = r.store.get_contribution(gone.directive_id)
+        drops = r.store.list_directive_drops(scope_id=gone.scope_id, directive_id=gone.directive_id)
+        yield _item(
+            "directive_missing",
+            FAULT,
+            gone.scope_id,
+            {gone.directive_id: note.content},
+            what=f"A directive is gone from {gone.scope_id}: {_quote(note.content)}",
+            why="Nobody retired or replaced it, so sessions stopped following it without a reason.",
+            actions=[
+                _history(gone.directive_id),
+                _action(
+                    "Set it again as your own directive",
+                    "operator", "publish", gone.scope_id, "--content", note.content,
+                ),
+            ],
+            created_at=max([d.created_at for d in drops], key=_utc, default=note.created_at),
+        )  # fmt: skip
+
+
+def _text_differs(r: _Reader) -> Iterator[dict[str, Any]]:
+    for row in _reworded(r):
+        if row.on_purpose:
+            continue
+        sent, stored = row.note.content, row.directive.content
+        judgment = r.store.get_judgment(row.note.id)
+        why = "Sessions follow the stored text, which is not what the contributor sent."
+        if row.on_purpose is None:
+            why = f"{why[:-1]}, and the reason isn't recorded."
+        yield _item(
+            "text_differs",
+            FAULT,
+            row.scope_id,
+            {row.directive.id: stored},
+            what=f"A directive in {row.scope_id} says {_quote(stored)} but was sent as "
+            f"{_quote(sent)}",
+            why=why,
+            actions=[
+                _history(row.directive.id),
+                _action(
+                    "Store the text that was sent",
+                    "operator", "supersede", row.scope_id, row.directive.id, "--content", sent,
+                ),
+                _action("Retire it", "operator", "retire", row.scope_id, row.directive.id),
+            ],
+            created_at=judgment.created_at if judgment else row.note.created_at,
+            sent_text=sent,
+            stored_text=stored,
+        )  # fmt: skip
+
+
+def _not_stored(r: _Reader) -> Iterator[dict[str, Any]]:
+    for scope_id in r.scope_ids:
+        for notice in r.store.list_pending_notices(scope_id=scope_id):
+            if notice.kind != "not_stored":
+                continue
+            note = r.store.get_contribution(notice.contribution_id)
+            yield _item(
+                "not_stored",
+                FAULT,
+                scope_id,
+                {notice.id: note.content},
+                what=f"A note from {scope_id} was admitted but nothing was stored: "
+                f"{_quote(note.content)}",
+                why="Its author was told it was admitted, and no session will ever read it.",
+                actions=[_action("Read the note", "contribution", note.id), _history(note.id)],
+                created_at=notice.created_at,
+                sent_text=note.content,
+                stored_text="",
+            )
+
+
+def _judge_failed(r: _Reader) -> Iterator[dict[str, Any]]:
+    for row in judge_queue(r.store._conn, scope_ids=r.scope_ids):  # noqa: SLF001
+        if row["error_class"] is None:
+            continue
+        note = r.store.get_contribution(row["id"])
+        yield _item(
+            "judge_failed",
+            FAULT,
+            row["scope_id"],
+            {note.id: note.content},
+            what=f"The judge gave no usable answer on a note in {row['scope_id']}: "
+            f"{_quote(note.content)}",
+            why=f"It has no decision and is not in memory (last error: {row['error_class']}).",
+            actions=[_action("Read the note and the error", "contribution", note.id)],
+            created_at=row["created_at"],
+        )
+
+
+def _alert(r: _Reader) -> Iterator[dict[str, Any]]:
+    for alert in alerts.list_alerts(r.store):
+        yield _item(
+            "alert",
+            FAULT,
+            alert["scope_id"],
+            {alert["id"]: alert["trigger"]},
+            what=alert["text"],
+            why=_ALERT_WHY.get(alert["trigger"], "The engine raised an alert."),
+            actions=[
+                _action(
+                    "Acknowledge it", "operator", "alerts", "ack", alert["id"], "--reason", "TEXT"
+                )
+            ],
+            created_at=alert["first_seen"],
+        )
+
+
+# -- waiting for a decision -----------------------------------------------------------------------
+
+
+def _held(r: _Reader) -> Iterator[dict[str, Any]]:
+    for held in review.list_held(record_store=r.store, now=r.now).items:
+        actions = [
+            _action("Approve it", "operator", "review", "approve", held.id),
+            _action("Reject it", "operator", "review", "reject", held.id, "--reason", "TEXT"),
+        ]
+        if held.kind == "condense":
+            actions.insert(0, _action("Read it", "operator", "review", "show", held.id))
+        # a request has no text of its own to look up: its summary is what it asks for
+        text = r.texts.of([held.id])[held.id] or held.summary
+        yield _item(
+            "held",
+            WAITING,
+            held.scope_id,
+            {held.id: text},
+            what=_HELD_WHAT[held.kind].format(scope=held.scope_id, text=_quote(held.summary)),
+            why="It takes effect only when you approve it.",
+            actions=actions,
+            created_at=held.held_at,
+        )
+
+
+def _correction_withdrawal(r: _Reader) -> Iterator[dict[str, Any]]:
+    for scope_id in r.scope_ids:
+        for row in publication.list_correction_withdrawals(scope_id, record_store=r.store):
+            item_id = row.act.withdraws
+            published = r.store.get_publication_act(item_id)
+            text = published.content if published and published.content else ""
+            yield _item(
+                "correction_withdrawal",
+                WAITING,
+                scope_id,
+                {item_id: text},
+                what=f"{scope_id} no longer publishes {_quote(text)}",
+                why="Strata withdrew it because a claim it carried was corrected, which you can "
+                "check.",
+                actions=[
+                    _action("Compare it with the correction", "record", scope_id, "--swept"),
+                    _action("Restore it", "operator", "restore", scope_id, item_id),
+                ],
+                created_at=row.act.created_at,
+            )
+
+
+def _review_report(r: _Reader) -> Iterator[dict[str, Any]]:
+    rows = r.store._conn.execute(  # noqa: SLF001
+        "SELECT id, kind, item_ids_json, reason, payload_json, fingerprint, created_at "
+        "FROM review_reports WHERE recipient_scope = 'operator' AND state = 'open' "
+        "ORDER BY rowid DESC"
+    ).fetchall()
+    about = [
+        (row, scope_id)
+        for row in rows
+        for scope_id in [_operator_scope(r, json.loads(row["item_ids_json"] or "[]"))]
+        if scope_id is not None
+    ]
+    if not about:
+        return
+    seen = {mark for who, mark in dismissed_fingerprints(r.store, r.texts) if who == "operator"}
+    for row, scope_id in about:
+        mark = report_fingerprint(row, r.texts)
+        if mark in seen:  # dismissed before, or listed already from a newer pass
+            continue
+        seen.add(mark)
+        yield _item(
+            "review_report",
+            WAITING,
+            scope_id,
+            r.texts.of(json.loads(row["item_ids_json"])),
+            what=f"The review pass has a question about your directive in {scope_id}: "
+            f"{_quote(row['reason'] or row['kind'])}",
+            why="Only you can change or retire a directive you set.",
+            actions=[
+                _action("Read your directives there", "operator", "show", scope_id),
+                _action(
+                    "Dismiss it", "review-pass", "reports", "dismiss", row["id"], "--reason", "TEXT"
+                ),
+            ],
+            created_at=row["created_at"],
+            mark=mark,
+        )
+
+
+def _operator_scope(r: _Reader, item_ids: Iterable[str]) -> str | None:
+    return next((s for s in map(r.texts.operator_scope, item_ids) if s is not None), None)
+
+
+def _operator_candidate(r: _Reader) -> Iterator[dict[str, Any]]:
+    for candidate in forgetting.operator_candidates(r.store):
+        directive_id, scope_id = candidate.directive_id, candidate.scope_id
+        text = r.texts.of([directive_id])[directive_id]
+        yield _item(
+            "operator_candidate",
+            WAITING,
+            scope_id,
+            {candidate.id: text, directive_id: text},
+            what=f"Your directive in {scope_id} may no longer be needed: {_quote(text)}",
+            why=_CANDIDATE_WHY.get(candidate.ground, "Strata found a reason to ask."),
+            actions=[
+                _action("Retire it", "operator", "retire-item", scope_id, directive_id),
+                _action(
+                    "Keep it, and ask again later",
+                    "operator", "dismiss-candidate", candidate.id,
+                    "--reason", "TEXT", "--days", "90",
+                ),
+            ],
+            created_at=candidate.opened_at,
+        )  # fmt: skip
+
+
+def _fleet_change(r: _Reader) -> Iterator[dict[str, Any]]:
+    for change in list_approvable(r.fleet, r.store, Actor(None)):
+        if change.proposer_position == "operator":
+            continue
+        payload = json.dumps(change.payload, sort_keys=True)
+        details = ", ".join(f"{key} {value}" for key, value in sorted(change.payload.items()))
+        yield _item(
+            "fleet_change",
+            WAITING,
+            change.owner_scope_id,
+            {change.id: f"{change.change_type} {payload}"},
+            what=f"A session in {change.proposer_position} proposed a change to the fleet: "
+            f"{change.change_type.replace('_', ' ')}, {_quote(details)}",
+            why="It changes which scopes read each other's memory, and it waits for approval.",
+            actions=[
+                _action("Apply it", "fleet", "apply", change.id),
+                _action("Reject it", "fleet", "reject", change.id),
+            ],
+            created_at=change.created_at,
+        )
+
+
+_NOTICE_WHAT = {
+    "directive_retired": "was retired",
+    "directive_superseded": "was replaced",
+    "directive_restored": "is back in force",
+}
+
+
+def _undelivered_notice(r: _Reader) -> Iterator[dict[str, Any]]:
+    for event in notices.undelivered(r.store, r.scope_ids, config_path=r.config_path, now=r.now):
+        text = event.before or event.after or ""
+        yield _item(
+            "undelivered_notice",
+            WAITING,
+            event.scope_id,
+            {event.id: text, event.item_id: text},
+            what=f"No session in {event.scope_id} has read that a directive "
+            f"{_NOTICE_WHAT[event.kind]}: {_quote(text)}",
+            why="Work in that scope may still go by the old rule.",
+            actions=[
+                _action("Judge the scope's pending changes now", "refresh", event.scope_id),
+                _history(event.item_id),
+            ],
+            created_at=event.created_at,
+        )
+
+
+def _decline_run(r: _Reader) -> Iterator[dict[str, Any]]:
+    hours = r.setting(memory_settings.DECLINE_RUN_HOURS)
+    enough = r.setting(memory_settings.DECLINE_RUN_COUNT)
+    since = (r.now - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    rows = r.store._conn.execute(  # noqa: SLF001
+        "SELECT c.id, c.scope_id, c.content, c.subject, c.contributor_session_id AS session_id, "
+        "j.created_at FROM judgments j JOIN contributions c ON c.id = j.contribution_id "
+        "WHERE j.decision = 'decline' AND datetime(j.created_at) >= ? "
+        "AND datetime(j.created_at) <= ? ORDER BY datetime(j.created_at) DESC, j.rowid DESC",
+        (since, r.now.strftime("%Y-%m-%d %H:%M:%S")),
+    ).fetchall()
+    sessions: dict[str, list[Any]] = {}
+    for row in rows:
+        if row["session_id"] in (forgetting.ENGINE_ACTOR, "operator") or is_engine_note(
+            row["subject"]
+        ):
+            continue
+        sessions.setdefault(row["session_id"], []).append(row)
+    for session_id, declined in sessions.items():
+        if len(declined) < enough:
+            continue
+        newest = declined[0]
+        yield _item(
+            "decline_run",
+            WAITING,
+            newest["scope_id"],
+            {row["id"]: row["content"] for row in declined},
+            what=f"The judge declined {len(declined)} notes from one session within {hours} "
+            f"hours, the last one {_quote(newest['content'])}",
+            why="The session may be working from a wrong idea of what belongs in this scope.",
+            actions=[_action("Read the last note and the reason", "contribution", newest["id"])],
+            created_at=newest["created_at"],
+            session_id=session_id,
+        )
+
+
+_KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
+    _directive_missing,
+    _text_differs,
+    _not_stored,
+    _judge_failed,
+    _alert,
+    _held,
+    _correction_withdrawal,
+    _review_report,
+    _operator_candidate,
+    _fleet_change,
+    _undelivered_notice,
+    _decline_run,
+)
+
+
+# -- the list -------------------------------------------------------------------------------------
+
+
+def _reader(
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    fleet: FleetConfig,
+    config_path: Path | None,
+    now: datetime | None,
+) -> _Reader:
+    texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+    now = now or datetime.now(tz=UTC)
+    return _Reader(record_store, summary_store, fleet, config_path, now, texts)
+
+
+def attention_items(
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    fleet: FleetConfig,
+    *,
+    config_path: Path | None,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Everything that needs the operator, faults first, then newest first.
+
+    Each item is ``{kind, group, scope_id, ids, what, why, actions, created_at, fingerprint}``;
+    ``scope_id`` is ``None`` for an item about the whole fleet. ``text_differs`` and
+    ``not_stored`` also carry ``sent_text`` and ``stored_text``, and ``decline_run`` its
+    ``session_id``.
+
+    ``text_differs`` compares each current directive with the note it came from, whitespace
+    aside. It leaves out:
+
+    - operator directives, which have no note: the operator layer (``op_`` items), and a scope's
+      directive the operator replaced in person;
+    - a directive whose note is not on record, which has nothing to compare with;
+    - a directive the judge was allowed to write in its own words: from another scope's note, or
+      judged before 1.24. :func:`judge_worded` lists these. When the record says that the
+      sender's own words were to be stored, or does not say how the directive was stored, it
+      is listed here.
+
+    No label or prefix is stripped from a directive when it is stored, so there is no exclusion
+    for one."""
+    reader = _reader(record_store, summary_store, fleet, config_path, now)
+    items = [item for kind in _KINDS for item in kind(reader)]
+    items.sort(key=lambda item: item["created_at"], reverse=True)
+    items.sort(key=lambda item: item["group"] != FAULT)
+    return items
+
+
+def judge_worded(
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    fleet: FleetConfig,
+) -> list[dict[str, str]]:
+    """``{scope_id, id}`` of every current directive that is in the judge's words on purpose. Not
+    a fault, and nothing to act on."""
+    reader = _reader(record_store, summary_store, fleet, None, None)
+    return [
+        {"scope_id": row.scope_id, "id": row.directive.id}
+        for row in _reworded(reader)
+        if row.on_purpose
+    ]
+
+
+class UnknownScope(ValueError):  # noqa: N818
+    """The scope asked for is not in the fleet."""
+
+
+def attention_report(
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    fleet: FleetConfig,
+    *,
+    config_path: Path | None,
+    scope_id: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """What ``strata attention --json`` prints and ``GET /attention`` returns: ``{count, items,
+    judge_worded}``. With *scope_id*, only what is about that scope.
+
+    Raises:
+        UnknownScope: *scope_id* is not in the fleet."""
+    if scope_id is not None and fleet.get_scope(scope_id) is None:
+        raise UnknownScope(scope_id)
+
+    def wanted(row: dict[str, Any]) -> bool:
+        return scope_id is None or row["scope_id"] == scope_id
+
+    items = attention_items(record_store, summary_store, fleet, config_path=config_path, now=now)
+    items = [item for item in items if wanted(item)]
+    worded = [row for row in judge_worded(record_store, summary_store, fleet) if wanted(row)]
+    return {"count": len(items), "items": items, "judge_worded": worded}
+
+
+def format_attention(report: dict[str, Any]) -> str:
+    """The report as text."""
+    lines = [f"Needs you: {report['count']}" if report["count"] else "Nothing needs you."]
+    for group, title in ((FAULT, "Faults"), (WAITING, "Waiting for your decision")):
+        items = [item for item in report["items"] if item["group"] == group]
+        if not items:
+            continue
+        lines += ["", f"{title}:"]
+        for item in items:
+            lines += ["", f"  {item['what']}", f"    {item['why']}"]
+            lines += [f"    {act['label']}: {act['cli']}" for act in item["actions"]]
+    worded = len(report["judge_worded"])
+    if worded:
+        subject = "1 older directive is" if worded == 1 else f"{worded} older directives are"
+        lines += ["", f"{subject} in the judge's words, not the sender's."]
+    return "\n".join(lines)
