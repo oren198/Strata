@@ -84,9 +84,12 @@ def _paths(root: Path) -> list[str]:
     return paths
 
 
-#: Writes on purpose: what an agent would read has already lapsed every end date that is over
-#: (``perspective_view.composed_for_viewer``), so the route does that first.
-ON_PURPOSE = "/perspective"
+#: Routes that write on purpose, left as they are:
+#: - a perspective first lapses every end date that is over, as the agent's read would
+#:   (``perspective_view.composed_for_viewer``);
+#: - one record entry seeds the context lines of a store from before 1.25, on first read
+#:   (``note_status.summary_membership``).
+ON_PURPOSE = re.compile(r"/perspective$|/record/c_[0-9a-z]+$")
 
 
 def test_no_read_writes(old: Path) -> None:
@@ -102,7 +105,7 @@ def test_no_read_writes(old: Path) -> None:
             changed = sorted(
                 k for k in before.keys() | after.keys() if before.get(k) != after.get(k)
             )
-            if changed and not path.endswith(ON_PURPOSE):
+            if changed and not ON_PURPOSE.search(path):
                 wrote[path] = changed
             before = after
     assert (wrote, failed) == ({}, [])
