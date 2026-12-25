@@ -160,7 +160,7 @@ def test_a_description_is_read_from_the_frontmatter(project: Path, front: str, s
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 def test_the_scopes_that_allow_any_skill_are_one_line_and_the_headings_are_sections() -> None:
     out = _node(
-        OPEN.replace("any_skill: []", 'any_skill: ["hq", "dock"]')
+        OPEN.replace("any_skill: []", 'any_skill: ["company", "dock"]')
         + """
         const heads = page.all(".ds-section-head span").map((n) => n.textContent);
         return { text: page.root.textContent, heads, h1: page.all("h1").map((n) => n.textContent) };
@@ -169,7 +169,7 @@ def test_the_scopes_that_allow_any_skill_are_one_line_and_the_headings_are_secti
     )
 
     names = {s["id"]: s["name"] for s in _harbour()["scopes"]}
-    assert f"{names['hq']} and {names['dock']} allow any skill" in out["text"]
+    assert f"{names['company']} and {names['dock']} allow any skill" in out["text"]
     for head in ("Scopes", "Skills", "Applied changes", "Fleet file"):
         assert head in out["heads"]
     assert "Edit fleet" not in out["h1"]
