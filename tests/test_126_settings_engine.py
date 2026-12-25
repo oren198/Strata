@@ -436,3 +436,19 @@ def test_the_cap_refusal_says_how_to_write_no_cap(
     code, out = _cli(capsys, "set", "[judge] daily_token_cap", value)
 
     assert code != 0 and "write none (lower case) for no cap" in out
+
+
+def test_api_refuses_a_key_the_view_does_not_have(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import strata.app
+
+    monkeypatch.setattr(strata.app, "view_settings", lambda: [])
+    before = project.read_bytes()
+    body = {"action": "set", "key": "[memory] summary_max_words", "value": "900"}
+
+    with _client(project) as client:
+        response = client.post("/settings", json=body)
+
+    assert response.status_code == 400
+    assert project.read_bytes() == before
