@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import replace
 from pathlib import Path
@@ -9,11 +10,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from strata import judge_usage
 from strata.app import _judge_and_record
 from strata.derived_metrics import decline_class, m5_declines
 from strata.judge_usage import call_kind_from_request
 from strata.record_store import ContributorRef, RecentContribution
 from strata.scope_manager import ScopeManager
+from strata.summary_store import Directive
 from tests.test_scope_manager import (
     CURRENT_SUMMARY,
     NEW_CONTRIBUTION,
@@ -125,26 +128,56 @@ def test_two_notes_with_one_finding_end_with_exactly_one_admitted(first: str) ->
     assert [second.decision, again.decision] == ["accept_as_context", "decline"]
 
 
+def _sent(request: dict) -> str:
+    return json.dumps(request, sort_keys=True, default=str)
+
+
+C = replace(A, id="c_c", content="The dock pump is serviced in March.")
+
+
+@pytest.mark.parametrize("admitted_too", [False, True], ids=["alone", "beside an admitted note"])
 @pytest.mark.parametrize("state", list(NOT_ADMITTED))
-def test_a_duplicate_of_a_note_not_in_memory_is_asked_once_more(state: str) -> None:
+def test_it_is_judged_again_as_if_the_note_had_never_been_sent(
+    state: str, admitted_too: bool
+) -> None:
+    others = [_row(C, "judged", "accept_as_context")] if admitted_too else []
     judge = Judge(_dup("c_a"), ADMIT)
-    assert judge.one(B, [NOT_ADMITTED[state]]).decision == "accept_as_context"
+    assert judge.one(B, [NOT_ADMITTED[state], *others]).decision == "accept_as_context"
+    never_sent = Judge(ADMIT)
+    never_sent.one(B, others)
     assert len(judge.requests) == 2
-    line = (
-        "c_a was not admitted to memory, so this note is not a duplicate of anything stored. "
-        "A duplicate must repeat an admitted row. Judge it on its merits."
+    assert _sent(judge.requests[1]) == _sent(never_sent.requests[0])
+
+
+def test_the_later_checks_run_on_the_second_answer() -> None:
+    rule = Directive(
+        id="c_rule",
+        content="Seals are checked monthly.",
+        source_scope_id=SCOPE.id,
+        created_at="2026-12-01T00:00:00+00:00",
     )
-    assert judge.requests[1]["messages"][-1]["content"].endswith(line)
-    assert call_kind_from_request(judge.requests[1]) == "duplicate_reask"
+    judge = Judge(_dup("c_a"), {**ADMIT, "replaces": ["c_rule"]})
+    judge.common["current_summary"] = EMPTY.model_copy(update={"directives": [rule]})
+    judgment = judge.one(B, [NOT_ADMITTED["declined"]])
+    assert judgment.decision == "decline" and "c_rule" in judgment.reasoning
 
 
-def test_the_second_answer_stands_and_its_second_claim_is_ignored() -> None:
-    judge = Judge(_dup("c_a"), _dup("c_a"))
+@pytest.mark.parametrize("claim", ["c_a", "c_nowhere"])
+def test_a_second_claim_on_an_id_not_listed_is_dropped_like_any_unknown_id(claim: str) -> None:
+    judge = Judge(_dup("c_a"), _dup(claim))
     judgment = judge.one(B, [NOT_ADMITTED["declined"]])
     assert judgment.decision == "decline"
     assert len(judge.requests) == 2
     assert judgment.duplicate_of is None
-    assert decline_class(judgment.record_notes) == "duplicate_claim_not_in_memory"
+    assert decline_class(judgment.record_notes) == "other"
+
+
+def test_the_second_call_is_counted_as_a_duplicate_reask(monkeypatch: pytest.MonkeyPatch) -> None:
+    kinds: list[str] = []
+    monkeypatch.setattr(judge_usage, "_safe_record", lambda request, kind, **_: kinds.append(kind))
+    Judge(_dup("c_a"), ADMIT).one(B, [NOT_ADMITTED["declined"]])
+    Judge(ADMIT).one(B, [])
+    assert kinds == ["judgment", "duplicate_reask", "judgment"]
 
 
 def test_a_duplicate_of_an_admitted_note_stays_declined_and_counts_as_one() -> None:
