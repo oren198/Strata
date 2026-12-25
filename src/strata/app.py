@@ -29,7 +29,16 @@ POST /contribute
     - Scope ``status == "archived"`` → 409 ``scope_not_active``.
 
 GET /scopes
-    Return active scopes and strata from FleetConfig.
+    Return active scopes and strata from FleetConfig, each scope with its counts.
+
+GET /scopes/{scope_id}/knowledge
+    What a scope holds, grouped by subject. Read-only.
+
+GET /search
+    What matches a text, in memory and on record. Read-only.
+
+GET /directives/{directive_id}/binds
+    The scopes that receive a directive. Read-only.
 
 GET /fleet
     Return the raw fleet.yaml text plus a content etag (Console fleet editing).
@@ -100,7 +109,16 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 
-from strata import __version__, attention, history, list_hit, relations
+from strata import (
+    __version__,
+    attention,
+    history,
+    list_hit,
+    memory_search,
+    perspective_view,
+    relations,
+    scope_reads,
+)
 from strata import alerts as _alerts
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
@@ -154,7 +172,6 @@ from strata.fleet_config import (
 from strata.fleet_reload import FleetReloader
 from strata.forgetting import (
     sweep_date_lapses_locked,
-    sweep_for_read,
     validate_ends,
     validate_fulfils,
 )
@@ -209,9 +226,8 @@ from strata.record_store import (
     verdict_admits,
 )
 from strata.review import _HELD_OPS as _REVIEW_HELD_OPS
-from strata.review import _SUPERVISED_HELD_OPS, encode_held, perspective_notes, review_holds
+from strata.review import _SUPERVISED_HELD_OPS, encode_held, review_holds
 from strata.scope_manager import (
-    IMPLIED_PURPOSE_MIN_WORDS,
     WINDOW_VERBATIM_TAIL,
     ActedOnTarget,
     BatchVerdict,
@@ -224,9 +240,8 @@ from strata.scope_manager import (
     append_member_line,
     is_held_note,
     strip_record_only_notes,
-    suggest_description,
 )
-from strata.scope_settings import scope_setting, summary_budget
+from strata.scope_settings import summary_budget
 from strata.session_state import (
     DEFAULT_STALENESS_WINDOW_DAYS,
     SessionStateStore,
@@ -305,31 +320,6 @@ class SettingChange(BaseModel):
     value: str | None = None
 
 
-def _scope_with_description_fields(
-    scope: Scope, summary_store: SummaryStore, settings: Settings
-) -> dict:
-    """A scope's Console row plus, only when the scope has no description of its own, a
-    report-only suggestion from its own memory."""
-    row = scope.model_dump()
-    suggestion = None
-    if not scope.description:
-        try:
-            suggestion = suggest_description(
-                summary_store.read(scope.id), IMPLIED_PURPOSE_MIN_WORDS
-            )
-        except Exception:  # noqa: BLE001 — a hint must never fail the scope list
-            suggestion = None
-    row["description_suggestion"] = suggestion
-    value, source = scope_setting(
-        scope,
-        "summary_max_words",
-        settings.summary_max_words,
-        fleet_set="summary_max_words" in settings.model_fields_set,
-    )
-    row["effective_settings"] = {"summary_max_words": {"value": value, "source": source}}
-    return row
-
-
 def get_summary_store(
     paths: StoragePaths = Depends(get_storage_paths),
 ) -> SummaryStore:
@@ -362,18 +352,6 @@ def _parse_iso(value: str) -> datetime | None:
         return datetime.fromisoformat(value)
     except (TypeError, ValueError):
         return None
-
-
-#: Characters per token in the Console's rough weight estimate. Deliberately a
-#: constant, not a tokenizer: the Console must work offline with no model call and
-#: no extra dependency, and the number's job is comparing layers to each other, not
-#: predicting a bill. Every surface that shows it says "est.".
-_CHARS_PER_TOKEN = 4
-
-
-def _estimate_tokens(text: str) -> int:
-    """Return a rough token estimate for *text* (UI-only, never used to judge)."""
-    return (len(text) + _CHARS_PER_TOKEN - 1) // _CHARS_PER_TOKEN
 
 
 def get_anthropic_client(
@@ -5270,9 +5248,14 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
     @application.get("/scopes")
     def list_scopes_endpoint(
-        request: Request, summary_store: SummaryStore = Depends(get_summary_store)
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+        session_store: SessionStateStore = Depends(get_session_store),
+        request_settings: Settings = Depends(get_settings),
     ) -> dict:
-        """Return active scopes and strata from the in-memory FleetConfig.
+        """Return active scopes and strata from the in-memory FleetConfig, each scope with its
+        counts (:func:`strata.scope_reads.scopes_report`), as ``strata scopes --json`` prints them.
 
         ``fleet_file_warning`` (Feature A, lazy reload — ADR 0002 addendum)
         is present and non-null only when the most recent fleet.yaml reload
@@ -5289,23 +5272,79 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         # single lock acquisition.
         fleet, warning = reloader.get_with_warning()
 
-        active = fleet.active_scopes()
-        # Edges involving only active scopes.
-        active_ids = {s.id for s in active}
-        active_edges = [e for e in fleet.edges if e.from_ in active_ids and e.to in active_ids]
+        return scope_reads.scopes_report(
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            session_store=session_store,
+            settings=request_settings,
+            config_path=_memory_settings.project_config_path(),
+            fleet_file_warning=warning,
+        )
 
-        return {
-            "strata": [s.model_dump() for s in fleet.strata],
-            "scopes": [_scope_with_description_fields(s, summary_store, settings) for s in active],
-            # ``kind`` (ADR 0010) tells a client which edges bind: a chain
-            # edge always runs child→parent after load canonicalization, a
-            # reference edge always runs referencer→referenced.
-            "edges": [
-                {"from_scope_id": e.from_, "to_scope_id": e.to, "kind": e.kind}
-                for e in active_edges
-            ],
-            "fleet_file_warning": warning,
-        }
+    # -----------------------------------------------------------------------
+    # The reads behind the scope panel and the search (1.26 S6b). Each gives what its command
+    # prints with --json.
+    # -----------------------------------------------------------------------
+
+    @application.get("/scopes/{scope_id}/knowledge")
+    def get_scope_knowledge(
+        scope_id: str,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What the scope holds, grouped by subject, as ``strata knowledge --json`` prints it."""
+        try:
+            return scope_reads.knowledge(
+                scope_id,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        except scope_reads.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
+
+    @application.get("/search")
+    def get_search(
+        request: Request,
+        q: str = "",
+        scope: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What matches ``q``, as ``strata search --json`` prints it. A query of fewer than two
+        characters is refused with 422."""
+        try:
+            return memory_search.search(
+                q,
+                scope_id=scope,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        except memory_search.QueryTooShort as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except scope_reads.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
+
+    @application.get("/directives/{directive_id}/binds")
+    def get_directive_binds(
+        directive_id: str,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """The scopes that receive a directive, as ``strata binds --json`` prints them."""
+        try:
+            return scope_reads.binds(
+                directive_id,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        except scope_reads.UnknownDirective as exc:
+            raise HTTPException(status_code=404, detail="Directive not found") from exc
 
     # -----------------------------------------------------------------------
     # GET /fleet, POST /fleet/validate, PUT /fleet — Console fleet editing.
@@ -5977,65 +6016,38 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     ) -> dict:
         """Return the composed perspective *scope_id* would receive, with token weights.
 
-        Wires ``compose_perspective`` with the operator and publication readers
-        exactly as the MCP server does (``strata/mcp/server.py``) — an operator
+        :func:`~strata.perspective_view.composed_for_viewer` wires the operator and publication
+        readers exactly as the MCP server does (``strata/mcp/server.py``) — an operator
         inspecting "what does this agent actually see" must see operator
         layers and peer publications, never the legacy whole-face shape. The
         session nudge (``_attach_nudge``) is deliberately not applied: the
         nudge is a session-facing artefact and the Console is not a session.
 
-        Each layer gets a ``token_estimate`` (see ``_estimate_tokens``) computed
-        over its serialised payload — the structured text that actually reaches
-        the agent, not just its free-text fields — and the response carries a
-        ``token_estimate_total`` plus a ``token_estimate_method`` note that this
-        is an estimate, not a tokenizer count.
+        Each layer gets a ``token_estimate`` (see
+        :func:`~strata.perspective_view.estimate_tokens`) computed over its serialised payload —
+        the structured text that actually reaches the agent, not just its free-text fields — and
+        the response carries a ``token_estimate_total`` plus a ``token_estimate_method`` note that
+        this is an estimate, not a tokenizer count.
+
+        ``sizes`` (#136) has the words, bytes and tokens of each part an agent reads, with their
+        total: the same numbers the MCP read carries and ``strata perspective --sizes`` prints.
+        It measures the memory alone, so its total is not ``token_estimate_total``, which also
+        counts the rest of the scope's own summary (dates, version) and leaves the notices out.
 
         Returns 404 if the scope is not in the FleetConfig.
         """
-        fleet: FleetConfig = request.app.state.fleet_reloader.get()
-        scope = fleet.get_scope(scope_id)
-        if scope is None:
-            raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
-
-        # v1.20: what an agent would read has already lapsed any date end condition that is over.
-        sweep_for_read(
-            scope_id, fleet=fleet, record_store=record_store, summary_store=summary_store
-        )
-
-        def _operator_reader(attachment_scope_id: str) -> list:
-            return read_operator_layer(
-                attachment_scope_id, summaries_dir=str(summary_store.summaries_dir)
-            )
-
-        def _publication_reader(peer_scope_id: str) -> list:
-            return read_publication(peer_scope_id, summaries_dir=str(summary_store.summaries_dir))
-
-        # change_event_reader (ADR 0014 D5): the same `input_changes` section
-        # the MCP surface composes, so an operator asking "what does this agent
-        # actually see" sees the pending notices too. compose_perspective
-        # filters to unprocessed itself.
-        #
-        # This route does NOT drain and does NOT stamp what it shows: an
-        # operator looking in is a viewer, not the audience issue #197 names,
-        # so a scope's own undelivered retraction notice stays composed here
-        # until one of the scope's OWN reads carries it away.
-        def _change_event_reader(target_scope_id: str) -> list:
-            return record_store.list_change_events(scope_id=target_scope_id)
-
         try:
-            composed = compose_perspective(
+            composed = perspective_view.composed_for_viewer(
                 scope_id,
-                fleet=fleet,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
                 summary_store=summary_store,
-                operator_reader=_operator_reader,
-                publication_reader=_publication_reader,
-                change_event_reader=_change_event_reader,
-                # ADR 0018 D6: the operator sees exactly what the agent sees, held items included.
-                review_reader=lambda target: perspective_notes(target, record_store=record_store),
+                compose=compose_perspective,
             )
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+        composed["sizes"] = perspective_view.sizes(composed)
         total = 0
         for layer in composed["layers"]:
             # An ancestor layer's "directives" (ADR 0013 D1) can legitimately
@@ -6047,12 +6059,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                     break
             else:
                 payload = None
-            estimate = _estimate_tokens(json.dumps(payload, sort_keys=True))
+            estimate = perspective_view.estimate_tokens(json.dumps(payload, sort_keys=True))
             layer["token_estimate"] = estimate
             total += estimate
 
         composed["token_estimate_total"] = total
-        composed["token_estimate_method"] = "characters divided by 4 — an estimate, not a tokenizer"
+        composed["token_estimate_method"] = perspective_view.METHOD
         # A conflicting own directive's ``annotation`` is written by the core
         # onto the self layer (perspective.py). This route does not compute one.
         # Slice 3: the same pending block the MCP read returns, first, and the flagged marks. The

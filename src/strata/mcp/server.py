@@ -43,6 +43,7 @@ STRATA_AGENT_SESSION_ID
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import inspect
 import logging
@@ -56,7 +57,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from mcp.server.elicitation import AcceptedElicitation, CancelledElicitation, DeclinedElicitation
@@ -65,6 +66,7 @@ from mcp.server.session import ServerSession
 from mcp.shared.message import ServerMessageMetadata
 from mcp.types import (
     CallToolRequest,
+    CallToolResult,
     ClientCapabilities,
     ElicitationCapability,
     ElicitRequest,
@@ -72,8 +74,10 @@ from mcp.types import (
     ElicitResult,
     RequestId,
     ServerRequest,
+    TextContent,
 )
 from pydantic import BaseModel, Field
+from pydantic_core import to_json
 
 from strata import alerts as _alerts
 from strata import binding_persist
@@ -81,6 +85,7 @@ from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
 from strata import notices as _notices
 from strata import pending as _pending
+from strata import perspective_view as _perspective_view
 from strata import review_pass as _review_pass
 from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
@@ -724,6 +729,48 @@ def _with_read_signal(fn):  # noqa: ANN001, ANN201
 
     sync_wrapper._read_signal_wrapped = True  # noqa: SLF001
     return sync_wrapper
+
+
+#: Where the MCP answer of a perspective read carries its sizes (#136): in the result's ``_meta``,
+#: beside the text the agent reads and never in it.
+SIZES_META_KEY = "strata/sizes"
+
+#: The sizes of the perspective the current call composed, for :func:`_perspective_tool`.
+_read_sizes: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "strata_read_sizes", default=None
+)
+
+
+def _measure_read(perspective: dict) -> None:
+    """Keep the sizes of *perspective* for this call's metadata. Best effort: a read never fails
+    because it could not be measured."""
+    try:
+        _read_sizes.set(_perspective_view.sizes(perspective))
+    except Exception:  # noqa: BLE001 — a measure never changes a read
+        _read_sizes.set(None)
+        _logger.warning("the perspective's sizes were not measured", exc_info=True)
+
+
+def _perspective_tool(fn):  # noqa: ANN001, ANN201
+    """Register *fn* as a tool whose answer also carries its sizes as metadata (#136).
+
+    The text is what FastMCP writes for the same dict, byte for byte, so the agent reads exactly
+    what it read before. *fn* itself is returned unchanged and still gives the dict."""
+
+    @functools.wraps(fn)
+    async def tool(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        _read_sizes.set(None)
+        result = await fn(*args, **kwargs)
+        measured = _read_sizes.get()
+        if measured is None or not isinstance(result, dict):
+            return result
+        text = to_json(result, fallback=str, indent=2).decode()
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)], _meta={SIZES_META_KEY: measured}
+        )
+
+    mcp.tool()(tool)
+    return fn
 
 
 def _record_accepted_contribution(decision: str) -> None:
@@ -3725,7 +3772,7 @@ def _delta_or_full(full: dict, scope_id: str, since_version: int | None) -> dict
     return served
 
 
-@mcp.tool()
+@_perspective_tool
 @_with_read_signal
 async def strata_read_perspective(
     scope_id: str | None = None, since_version: int | None = None
@@ -3884,6 +3931,7 @@ async def strata_read_perspective(
         # drain has just made these processed.
         just_processed=drained,
     )
+    _measure_read(perspective)
     # D15 (slice 2): the words of ancestor directives this read showed. Best-effort, outside any
     # scope lock, capped wait: a locked or missing metrics table never changes the perspective.
     _metrics.record_read_metrics(

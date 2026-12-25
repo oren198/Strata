@@ -68,16 +68,18 @@ class SummaryMembership:
 
 
 def summary_membership(
-    scope_id: str, *, record_store: RecordStore, summary_store: SummaryStore
+    scope_id: str, *, record_store: RecordStore, summary_store: SummaryStore, seed: bool = True
 ) -> SummaryMembership:
-    """The current summary's directive ids and context lineage for *scope_id*."""
+    """The current summary's directive ids and context lineage for *scope_id*. With *seed* false
+    the line rows of a store from before 1.25 are worked out and not written."""
     summary = summary_store.read(scope_id)
     if summary is None:
         return SummaryMembership(frozenset(), frozenset())
     directive_ids = frozenset(d.id for d in summary.directives)
     # the rows mirror the file; a store from before 1.25 is seeded here, on first read
     try:
-        rows = record_store.sync_context_lines(scope_id, summary.version, summary.context)
+        read = record_store.sync_context_lines if seed else record_store.read_context_lines
+        rows = read(scope_id, summary.version, summary.context)
     except Exception:  # noqa: BLE001 — a read never fails because of the mirror
         _logger.warning("context lines of %s not synced", scope_id, exc_info=True)
         rows = record_store.current_context_lines(scope_id)

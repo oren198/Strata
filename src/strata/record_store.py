@@ -2573,6 +2573,55 @@ class RecordStore:
         ).fetchone()
         return [] if version is None else self.context_lines_at(scope_id, version)
 
+    def _context_rows(
+        self,
+        scope_id: str,
+        version: int,
+        context: str,
+        texts: Sequence[str],
+        have: Sequence[ContextLine],
+    ) -> tuple[list[ContextLine], Sequence[ContextLine]]:
+        """What the rows of *context* (its lines are *texts*) are at *version*, and the rows they
+        were matched against. *have* are the rows stored for that version now. A line that was in
+        no earlier row has the empty ``line_id``. Writes nothing."""
+        from strata.lineage import context_hash  # noqa: PLC0415 — lineage imports this module
+
+        (previous,) = self._conn.execute(
+            "SELECT MAX(version) FROM context_lines WHERE scope_id = ? AND version < ?",
+            (scope_id, version),
+        ).fetchone()
+        # a same-version rewrite (a hand edit) keeps ids from the rows it replaces
+        base = have or ([] if previous is None else self.context_lines_at(scope_id, previous))
+        pool: dict[str, list[ContextLine]] = {}
+        for line in base:
+            pool.setdefault(line.text, []).append(line)
+        lineage = self.context_lineage_for(scope_id, context_hash(context))
+        sources = {entry.line: list(entry.sources) for entry in lineage or []}
+        rows: list[ContextLine] = []
+        number = 0
+        for position, text in enumerate(texts):
+            number += bool(text.strip())
+            if pool.get(text):
+                old = pool[text].pop(0)
+                line_id, rests_on, since = old.line_id, old.rests_on, old.since_version
+            else:
+                line_id, since = "", version
+                rests_on = [UNKNOWN_SOURCE] if text.strip() else []
+            if rests_on == [UNKNOWN_SOURCE] and number in sources:
+                rests_on = sources[number]
+            rows.append(ContextLine(position, line_id, text, rests_on, since))
+        return rows, base
+
+    def read_context_lines(self, scope_id: str, version: int, context: str) -> list[ContextLine]:
+        """The rows :meth:`sync_context_lines` gives *context* at *version*, without writing them:
+        a line the store has no row for yet (a store from before 1.25, a hand edit) comes back
+        with the empty ``line_id``."""
+        texts = context.split("\n") if context else []
+        have = self.context_lines_at(scope_id, version)
+        if [line.text for line in have] == texts:
+            return have
+        return self._context_rows(scope_id, version, context, texts, have)[0]
+
     def sync_context_lines(
         self, scope_id: str, version: int, context: str, *, keep: int | None = None
     ) -> list[ContextLine]:
@@ -2595,43 +2644,27 @@ class RecordStore:
         have = self.context_lines_at(scope_id, version)
         if [line.text for line in have] == texts and keep is None:
             return have
-        from strata.lineage import context_hash  # noqa: PLC0415 — lineage imports this module
-
         with self._own_or_nested_transaction():
             have = self.context_lines_at(scope_id, version)
             if [line.text for line in have] != texts:
-                (previous,) = self._conn.execute(
-                    "SELECT MAX(version) FROM context_lines WHERE scope_id = ? AND version < ?",
-                    (scope_id, version),
-                ).fetchone()
-                pool: dict[str, list[ContextLine]] = {}
-                # a same-version rewrite (a hand edit) keeps ids from the rows it replaces
-                base = have or (
-                    [] if previous is None else self.context_lines_at(scope_id, previous)
-                )
-                for line in base:
-                    pool.setdefault(line.text, []).append(line)
-                lineage = self.context_lineage_for(scope_id, context_hash(context))
-                sources = {entry.line: list(entry.sources) for entry in lineage or []}
+                rows, base = self._context_rows(scope_id, version, context, texts, have)
                 self._conn.execute(
                     "DELETE FROM context_lines WHERE scope_id = ? AND version = ?",
                     (scope_id, version),
                 )
-                number = 0
-                for position, text in enumerate(texts):
-                    number += bool(text.strip())
-                    if pool.get(text):
-                        old = pool[text].pop(0)
-                        line_id, rests_on, since = old.line_id, old.rests_on, old.since_version
-                    else:
-                        line_id, since = f"l_{secrets.token_hex(8)}", version
-                        rests_on = [UNKNOWN_SOURCE] if text.strip() else []
-                    if rests_on == [UNKNOWN_SOURCE] and number in sources:
-                        rests_on = sources[number]
+                for row in rows:
                     self._conn.execute(
                         "INSERT OR IGNORE INTO context_lines (scope_id, version, position, "
                         "line_id, text, rests_on, since_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (scope_id, version, position, line_id, text, json.dumps(rests_on), since),
+                        (
+                            scope_id,
+                            version,
+                            row.position,
+                            row.line_id or f"l_{secrets.token_hex(8)}",
+                            row.text,
+                            json.dumps(row.rests_on),
+                            row.since_version,
+                        ),
                     )
                 kept = {line.line_id for line in self.context_lines_at(scope_id, version)}
                 for line in base:

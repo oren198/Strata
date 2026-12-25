@@ -114,6 +114,7 @@ _group(
     ("[metrics] metrics_retention_days", "Keep measurements for", "days"),
     ("[digest] digest_days", "Period a digest covers", "days"),
     ("[console] record_page_size", "Record entries per page"),
+    ("[console] read_window_days", "Count sessions that read a scope in the last", "days"),
 )
 _group(
     "Access and launch",
