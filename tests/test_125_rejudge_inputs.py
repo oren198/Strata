@@ -84,6 +84,13 @@ def _norm(request: dict) -> str:
     return re.sub(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[\d.+:Z-]*", "TS", text)
 
 
+def _batch_inputs_config(w: World) -> Path:
+    """This file compares batch inputs; a batch member is not offered `correction` (#302)."""
+    path = w.fleet._path.parent / "judge.toml"
+    path.write_text("[judge]\njudge_named_corrections = 0\n")
+    return path
+
+
 def _ask(w: World, members: list[str], plan: list, *, batch: bool) -> list[dict]:
     """Run the batch pass, or *members* one by one; the n-th judge call gets ``plan[n]``."""
     calls: list[dict] = []
@@ -108,7 +115,7 @@ def _ask(w: World, members: list[str], plan: list, *, batch: bool) -> list[dict]
         "fleet": w.fleet,
         "record_store": w.store,
         "summary_store": w.summaries,
-        "scope_manager": ScopeManager(client=client),
+        "scope_manager": ScopeManager(client=client, config_path=_batch_inputs_config(w)),
         "summary_max_words": 500,
     }
     if batch:
