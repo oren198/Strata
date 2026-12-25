@@ -18,6 +18,13 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   days (30 offered), the same as the command line.
 - Edit a skill, or write a new one, from the Fleet page or with `strata skills show|edit`: previewed,
   saved with a reason, the old text backed up, and listed in "Applied changes" (migration 0052) (#300).
+- The docs have a page "Is Strata right for you?": when Strata helps, when it doesn't, what it needs,
+  what it costs to run and its limits (#327).
+- Every docs page is also plain Markdown at the same address with `.md`, and `llms.txt` lists them all
+  for agents, with `llms-full.txt` as one file. Each page has a description, `sitemap.xml` lists the
+  newest version, and old versions name the newest one as the address to index. The PyPI page links to
+  the docs and this file (#327).
+- REFERENCE.md no longer has the section "Out of the MVP", which was out of date (#327).
 - `strata health` and `GET /health`: a daily series of notes, judge use, sessions and removals,
   with how long since each scope learned and a comparison around an upgrade; the store now records
   each engine version it was opened by (migration 0051) (#292).

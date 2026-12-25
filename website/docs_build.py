@@ -7,6 +7,11 @@ The site never has text of its own about Strata: every page is cut from a file l
 ``SOURCES``. That list is the whole page list; a file that isn't in it never reaches the site
 (``NEVER_PUBLISHED`` is checked by ``website/docs_checks.py``). Output goes to ``website/_build/``,
 which is git-ignored.
+
+Beside the HTML, ``finish`` writes the same pages for agents and search engines: each page as plain
+Markdown at its own address with ``.md``, ``llms.txt`` (one line per page), ``llms-full.txt`` (every
+page in one file) and ``sitemap.xml``. A page's description is the ``<!-- description: ... -->``
+comment under its heading in the source file, which GitHub and PyPI don't show.
 """
 
 from __future__ import annotations
@@ -19,7 +24,13 @@ import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass, field
+from html import escape
 from pathlib import Path
+from posixpath import dirname, join, normpath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from docs_versions import add_to_head, page_address  # noqa: E402  (next to this file)
 
 ROOT = Path(__file__).resolve().parent.parent
 WEBSITE = ROOT / "website"
@@ -31,6 +42,8 @@ DOCTREES = BUILD / "doctrees"
 
 REPO_URL = "https://github.com/oren198/Strata"
 BLOB = f"{REPO_URL}/blob/main/"
+#: Where the published site lives; STRATA_DOCS_BASE_URL (set by the publish workflow) overrides it.
+SITE_URL = "https://oren198.github.io/Strata"
 
 #: The explicit page list: the only repository files the site reads.
 SOURCES = {
@@ -50,6 +63,10 @@ NEVER_PUBLISHED = (
     ".claude",
 )
 
+#: The README section that is a page of its own, and that page's path.
+FIT_SECTION = "Is Strata right for you?"
+FIT_PAGE = "is-strata-right-for-you.md"
+
 #: The README sections that make the quick start page; the rest of the README is the home page.
 QUICK_START_SECTIONS = (
     "Install and run",
@@ -63,6 +80,8 @@ FIRST_RELEASE_NOTES = (1, 25, 0)
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _HEADING = re.compile(r"^(#{1,6}) (.+?)\s*$")
 _RAW_ANCHOR = re.compile(r'^<a id="([^"]+)"></a>\s*$')
+_TARGET = re.compile(r"^\(([^()\s]+)\)=$")
+_DESCRIPTION = re.compile(r"^<!-- description: (.+?) -->\s*$")
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _VERSION_HEADING = re.compile(r"^(\d+)\.(\d+)\.(\d+)\b")
 
@@ -227,7 +246,23 @@ class UnknownAnchor(ValueError):
     pass
 
 
-def link_rewriter(reference: Reference, here: str):
+def readme_page(section_title: str) -> str:
+    """The site page that a ``## `` section of the README is on."""
+    if section_title == FIT_SECTION:
+        return FIT_PAGE
+    return "quick-start.md" if section_title in QUICK_START_SECTIONS else "index.md"
+
+
+def readme_anchors(sections: list[Section]) -> dict[str, str]:
+    """GitHub anchor of a README section -> its place on the site (``quick-start.md#...``)."""
+    places = {}
+    for section in sections:
+        page, slug = readme_page(section.title), slugify(section.title)
+        places[slug] = page if page == FIT_PAGE else f"{page}#{slug}"
+    return places
+
+
+def link_rewriter(reference: Reference, here: str, readme: dict[str, str] | None = None):
     """Rewrite a link for a page at *here* (a path under the site, like ``reference/x.md``).
 
     Links to REFERENCE.md, README.md and SECURITY.md become site links. Any other link into the
@@ -260,6 +295,10 @@ def link_rewriter(reference: Reference, here: str):
             return to_reference(anchor)
         if path == "README.md" and not anchor:
             return f"{up}index.md"
+        if path == "README.md" and readme is not None:
+            if anchor not in readme:
+                raise UnknownAnchor(f"{here}: no section of README.md has the anchor #{anchor}")
+            return f"{up}{readme[anchor]}"
         if path == ".github/SECURITY.md":
             return f"{up}security.md"
         return BLOB + target.removeprefix("./")
@@ -334,33 +373,68 @@ def _page(lines: list[str]) -> str:
     return "\n".join(lines).strip("\n") + "\n"
 
 
-def generate(dest: Path = SRC) -> dict[str, str]:
-    """Write every page under *dest*; return {site path: Markdown text}."""
+def take_description(lines: list[str]) -> tuple[list[str], str]:
+    """*lines* without their description comment, and the description ("" when there is none)."""
+    kept, found = [], []
+    for line, prose in zip(lines, outside_fences(lines), strict=True):
+        match = _DESCRIPTION.match(line) if prose else None
+        if match:
+            found.append(match.group(1).strip())
+            if kept and not kept[-1].strip():
+                kept.pop()  # the blank line before the comment goes with it
+        else:
+            kept.append(line)
+    if len(found) > 1:
+        raise SystemExit(f"one page has {len(found)} description comments: {found}. Keep one.")
+    return kept, found[0] if found else ""
+
+
+def make_pages() -> tuple[dict[str, str], dict[str, str]]:
+    """Every page of the site: {site path: Markdown text} and {site path: description}."""
     reference = split_reference(_read("reference"))
+    readme_intro, readme_sections = split_sections(_read("readme"), 2)
+    anchors = readme_anchors(readme_sections)
     pages: dict[str, str] = {}
+    descriptions: dict[str, str] = {}
 
     def add(path: str, lines: list[str]) -> None:
-        lines = rewrite_links(raw_anchors_to_targets(lines), link_rewriter(reference, path))
-        pages[path] = _page(lines)
+        lines, descriptions[path] = take_description(lines)
+        rewrite = link_rewriter(reference, path, anchors)
+        pages[path] = _page(rewrite_links(raw_anchors_to_targets(lines), rewrite))
 
-    # Home and quick start, from the README.
-    readme_intro, readme_sections = split_sections(_read("readme"), 2)
+    # Home, quick start and "Is Strata right for you?", from the README.
     readme_intro = [line for line in readme_intro if not line.startswith("<!-- mcp-name:")]
     home = list(readme_intro)
     quick = ["# Quick start", ""]
+    fit: list[str] = []
     for section in readme_sections:
-        target = quick if section.title in QUICK_START_SECTIONS else home
+        page = readme_page(section.title)
+        if page == FIT_PAGE:
+            fit = [f"# {section.title}", *shift_headings(section.lines, 1)]
+            continue
+        target = quick if page == "quick-start.md" else home
         target += [f"## {section.title}", *section.lines]
-    missing = [t for t in QUICK_START_SECTIONS if t not in {s.title for s in readme_sections}]
+    wanted = (FIT_SECTION, *QUICK_START_SECTIONS)
+    missing = [t for t in wanted if t not in {s.title for s in readme_sections}]
     if missing:
-        raise SystemExit(f"README.md has no section {missing!r}; update QUICK_START_SECTIONS")
+        raise SystemExit(
+            f"README.md has no section {missing!r}; update FIT_SECTION or QUICK_START_SECTIONS"
+        )
     home += [
         "",
         *_toctree(
-            ["quick-start", "reference/index", "release-notes/index", "security"], maxdepth=1
+            [
+                FIT_PAGE.removesuffix(".md"),
+                "quick-start",
+                "reference/index",
+                "release-notes/index",
+                "security",
+            ],
+            maxdepth=1,
         ),
     ]
     add("index.md", home)
+    add(FIT_PAGE, fit)
     add("quick-start.md", quick)
 
     # The reference, one page per section.
@@ -376,6 +450,8 @@ def generate(dest: Path = SRC) -> dict[str, str]:
     notes_index = [
         "# Release notes",
         "",
+        f"<!-- description: What changed in each Strata release from {first}. -->",
+        "",
         f"One page per release from {first}. Versions before {first} are in "
         f"[CHANGELOG.md]({BLOB}CHANGELOG.md) on GitHub.",
         "",
@@ -384,12 +460,22 @@ def generate(dest: Path = SRC) -> dict[str, str]:
     add("release-notes/index.md", notes_index)
     for release in found:
         title = release.heading if release.name != "Unreleased" else "Unreleased"
-        add(f"release-notes/{release.slug}.md", [f"# {title}", *shift_headings(release.lines, 1)])
+        what = f"What changed in Strata {title}."
+        if release.name == "Unreleased":
+            what = "What the next release of Strata changes."
+        description = f"<!-- description: {what} -->"
+        lines = [f"# {title}", "", description, *shift_headings(release.lines, 1)]
+        add(f"release-notes/{release.slug}.md", lines)
 
     # Security, from the repository's security policy.
     security = _read("security").splitlines()
     add("security.md", security)
+    return pages, descriptions
 
+
+def generate(dest: Path = SRC) -> dict[str, str]:
+    """Write every page under *dest*; return {site path: Markdown text}."""
+    pages, _ = make_pages()
     if dest.exists():
         shutil.rmtree(dest)
     for path, text in pages.items():
@@ -399,8 +485,129 @@ def generate(dest: Path = SRC) -> dict[str, str]:
     return pages
 
 
+# ---------------------------------------------------------------------------
+# Plain text, the index and the sitemap
+# ---------------------------------------------------------------------------
+
+
+def site_address() -> str:
+    """The absolute address of this version's folder on the published site, without a final /."""
+    base = os.environ.get("STRATA_DOCS_BASE_URL", "").rstrip("/") or SITE_URL
+    return f"{base}/{project_version()}"
+
+
+def page_title(text: str) -> str:
+    return text.splitlines()[0].removeprefix("# ")
+
+
+def index_line(path: str, pages: dict[str, str], descriptions: dict[str, str], site: str) -> str:
+    """One line of llms.txt: the page's title, its plain-text address and its description."""
+    return f"- [{page_title(pages[path])}]({site}/{path}): {descriptions[path]}"
+
+
+def plain_text(path: str, pages: dict[str, str], descriptions: dict[str, str], site: str) -> str:
+    """A page as ordinary Markdown: no Sphinx syntax, and every link absolute."""
+    here = dirname(path)
+
+    def absolute(target: str) -> str:
+        if re.match(r"^[a-z][a-z0-9+.-]*:", target):
+            return target
+        file, _, anchor = target.partition("#")
+        full = f"{site}/{normpath(join(here, file)) if file else path}"
+        return f"{full}#{anchor}" if anchor else full
+
+    lines = rewrite_links(pages[path].splitlines(), absolute)
+    out: list[str] = []
+    in_toctree = False
+    for line, prose in zip(lines, outside_fences(lines), strict=True):
+        if line == "```{toctree}":
+            in_toctree = True
+        elif in_toctree and line == "```":
+            in_toctree = False
+        elif in_toctree:
+            if line and not line.startswith(":"):
+                entry = normpath(join(here, f"{line}.md"))
+                out.append(index_line(entry, pages, descriptions, site))
+        elif prose and (match := _TARGET.match(line)):
+            out.append(f'<a id="{match.group(1)}"></a>')
+        else:
+            out.append(line)
+    return "\n".join(out).strip("\n") + "\n"
+
+
+def llms_txt(pages: dict[str, str], descriptions: dict[str, str], site: str) -> str:
+    """The index for agents (the llms.txt format): one line for each page."""
+
+    def lines(paths: list[str]) -> list[str]:
+        return [index_line(path, pages, descriptions, site) for path in paths]
+
+    reference = [p for p in pages if p.startswith("reference/")]
+    notes = [p for p in pages if p.startswith("release-notes/")]
+    first = [p for p in pages if p not in {*reference, *notes}]
+    return "\n".join(
+        [
+            "# Strata",
+            "",
+            f"> {descriptions['index.md']}",
+            "",
+            f"These are the docs of Strata {project_version()}. Every address below is a page as "
+            "plain Markdown; the same address with `.html` instead of `.md` is the page for a "
+            f"browser. All pages in one file: {site}/llms-full.txt",
+            "",
+            "To install Strata and connect an agent app, follow the Quick start.",
+            "",
+            "## Start here",
+            "",
+            *lines(first),
+            "",
+            "## Reference",
+            "",
+            *lines(reference),
+            "",
+            "## Release notes",
+            "",
+            *lines(notes),
+            "",
+        ]
+    )
+
+
+def sitemap(pages: dict[str, str], site: str) -> str:
+    urls = [page_address(site, str(Path(p).with_suffix(".html").as_posix())) for p in pages]
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"  <url><loc>{escape(url)}</loc></url>\n" for url in urls)
+        + "</urlset>\n"
+    )
+
+
+def finish(
+    html: Path, pages: dict[str, str], descriptions: dict[str, str], site: str | None = None
+) -> None:
+    """Add to the built site: plain text, llms.txt, llms-full.txt, sitemap.xml, descriptions."""
+    site = site or site_address()
+    full = []
+    for path in pages:
+        text = plain_text(path, pages, descriptions, site)
+        target = html / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        full.append(f"<!-- page: {site}/{path} -->\n\n{text}")
+        page = target.with_suffix(".html")
+        if page.is_file():
+            head = f'<link rel="alternate" type="text/markdown" href="{target.name}" />'
+            if descriptions[path]:
+                content = escape(descriptions[path], quote=True)
+                head = f'<meta name="description" content="{content}" />\n{head}'
+            add_to_head(page, head)
+    (html / "llms.txt").write_text(llms_txt(pages, descriptions, site), encoding="utf-8")
+    (html / "llms-full.txt").write_text("\n".join(full), encoding="utf-8")
+    (html / "sitemap.xml").write_text(sitemap(pages, site), encoding="utf-8")
+
+
 def build(strict: bool = True) -> int:
-    """Generate the pages and run Sphinx; warnings fail the build when *strict*."""
+    """Generate the pages, run Sphinx and finish the site; *strict* fails on any warning."""
     generate()
     if HTML.exists():
         shutil.rmtree(HTML)
@@ -410,7 +617,10 @@ def build(strict: bool = True) -> int:
         cmd += ["-W", "--keep-going"]
     cmd += [str(SRC), str(HTML)]
     env = {**os.environ, "STRATA_DOCS_VERSION": project_version()}
-    return subprocess.run(cmd, env=env, check=False).returncode
+    code = subprocess.run(cmd, env=env, check=False).returncode
+    if code == 0:
+        finish(HTML, *make_pages())
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:

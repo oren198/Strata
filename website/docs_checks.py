@@ -9,6 +9,8 @@
    ("Unreleased" is enough between releases).
 3. Site: the strict build passes, every link inside the site lands, no page carries text from a
    file that must stay off the site, and no page loads anything from another host.
+4. Agents and search: every page has a description and a plain-text version, and every address in
+   llms.txt, the plain-text pages and sitemap.xml is a file of the site.
 
 Each failure names what is missing and where to add it.
 """
@@ -233,7 +235,9 @@ class _Page(HTMLParser):
             self.links.append(values["href"])
         if tag in ("script", "img", "iframe", "source", "audio", "video") and values.get("src"):
             self.loads.append(values["src"])
-        if tag == "link" and values.get("href"):
+        # A canonical or alternate link names an address; the browser fetches nothing for it.
+        named = values.get("rel") in ("canonical", "alternate")
+        if tag == "link" and values.get("href") and not named:
             self.loads.append(values["href"])
 
 
@@ -384,6 +388,74 @@ def check_kept_off_the_site(
     return errors
 
 
+# ---------------------------------------------------------------------------
+# 4. Agents and search: descriptions, plain text, llms.txt, the sitemap
+# ---------------------------------------------------------------------------
+
+
+def check_descriptions(pages: dict[str, str], descriptions: dict[str, str]) -> list[str]:
+    """Every page has a description, and no two pages share one."""
+    errors = []
+    seen: dict[str, str] = {}
+    for page in pages:
+        text = descriptions.get(page, "")
+        if not text:
+            errors.append(
+                f"description: {page} has none. Add a line `<!-- description: ... -->` under the "
+                "heading the page is cut from (README.md, REFERENCE.md or .github/SECURITY.md)."
+            )
+        elif text in seen:
+            errors.append(f"description: {page} and {seen[text]} have the same one: {text!r}.")
+        else:
+            seen[text] = page
+    return errors
+
+
+def check_plain_text(html: Path, pages: dict[str, str], site: str) -> list[str]:
+    """Every page has its plain text and its line in the index, and no address there is broken."""
+    errors = []
+
+    def addresses(name: str) -> list[str]:
+        """The site addresses a text file names, without anchors; a broken one is an error."""
+        path = html / name
+        if not path.is_file():
+            errors.append(f"plain text: the build made no {name} (docs_build.finish).")
+            return []
+        text = path.read_text(encoding="utf-8")
+        found = []
+        for url in re.findall(re.escape(site) + r"/([^\s)<>\"`]*)", text):
+            file = url.partition("#")[0]
+            target = html / file
+            if not (target / "index.html" if target.is_dir() else target).is_file():
+                errors.append(f"plain text: {name} names {site}/{url}, which the site lacks.")
+            found.append(file)
+        return found
+
+    for page in pages:
+        addresses(page)
+        path = html / page
+        if path.is_file() and not path.read_text(encoding="utf-8").strip():
+            errors.append(f"plain text: {page} is empty.")
+        built = path.with_suffix(".html")
+        head = built.read_text(encoding="utf-8").partition("</head>")[0] if built.exists() else ""
+        if '<meta name="description" content="' not in head:
+            errors.append(f"description: {built.relative_to(html)} has no description in its head.")
+    listed = addresses("llms.txt")
+    in_full = addresses("llms-full.txt")
+    in_sitemap = addresses("sitemap.xml")
+    for page in pages:
+        if listed.count(page) != 1:
+            errors.append(
+                f"plain text: llms.txt lists {page} {listed.count(page)} times, not once."
+            )
+        if page not in in_full:
+            errors.append(f"plain text: llms-full.txt lacks {page}.")
+        address = build.page_address("", str(Path(page).with_suffix(".html").as_posix()))[1:]
+        if address not in in_sitemap:
+            errors.append(f"sitemap: sitemap.xml lacks {page}.")
+    return errors
+
+
 def _source(key: str) -> str:
     return (ROOT / build.SOURCES[key]).read_text(encoding="utf-8")
 
@@ -396,11 +468,13 @@ def main(argv: list[str] | None = None) -> int:
     errors = check_coverage()
     try:
         pages = build.generate()
+        _, descriptions = build.make_pages()
     except build.UnknownAnchor as exc:
         print(f"FAIL links: {exc}. Fix the link in that source file, or the heading it points to.")
         return 1
     errors += check_version(pages=pages)
     errors += check_kept_off_the_site(pages)
+    errors += check_descriptions(pages, descriptions)
     if not args.no_build:
         if build.build() != 0:
             errors.append(
@@ -412,6 +486,7 @@ def main(argv: list[str] | None = None) -> int:
             errors += check_links(build.HTML)
             errors += check_no_loads_from_elsewhere(build.HTML)
             errors += check_kept_off_the_site(pages, html=build.HTML)
+            errors += check_plain_text(build.HTML, pages, build.site_address())
     for error in dict.fromkeys(errors):
         print(f"FAIL {error}")
     if errors:
