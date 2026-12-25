@@ -64,7 +64,10 @@ def test_an_operator_replace_shows_the_new_directive_and_the_reason(
     assert (row["replaced_by"], row["reason"]) == (superseded["ref"], said["reason"])
     assert row["reason"] == "night work only"
     assert main(["removals"]) == 0
-    assert f"replaced by {superseded['ref']}: night work only" in capsys.readouterr().out
+    assert (
+        f"replaced by you, the operator, with {superseded['ref']}: night work only"
+        in capsys.readouterr().out
+    )
     (left,) = [r for r in _served("/left-memory")["rows"] if r["id"] == "c_x"]
     assert (left["replaced_by"], left["reason"]) == (row["replaced_by"], row["reason"])
 
@@ -80,7 +83,7 @@ def test_an_agents_replacement_is_named_and_has_no_reason(
 
     new = result.contribution_id
     assert (row["id"], row["replaced_by"], row["reason"]) == ("c_x", new, None)
-    assert f"replaced by {new}\n" in history.format_removal(row)
+    assert f"replaced by an agent of g_org, with {new}\n" in history.format_removal(row)
 
 
 def test_a_retirement_is_as_it_was(world: World) -> None:

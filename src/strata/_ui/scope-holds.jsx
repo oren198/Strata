@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId, leftText, whoText } = window.SCOPE_PARTS;
+  const { useRead, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId, leftText, whoText, replacedBy } = window.SCOPE_PARTS;
 
   const items = (groups) => groups.flatMap((group) => group.items);
 
@@ -56,7 +56,7 @@
   // Every directive that left this scope: the record of removals, and what each retirement said.
   // Removals are recorded since 1.25, so an older retirement is here only while it is among the
   // newest that the summary carries.
-  function retiredRows(removals, retirements, standing) {
+  function retiredRows(state, removals, retirements, standing) {
     const said = new Map(retirements.map((r) => [r.directive_id, r]));
     const gone = removals.filter((row) => row.kind === "directive").reverse();
     const listed = new Set(gone.map((row) => row.id));
@@ -69,7 +69,8 @@
         id,
         key: r.row ? `${id} ${r.row.version}` : r.id,
         text: r.row ? r.row.text : null,
-        how: r.kind ? cap(retirementLabel(r.kind)) : r.row ? leftText(r.row.removed_by) : "Retired",
+        how: r.row && r.row.replaced_by ? replacedBy(state, r.row.replaced_by_scope)
+          : r.kind ? cap(retirementLabel(r.kind)) : r.row ? leftText(r.row.removed_by) : "Retired",
         who: r.retired_by ? whoText(r.retired_by) : null,
         at: r.row ? r.row.created_at : r.created_at,
         why: r.notice || r.reason || (r.row && r.row.reason),
@@ -84,7 +85,7 @@
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  function Holds({ scope, summary, summaryFailed, news, onDirective, onEntry, onTab }) {
+  function Holds({ state, scope, summary, summaryFailed, news, onDirective, onEntry, onTab }) {
     const knowledge = useRead(() => STRATA_STORE.fetchScopeKnowledge(scope.id), [scope.id, news]);
     const removals = useRead(() => STRATA_STORE.fetchRemovals(scope.id), [scope.id, news]);
     const candidates = useRead(() => STRATA_STORE.fetchScopeCandidates(scope.id), [scope.id, news]);
@@ -156,7 +157,7 @@
         </Part>
         <Part read={removals} what="what left this scope">
           {(body) => {
-            const rows = retiredRows(body.removals, (summary && summary.retirements) || [], new Set(directives.map((d) => d.id)));
+            const rows = retiredRows(state, body.removals, (summary && summary.retirements) || [], new Set(directives.map((d) => d.id)));
             return (
               <React.Fragment>
                 {summaryFailed && <p className="ds-tone-warn">Who retired each directive could not be read.</p>}

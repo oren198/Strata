@@ -205,15 +205,21 @@ class Replacements:
         )
 
     def of(self, row: dict[str, Any]) -> dict[str, Any] | None:
-        """``{replaced_by, reason}`` of a directive row that left by being replaced, else
-        ``None``. A note that replaced it gives no reason."""
+        """``{replaced_by, replaced_by_scope, reason}`` of a directive row that left by being
+        replaced, else ``None``. The scope is the sender's (``operator`` for the operator). A
+        note that replaced it gives no reason."""
         if row["removed_by"] in ("retire", "lapse"):
             return None
-        new_ids = [note.id for note, _ in self.superseding(row["scope_id"], row["id"])]
+        notes = [note for note, _ in self.superseding(row["scope_id"], row["id"])]
+        new_ids = [note.id for note in notes]
         if not new_ids:
             return None
         new_id = row["ref"] if row["ref"] in new_ids else new_ids[-1]
-        return {"replaced_by": new_id, "reason": self.reason(row["id"], new_id)}
+        return {
+            "replaced_by": new_id,
+            "replaced_by_scope": notes[new_ids.index(new_id)].contributor.scope_id,
+            "reason": self.reason(row["id"], new_id),
+        }
 
 
 def with_text(
@@ -267,14 +273,15 @@ def format_removal(row: dict[str, Any]) -> str:
         else f"text: {row['text']}"
     )
     sources = ", ".join(i for i in row["rests_on"] if i != UNKNOWN_SOURCE) or "source not recorded"
+    if row.get("replaced_by"):
+        by = row["replaced_by_scope"]
+        who = "you, the operator" if by == "operator" else f"an agent of {by}"
+        how = f"replaced by {who}, with {row['replaced_by']}"
+    else:
+        how = f"removed by {row['removed_by']}" + (f" ({row['ref']})" if row["ref"] else "")
     return (
         f"{row['created_at']} {row['scope_id']} v{row['version']} {row['kind']} {row['id']} "
-        f"removed by {row['removed_by']}"
-        + (
-            f", replaced by {row['replaced_by']}"
-            if row.get("replaced_by")
-            else (f" ({row['ref']})" if row["ref"] else "")
-        )
+        + how
         + (f": {row['reason']}" if row["reason"] else "")
         + f"\n    rests on: {sources}\n    {text}"
         + "".join(

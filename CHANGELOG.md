@@ -115,6 +115,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   database that is missing from a project that was used (summaries, session files or backups left)
   still fails, and says memory may be lost. `strata start` in a folder that isn't registered says
   so; `strata register` prints each line once (#307).
+- History names what replaced a directive, and who, with a link and the reason; Settings fits a
+  phone (#291).
 - A directive that was replaced now says in `strata removals` and `GET /removals` what replaced
   it (`replaced_by`), and the reason when you gave one (#291).
 - History: opening a row writes nothing to the store; dates read one way; a judge that did not

@@ -139,7 +139,7 @@
             <Safe key={tab}>
               {tab === "holds" && (
                 <Holds
-                  scope={scope} summary={held.summary} summaryFailed={held.failed} news={news}
+                  state={state} scope={scope} summary={held.summary} summaryFailed={held.failed} news={news}
                   onDirective={setDirective} onEntry={openEntry} onTab={pick}
                 />
               )}

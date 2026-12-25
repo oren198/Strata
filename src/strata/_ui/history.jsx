@@ -61,7 +61,7 @@
   }
 
   // ── What left memory, or never got in ──────────────────────────────
-  function Left({ state, scopeId, onRow }) {
+  function Left({ state, scopeId, onRow, onId }) {
     const [became, setBecame] = React.useState("all");
     const [since, setSince] = React.useState("");
     const [until, setUntil] = React.useState("");
@@ -118,7 +118,7 @@
                       </React.Fragment>
                     ) },
                     { key: "text", label: "Text", render: ({ row }) => <Brief row={row} /> },
-                    { key: "why", label: "Why", render: ({ row }) => <Why state={state} row={row} /> },
+                    { key: "why", label: "Why", render: ({ row }) => <Why state={state} row={row} onId={onId} /> },
                   ]}
                 />
                 {rows.length < total && <p className="ds-muted">The newest {formatNumber(rows.length)} of {formatNumber(total)} are shown.</p>}
@@ -146,11 +146,18 @@
     );
   }
 
-  function Why({ state, row }) {
+  function Why({ state, row, onId }) {
     const { why, more } = causeOf(state, row);
     return (
       <React.Fragment>
-        <span className={unexplained(row) ? "ds-tone-warn" : undefined}>{why}</span>
+        {row.replaced_by ? (
+          <React.Fragment>
+            <span>{why}</span>
+            <span className="history-more">
+              <button type="button" className="ds-link" onClick={() => onId(row.replaced_by)}><code>{row.replaced_by}</code></button>
+            </span>
+          </React.Fragment>
+        ) : <span className={unexplained(row) ? "ds-tone-warn" : undefined}>{why}</span>}
         {more && <span className="history-more">{more}</span>}
         {row.stands && <span className="history-more">It is back since, and binds again.</span>}
       </React.Fragment>
@@ -193,6 +200,7 @@
     return { back, moments: all.sort((a, b) => time(b) - time(a)) };
   }
   function goneLabel(row) {
+    if (row.replaced_by) return "Replaced";
     return { supersede: "Replaced", retire: "Retired", lapse: "Lapsed" }[row.removed_by] || "Removed";
   }
 
@@ -392,7 +400,7 @@
         <div className={opened ? "history-page graph-page graph-page-open" : "history-page graph-page"}>
           <div className="history-lists" onClickCapture={pressed}>
             <Life state={state} scope={scope} left={left} knowledge={knowledge} />
-            <Left state={state} scopeId={scope ? scope.id : null} onRow={onRow} />
+            <Left state={state} scopeId={scope ? scope.id : null} onRow={onRow} onId={onId} />
             {scope && !(record.fresh && left.fresh) && !record.read.error && !left.read.error && <DS.Loading />}
             {scope && record.read.error && <DS.MessageBar title="Could not read the scope's record.">{record.read.error}</DS.MessageBar>}
             {scope && left.read.error && <DS.MessageBar title="Could not read what left the scope.">{left.read.error}</DS.MessageBar>}

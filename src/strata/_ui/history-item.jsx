@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, useEscape, Part, plural, nameOf, EntryId, Pairs, Stamp, leftText, whoText } = window.SCOPE_PARTS;
+  const { useRead, useEscape, Part, plural, nameOf, EntryId, Pairs, Stamp, leftText, whoIs, replacedBy } = window.SCOPE_PARTS;
 
   const NOT_KNOWN = "The record can't say whether this is still in memory";
   const inFleet = (state, id) => state.scopes.some((scope) => scope.id === id);
@@ -40,14 +40,11 @@
     const kept = row.kind === "context_line" && row.reason === "replaced"; // the engine's word for it
     const by = row.state === "dismissed" && row.by ? whoIs(state, row.by) : null;
     return {
-      why: row.state === "removed" ? leftText(row.removed_by, row.kind) : BECAME[row.state].why + (by ? `, by ${by}` : ""),
+      why: row.replaced_by ? replacedBy(state, row.replaced_by_scope)
+        : row.state === "removed" ? leftText(row.removed_by, row.kind) : BECAME[row.state].why + (by ? `, by ${by}` : ""),
       more: kept ? "The line itself stayed, but no longer rests on all of its notes." 
         : row.state === "judge_failed" && /Timeout/.test(row.reason || "") ? TOO_LATE : row.reason,
     };
-  }
-
-  function whoIs(state, by) {
-    return inFleet(state, by) ? `an agent of ${nameOf(state, by)}` : whoText(by);
   }
 
   // ── The steps of a history ─────────────────────────────────────────
@@ -77,7 +74,7 @@
       case "stored":
         return { title: "Stored in other words than it was sent", facts: [], text: step.text };
       case "superseded":
-        return { title: "Replaced by a newer note", facts: [<code key="ref">{step.ref}</code>] };
+        return { title: replacedBy(state, step.by), facts: [<code key="ref">{step.ref}</code>] };
       case "retired":
       case "lapsed":
         return { title: step.step === "lapsed" ? "Lapsed on its end date" : "Retired", facts: [by, step.reason] };

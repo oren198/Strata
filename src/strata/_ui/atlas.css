@@ -583,13 +583,20 @@ button.ds-life-name { cursor: pointer; }
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400;
 }
 
-.ds-settings { max-width: 960px; margin: 0 auto; padding-bottom: var(--sp-4); }
+.ds-settings { max-width: 960px; margin: 0 auto; padding-bottom: var(--sp-4); overflow-wrap: anywhere; }
 .ds-settings .ds-table td { vertical-align: top; overflow-wrap: anywhere; }
 .ds-settings .ds-link { margin-right: var(--sp-3); }
 .ds-setting-input { display: flex; align-items: center; gap: var(--sp-2); }
 .ds-setting-input input, .ds-settings input[type="search"] {
   min-width: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--rule); border-radius: 8px;
   background: var(--bg); color: var(--ink); font: inherit;
+}
+/* on a phone three columns are wider than the page: one setting under the other */
+@media (max-width: 600px) {
+  .ds-settings .ds-table thead { display: none; }
+  .ds-settings .ds-table tr { display: block; padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule); }
+  .ds-settings .ds-table td { display: block; padding: 2px 0; border-bottom: 0; }
+  .ds-settings .ds-table td:last-child::before { content: "Default: "; color: var(--muted); }
 }
 
 .ds-needs-page { max-width: 960px; margin: 0 auto; padding-bottom: var(--sp-4); }
