@@ -43,23 +43,35 @@ def test_three_pending_notices_are_three_calls_and_three_verdicts_in_order(tmp_p
         assert rs.list_change_events(scope_id="g_drain", unprocessed_only=True) == []
 
 
+class _Appends(_ScriptedJudge):
+    """Adds the judged notice's id to the context, so an amendment applied twice shows."""
+
+    def judge(self, **kwargs):  # noqa: ANN003, ANN201
+        self.new_context = f"{kwargs['current_summary'].context} {kwargs['new_contribution'].id}"
+        return super().judge(**kwargs)
+
+
 def test_a_failure_stops_there_and_the_next_drain_judges_the_rest(tmp_path: Path) -> None:
     db_path, fleet, summaries = _setup(tmp_path)
     notices = _three(db_path)
 
-    class _FailsSecond(_ScriptedJudge):
+    class _FailsSecond(_Appends):
         def judge(self, **kwargs):  # noqa: ANN003, ANN201
             if kwargs["new_contribution"].id == notices[1]:
                 raise RuntimeError("scope-manager is down")
             return super().judge(**kwargs)
 
     with pytest.raises(DrainFailed):
-        _drain(db_path, fleet, summaries, _FailsSecond(new_context="Reconciled."))
+        _drain(db_path, fleet, summaries, _FailsSecond())
     assert _verdicts(db_path) == notices[:1]
+    with RecordStore(db_path) as rs:
+        assert len(rs.list_change_events(scope_id="g_drain", unprocessed_only=True)) == 3
 
-    judge = _ScriptedJudge(new_context="Reconciled.")
+    judge = _Appends()
     _drain(db_path, fleet, summaries, judge)
     assert [c["new_contribution"].id for c in judge.judge_calls] == notices[1:]
+    context = summaries.read("g_drain").context
+    assert [context.count(notice) for notice in notices] == [1, 1, 1]
     assert sorted(_verdicts(db_path)) == sorted(notices)
     with RecordStore(db_path) as rs:
         assert rs.list_change_events(scope_id="g_drain", unprocessed_only=True) == []
