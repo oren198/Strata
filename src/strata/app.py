@@ -227,7 +227,14 @@ from strata.session_state import (
 )
 from strata.settings import Settings, get_settings
 from strata.single_line import collapse, collapse_noting, note_for
-from strata.summary_scope_check import FLAG_KIND, UNCHECKED_KIND, source_texts, unsourced_scopes
+from strata.summary_scope_check import (
+    FLAG_KIND,
+    UNCHECKED_KIND,
+    named_scopes,
+    source_scopes,
+    source_texts,
+    unsourced_scopes,
+)
 from strata.summary_store import Directive, ScopeSummary, SummaryStore, derive_condensed
 from strata.supersedes import supersedes_ids
 
@@ -889,14 +896,24 @@ def _check_line_scopes(
         scope_ids = [s.id for s in fleet.scopes]
         events, unchecked = [], 0
         for line in record_store.context_lines_at(scope.id, written.version):
-            if line.since_version != written.version or not line.text.strip():
+            if line.since_version != written.version:
+                continue
+            others = named_scopes(line.text, scope_ids, scope.id)
+            if not others:
                 continue
             sources = source_texts(line.rests_on, texts.of(line.rests_on))
             if sources is None:
                 unchecked += 1
                 continue
-            named = unsourced_scopes(line.text, sources, scope_ids, scope.id)
+            present = source_scopes(
+                line.rests_on,
+                record_store=record_store,
+                fleet=fleet,
+                summaries_dir=str(summary_store.summaries_dir),
+            )
+            named = unsourced_scopes(others, sources, present)
             if named:
+                record_store.add_summary_scope_flag(scope.id, written.version, line, named)
                 detail = {
                     "version": written.version,
                     "line": line.position,
