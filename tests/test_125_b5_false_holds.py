@@ -26,12 +26,7 @@ CASES = {
 }
 
 
-#: the 1.17 polarity comparator (kept by B5) reads I6's "no exceptions" as a flip when the note is
-#: a DIRECTIVE; this predates 1.25 (``inherited_conflict`` is unchanged)
-_I6_HELD = pytest.mark.xfail(strict=True, reason="1.17 polarity comparator holds I6 as a directive")
-
-
-@pytest.mark.parametrize("case", [pytest.param("I6", marks=_I6_HELD), "N03"])
+@pytest.mark.parametrize("case", ["N03"])
 def test_the_1_17_hold_leaves_it_alone(case: str) -> None:
     rule, note = CASES[case]
     assert sm.inherited_conflict(note, rule) is None
@@ -41,7 +36,7 @@ def test_the_1_17_hold_leaves_it_alone(case: str) -> None:
     ("case", "classification"),
     [
         ("I6", "context"),
-        pytest.param("I6", "directive", marks=_I6_HELD),
+        ("I6", "directive"),
         ("N03", "context"),
         ("N03", "directive"),
     ],
@@ -79,3 +74,45 @@ def test_it_is_admitted_end_to_end(case: str, classification: str) -> None:
         ancestor_directives=[("g_arch", [parent])],
     )
     assert judgment.decision == first["decision"]
+
+
+@pytest.mark.parametrize(
+    "relation",
+    ["follows", "tightens", "unrelated", "departed", "loosens", "carves_exception", None],
+)
+def test_i6_as_a_directive_is_admitted_only_when_the_judge_says_it_follows(
+    relation: str | None,
+) -> None:
+    # the word comparison still reads I6 as a flip; the relation answer decides (#284, #310)
+    rule, note = CASES["I6"]
+    answer = {"rules": []}
+    if relation is not None:
+        row = {"rule_id": "c_r1", "relation": relation, "names_specific_occurrence": False}
+        answer["rules"].append(row)
+    client = MagicMock()
+    first = {
+        "decision": "accept_as_directive",
+        "reasoning": "Fine.",
+        "directive_ops": [{"op": "append"}],
+    }
+    client.messages.create.side_effect = [_fake_response(first), _fake_response(answer)]
+    parent = Directive(
+        id="c_r1",
+        content=rule,
+        subject="rule",
+        source_scope_id="g_arch",
+        source_skill="architect",
+        created_at="2026-03-01T09:00:00+00:00",
+    )
+    judgment = sm.ScopeManager(client=client).judge(
+        scope=SCOPE,
+        stratum=STRATUM,
+        current_summary=NO_OWN_DIRECTIVE,
+        recent_contributions=[],
+        new_contribution=replace(
+            NEW_CONTRIBUTION, content=note, proposed_classification="directive"
+        ),
+        ancestor_directives=[("g_arch", [parent])],
+    )
+    expected = "accept_as_directive" if relation == "follows" else "decline"
+    assert judgment.decision == expected

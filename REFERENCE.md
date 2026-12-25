@@ -1057,7 +1057,10 @@ The set is public, which shapes what a pass means:
 `strata fleet pending` lists changes a scope proposed that it does not own.
 `strata fleet apply <id>` and `strata fleet reject <id>` decide them as the
 operator. `strata fleet add-scope`, `remove-scope`, `reparent`, `add-edge`,
-`remove-edge`, and `describe` apply immediately, also as the operator. A
+`remove-edge`, and `describe` apply immediately, also as the operator. Run in
+a terminal without `--description`, `add-scope` asks what the scope's memory is
+for (Enter skips it; Ctrl-C adds nothing). Without a description, the judge
+can't decline off-purpose notes. A script is never asked. A
 scope proposes the same changes with the MCP tools `strata_fleet_propose`,
 `strata_fleet_pending`, `strata_fleet_approve`, and `strata_fleet_reject`;
 the acting scope is the session's binding. The Console's Fleet changes tab
@@ -1470,6 +1473,19 @@ At level 1 the judge still judges every contribution and its verdict is recorded
 
 **The fleet automation level (1.24.0).** `fleet.yaml` takes one top-level key, `automation: auto | supervised | manual`. Absent means `auto` (today's behaviour). An unknown value logs a warning, opens an `automation_invalid` operator alert (1.25; it closes when the value is fixed) and means `auto`; the file still loads. A scope's effective level is the STRICTER of the fleet's level and its own `human_review` (1 means `manual`). `auto`: nothing is held. `supervised`: a retire or a supersede (a judge op that passed the gate, or a bound session's `strata_retire`) is held for you, exactly as at level 1; an addition still applies. `manual`: as `human_review: 1`, every directive change is held. Change it with the fleet-change flow, as the operator: `strata fleet set-automation <level>` (or propose `set_automation` with `{"level": ...}`; only the operator applies it). `strata fleet show` prints the fleet level and each scope's effective level, and `strata stats memory` prints the fleet level. No automatic path ever writes the operator stratum. The automation level governs rules only; a scope's publications (publish, withdraw, restore) are judged as before and don't wait for the operator.
 
+**A word budget for one scope (1.26).** A scope may override the fleet-wide word budget in `fleet.yaml`:
+
+```yaml
+scopes:
+  - id: g_billing
+    name: Billing
+    stratum_id: team
+    settings:
+      summary_max_words: 1200
+```
+
+Without it the scope uses the fleet-wide value (`[memory] summary_max_words` or `STRATA_SUMMARY_MAX_WORDS`), and that uses the default, 500. A scope's own value is a whole number of at least 1, with no maximum, like the fleet-wide one. Above 5000 it is saved with a warning (from `strata fleet set`, the log and `strata doctor`): every session in the scope reads up to that many words each time it starts, and a condensed memory above about 5000 words may not fit the judge's answer limit (`[judge] condense_max_tokens`, 8192 tokens by default), so condensing can fail. Set or remove it as the operator: `strata fleet set <scope> summary_max_words <words>`, `strata fleet set <scope> summary_max_words --unset` (or propose `set_setting` with `{"scope_id": ..., "key": "summary_max_words", "value": ...}`; only the operator applies it, because a larger budget makes each judgment cost more). `strata fleet show`, `strata config show` and `GET /scopes` give each scope's value and where it comes from: `scope`, `fleet` or `default`. Seeing and changing it in the Console comes later in 1.26. A value in `fleet.yaml` that is not accepted, or `summary_max_words:` written on the scope outside `settings:`, is ignored: the fleet still loads, the fleet-wide value is used, a warning is logged and `strata doctor` reports it. The summary budget is the only setting a scope can override. An engine older than 1.26 ignores `settings:`.
+
 Approving a held item writes one `rule_change` metrics row per op it applies, naming the scope that asked (`requester`) and who approved (`approved_by`). A lapse, a refused approval and a reject write none.
 
 **`strata digest [--since YYYY-MM-DD] [--json]`.** One read-only report: a "Needs you: N" line that counts what `strata attention` lists (1.26); rule changes by requester scope and effective level (added / retired / superseded / restored); what waits for you (held items, judge proposals, escalated items); declines; a per-scope health table (last success, failures since, waiting contributions, context against the budget with the over-budget hint, `memory_health` open or closed, the partial-condense streak); large condense drops (every context shrink that was drastic or dropped notes, notice lines re-inserted, notice holds); and the judge token use, daily cap hits and acknowledgement deliveries in the window. The window is `digest_days` (default 7) unless `--since` is given. It writes nothing.
@@ -1587,7 +1603,7 @@ version = "1.12.0"
 - A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
 - If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.
 - When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25.
-- A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25.
+- A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. From 1.26 one scope can have its own budget: `strata fleet set <scope> summary_max_words <words>`.
 - Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it. Since 1.25 the scope's request is held for the operator to approve.
 - A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.
 - The review pass is OFF by default; turn it on with `strata review-pass enable`.
@@ -1595,6 +1611,8 @@ version = "1.12.0"
 
 <a id="memory-settings"></a>
 #### Settings the config file can set (1.26)
+
+**Seeing and changing settings (1.26).** `strata config show` lists every setting and where it comes from, and `strata config get <key>` shows one (`[judge] model` or `judge.model`). `strata config set <key> <value>` writes it into `.strata/config.toml`, `strata config set <key> --from-environment` copies what the environment or `.env` gives, and `strata config unset <key>` takes it out. Only that key's line changes; comments stay, and the previous file is kept as `config.toml.bak`. A value the engine would not use is refused, as is a file written so that one key can't be changed safely. These are never written: API keys, the judge address, the alert command and its variables, the paths, and Console access (edit the file, or pass the flag to `strata start`). A scope's own budget is in `fleet.yaml`: `strata fleet set`. The Console's Settings page reads `GET /settings` and writes with `POST /settings`, which follow the same rules and the Console's request checks. A setting marked "takes effect after restart" is read only at start.
 
 These can be set in `.strata/config.toml` as well as in the environment. The file wins where it has the key: file, then environment, then `.env`, then the default. A value that is not usable is warned about once and the next source is used. `strata config show [--json]` prints every setting with its source and marks the environment values that are ignored; `strata doctor` lists the keys read from the file; `strata start` prints the judge model, provider and daily cap. API keys are never read from the file. `daily_token_cap = "none"` means no limit, also over an environment cap; `0` refuses every call. `base_url` is used from the file only when no judge key is set anywhere and neither the environment nor `.env` names an address. A restart is needed where the table says so; the other keys are read again when the file changes.
 
@@ -1638,6 +1656,8 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `attribution_reask` | `[judge]` | 1 | 0 | Re-asks when the judge writes an operator attribution nobody gave, before the engine keeps the contribution verbatim. 0 goes straight to keeping it verbatim. |
 | `occurrence_reask` | `[judge]` | 1 | 0 | When the relation answer quotes a report that is not in the note, asks for the quote once more; the second quote must be in the note and, for a departure, past tense, dated or countable, and free of habit wording and of phrases that carry it forward. 0 turns it off. A value above 1 still asks at most once more. |
 | `first_quote_checks` | `[judge]` | 1 | 0 | When the judge's first relation answer says the note departed from a rule, its quote counts only when it passes the checks a re-asked quote passes: in the note, past tense, dated or countable, and free of habit wording and of phrases that carry it forward ("from then on", "going forward"). A quote that fails counts as missing. For any other relation the quote need only be in the note. At `0` the first quote need only be in the note, and a re-asked quote must be past tense, dated or countable, and free of exception or habit wording, whatever the relation. |
+| `duplicate_reask` | `[judge]` | 1 | 0 | A verdict may name the earlier note it repeats (`duplicate_of`). When the named note is not in memory (waiting, held, failed or declined), the note is judged once more from the start, without the rows that are not in memory, and a second claim on a note not shown is ignored. `0` offers no field and asks nothing. A value above 1 still asks at most once. |
+| `follow_report_admit` | `[judge]` | 1 | 0 | A rule a scope proposes under an inherited rule is held when its wording reads as the reverse of it. When the only such reading is a polarity flip in past-tense sentences, the judge is asked how the note relates to the rule, and `follows` admits it; the hit is still flagged, so a supervised, manual or `human_review` scope holds it for a person. The same applies to a published rule item. Limits: a report in the present tense stays held, as does a note that permits something now ("may", "can", "is", "except", "unless"); restoring a retired rule and the conflicts listed after a structure change have no relation answer, so a held follow stays held there. `0` holds it as before. |
 | `near_copy_threshold` | `[judge]` | 0.8 | 0.1 | The share of an operator rule's content words at which a note that does not cite the rule is a near copy of it, and is declined whatever the judge answered. At most 1.0. |
 | `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
 | `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |

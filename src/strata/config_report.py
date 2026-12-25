@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from strata import file_settings, memory_settings
+from strata.fleet_config import FleetConfig
 from strata.judge_usage import configured_daily_token_cap
 from strata.project_config import (
     load_project_config,
@@ -17,6 +18,7 @@ from strata.project_config import (
     read_freshness_strict,
     resolve_storage_paths,
 )
+from strata.scope_settings import scope_setting
 from strata.settings import Settings
 
 _PATH_ENV = {
@@ -25,11 +27,24 @@ _PATH_ENV = {
     "summaries_dir": ("summaries_dir", "STRATA_SUMMARIES_DIR"),
 }
 NO_LIMIT = "none (no limit)"
+HIDDEN = "hidden"
+_KEY_SHAPE = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}")
+
+
+def is_key_like(text: str) -> bool:
+    """Whether *text* has the shape of an API key, or holds a key set in the environment or .env."""
+    dotenv = file_settings.read_dotenv(".env")
+    keys = [
+        source.get(name) for source in (os.environ, dotenv) for name in file_settings.KEY_ENV_NAMES
+    ]
+    return bool(_KEY_SHAPE.search(text)) or any(k and len(k) >= 8 and k in text for k in keys)
 
 
 def _shown(value: Any) -> str:  # noqa: ANN401
     if value is None:
         return "not set"
+    if is_key_like(str(value)):
+        return f"{HIDDEN} (it looks like an API key)"
     # an address may carry credentials before the host
     return re.sub(r"(://)[^/@\s]+@", r"\1***@", str(value))
 
@@ -144,6 +159,24 @@ def rows() -> list[dict[str, Any]]:
         where = next((f"environment {n}" for n in names if os.environ.get(n)), None)
         where = where or next((f".env {n}" for n in names if dotenv.get(n)), None)
         out.append(_row(label, "set" if where else "not set", where or "not set"))
+    out += _scope_rows(paths.fleet_yaml_path, settings)
+    return out
+
+
+def _scope_rows(fleet_yaml_path: str, settings: Settings) -> list[dict[str, Any]]:
+    """The word budget each active scope is judged with (#306). No rows when the fleet file
+    cannot be loaded: ``strata doctor`` reports that."""
+    try:
+        fleet = FleetConfig.load(Path(fleet_yaml_path))
+    except Exception:  # noqa: BLE001 — the settings above must still print
+        return []
+    fleet_set = "summary_max_words" in settings.model_fields_set
+    out = []
+    for scope in fleet.active_scopes():
+        value, source = scope_setting(
+            scope, "summary_max_words", settings.summary_max_words, fleet_set=fleet_set
+        )
+        out.append(_row(f"[memory] summary_max_words [scope {scope.id}]", value, source))
     return out
 
 

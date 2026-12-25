@@ -2646,6 +2646,22 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     )
                 )
 
+    # A setting a scope overrides that is ignored, or large enough to cost something (#306).
+    if fleet_config is not None:
+        from strata.scope_settings import cautions, problems  # noqa: PLC0415
+
+        for scope in fleet_config.active_scopes():
+            found = problems(scope) + cautions(scope)
+            if found:
+                checks.append(
+                    Check(
+                        name=f"Scope settings ({scope.id})",
+                        kind="soft",
+                        passed=False,
+                        message="; ".join(found),
+                    )
+                )
+
     if _judge_key_visible(project_root):
         checks.append(
             Check(
@@ -6755,6 +6771,20 @@ def cmd_fleet(args: argparse.Namespace) -> int:
     """``strata fleet`` — apply or review fleet structure changes as the operator."""
     from strata.fleet_changes import cli_fleet
 
+    # #210: ask a person for a new scope's purpose. --description, even blank, is the answer.
+    if args.fleet_command == "add-scope" and args.description is None and _interactive_terminal():
+        try:
+            answer = input(
+                "What is this scope's memory for? One line (Enter to skip). Without a "
+                "description, the judge can't decline off-purpose notes.\n> "
+            )
+        except (EOFError, OSError):
+            answer = ""
+        except KeyboardInterrupt:
+            print("\nCancelled; no scope added.", file=sys.stderr)  # on its own line, after ^C
+            return 130
+        args.description = answer.strip() or None
+
     return cli_fleet(args)
 
 
@@ -6796,6 +6826,65 @@ def cmd_config_show(args: argparse.Namespace) -> int:
     if notice:  # stderr beside --json, so the output stays one JSON document
         print(notice, file=sys.stderr if args.json else sys.stdout)
     return 0
+
+
+def _setting_line(row: dict) -> str:
+    line = f"{row['key']} = {row['value']}  ({row['source']})"
+    if row["ignored"]:
+        line += f"; ignored: {row['ignored']}"
+    if row["restart"]:
+        line += "; a change takes effect after restart"
+    return line
+
+
+def cmd_config_get(args: argparse.Namespace) -> int:
+    """``strata config get KEY``."""
+    from strata.config_write import normalise_key  # noqa: PLC0415
+    from strata.settings_view import view  # noqa: PLC0415
+
+    key = normalise_key(args.key)
+    row = next((r for r in view() if r["key"] == key), None)
+    if row is None:
+        print(f"There is no setting {key!r}. `strata config show` lists them.", file=sys.stderr)
+        return 1
+    print(_setting_line(row))
+    return 0
+
+
+def _config_written(args: argparse.Namespace, write) -> int:  # noqa: ANN001
+    from strata.config_write import ConfigWriteError, normalise_key  # noqa: PLC0415
+    from strata.settings import get_settings  # noqa: PLC0415
+    from strata.settings_view import view  # noqa: PLC0415
+
+    key = normalise_key(args.key)
+    try:
+        path = write(key)
+    except ConfigWriteError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    get_settings.cache_clear()
+    row = next(r for r in view() if r["key"] == key)
+    print(f"{path}: {_setting_line(row).replace('a change takes', 'takes')}")
+    return 0
+
+
+def cmd_config_set(args: argparse.Namespace) -> int:
+    """``strata config set KEY VALUE`` or ``KEY --from-environment``."""
+    from strata.config_write import copy_from_environment, set_setting  # noqa: PLC0415
+
+    if (args.value is None) != args.from_environment:
+        print("Give a value or --from-environment, not both.", file=sys.stderr)
+        return 1
+    if args.from_environment:
+        return _config_written(args, copy_from_environment)
+    return _config_written(args, lambda key: set_setting(key, args.value))
+
+
+def cmd_config_unset(args: argparse.Namespace) -> int:
+    """``strata config unset KEY``."""
+    from strata.config_write import unset_setting  # noqa: PLC0415
+
+    return _config_written(args, unset_setting)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -6954,6 +7043,21 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_config_show.add_argument("--json", action="store_true", help="Print as JSON.")
     p_config_show.set_defaults(func=cmd_config_show)
+    p_config_get = config_sub.add_parser("get", help="One setting and where it comes from.")
+    p_config_get.add_argument("key", help='As `config show` names it, or "section.name".')
+    p_config_get.set_defaults(func=cmd_config_get)
+    p_config_set = config_sub.add_parser("set", help="Write a setting into .strata/config.toml.")
+    p_config_set.add_argument("key")
+    p_config_set.add_argument("value", nargs="?")
+    p_config_set.add_argument(
+        "--from-environment",
+        action="store_true",
+        help="Copy the value the environment or .env gives into the file.",
+    )
+    p_config_set.set_defaults(func=cmd_config_set)
+    p_config_unset = config_sub.add_parser("unset", help="Take a setting out of the file.")
+    p_config_unset.add_argument("key")
+    p_config_unset.set_defaults(func=cmd_config_unset)
 
     p_status = sub.add_parser(
         "status",
@@ -7796,6 +7900,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_fleet_automation.add_argument("level", choices=["auto", "supervised", "manual"])
     p_fleet_automation.set_defaults(func=cmd_fleet)
+    p_fleet_set = fleet_sub.add_parser(
+        "set", help="Set a setting for one scope (summary_max_words)."
+    )
+    p_fleet_set.add_argument("scope_id")
+    p_fleet_set.add_argument("key")
+    p_fleet_set.add_argument("value", nargs="?")
+    p_fleet_set.add_argument(
+        "--unset", action="store_true", help="Go back to the fleet-wide value."
+    )
+    p_fleet_set.set_defaults(func=cmd_fleet)
     p_fleet_describe = fleet_sub.add_parser("describe", help="Set a scope's description.")
     p_fleet_describe.add_argument("scope_id")
     p_fleet_describe.add_argument("--description", required=True)

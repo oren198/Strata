@@ -118,6 +118,13 @@ from strata.condense import missing_notices as _condense_missing_notices
 from strata.condense import notice_lines as _condense_notice_lines
 from strata.condense import parse_answer as parse_condense_answer
 from strata.condense import target_words as _condense_target
+from strata.config_write import (
+    ConfigWriteError,
+    copy_from_environment,
+    normalise_key,
+    set_setting,
+    unset_setting,
+)
 from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.context_ops import PLAN_KEY as _PLAN_KEY
 from strata.context_ops import REMOVED_KEY as _REMOVED_KEY
@@ -219,6 +226,7 @@ from strata.scope_manager import (
     strip_record_only_notes,
     suggest_description,
 )
+from strata.scope_settings import scope_setting, summary_budget
 from strata.session_state import (
     DEFAULT_STALENESS_WINDOW_DAYS,
     SessionStateStore,
@@ -226,6 +234,7 @@ from strata.session_state import (
     sessions_dir_for,
 )
 from strata.settings import Settings, get_settings
+from strata.settings_view import view as view_settings
 from strata.single_line import collapse, collapse_noting, note_for
 from strata.summary_scope_check import (
     FLAG_KIND,
@@ -288,7 +297,17 @@ def get_record_store(
 BATCHES_ENABLED = False
 
 
-def _scope_with_description_fields(scope: Scope, summary_store: SummaryStore) -> dict:
+class SettingChange(BaseModel):
+    """The body of ``POST /settings``."""
+
+    action: Literal["set", "unset", "copy"]
+    key: str
+    value: str | None = None
+
+
+def _scope_with_description_fields(
+    scope: Scope, summary_store: SummaryStore, settings: Settings
+) -> dict:
     """A scope's Console row plus, only when the scope has no description of its own, a
     report-only suggestion from its own memory."""
     row = scope.model_dump()
@@ -301,6 +320,13 @@ def _scope_with_description_fields(scope: Scope, summary_store: SummaryStore) ->
         except Exception:  # noqa: BLE001 — a hint must never fail the scope list
             suggestion = None
     row["description_suggestion"] = suggestion
+    value, source = scope_setting(
+        scope,
+        "summary_max_words",
+        settings.summary_max_words,
+        fleet_set="summary_max_words" in settings.model_fields_set,
+    )
+    row["effective_settings"] = {"summary_max_words": {"value": value, "source": source}}
     return row
 
 
@@ -1325,6 +1351,7 @@ def _check_context_write(
     hold leaves the contribution pending. Never silent: the hold writes a ``context_loss_hold``
     metric row. Rule B needs stored lineage (or the judgment's own lineage); without it only
     rule A applies."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     new_summary = judgment.new_summary
     if (
         previous_summary is None
@@ -1631,6 +1658,7 @@ def _condense_first(
     budget, ``condense_enabled`` false, or a judge with no ``condense``). Raises
     :class:`CondenseFailed` when a check fails: nothing is written then, and the caller skips the
     verdict, so the contribution stays pending. The caller holds the scope lock."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     config_path = (
         getattr(scope_manager, "config_path", None) or _memory_settings.project_config_path()
     )
@@ -1906,6 +1934,7 @@ def write_condensed_context(
     """Write a condensed context as its own summary write (directives untouched), with its
     lineage, drop rows and a record note. Shared by the engine's condense and the operator's
     approval of a held one. The caller holds the scope lock."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     old = current.context
     old_words = words_of(old)
     new_words = words_of(new_context)
@@ -2079,6 +2108,7 @@ def _judge_and_record(
     serialized unit. On judge failure it records a judgment-attempt-failed
     event and raises :class:`JudgeUnavailable`; no judgment row is written.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     # v1.20: a date end condition that is over retires its directive by mechanism before
     # anything below reads the summary. The lock is already held; no judge call.
     sweep_date_lapses_locked(
@@ -2643,6 +2673,7 @@ def _write_amendment(
     of which ever reaches this function — so these two params are never set from a
     refresh's own drained event here.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     assert judgment.new_summary is not None  # noqa: S101 — caller-checked invariant
     # ADR 0014 D4 — ONE originating act, one change id. An amendment that
     # withdraws published items AND moves the directive set is a single
@@ -3355,6 +3386,7 @@ def _judge_batch_and_record(
 
     The caller MUST hold ``_scope_lock(scope.id)``.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     # v1.20: see _judge_and_record. Idempotent, so a batch of one that takes that path sweeps twice.
     sweep_date_lapses_locked(
         scope.id, fleet=fleet, record_store=record_store, summary_store=summary_store
@@ -5264,7 +5296,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         return {
             "strata": [s.model_dump() for s in fleet.strata],
-            "scopes": [_scope_with_description_fields(s, summary_store) for s in active],
+            "scopes": [_scope_with_description_fields(s, summary_store, settings) for s in active],
             # ``kind`` (ADR 0010) tells a client which edges bind: a chain
             # edge always runs child→parent after load canonicalization, a
             # reference edge always runs referencer→referenced.
@@ -5309,6 +5341,35 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             "scopes": len(fleet.scopes),
             "edges": len(fleet.edges),
         }
+
+    @application.get("/settings")
+    def get_settings_view() -> dict:
+        """Every setting with its source and default, read fresh (#298)."""
+        path = _memory_settings.project_config_path()
+        return {"config_path": None if path is None else str(path), "settings": view_settings()}
+
+    @application.post("/settings")
+    def post_setting(body: SettingChange) -> dict:
+        """Set, unset or copy from the environment one setting in the project's config file, by
+        the engine functions ``strata config`` uses. Read-only settings are refused."""
+        key = normalise_key(body.key)
+        # looked up before writing, so a refusal leaves the file as it was
+        if all(r["key"] != key for r in view_settings()):
+            raise HTTPException(status_code=400, detail=f"There is no setting {key!r}.")
+        try:
+            if body.action == "set":
+                if body.value is None:
+                    raise ConfigWriteError("set needs a value.")
+                set_setting(key, body.value)
+            elif body.action == "unset":
+                unset_setting(key)
+            else:
+                copy_from_environment(key)
+        except ConfigWriteError as exc:
+            raise HTTPException(status_code=400, detail=exc.message) from exc
+        get_settings.cache_clear()
+        row = next(r for r in view_settings() if r["key"] == key)
+        return {"setting": row, "restart": row["restart"]}
 
     @application.post("/fleet/validate")
     def validate_fleet(body: FleetYamlBody, request: Request) -> dict:

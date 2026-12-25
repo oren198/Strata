@@ -577,6 +577,15 @@ button.ds-life-name { cursor: pointer; }
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400;
 }
 
+.ds-settings { max-width: 960px; margin: 0 auto; padding-bottom: var(--sp-4); }
+.ds-settings .ds-table td { vertical-align: top; overflow-wrap: anywhere; }
+.ds-settings .ds-link { margin-right: var(--sp-3); }
+.ds-setting-input { display: flex; align-items: center; gap: var(--sp-2); }
+.ds-setting-input input, .ds-settings input[type="search"] {
+  min-width: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--bg); color: var(--ink); font: inherit;
+}
+
 /* ── The shell: top bar and page frame (app.jsx) ────────────────────── */
 
 .shell { display: flex; flex-direction: column; min-height: 100vh; }

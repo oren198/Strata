@@ -151,10 +151,20 @@ def _batch(*, owned: bool):  # noqa: ANN202
     return answer
 
 
+def _mask_duplicate_of(text: str) -> str:
+    """The random contribution ids in the ``duplicate_of`` enum only; their number still counts."""
+    return re.sub(
+        r'("duplicate_of": \{[^{}]*?"enum": \[)([^\]]*)',
+        lambda m: m[1] + re.sub(r"c_[0-9a-f]{16}", "c_ID", m[2]),
+        text,
+    )
+
+
 def _diff(a: dict, b: dict) -> str:
     """The user messages' differences; system and tools must match but for the random ids."""
     for key in ("system", "tools"):
         left, right = (re.sub(r"op_[0-9a-f]{16}", "op_ID", json.dumps(x[key])) for x in (a, b))
+        left, right = (_mask_duplicate_of(x) for x in (left, right))
         assert left == right, key
     return "\n".join(difflib.unified_diff(_norm(a).split("\n"), _norm(b).split("\n"), n=0))
 

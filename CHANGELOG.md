@@ -8,6 +8,19 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- `strata fleet add-scope`, run in a terminal without `--description`, asks what the new scope's
+  memory is for; blank is allowed, and a script is never asked (#210).
+- `strata config get`, `set` and `unset`, and a Console Settings page that shows every setting with
+  where it comes from and its default, and saves to `.strata/config.toml`. API keys are never
+  written, and settings that could redirect them or run a command stay read-only (#298).
+- One scope can have its own word budget: `settings: {summary_max_words: ...}` under the scope in
+  `fleet.yaml`, or `strata fleet set <scope> summary_max_words <words>` as the operator. Above 5000
+  words it is saved with a warning; a value that is not accepted is ignored with a warning and a
+  `strata doctor` check (#306).
+- A past-tense report that a rule was followed is no longer held for its wording alone when the
+  judge says it follows the rule (setting `[judge] follow_report_admit`, `0` to turn it off).
+  Reports in the present tense or with words that permit something now, restoring a retired rule and the conflicts listed after a structure
+  change are unchanged (#284, #310).
 - One list of everything that needs you: `strata attention` and `GET /attention`, with a count in
   the digest. Each entry says what happened, why it matters and which command settles it, and
   "Nothing needs you." is the usual answer. Settings: `[alerts] undelivered_notice_hours`,
@@ -44,6 +57,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A context line that names a scope none of its source notes names is now flagged in
   `strata attention`. The memory is written as before (setting `[memory] summary_scope_check`)
   (#282).
+- Two notes with the same finding can no longer both be declined as each other's duplicate: a
+  note counts as a duplicate only of one that reached memory, and `strata stats memory` counts
+  these declines as duplicates (setting `[judge] duplicate_reask`) (#279).
 - A note that tightens an inherited rule by restating it could be declined: the judge was asked
   which directives the note replaces and could pick the inherited one. It is now asked only about
   the scope's own directives, and not at all when the scope has none (#278).
