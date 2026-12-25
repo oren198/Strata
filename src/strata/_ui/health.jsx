@@ -374,14 +374,15 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
     };
   }, [data, windowDays, scopeNames]);
 
-  const freshnessRows = React.useMemo(() => (
-    ((data && data.freshness) || []).map((row) => {
+  const freshnessRows = React.useMemo(() => {
+    const mapped = ((data && data.freshness) || []).map((row) => {
       const never = row.last_learned_at === null || row.days_since === null;
       const reads = row.sessions_read_since || 0;
       return {
         id: row.scope_id,
         scope_id: row.scope_id,
         name: row.name || scopeLabel(row.scope_id),
+        never,
         reads: never ? "—" : `${fmtInt(reads)} ${reads === 1 ? "session" : "sessions"}`,
         learned: never
           ? "No memory yet"
@@ -391,8 +392,13 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
               ? "1 day ago"
               : `${fmtInt(row.days_since)} days ago`,
       };
-    })
-  ), [data, scopeNames]);
+    });
+    // Keep the engine's worst-first order for scopes that have memory; put "No memory yet" last.
+    return [
+      ...mapped.filter((r) => !r.never),
+      ...mapped.filter((r) => r.never),
+    ];
+  }, [data, scopeNames]);
 
   const judgeScopeChips = React.useMemo(
     () => buildScopeChips(series ? series.judgeRows : [], data && data.freshness),
@@ -468,7 +474,11 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
     { key: "calls", label: "Calls" },
     { key: "input", label: "Input" },
     { key: "output", label: "Output" },
-    { key: "cost", label: "Cost" },
+    {
+      key: "cost",
+      label: "Cost",
+      render: (row) => <span className="ds-health-nowrap">{row.cost}</span>,
+    },
   ];
 
   const notesColumns = [

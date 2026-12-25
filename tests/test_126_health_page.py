@@ -222,12 +222,69 @@ def test_item1_freshness_worst_first_order_links_and_no_memory_yet() -> None:
     assert out["rows"] == [
         ["Berth Control", "14 sessions", "53 days ago"],
         ["Crane Crew", "6 sessions", "15 days ago"],
-        ["Customs Office", "—", "No memory yet"],
         ["Harbour Ops", "0 sessions", "1 day ago"],
+        ["Customs Office", "—", "No memory yet"],
     ]
-    assert out["links"] == ["Berth Control", "Crane Crew", "Customs Office", "Harbour Ops"]
+    assert out["links"] == ["Berth Control", "Crane Crew", "Harbour Ops", "Customs Office"]
     assert out["panelTitle"] == "Berth Control"
     assert out["activeNav"] == "Graph"
+
+
+def test_freshness_puts_no_memory_yet_last_even_when_engine_sends_it_first() -> None:
+    fx = _load(FIXTURE_NO_LIMIT)
+    fx["freshness"] = [
+        {
+            "scope_id": "g_customs",
+            "name": "Customs Office",
+            "last_learned_at": None,
+            "days_since": None,
+            "sessions_read_since": 25,
+        },
+        {
+            "scope_id": "g_berth",
+            "name": "Berth Control",
+            "last_learned_at": "2026-11-02T10:00:00+00:00",
+            "days_since": 53,
+            "sessions_read_since": 14,
+        },
+        {
+            "scope_id": "g_new",
+            "name": "New Dock",
+            "last_learned_at": None,
+            "days_since": None,
+            "sessions_read_since": 9,
+        },
+        {
+            "scope_id": "g_crane",
+            "name": "Crane Crew",
+            "last_learned_at": "2026-12-10T10:00:00+00:00",
+            "days_since": 15,
+            "sessions_read_since": 6,
+        },
+        {
+            "scope_id": "g_harbour",
+            "name": "Harbour Ops",
+            "last_learned_at": "2026-12-25T10:00:00+00:00",
+            "days_since": 0,
+            "sessions_read_since": 1,
+        },
+    ]
+    out = _health_page(
+        fx,
+        """
+        await page.until(() => page.all('[data-section="freshness"] tbody tr').length === 5);
+        return page.all('[data-section="freshness"] tbody tr').map(
+          (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
+        );
+        """,
+    )
+    assert out == [
+        ["Berth Control", "14 sessions", "53 days ago"],
+        ["Crane Crew", "6 sessions", "15 days ago"],
+        ["Harbour Ops", "1 session", "today"],
+        ["Customs Office", "—", "No memory yet"],
+        ["New Dock", "—", "No memory yet"],
+    ]
 
 
 def test_singular_words_one_session_today_and_no_memory_yet() -> None:
@@ -977,11 +1034,12 @@ def test_health_page_renders_real_served_health_route(
 
         scope_names = {row["scope_id"]: row["name"] for row in real["freshness"]}
 
-        # Freshness table matches real /health response order and wording.
-        expected_freshness = []
+        # Freshness table keeps engine order for scopes with memory and puts "No memory yet" last.
+        with_memory = []
+        without_memory = []
         for row in real["freshness"]:
             if row["last_learned_at"] is None:
-                expected_freshness.append([row["name"], "—", "No memory yet"])
+                without_memory.append([row["name"], "—", "No memory yet"])
             else:
                 reads = row["sessions_read_since"]
                 days_ago = (
@@ -991,10 +1049,10 @@ def test_health_page_renders_real_served_health_route(
                     if row["days_since"] == 1
                     else f"{row['days_since']} days ago"
                 )
-                expected_freshness.append(
+                with_memory.append(
                     [row["name"], f"{reads} {'session' if reads == 1 else 'sessions'}", days_ago]
                 )
-        assert out["freshness"] == expected_freshness
+        assert out["freshness"] == with_memory + without_memory
 
         # Sessions breakdown matches real /health response.
         exp_sessions = _expected_sessions(real, 30)

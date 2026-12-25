@@ -647,7 +647,7 @@ button.ds-life-name { cursor: pointer; }
 .ds-health-subtotals b { color: var(--ink); }
 .ds-health-filters { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); }
 .ds-health-more { margin-top: var(--sp-3); }
-.ds-health-day { white-space: nowrap; }
+.ds-health-day, .ds-health-nowrap { white-space: nowrap; }
 .ds-health-note { margin-top: var(--sp-3); }
 @media (max-width: 900px) {
   .ds-health-grid { grid-template-columns: minmax(0, 1fr); }
