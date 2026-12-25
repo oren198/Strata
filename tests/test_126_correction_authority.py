@@ -138,7 +138,13 @@ def test_an_id_that_is_not_a_current_own_rule_changes_nothing(
         )
     own = "c_web" if scope_id == "g_web" else "c_suite"
     ids = (target,) if status == "one" else (target, own)
-    _propose(w, _answer(status, ids, replaces=[]), scope_id=scope_id)
+    text = "Correction: label every build."  # clashes with no inherited rule
+    answer = _answer(status, ids, replaces=[], rules=[])  # rules: the inherited-rule question
+    outcome, _ = _propose(w, answer, scope_id=scope_id, content=text)
+    # judged like any other note: admitted, the sender's label kept, no replacement recorded
+    assert outcome.decision == "accept_as_directive"
+    assert _rules(w, scope_id)[outcome.contribution_id] == text
+    assert "supersede" not in w.store.get_judgment(outcome.contribution_id).notes
     assert own in _rules(w, scope_id) and "c_suite" in _rules(w)
     assert "c_elsewhere" in _rules(w, "g_ops")
     assert not w.store.list_retirements(scope_id=scope_id)
