@@ -48,6 +48,7 @@ def _edits(w: World) -> list[dict[str, Any]]:
 
 def _save(w: World, name: str = "reviewer", **more: Any) -> dict[str, Any]:  # noqa: ANN401
     more.setdefault("reason", "Clearer.")
+    more.setdefault("is_new", not _file(w, name).is_file())
     if "base_hash" not in more:
         path = _file(w, name)
         more["base_hash"] = se.text_hash(path.read_bytes()) if path.is_file() else ""
@@ -89,7 +90,9 @@ def test_a_new_skill_is_written_with_its_header(world: World) -> None:
 
 
 def test_a_file_changed_since_the_preview_is_refused_and_left_alone(world: World) -> None:
-    stale = se.preview(world.fleet, world.store, "reviewer", text="Mine.\n")["base_hash"]
+    stale = se.preview(world.fleet, world.store, "reviewer", is_new=False, text="Mine.\n")[
+        "base_hash"
+    ]
     _file(world, "reviewer").write_text("Theirs.\n", encoding="utf-8")
 
     with pytest.raises(se.SkillRefused) as refused:
@@ -186,8 +189,10 @@ def test_the_preview_writes_nothing_and_says_who_gets_the_text(world: World) -> 
         }
     )
 
-    seen = se.preview(world.fleet, world.store, "reviewer", description="New.", body="B\n")
-    new = se.preview(world.fleet, world.store, "deploy", description="D.", body="B\n")
+    seen = se.preview(
+        world.fleet, world.store, "reviewer", is_new=False, description="New.", body="B\n"
+    )
+    new = se.preview(world.fleet, world.store, "deploy", is_new=True, description="D.", body="B\n")
 
     assert (
         _file(world, "reviewer").read_text("utf-8") == OLD and not _file(world, "deploy").exists()
@@ -203,13 +208,13 @@ def test_a_shipped_skill_says_so(world: World) -> None:
     _file(world, "strata-worker").parent.mkdir()
     _file(world, "strata-worker").write_text("x\n", encoding="utf-8")
 
-    notes = se.preview(world.fleet, world.store, "strata-worker", text="y\n")["notes"]
+    notes = se.preview(world.fleet, world.store, "strata-worker", is_new=False, text="y\n")["notes"]
 
     assert any("strata register --diff" in n for n in notes)
 
 
 def test_applied_changes_names_the_edit_and_the_routes_answer(world: World) -> None:
-    body = {"name": "reviewer", "text": "Do less.\n"}
+    body = {"name": "reviewer", "is_new": False, "text": "Do less.\n"}
     with TestClient(protect_console(create_app()), base_url=URL) as http:
         shown = http.get("/skills/reviewer").json()
         seen = http.post("/skills/diff", json=body).json()
@@ -229,7 +234,7 @@ def test_applied_changes_names_the_edit_and_the_routes_answer(world: World) -> N
 
 @pytest.mark.parametrize("url", ["/skills/diff", "/skills/save"])
 def test_the_write_routes_are_the_operators_and_behind_the_checks(world: World, url: str) -> None:
-    body = {"name": "reviewer", "text": "x", "reason": "r", "base_hash": ""}
+    body = {"name": "reviewer", "is_new": False, "text": "x", "reason": "r", "base_hash": ""}
     with TestClient(protect_console(create_app()), base_url=URL) as http:
         foreign = http.post(url, json=body, headers={"Origin": "http://evil.example"})
         scoped = http.post(url, json={**body, "bound_scope": "g_web"})
@@ -277,7 +282,8 @@ def test_the_page_previews_the_engines_answer_as_plain_text_and_saves(world: Wor
             )  # fmt: skip
         }
         answers["/skills/diff"] = http.post(
-            "/skills/diff", json={"name": "reviewer", "description": "d", "body": "Plain.\n"}
+            "/skills/diff",
+            json={"name": "reviewer", "is_new": False, "description": "d", "body": "Plain.\n"},
         ).json()
     out = _node(
         """
@@ -312,6 +318,141 @@ def test_the_page_previews_the_engines_answer_as_plain_text_and_saves(world: Wor
     assert '<img src=x onerror="alert(1)">' in out["seen"] and "**bold**" in out["seen"]
     assert out["images"] == 0
     assert out["saved"] == {
-        "name": "reviewer", "description": "d", "body": "Plain.\n", "reason": "Plainer.",
+        "name": "reviewer", "is_new": False, "description": "d", "body": "Plain.\n",
+        "reason": "Plainer.",
         "base_hash": answers["/skills/diff"]["base_hash"],
     }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("name", "is_new", "said"),
+    [
+        ("reviewer", True, "There is already a skill named reviewer. Edit it instead."),
+        ("deploy", False, "There is no skill named deploy. Add it with New skill."),
+    ],
+)
+def test_a_new_skill_never_replaces_one_and_an_edit_never_makes_one(
+    world: World, name: str, is_new: bool, said: str
+) -> None:
+    for refuse in (
+        lambda: se.preview(world.fleet, world.store, name, is_new=is_new, text="x\n"),
+        lambda: _save(world, name, is_new=is_new, text="x\n"),
+    ):
+        with pytest.raises(se.SkillRefused, match=said):
+            refuse()
+
+    assert (
+        _file(world, "reviewer").read_text("utf-8") == OLD and not _file(world, "deploy").exists()
+    )
+
+
+def test_the_command_makes_a_new_skill_only_with_new(
+    world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "new.md"
+    source.write_text("Ship.\n", encoding="utf-8")
+    edit = ["skills", "edit", "--from-file", str(source), "--reason", "r"]
+
+    assert main([*edit, "deploy"]) == 1
+    assert "There is no skill named deploy" in capsys.readouterr().err
+    assert main([*edit, "reviewer", "--new"]) == 1
+    assert "already a skill named reviewer" in capsys.readouterr().err
+    assert main([*edit, "deploy", "--new"]) == 0
+    assert _file(world, "deploy").read_text("utf-8") == "Ship.\n"
+
+
+def test_saving_with_no_change_is_refused_in_words(
+    world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    said = "Nothing has changed, so nothing is saved."
+    with pytest.raises(se.SkillRefused, match=said):
+        se.preview(world.fleet, world.store, "reviewer", is_new=False, text=OLD)
+    with pytest.raises(se.SkillRefused, match=said):
+        _save(world, text=OLD)
+    source = tmp_path / "same.md"
+    source.write_text(OLD, encoding="utf-8")
+    args = ["skills", "edit", "reviewer", "--from-file", str(source), "--reason", "r"]
+
+    assert main(args) == 1 and said in capsys.readouterr().err
+    assert _edits(world) == []
+
+
+def test_the_preview_marks_three_lines_around_each_change(world: World) -> None:
+    old = "".join(f"line {i}\n" for i in range(45))
+    _file(world, "reviewer").write_text(old, encoding="utf-8")
+
+    seen = se.preview(
+        world.fleet, world.store, "reviewer", is_new=False,
+        text=old.replace("line 20\n", "line twenty\n").replace("line 40\n", "line 40\nadded\n"),
+    )  # fmt: skip
+
+    assert seen["near"]["before"] == [*range(17, 24), *range(38, 44)]
+    assert seen["near"]["after"] == [*range(17, 24), *range(38, 45)]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_page_shortens_the_preview_and_asks_before_losing_changes(world: World) -> None:
+    old = "".join(f"line {i}\n" for i in range(45))
+    _file(world, "reviewer").write_text(old, encoding="utf-8")
+    new = old.replace("line 20\n", "line twenty\n")
+    with TestClient(protect_console(create_app()), base_url=URL) as http:
+        answers = {
+            path: http.get(path).json()
+            for path in (
+                "/scopes",
+                "/skills",
+                "/skills/reviewer",
+                "/fleet",
+                "/fleet/acts",
+                "/attention",
+            )  # fmt: skip
+        }
+        answers["/skills/diff"] = http.post(
+            "/skills/diff",
+            json={"name": "reviewer", "is_new": False, "description": "", "body": new},
+        ).json()
+    out = _node(
+        """
+        const answer = async (path) =>
+          answers[path] ? { status: 200, body: answers[path] } : { status: 404, body: {} };
+        const page = require(DOM).open(UI, { answer });
+        const questions = [];
+        let yes = false;
+        globalThis.confirm = window.confirm = (q) => { questions.push(q); return yes; };
+        const link = () => page.all(".shell-nav button").find((b) => b.textContent === "Fleet");
+        await page.until(() => link(), "the link");
+        await page.click(link());
+        const open = async () => {
+          await page.until(() => page.all('[data-edit="reviewer"]').length === 1, "the row");
+          await page.click(page.one('[data-edit="reviewer"]'));
+          await page.until(() => page.all("dialog textarea").length === 1, "the editor");
+        };
+        const gone = () => page.all("dialog").length === 0;
+        await open();
+        await page.click(page.button("Cancel"));
+        await page.until(gone, "an unchanged editor closing");
+        const unasked = questions.length;
+        await open();
+        await page.set(page.one("dialog textarea"), "Changed.\\n");
+        await page.click(page.button("Cancel"));
+        const stayed = !gone();
+        await page.fire(page.one("dialog"), "cancel");  // Escape
+        const stayedAgain = !gone();
+        await page.fire(page.one("dialog form"), "submit");
+        await page.until(() => page.all("[data-diff]").length === 1, "the preview");
+        const short = page.text("[data-diff]");
+        await page.click(page.button("Show the whole file"));
+        const whole = page.text("[data-diff]");
+        yes = true;
+        await page.click(page.button("Cancel"));
+        await page.until(gone, "the editor closing");
+        return { unasked, stayed, stayedAgain, short, whole, questions };
+        """,
+        answers=answers,
+    )
+
+    assert out["unasked"] == 0 and out["stayed"] and out["stayedAgain"]
+    assert out["questions"] == ["Discard your changes?"] * 3
+    assert "line 17" in out["short"] and "line twenty" in out["short"]
+    assert "line 10" not in out["short"] and "unchanged" in out["short"]
+    assert "line 10" in out["whole"]
