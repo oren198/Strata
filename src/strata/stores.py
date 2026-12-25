@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 
 from strata.fleet_config import FleetConfig, FleetConfigError
-from strata.fleet_reload import FleetFileFault, edited_at
+from strata.fleet_reload import FleetFileFault, edited_at, load_error_text
 from strata.locks import configure_lock_dir
 from strata.migrator import run_migrations
 from strata.project_config import resolve_storage_paths
@@ -96,7 +96,10 @@ def open_embedded_stores() -> EmbeddedStores:
     try:
         fleet_config = FleetConfig.load(fleet_path)
     except (FleetConfigError, yaml.YAMLError) as exc:
-        text = f"Fleet config invalid [{getattr(exc, 'kind', 'yaml')}]: {exc}"
+        text = (
+            f"Fleet config invalid: {load_error_text(exc)}. `strata bootstrap --config "
+            f"{fleet_path}` shows the details."
+        )
         raise FleetFileInvalid(FleetFileFault(text, fleet_path, edited_at(fleet_path))) from exc
 
     run_migrations(paths.db_path)

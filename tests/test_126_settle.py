@@ -404,7 +404,7 @@ def test_a_fleet_file_that_does_not_load_is_listed_until_it_does(
 
     check = shlex.split(action["cli"])[1:]
     assert main(check) == 1
-    assert " ".join(capsys.readouterr().err.split()) == item["what"]
+    assert capsys.readouterr().err.strip()  # the check shows the details in the terminal
     for argv in (["attention", "--settled"], ["attention", "--scope", "g_web"]):
         assert main(argv) == 1  # both need the fleet
 
@@ -440,6 +440,64 @@ def test_a_running_server_lists_the_fleet_file_beside_the_rest(world: World, roo
         path.write_text(good, encoding="utf-8")  # the very same file, put back
         os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         assert kinds() == ["directive_missing"]
+
+
+SECRET = "sk-or-v1-0123456789abcdef"
+#: a fleet file whose fault sits on a line that holds a value nobody should see served
+LEAKY = {
+    "YAML error on the secret's line": (
+        f"strata: []\nscopes:\n  - id: g_x\n    note: {SECRET} : x: [\n"
+    ),
+    "fleet check naming the value": (
+        "strata: [{id: s, name: S, ordinal: 0}]\nedges: []\n"
+        f"scopes:\n  - {{id: g_x, name: X, stratum_id: {SECRET}}}\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("text", LEAKY.values(), ids=list(LEAKY))
+def test_no_text_from_the_fleet_file_is_shown_or_served(
+    world: World, root: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    """The entry names the check and the position only: not the file's text, from a YAML error,
+    a fleet check or the running server's warning."""
+    path = root / "fleet.yaml"
+    with TestClient(create_app(settings=get_settings())) as http:
+        assert http.get("/attention").status_code == 200  # the good fleet is loaded first
+        path.write_text(text, encoding="utf-8")
+        served = [http.get("/attention").text, http.get("/scopes").text]
+    capsys.readouterr()
+    assert main(["attention", "--json"]) == 0
+    assert main(["attention"]) == 0
+    shown = capsys.readouterr()
+    for out in (*served, shown.out, shown.err):
+        assert SECRET not in out
+    assert "fleet_file" in served[0]
+    if text.startswith("strata: []"):
+        assert "line 4, column" in json.loads(served[0])["items"][0]["what"]
+
+
+def test_settling_needs_the_token_when_the_server_requires_one(world: World) -> None:
+    _missing(world)
+    token = "t" * 43
+    served = protect_console(create_app(settings=get_settings()), token=token)
+    with TestClient(served, base_url="http://127.0.0.1:8000") as http:
+        item_id = next(
+            i["ids"][0]
+            for i in http.get("/attention", headers={"Authorization": f"Bearer {token}"}).json()[
+                "items"
+            ]
+        )
+        body = {"reason": "Known."}
+        refused = http.post(f"/attention/{item_id}/settle", json=body)
+        assert refused.status_code in (401, 403)
+        assert _items(world)  # nothing was settled
+        done = http.post(
+            f"/attention/{item_id}/settle",
+            json=body,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert done.status_code == 200
 
 
 # -- HTTP ----------------------------------------------------------------------------------------

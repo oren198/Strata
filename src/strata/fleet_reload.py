@@ -38,6 +38,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import yaml
+
 from strata.fleet_config import FleetConfig
 
 logger = logging.getLogger(__name__)
@@ -55,6 +57,18 @@ class FleetFileFault:
     text: str
     path: Path
     since: datetime
+
+
+def load_error_text(exc: BaseException) -> str:
+    """Why the fleet file did not load, naming only the check and the position: never text from the
+    file. A YAML error's message quotes the offending line, and a fleet check's message names the
+    item, either of which can hold a value the operator would not want shown or served (#289)."""
+    if isinstance(exc, yaml.MarkedYAMLError):
+        mark = exc.problem_mark or exc.context_mark
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+        return f"not valid YAML{where}"
+    kind = getattr(exc, "kind", None)
+    return f"a fleet check failed [{kind}]" if isinstance(kind, str) else exc.__class__.__name__
 
 
 def edited_at(path: Path) -> datetime:
@@ -194,9 +208,9 @@ class FleetReloader:
             except Exception as exc:  # noqa: BLE001 - any load failure keeps serving stale
                 self._stat_key = stat_key
                 message = (
-                    f"fleet.yaml changed but failed to reload "
-                    f"({getattr(exc, 'kind', exc.__class__.__name__)}): {exc}. "
-                    "Serving the last known-good fleet."
+                    f"fleet.yaml changed but failed to reload: {load_error_text(exc)}. "
+                    f"Serving the last known-good fleet; `strata bootstrap --config {self._path}` "
+                    "shows the details."
                 )
                 if self._config is not None:
                     self._warning = message
@@ -215,4 +229,4 @@ class FleetReloader:
                 return self._config, self._warning
 
 
-__all__ = ["FleetFileFault", "FleetReloader", "edited_at"]
+__all__ = ["FleetFileFault", "FleetReloader", "edited_at", "load_error_text"]
