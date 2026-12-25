@@ -201,7 +201,7 @@ def test_the_budget_form_says_where_the_value_comes_from() -> None:
 
 
 def test_no_two_page_files_declare_the_same_name() -> None:
-    """The Console's files share one global scope: a second function of a name replaces the first."""
+    """The page files share one global scope: a second function of a name replaces the first."""
     ui = Path(strata.__file__).parent / "_ui"
     declared: dict[str, list[str]] = {}
     for path in [*ui.glob("*.jsx"), *ui.glob("*.js")]:
