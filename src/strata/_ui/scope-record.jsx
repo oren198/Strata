@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, safeRow, Part, Long, plural, When, nameOf, endsText, EntryId, leftText } = window.SCOPE_PARTS;
+  const { useRead, safeRow, Part, Long, plural, When, nameOf, endsText, EntryId, leftText, Pairs, QuietSessions } = window.SCOPE_PARTS;
   const PAGE = 50;
 
   // A verdict that a person had to look at says more than the verdict does (ADR 0018).
@@ -179,17 +179,6 @@
         {read.body && <blockquote className="scope-quote">{read.body.contribution.content}</blockquote>}
       </div>
     );
-  }
-
-  // What left with a write, beside the closest sentence of the text that replaced it. The engine finds
-  // the pairs by likeness and does not say which is a rewording, so neither does this.
-  function Pairs({ sentences }) {
-    return (sentences || []).filter((pair) => pair.text).map((pair, i) => (
-      <dl key={i} className="scope-pair">
-        <dt>Before</dt><dd>{pair.text}</dd>
-        <dt>Closest now</dt><dd>{pair.closest_new || "Nothing close to it."}</dd>
-      </dl>
-    ));
   }
 
   // What the engine wrote about a change. A change that names its directive only by id is read here.
@@ -425,10 +414,7 @@
               )}
               {sees.error && <DS.MessageBar title="Could not read which changes its judge has not looked at yet.">{sees.error}</DS.MessageBar>}
               {(filter === "all" || filter === "declined") && silent && (
-                <p className="ds-muted">
-                  Separately: {plural(silent.sessions_that_read_and_recorded_nothing, "session")} read this scope in the
-                  last {silent.window_days} days and recorded nothing.
-                </p>
+                <QuietSessions silent={silent} />
               )}
               {(filter === "all" || filter === "declined") && quiet.error && (
                 <DS.MessageBar title="Could not count the sessions that recorded nothing.">{quiet.error}</DS.MessageBar>

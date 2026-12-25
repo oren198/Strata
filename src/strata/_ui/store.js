@@ -180,6 +180,12 @@
   const fetchRemovals = (scope_id) => _read(`/removals?scope=${encodeURIComponent(scope_id)}`);
   const fetchDirectiveBinds = (directive_id) => _read(`/directives/${encodeURIComponent(directive_id)}/binds`);
   const fetchItemHistory = (item_id) => _read(`/history/${encodeURIComponent(item_id)}`);
+  // asked: { scope, since, until, states, limit, before }; what is empty is not asked for.
+  function fetchLeftMemory(asked = {}) {
+    const qs = new URLSearchParams(Object.entries(asked).filter(([, value]) => value));
+    return _read(`/left-memory${qs.toString() && `?${qs}`}`);
+  }
+  const fetchScopeStarts = () => _read("/scope-starts");
   const searchMemory = (query) => _read(`/search?q=${encodeURIComponent(query)}`);
 
   // Fetch one page of a scope's declined contributions (UI-only endpoint).
@@ -442,6 +448,8 @@
     fetchRemovals,
     fetchDirectiveBinds,
     fetchItemHistory,
+    fetchLeftMemory,
+    fetchScopeStarts,
     searchMemory,
     fetchScopeDeclines,
     fetchStaleness,

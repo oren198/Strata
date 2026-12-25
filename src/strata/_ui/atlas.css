@@ -755,6 +755,33 @@ button.ds-life-name { cursor: pointer; }
 .graph-depth-5 { padding-left: 110px; }
 .graph-depth-6 { padding-left: 132px; }
 
+/* ── The History page (history.jsx, history-item.jsx) ───────────────── */
+
+.history-page { margin-top: var(--sp-4); }
+.history-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; }
+.history-box {
+  min-width: 0; padding: var(--sp-4); border: 1px solid var(--rule); border-radius: 14px;
+  background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1.5;
+}
+.history-box > * { margin-top: var(--sp-2); margin-bottom: 0; }
+.history-box > .ds-title { margin-top: 0; font-size: 18px; }
+.history-box > .ds-btn, .history-box > .ds-chips, .history-box > .ds-section { margin-top: var(--sp-3); }
+.history-life .ds-life { max-height: 380px; margin-top: var(--sp-2); overflow: auto; }
+.history-dates { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-3); }
+.history-dates .ds-field input { padding: var(--sp-1) var(--sp-2); }
+.history-find { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.history-find input {
+  min-width: 0; padding: var(--sp-1) var(--sp-3); border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--bg); color: var(--ink); font: inherit; font-size: 14px;
+}
+.history-find input:focus-visible, .ds-row-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.history-box .ds-table { margin-top: var(--sp-2); overflow-wrap: anywhere; }
+.history-box .ds-table td:first-child { white-space: nowrap; }
+.history-text, .history-more, .history-mark { display: block; }
+.history-text { overflow-wrap: anywhere; }
+.history-more { color: var(--muted); font-size: 13.5px; }
+.dark .history-box, .dark .history-find { color-scheme: dark; }
+
 @media (max-width: 1050px) {
   .graph-page-open { grid-template-columns: minmax(0, 1fr); }
   .graph-side .ds-panel { max-height: none; }
@@ -767,4 +794,9 @@ button.ds-life-name { cursor: pointer; }
   .shell-main, .shell-graph .shell-main { padding: var(--sp-3); }
   .graph-depth-2 { padding-left: 34px; }
   .graph-depth-3, .graph-depth-4, .graph-depth-5, .graph-depth-6 { padding-left: 46px; }
+  /* A row of the History table is a block here: five columns don't fit beside each other. */
+  .history-box .ds-table thead { display: none; }
+  .history-box .ds-table tr { display: block; padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule); }
+  .history-box .ds-table td { display: block; padding: 1px 0; border-bottom: 0; }
+  .history-box { padding: var(--sp-3); }
 }

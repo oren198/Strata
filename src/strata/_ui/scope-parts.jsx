@@ -89,6 +89,22 @@
     );
   }
 
+  // Escape closes what is open, but not from inside a field, a menu or a dialog, where it already
+  // means something.
+  function useEscape(onClose) {
+    const close = React.useRef(onClose);
+    close.current = onClose;
+    React.useEffect(() => {
+      function onKey(ev) {
+        if (ev.key !== "Escape" || ev.defaultPrevented) return;
+        const inside = ev.target && ev.target.closest && ev.target.closest("input, textarea, select, dialog, .shell-menu");
+        if (!inside && !document.querySelector("dialog[open]")) close.current();
+      }
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, []);
+  }
+
   // Every item, or the first of them and a button that says how many there are.
   const FIRST = 50;
   function Long({ items, children }) {
@@ -149,8 +165,30 @@
     return <button type="button" className="ds-link" onClick={() => onEntry(id)}><code>{id}</code></button>;
   }
 
+  // The sessions that read a scope and sent it nothing, from GET /scopes/{id}/declines.
+  function QuietSessions({ silent }) {
+    return (
+      <p className="ds-muted">
+        Separately: {plural(silent.sessions_that_read_and_recorded_nothing, "session")} read this scope in the
+        last {silent.window_days} days and recorded nothing.
+      </p>
+    );
+  }
+
+  // What left with a write, beside the closest sentence of the text that replaced it. The engine finds
+  // the pairs by likeness and does not say which is a rewording, so neither does this.
+  function Pairs({ sentences }) {
+    return (sentences || []).filter((pair) => pair.text).map((pair, i) => (
+      <dl key={i} className="scope-pair">
+        <dt>Before</dt><dd>{pair.text}</dd>
+        <dt>Closest now</dt><dd>{pair.closest_new || "Nothing close to it."}</dd>
+      </dl>
+    ));
+  }
+
   // The way a directive left memory: retire | supersede | fulfils | lapse | operator | unexplained.
-  // The way context did: judge | condense | refresh | rewrite | operator | unexplained.
+  // The way context did: judge | condense | refresh | rewrite | operator | unexplained. The engine
+  // calls it a rewrite when a write did not say what it did, so nothing explains that one either.
   const LEFT = {
     retire: "Retired",
     supersede: "Replaced",
@@ -160,8 +198,8 @@
     judge: "Dropped by the judge",
     condense: "Shortened to fit the word budget",
     refresh: "Changed when an input changed",
-    rewrite: "Rewritten by the judge",
-    unexplained: "Left memory, and nothing records why",
+    rewrite: "Left memory; no act records why",
+    unexplained: "Left memory; no act records why",
   };
   function leftText(by, kind) {
     if (by === "operator" && kind === "context_line") return "Rewritten by an entry you approved";
@@ -180,6 +218,7 @@
   }
 
   window.SCOPE_PARTS = {
-    useRead, useNews, Safe, safeRow, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId, leftText, whoText,
+    useRead, useNews, useEscape, Safe, safeRow, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId,
+    QuietSessions, Pairs, leftText, whoText,
   };
 })();

@@ -487,7 +487,6 @@ def test_the_list_is_nested_under_the_parent(harbour: dict[str, Any]) -> None:
 # -- the top bar -----------------------------------------------------------------------------------
 
 EARLIER = [
-    "Turned down",
     "Freshness",
     "Fleet changes",
     "Judge usage",
@@ -513,7 +512,7 @@ def test_the_top_bar_links_only_pages_that_exist(harbour: dict[str, Any]) -> Non
           operator: page.text(".shell-operator"),
         };""",
     )
-    assert out["links"] == ["Graph", "Settings", "Earlier pages ▾", *EARLIER]
+    assert out["links"] == ["Graph", "History", "Settings", "Earlier pages ▾", *EARLIER]
     assert (out["closed"], out["opened"], out["escaped"]) == (True, True, True)
     assert out["search"] == [False, "Search all scopes"]
     assert out["operator"] == "operator"

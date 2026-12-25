@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useNews, Safe, Long, plural, When, nameOf, Holds, DirectiveDetails, AgentsSee, Publishes, Record } = window.SCOPE_PARTS;
+  const { useNews, useEscape, Safe, Long, plural, When, nameOf, Holds, DirectiveDetails, AgentsSee, Publishes, Record } = window.SCOPE_PARTS;
 
   const TABS = [
     { id: "holds", label: "Holds" }, { id: "sees", label: "Agents see" }, { id: "publishes", label: "Publishes" },
@@ -15,22 +15,6 @@
 
   function Dot({ color }) {
     return <svg className="ds-dot" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="6" fill={color} /></svg>;
-  }
-
-  // Escape closes what is open, but not from inside a field, a menu or a dialog, where it already
-  // means something.
-  function useEscape(onClose) {
-    const close = React.useRef(onClose);
-    close.current = onClose;
-    React.useEffect(() => {
-      function onKey(ev) {
-        if (ev.key !== "Escape" || ev.defaultPrevented) return;
-        const inside = ev.target && ev.target.closest && ev.target.closest("input, textarea, select, dialog, .shell-menu");
-        if (!inside && !document.querySelector("dialog[open]")) close.current();
-      }
-      document.addEventListener("keydown", onKey);
-      return () => document.removeEventListener("keydown", onKey);
-    }, []);
   }
 
   // ── About ──────────────────────────────────────────────────────────
@@ -106,7 +90,7 @@
   // held: what graph.jsx read of the scope's summary, { summary } or { failed }.
   // version: the newest summary version known, from GET /staleness.
   // start: { tab, entry, directive }, all optional: the part a link led to.
-  function ScopePanel({ state, scope, held, version, start = {}, onScope, onClose, onBound, onEditFleet, onFlash, onChanged }) {
+  function ScopePanel({ state, scope, held, version, start = {}, onScope, onClose, onBound, onEditFleet, onFlash, onHistory, onChanged }) {
     const [tab, setTab] = React.useState(start.tab || "holds");
     const [entry, setEntry] = React.useState(start.entry || null); // the one entry Record shows
     const [directive, setDirective] = React.useState(start.directive || null);
@@ -148,7 +132,7 @@
           {directive ? (
             <Safe key={directive.id}><DirectiveDetails
               state={state} directive={directive}
-              onBack={closeDirective} onScope={onScope} onEntry={openEntry} onBound={onBound} onFlash={onFlash}
+              onBack={closeDirective} onScope={onScope} onEntry={openEntry} onBound={onBound} onFlash={onFlash} onHistory={onHistory}
               onChanged={(id) => { setActs(acts + 1); onChanged(id); }}
             /></Safe>
           ) : (
