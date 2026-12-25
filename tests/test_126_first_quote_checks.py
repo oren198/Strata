@@ -138,3 +138,29 @@ def test_a_habit_beside_a_normative_word_is_still_refused(path: str) -> None:
     sentence = "On 4 September we were allowed to hold the stock at minus fifty, as we usually do."
     run = Run(path, sentence, [_departed(sentence), _departed(sentence)])
     assert run.outcome["verdict"] == "decline_unspecific"
+
+
+NOW = "The stock is at minus seventy."
+
+
+@pytest.mark.parametrize("relation", ["follows", "tightens", "unrelated"])
+def test_the_event_checks_apply_to_a_departure_only(path: str, relation: str) -> None:
+    run = Run(path, NOW, [[_row("c_cold01", relation, NOW)]])
+    assert run.decision == "accept_as_context"
+    assert len(run.relation_calls) == 1
+
+
+@pytest.mark.parametrize("relation", ["follows", "tightens", "unrelated"])
+def test_a_reasked_quote_for_no_departure_need_only_be_in_the_note(
+    path: str, relation: str
+) -> None:
+    missing = [_row("c_cold01", relation, "not in the note")]
+    run = Run(path, NOW, [missing, [_row("c_cold01", relation, NOW)]])
+    assert run.decision == "accept_as_context"
+    assert len(run.relation_calls) == 2
+
+
+def test_a_departure_beside_a_followed_rule_is_still_checked(path: str) -> None:
+    rows = [_row("c_log01", "follows", HABIT), _row("c_cold01", "departed", HABIT)]
+    run = Run(path, HABIT, [rows, rows])
+    assert run.outcome["verdict"] == "decline_unspecific"
