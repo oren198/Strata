@@ -3559,13 +3559,13 @@ class RecordStore:
                 (action, kind, scope_id, json.dumps(list(ids)), actor, reason),
             )
 
-    def list_attention_acts(self, item_id: str) -> list[dict]:
-        """The acts from the Needs-you list that concern *item_id*, oldest first."""
+    def list_attention_acts(self, item_id: str | None = None) -> list[dict]:
+        """The acts from the Needs-you list, oldest first: all, or those that concern *item_id*."""
         rows = self._conn.execute("SELECT * FROM attention_acts ORDER BY id").fetchall()
         found = []
         for row in rows:
             ids = json.loads(row["ids_json"])
-            if item_id in ids:
+            if item_id is None or item_id in ids:
                 found.append(
                     {
                         **{k: row[k] for k in ("action", "kind", "scope_id", "actor", "reason")},

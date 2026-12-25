@@ -247,7 +247,7 @@ def perform(
         except ValueError as exc:
             raise ActionRefused(str(exc)) from exc
     try:
-        _RUN[run](context, action["args"], reason, days)
+        made = _RUN[run](context, action["args"], reason, days)
     except ActionRefused:
         raise
     except Exception as exc:  # the engine's own refusals, in their own words
@@ -255,6 +255,8 @@ def perform(
     # the entry's ids and whatever the action works on, so history finds it under any of them
     args = action["args"]
     worked_on = [args.get("id"), args.get("directive_id"), *args.get("replaces", "").split(",")]
+    if run == "use_sent_text":  # the replacement it made: its reason belongs to that one only
+        worked_on.append(made.id)
     try:
         context.record_store.record_attention_act(
             action=run,

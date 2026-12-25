@@ -245,10 +245,12 @@ def left_memory(
     page = found[:limit]
     minimum = memory_settings.read(config_path, memory_settings.CLOSEST_SENTENCE_MIN)
 
+    replacements = history.Replacements(record_store)
+
     def whole(row: dict[str, Any]) -> dict[str, Any]:
         """*row* with what is read for the rows of one page only."""
         if row["removed_by"] and row["kind"] != "context":
-            row = history.with_text(row, record_store, minimum)
+            row = history.with_text(row, record_store, minimum, replacements)
         note = (
             record_store.get_contribution(row["rests_on"][0]) if len(row["rests_on"]) == 1 else None
         )

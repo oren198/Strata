@@ -113,6 +113,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A search box in the Console's top bar looks through every scope at once (#288).
 
 ### Fixed
+- A directive that was replaced now says in `strata removals` and `GET /removals` what replaced
+  it (`replaced_by`), and the reason when you gave one (#291).
 - `GET /scopes` failed in the Console that `strata start` serves, since scopes got their own word
   budget earlier in this release.
 - A `fleet.yaml` that isn't valid YAML gives a plain message on the command line instead of a
