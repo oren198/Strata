@@ -189,6 +189,7 @@ def _drive_every_path(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # n
     for argv in (
         ["digest"], ["stats", "memory"], ["review-pass", "--no-judge"], ["review-pass", "status"],
         ["review-pass"], ["operator", "alerts"], ["operator", "pending"], ["refresh", "--all"],
+        ["scopes", "--json"],
     ):  # fmt: skip
         main(argv)
 
