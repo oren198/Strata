@@ -6294,19 +6294,22 @@ def _apply_correction(
     current_summary: ScopeSummary | None,
     contribution: Contribution,
 ) -> ScopeManagerJudgment:
-    """#302: act on the judge's ``correction`` answer. Only an admit is acted on: a decline is
-    never turned into a replacement."""
+    """#302: act on the judge's ``correction`` answer. A replacement or a send-back comes only from
+    an admit; a decline stays one and, when it says nothing to replace, is told to name the rule."""
     found = judgment.correction
-    if found is None or not verdict_admits(judgment.decision):
+    if found is None:
         return judgment
+    if not verdict_admits(judgment.decision):
+        if found["status"] != "unspecified":
+            return judgment
+        reasoning = f"{judgment.reasoning} {corrections.UNSPECIFIED_REASON}"
+        return judgment.model_copy(update={"reasoning": reasoning})
     own = _own_ids(current_summary)
     status, ids = found["status"], found["ids"]
     if any(i not in own for i in ids):
         return judgment
     if status == "several" and len(ids) > 1:
         return _declined_by_answer(judgment, verdict_questions.replaced_without_naming_reason(ids))
-    if status == "unspecified":
-        return _declined_by_answer(judgment, corrections.UNSPECIFIED_REASON)
     if status != "one" or len(ids) != 1 or judgment.decision != "accept_as_directive":
         return judgment
     (target,) = ids

@@ -1428,7 +1428,8 @@ There is no separate record of a judge dropping a context note outside a condens
 A session of the scope can correct one of the scope's own rules without naming its id. The judge says which rule the note is about; the engine checks that it is a current rule of that scope, replaces it with the note in the sender's own words (a leading `Correction:` label is left out), and tells the sender which rule went.
 
 - One rule fits and the judge admits the note: replaced. The history of the old rule says `Superseded by <session>'s correction <id>; referent identified by the judge`. A session of the scope can restore it; the correcting rule stays until someone retires it.
-- Two or more rules fit, or the note presents itself as a change without saying which rule or what: declined, with the ids to resubmit with `supersedes`.
+- Two or more rules fit: declined, with the ids to resubmit with `supersedes`.
+- The judge declines a note that presents itself as a change without saying which rule or what: the reason also asks to resubmit with `supersedes`. A note the judge admits is never sent back for this.
 - No rule fits, or only an inherited or operator rule does: judged like any other note. An inherited rule is never replaced from below.
 - Not offered for a note that already names `supersedes`, a report on `acted_on`, an HTTP contribution, a note drafted by the freshness check, a batch or a refresh. Under `supervised`, `manual` or `human_review` the replacement is held for review.
 
