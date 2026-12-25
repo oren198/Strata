@@ -21,7 +21,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import ValidationError
@@ -1186,6 +1186,10 @@ def _topology(fleet: FleetConfig, scope_ids: list[str], change: FleetChange) -> 
     """
     moved = change.payload["scope_id"] if change.change_type == "reparent" else None
     snapshot: dict = {}
+    # the one scope the change is on; its entry also says what it was called and held
+    on = change.payload.get("scope_id") or change.payload.get("from") or change.payload.get("id")
+    if change.change_type == "set_setting":
+        scope_ids = [on]
     for scope_id in scope_ids:
         scope = fleet.get_scope(scope_id)
         if scope is None:
@@ -1199,8 +1203,25 @@ def _topology(fleet: FleetConfig, scope_ids: list[str], change: FleetChange) -> 
         if scope_id == moved:
             entry["chain"] = [item.id for item in fleet.inter_stratum_ancestors(scope_id)]
             entry["descendants"] = [item.id for item in fleet.chain_descendants(scope_id)]
+        if scope_id == on:
+            entry.update(_details(scope, change))
         snapshot[scope_id] = entry
     return snapshot
+
+
+def _details(scope: Any, change: FleetChange) -> dict:  # noqa: ANN401
+    details = {
+        "name": scope.name,
+        "stratum_id": scope.stratum_id,
+        "permitted_skills": scope.permitted_skills,
+        "default_skill": scope.default_skill,
+        "description": scope.description,
+    }
+    if change.change_type == "set_setting":
+        key = change.payload["key"]
+        held = scope.settings if isinstance(scope.settings, dict) else {}
+        details["setting"] = {"key": key, "value": held.get(key)}
+    return details
 
 
 def _open_cli(db: str | None, fleet_path: str | None) -> tuple[FleetConfig, RecordStore]:
@@ -1440,7 +1461,69 @@ def unemitted_structure_acts(record_store: RecordStore) -> list[tuple[str, str]]
     return missing
 
 
-def structure_act_views(record_store: RecordStore) -> list[dict]:
+def act_sentence(act: Any, fleet: FleetConfig | None) -> str:  # noqa: ANN401
+    """What an applied act changed, with scopes by name."""
+    unknown = f"{act.change_type} by {act.proposer_position}, details not recorded"
+    before, after = act.before_topology, act.after_topology
+    if act.change_type == "set_automation":  # no scope is touched, so the level is not held
+        return f"{act.proposer_position} changed who decides directive changes"
+    found = next(
+        (
+            scope_id
+            for snapshot in (after, before)
+            for scope_id, entry in snapshot.items()
+            if isinstance(entry, dict) and "name" in entry
+        ),
+        None,
+    )
+    if found is None:
+        return unknown
+    was, now = before.get(found) or {}, after.get(found) or {}
+    name = (now or was)["name"]
+
+    def named(scope_id: str) -> str:
+        scope = None if fleet is None else fleet.get_scope(scope_id)
+        return scope_id if scope is None else scope.name
+
+    def below(verb: str) -> str:
+        parent = now.get("parent")
+        return f"{name} {verb} below {named(parent)}" if parent else f"{name} {verb}"
+
+    kind = act.change_type
+    if kind == "add_scope":
+        return below("added")
+    if kind == "remove_scope":
+        return f"{name} removed"
+    if kind == "reparent":
+        return below("moved")
+    if kind in ("add_edge", "remove_edge"):
+        more, fewer = (now, was) if kind == "add_edge" else (was, now)
+        read = [s for s in more.get("references", []) if s not in fewer.get("references", [])]
+        verb = "now reads" if kind == "add_edge" else "no longer reads"
+        return f"{name} {verb} {', '.join(map(named, read))}"
+    if kind == "describe":
+        purpose = now.get("description")
+        return f"{name}: purpose set to “{purpose}”" if purpose else f"{name}: purpose removed"
+    if kind == "rename":
+        return f"{was['name']} renamed to {now['name']}"
+    if kind == "set_skills":
+        listed = now.get("permitted_skills")
+        allowed = "any skill" if listed is None else " and ".join(listed)
+        default = now.get("default_skill")
+        return f"{name} may use {allowed}, " + (f"default {default}" if default else "no default")
+    if kind == "set_layer":
+        layers = {} if fleet is None else {s.id: s.name for s in fleet.strata}
+        layer = now.get("stratum_id")
+        return f"{name} moved to layer {layers.get(layer, layer)}"
+    if kind == "set_setting":
+        value = (now.get("setting") or {}).get("value")
+        if value is None:
+            return f"{name}: word budget back to the fleet's"
+        return f"{name}: word budget set to {value}"
+    return unknown
+
+
+def structure_act_views(record_store: RecordStore, fleet: FleetConfig | None = None) -> list[dict]:
     """Applied acts with the events and conflict lines the core reports. Read-only.
 
     Events come from ``events_for_act`` and lines from ``structure_conflict_lines``.
@@ -1453,6 +1536,7 @@ def structure_act_views(record_store: RecordStore) -> list[dict]:
             {
                 "id": act.id,
                 "change_type": act.change_type,
+                "summary": act_sentence(act, fleet),
                 "proposer_position": act.proposer_position,
                 "approver_position": act.approver_position,
                 "owner_scope_id": act.owner_scope_id,

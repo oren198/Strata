@@ -5730,6 +5730,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
     @application.get("/fleet/acts")
     def get_fleet_acts(
+        request: Request,
         record_store: RecordStore = Depends(get_record_store),
     ) -> dict:
         """Applied structure acts, with the events and conflict lines already recorded.
@@ -5737,7 +5738,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         Read-only. Nothing here emits. The operator re-runs emission with
         ``strata fleet reemit``.
         """
-        return {"acts": structure_act_views(record_store)}
+        return {"acts": structure_act_views(record_store, request.app.state.fleet_reloader.get())}
 
     # -----------------------------------------------------------------------
     # GET /judge-usage — read-only (#246). Same numbers as `strata stats judge`.
@@ -5926,7 +5927,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=exc.args[0]) from exc
         current = summary_store.read(shown["scope_id"])
-        return {**shown, "current_context": "" if current is None else current.context}
+        notes = [(i, record_store.get_contribution(i)) for i in shown["dropped_note_ids"]]
+        return {
+            **shown,
+            "current_context": "" if current is None else current.context,
+            "dropped_notes": [{"id": i, "text": "" if n is None else n.content} for i, n in notes],
+        }
 
     @application.get("/review/held")
     def get_review_held(

@@ -92,6 +92,11 @@ function named(text, scopes) {
   )).join("");
 }
 
+// The engine's short form of a shrink, in plain words.
+function plain(text) {
+  return text.replace(/(\d+) -> (\d+) words \(rule \w+\)/g, "The new version is much shorter: $2 words instead of $1.");
+}
+
 // What a held condensation would do to a scope's memory, with the two decisions on it.
 function HeldView({ item, id, hasKey, onPick, onClose }) {
   const ref = React.useRef(null);
@@ -113,10 +118,16 @@ function HeldView({ item, id, hasKey, onPick, onClose }) {
       {!held && !error && <DS.Loading />}
       {held && (
         <dl>
-          <dt>Held because</dt><dd>{held.reason}</dd>
-          <dt>{`Now (${held.old_words} words)`}</dt><dd className="ds-pre">{held.current_context}</dd>
-          <dt>{`Proposed (${held.new_words} words)`}</dt><dd className="ds-pre">{held.proposed_context}</dd>
-          <dt>Notes it drops</dt><dd>{held.dropped_note_ids.join(", ") || "None"}</dd>
+          <dt>Held because</dt><dd>{plain(held.reason)}</dd>
+          <div className="ds-held-columns">
+            <div><dt>{`Now (${held.old_words} words)`}</dt><dd className="ds-pre">{held.current_context}</dd></div>
+            <div><dt>{`Proposed (${held.new_words} words)`}</dt><dd className="ds-pre">{held.proposed_context}</dd></div>
+          </div>
+          <dt>Notes it drops</dt>
+          <dd>
+            {(held.dropped_notes || []).map((n) => <p key={n.id}>{n.text} <small className="ds-muted">{n.id}</small></p>)}
+            {!(held.dropped_notes || []).length && "None"}
+          </dd>
         </dl>
       )}
       <div className="ds-actions">
@@ -140,7 +151,7 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
   const readOnly = item.actions.filter((a) => !a.run && !(condense && a.label === "Read it"));
   return (
     <div className="ds-needs-entry" data-item={item.kind}>
-      <p><b>{named(item.what, scopes)}</b></p>
+      <p><b>{named(plain(item.what), scopes)}</b></p>
       <p className="ds-muted">{named(item.why, scopes)}</p>
       {item.sent_text !== undefined && <DS.TextDiff sent={item.sent_text} stored={item.stored_text} />}
       <div className="ds-actions">
@@ -236,7 +247,7 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
       {picked && (
         <DS.ConfirmDialog
           title={picked.action.label}
-          before={named(picked.item.what, scopes)}
+          before={named(plain(picked.item.what), scopes)}
           after={`${AFTER_ACTION[picked.action.run] || ""}${picked.action.spends ? " This calls the judge and spends tokens." : ""}`}
           needsReason={picked.action.needs.includes("reason")}
           days={picked.action.needs.includes("days") ? days : undefined}

@@ -593,6 +593,9 @@ button.ds-life-name { cursor: pointer; }
 .ds-needs-entry p { margin: 0 0 var(--sp-1); }
 .ds-needs-entry code { margin-right: var(--sp-2); }
 .ds-pre { white-space: pre-wrap; max-height: 30vh; overflow: auto; }
+.ds-held-view { width: min(900px, 94vw); }
+.ds-held-columns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+@media (max-width: 640px) { .ds-held-columns { grid-template-columns: 1fr; } }
 .ds-needs-entry .ds-link { font-size: 14px; font-weight: 400; }
 .graph-needs circle { fill: var(--primary); }
 .graph-needs text { fill: var(--onp); font-size: 11px; text-anchor: middle; }

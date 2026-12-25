@@ -6,6 +6,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import yaml
+
 from strata.memory_settings import project_config_path
 
 if TYPE_CHECKING:
@@ -24,16 +26,24 @@ def _project_root(fleet: FleetConfig) -> Path:
     return folder if config is None else config.parent.parent
 
 
+def _frontmatter_description(text: str) -> str:
+    """The frontmatter's description on one line; empty when there is none or it does not parse."""
+    if not text.startswith("---"):
+        return ""
+    try:
+        front = yaml.safe_load(text[3:].split("\n---", 1)[0])
+    except yaml.YAMLError:
+        return ""
+    said = front.get("description") if isinstance(front, dict) else None
+    return " ".join(said.split()) if isinstance(said, str) else ""
+
+
 def _description(folder: Path) -> str | None:
     """The folder's description; ``None`` when it holds no skill file."""
     for name in ("SKILL.md", "Skill.md"):
         path = folder / name
         if path.is_file():
-            head = path.read_text(encoding="utf-8", errors="replace").split("\n---", 1)[0]
-            for line in head.splitlines():
-                if line.startswith("description:"):
-                    return line.partition(":")[2].strip().strip("\"'")
-            return ""
+            return _frontmatter_description(path.read_text(encoding="utf-8", errors="replace"))
     return None
 
 

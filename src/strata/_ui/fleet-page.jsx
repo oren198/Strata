@@ -23,6 +23,9 @@ function SkillList({ scopes }) {
   if (!report) return <DS.Loading />;
   return (
     <DS.Section title="Skills" count={report.skills.length}>
+      {report.any_skill.length > 0 && (
+        <p>{`${andList(report.any_skill.map(name))} ${report.any_skill.length === 1 ? "allows" : "allow"} any skill`}</p>
+      )}
       {report.skills.map((skill) => (
         <div className="ds-needs-entry" key={skill.name} data-skill={skill.name}>
           <p><b>{skill.name}</b>{!skill.on_disk && <span className="ds-muted"> · not on disk</span>}</p>
@@ -35,17 +38,42 @@ function SkillList({ scopes }) {
   );
 }
 
+function ChangeRow({ act }) {
+  const who = act.approver_position && act.approver_position !== act.proposer_position
+    ? `proposed by ${act.proposer_position}, applied by ${act.approver_position}`
+    : `by ${act.proposer_position || "operator"}`;
+  return (
+    <div className="ds-needs-entry" data-act={act.id} title={act.id}>
+      <p><b>{act.summary || act.change_type}</b></p>
+      <p className="ds-muted">{`${who} · ${act.created_at || ""}`} <small>{act.id}</small></p>
+      {(act.events || []).length > 0 && (
+        <ul className="ds-muted">
+          {act.events.map((e) => <li key={e.id}>{`${e.kind} — ${e.scope_id}`}</li>)}
+        </ul>
+      )}
+      {(act.conflict_lines || []).map((line) => <p key={line}>{line}</p>)}
+    </div>
+  );
+}
+
 function AppliedChanges() {
   const [state, setState] = React.useState({ acts: null, error: null });
   React.useEffect(() => {
     STRATA_STORE.fetchFleetActs().then(
-      (d) => setState({ acts: d.acts || [], error: null }),
+      (d) => setState({ acts: (d.acts || []).slice().reverse(), error: null }),
       (e) => setState({ acts: null, error: e.message }),
     );
   }, []);
   if (state.error) return <DS.MessageBar title="The changes could not be read.">{state.error}</DS.MessageBar>;
-  return state.acts ? <AppliedActs acts={state.acts} /> : <DS.Loading />;
+  if (!state.acts) return <DS.Loading />;
+  return (
+    <DS.Section title="Applied changes" count={state.acts.length}>
+      {state.acts.map((act) => <ChangeRow key={act.id} act={act} />)}
+    </DS.Section>
+  );
 }
+
+const andList = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
 function FleetScreen({ scopes, onFlash, onFleetSaved, onDirtyChange }) {
   return (
@@ -54,7 +82,9 @@ function FleetScreen({ scopes, onFlash, onFleetSaved, onDirtyChange }) {
       <FleetForms onChanged={onFleetSaved} onFlash={onFlash} />
       <SkillList scopes={scopes} />
       <AppliedChanges />
-      <FleetEditView onFleetSaved={onFleetSaved} onDirtyChange={onDirtyChange} onFlash={onFlash} />
+      <DS.Section title="Fleet file">
+        <FleetEditView embedded onFleetSaved={onFleetSaved} onDirtyChange={onDirtyChange} onFlash={onFlash} />
+      </DS.Section>
     </div>
   );
 }

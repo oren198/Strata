@@ -640,7 +640,7 @@ def _left_the_operator_layer(r: _Reader, item_id: str) -> tuple[str | None, str,
     """``(scope, words, how)`` for an operator directive that is no longer in force."""
     acts = r.store.list_operator_acts()
     made = next((a for a in acts if a.id == item_id), None)
-    ended = next((a for a in acts if a.retires == item_id), None)
+    ended = next((a for a in acts if item_id in (a.retires, a.supersedes)), None)
     how = "replaced" if ended is not None and ended.act == "supersede" else "retired"
     if made is None:
         return None, "", how

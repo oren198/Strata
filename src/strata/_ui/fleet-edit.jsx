@@ -9,7 +9,7 @@
 // (ADR 0002) — the save banner says so every time.
 // ─────────────────────────────────────────────────────────────────────
 
-function FleetEditView({ onFleetSaved, onDirtyChange, onFlash }) {
+function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded }) {
   const apiBase = STRATA_STORE.getApiBase();
 
   const [yaml, setYaml] = React.useState("");
@@ -144,7 +144,7 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: 1 }}>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div>
-          <h1 className="at-h1" style={{ marginBottom: 2 }}>Edit fleet</h1>
+          {!embedded && <h1 className="at-h1" style={{ marginBottom: 2 }}>Edit fleet</h1>}
           <div style={{ color: "var(--at-muted)", fontSize: 13, fontFamily: "var(--font-mono)" }}>
             {path || "fleet.yaml"}
           </div>
