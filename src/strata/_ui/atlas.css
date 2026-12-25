@@ -477,6 +477,7 @@ p.ds-muted { margin: var(--sp-1) 0; }
   padding: var(--sp-2) 10px; border: 0; border-bottom: 2px solid transparent; background: none;
   color: var(--soft); font: inherit; font-size: 14.5px; white-space: nowrap; cursor: pointer;
 }
+.ds-tabs-empty { min-height: var(--sp-2); }
 .ds-tabs button[aria-selected="true"] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 600; }
 
 .ds-section { margin-top: var(--sp-4); }
@@ -554,7 +555,12 @@ button.ds-life-name { cursor: pointer; }
 .ds-empty { padding: var(--sp-5) var(--sp-4); color: var(--soft); text-align: center; }
 .ds-empty p { margin: 0; }
 .ds-empty .ds-empty-title { margin-bottom: var(--sp-1); color: var(--ink); font-size: 17px; font-weight: 700; }
-.ds-error-bar { padding: 9px 20px; background: var(--badbg); color: var(--bad); font-size: 14px; }
+.ds-error-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4);
+  padding: 9px 20px; background: var(--badbg); color: var(--bad); font-size: 14px; overflow-wrap: anywhere;
+}
+.ds-error-bar > span { flex: 1 1 300px; min-width: 0; }
+.ds-error-detail { display: block; font-size: 12.5px; }
 
 .ds-dialog {
   width: min(520px, 92vw); padding: 20px; border: 1px solid var(--rule); border-radius: 14px;
@@ -564,8 +570,138 @@ button.ds-life-name { cursor: pointer; }
 .ds-dialog.ds-in-place { position: static; width: 100%; margin: 0; }
 .ds-dialog dl { margin: var(--sp-3) 0; }
 .ds-dialog-actions { justify-content: flex-end; margin-top: var(--sp-4); }
+.ds-dialog-failure { margin: var(--sp-3) 0 0; font-size: 14px; overflow-wrap: anywhere; }
 .ds-field { display: block; font-size: 14px; font-weight: 600; }
 .ds-field input {
   display: block; width: 100%; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400;
+}
+
+/* ── The shell: top bar and page frame (app.jsx) ────────────────────── */
+
+.shell { display: flex; flex-direction: column; min-height: 100vh; }
+/* The rebuilt page stands on the new page colour; the earlier ones keep theirs. */
+.shell-graph { background: var(--bg); }
+.shell-top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) 14px;
+  padding: 10px 20px; border-bottom: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+}
+.shell-brand { font-size: 17px; }
+.shell-operator {
+  padding: 2px 9px; border: 1px solid var(--rule); border-radius: 99px; color: var(--muted); font-size: 12.5px;
+}
+.shell-nav { display: flex; flex-wrap: wrap; gap: 2px; }
+.shell-nav button {
+  padding: 7px 11px; border: 0; border-radius: 7px; background: none;
+  color: var(--soft); font: inherit; font-size: 14.5px; white-space: nowrap; cursor: pointer;
+}
+.shell-nav button:hover { background: var(--hi); color: var(--ink); }
+.shell-nav button[aria-current], .shell-nav .shell-here { background: var(--primary); color: var(--onp); }
+.shell-menu { position: relative; }
+.shell-menu-list {
+  position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; display: grid; min-width: 170px; padding: 6px;
+  border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); box-shadow: var(--at-shadow-pop);
+}
+.shell-menu-list[hidden] { display: none; }
+.shell-menu-list button { text-align: left; }
+.shell-search {
+  flex: 1 1 160px; min-width: 0; max-width: 380px; margin-left: auto; padding: 7px var(--sp-3);
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14px;
+}
+.shell-search:disabled { opacity: .7; cursor: not-allowed; }
+.shell-main {
+  display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 1500px; min-height: 0;
+  margin: 0 auto; padding: 20px 24px 28px;
+}
+.shell-graph .shell-main { max-width: 1680px; padding: var(--sp-4) 20px; }
+.shell-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dark .shell-top, .dark .graph-card { color-scheme: dark; }
+
+/* ── The graph page (graph.jsx) ─────────────────────────────────────── */
+
+.graph-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.graph-page-open { grid-template-columns: minmax(0, 1fr) 470px; }
+.graph-card { min-width: 0; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); color: var(--ink); }
+.graph-bar, .graph-layout {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) 14px;
+  padding: 10px 14px; border-bottom: 1px solid var(--rule); font-size: 14px;
+}
+.graph-counts { margin-left: auto; color: var(--muted); }
+.graph-choice { display: inline-flex; padding: 3px; border-radius: 8px; background: var(--hi); }
+.graph-choice button {
+  padding: 4px 11px; border: 0; border-radius: 6px; background: none; color: var(--soft); font: inherit; cursor: pointer;
+}
+.graph-choice button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; }
+.graph-layout label { display: flex; align-items: center; gap: var(--sp-2); }
+.graph-layout input { width: 140px; accent-color: var(--accent); }
+.graph-choice button:focus-visible, .graph-layout input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The gutter is kept free, so that a scrollbar coming or going never changes the drawing's width. */
+.graph-frame {
+  position: relative; height: calc(100vh - 235px); min-height: 460px;
+  overflow: hidden auto; scrollbar-gutter: stable;
+}
+.graph { display: block; touch-action: pan-y; }
+.graph text { user-select: none; -webkit-user-select: none; pointer-events: none; }
+.graph marker path { fill: var(--muted); }
+.graph-lane rect { fill: var(--surface); }
+.graph-lane:nth-of-type(even) rect { fill: var(--lane); }
+.graph-lane text { fill: var(--muted); font-weight: 600; }
+.graph-edge { stroke: var(--muted); stroke-width: 1.5; opacity: .6; }
+.graph-edge-reference { stroke-width: 2.2; stroke-dasharray: 2 6; stroke-linecap: round; }
+.graph-compact .graph-edge { opacity: .35; }
+.graph .graph-lit { stroke: var(--accent); stroke-width: 2.6; opacity: 1; }
+.graph-node { cursor: grab; outline: none; -webkit-touch-callout: none; }
+.graph-node:active { cursor: grabbing; }
+.graph-behind { fill: var(--surface); }
+.graph-circle { stroke-width: 2.5; }
+.graph-bare { stroke-width: 2; stroke-dasharray: 4 4; }
+.graph-focus { fill: none; stroke: none; stroke-width: 2; }
+.graph-chosen .graph-focus { stroke: var(--ink); }
+.graph-node:focus-visible .graph-focus { stroke: var(--accent); stroke-width: 3; }
+.graph-name { fill: var(--ink); font-weight: 600; text-anchor: middle; }
+.graph-under { fill: var(--muted); text-anchor: middle; }
+/* A line that passes behind a label stays readable. */
+.graph-name, .graph-under { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.graph .graph-inside { stroke: none; }
+
+.graph-preview {
+  position: absolute; z-index: 5; left: 0; top: 0; width: 290px; max-width: calc(100% - 8px); padding: var(--sp-3) 14px;
+  border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); box-shadow: var(--at-shadow-pop);
+  font-size: 14px; line-height: 1.45; pointer-events: none; overflow-wrap: anywhere;
+}
+.graph-preview p { margin: 0 0 var(--sp-1); }
+.graph-preview ul { margin: var(--sp-1) 0; padding-left: 18px; }
+.graph-preview li, .graph-preview .graph-purpose {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+}
+.graph-preview li + li { margin-top: var(--sp-1); }
+.graph-key { padding: 9px 14px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 13.5px; }
+.graph-key p { margin: 0; }
+.graph-key-item { display: inline-block; margin-right: 10px; white-space: nowrap; }
+.graph-key .ds-dot { vertical-align: -1px; }
+
+.graph-side { min-width: 0; }
+.graph-side .ds-panel { max-height: calc(100vh - 24px); overflow: auto; overflow-wrap: anywhere; }
+.graph-side .ds-actions { margin-top: var(--sp-3); }
+
+.graph-depth { display: inline-block; }
+.graph-depth .ds-dot { margin-right: 6px; vertical-align: -1px; }
+.graph-depth-1 { padding-left: 22px; }
+.graph-depth-2 { padding-left: 44px; }
+.graph-depth-3 { padding-left: 66px; }
+.graph-depth-4 { padding-left: 88px; }
+.graph-depth-5 { padding-left: 110px; }
+.graph-depth-6 { padding-left: 132px; }
+
+@media (max-width: 1050px) {
+  .graph-page-open { grid-template-columns: minmax(0, 1fr); }
+  .graph-side .ds-panel { max-height: none; }
+  .graph-frame { height: 70vh; min-height: 380px; }
+}
+@media (max-width: 600px) {
+  .shell-top { padding: 10px var(--sp-3); }
+  .shell-main, .shell-graph .shell-main { padding: var(--sp-3); }
+  .graph-depth-2 { padding-left: 34px; }
+  .graph-depth-3, .graph-depth-4, .graph-depth-5, .graph-depth-6 { padding-left: 46px; }
 }

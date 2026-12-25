@@ -3,14 +3,14 @@
 The Console is the local, browser-based operator view that ships with Strata
 (`strata start`, then open `http://127.0.0.1:8000/`). It runs entirely
 against your own machine — no external service, no account, nothing hosted.
-Four new tabs sit alongside the existing memory graph and settings tabs:
-**Turned down**, **Freshness**, **Record**, and **View as**. A fifth surface,
-**Operator corrections** (the "Replace" / "Retire" actions), is not a tab —
-it lives in place, as row-level actions on a directive inside the existing
-scope drawer (the memory graph's scope detail view). A sixth, **Editing the
-fleet**, is also not a persistent tab — it opens from an "Edit fleet" button
-in the graph tab's header. All six are described below: what each shows,
-where the number comes from, and what it proves.
+It opens on the graph. The top bar links to the graph and to Settings, and
+its **Earlier pages** menu holds the pages that 1.26 has not rebuilt yet:
+**Turned down**, **Freshness**, **Record**, **View as**, **Publications**,
+**Fleet changes**, **Judge usage**, **Held** and **Edit fleet**.
+**Operator corrections** (the "Replace" / "Retire" actions) are not a page —
+they are row-level actions on a directive in a scope's own page. The pages
+are described below: what each shows, where the number comes from, and what
+it proves.
 
 The Console's endpoints (`GET /scopes/{id}/declines`, `GET /staleness`,
 `GET /scopes/{id}/record`, `GET /scopes/{id}/record/{contribution_id}`,
@@ -28,6 +28,32 @@ your browser to send is refused, and so is a `Host` that is not this machine's o
 after `#`; the page keeps it in the tab's session storage. [Who can reach the
 Console](https://github.com/oren198/Strata/blob/main/REFERENCE.md#who-can-reach-the-console) has the
 details and what stays open.
+
+## The graph
+
+One lane for each layer, top to bottom, with every scope in its layer's
+lane. Arrows point the way knowledge flows: a solid arrow from a parent to
+its child, a dotted arrow from the scope that publishes to the scope that
+reads it. Drag a scope to move it in its lane, and use **Layout** to change
+the spacing.
+
+Two lenses show the same scopes differently:
+
+- **Knowledge**: how many directives and context notes each scope holds. A
+  scope whose count can't be read shows no number, never 0.
+- **Activity**: when each scope last accepted something. The colour fades
+  with the time since then, and a scope that never learned anything has a
+  dashed outline.
+
+**List** shows the same scopes as a table, each under its parent. Point at a
+scope, move to it with Tab, or hold it on a touch screen to see its full
+name, its purpose and its first directives. A click opens a panel beside the
+graph, with a link to the scope's own page. A long name is cut in the
+middle, and two scopes never get the same cut name.
+
+When the backend refuses a request, the page shows the reason the backend
+gave. "Can't reach the Strata backend" appears only when there is no usable
+answer.
 
 ## Turned down
 
@@ -156,8 +182,8 @@ nothing here calls the judge.
 
 ## Editing the fleet
 
-The "Edit fleet" button in the graph tab's header opens a text editor over
-the raw `fleet.yaml` — comments, blank lines, and all. This is deliberately
+**Edit fleet**, in the "Earlier pages" menu, opens a text editor over the
+raw `fleet.yaml` — comments, blank lines, and all. This is deliberately
 not a form: the file stays the source of truth, and what you type is exactly
 what gets written back, byte for byte. Structured add-a-scope forms may come
 later, layered on the same endpoints; today, editing the fleet in the

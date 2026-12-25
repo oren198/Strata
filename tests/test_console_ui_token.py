@@ -163,4 +163,5 @@ def test_the_page_uses_the_refusal_text_only_for_a_refusal_and_keeps_the_old_mes
     assert "throw Object.assign(new Error(refusal), { refused: true })" in store
     assert "throw new Error(`GET /scopes returned ${resp.status}`)" in store
     assert "state.error && state.refused" in app
-    assert "Could not reach Strata backend" in app and "make run" in app
+    ds = (UI / "ds.jsx").read_text("utf-8")
+    assert "Can't reach the Strata backend" in ds and "strata start" in ds

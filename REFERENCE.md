@@ -1200,8 +1200,8 @@ After step 3, edit `fleet.yaml` by hand to add per-scope skill declarations
 ### Strata Console UI
 
 Open <http://127.0.0.1:8000/> while the backend is running — a graph and list
-view of the current fleet state, polling every 5 s, plus four new tabs and an
-in-place operator-correction surface described in
+view of the current fleet state, polling every 5 s, plus the pages under
+"Earlier pages" and the in-place operator corrections described in
 [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) and the [Console](#console) section
 below. Automatic memory writes (accept/decline)
 still flow only through `strata.contribute`; the Console's own write path is
@@ -1270,8 +1270,9 @@ own machine, nothing external. [Who can reach the Console](#who-can-reach-the-co
 says what changes if you serve it on a network. Stop it with `Ctrl+C` whenever — state
 persists in `.strata/strata.db` and `.strata/summaries/` (or `./strata.db` /
 `./summaries/` outside a registered project) and nothing else depends on the
-Console being up. Alongside the memory graph and settings, it
-has four new tabs, plus in-place Replace/Retire actions in the scope drawer;
+Console being up. It opens on the memory graph, with a Knowledge and
+an Activity lens and a list view. These pages are under "Earlier pages" in the top bar, and
+the Replace/Retire actions are on a scope's own page;
 see [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) for the full description of each:
 
 - **Turned down** — every contribution the scope-manager refused for a
@@ -1628,7 +1629,8 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `closest_sentence_min` | `[memory]` | 0.5 | 0.0 | Display only, in `strata removals`, `GET /removals` and the digest: a new sentence is shown beside a dropped one when they share at least this part of their words. It does not say the content survived. At most 1.0. |
 | `date_near_days` | `[forgetting]` | 7 | 0 | A directive whose end date is within this many days opens a `date_near` candidate. |
 | `attribution_reask` | `[judge]` | 1 | 0 | Re-asks when the judge writes an operator attribution nobody gave, before the engine keeps the contribution verbatim. 0 goes straight to keeping it verbatim. |
-| `occurrence_reask` | `[judge]` | 1 | 0 | When the relation answer quotes a report that is not in the note, asks for the quote once more; the second quote must be in the note, past tense, dated or countable, and no exception wording. 0 turns it off. A value above 1 still asks at most once more. |
+| `occurrence_reask` | `[judge]` | 1 | 0 | When the relation answer quotes a report that is not in the note, asks for the quote once more; the second quote must be in the note and, for a departure, past tense, dated or countable, and free of habit wording and of phrases that carry it forward. 0 turns it off. A value above 1 still asks at most once more. |
+| `first_quote_checks` | `[judge]` | 1 | 0 | When the judge's first relation answer says the note departed from a rule, its quote counts only when it passes the checks a re-asked quote passes: in the note, past tense, dated or countable, and free of habit wording and of phrases that carry it forward ("from then on", "going forward"). A quote that fails counts as missing. For any other relation the quote need only be in the note. At `0` the first quote need only be in the note, and a re-asked quote must be past tense, dated or countable, and free of exception or habit wording, whatever the relation. |
 | `near_copy_threshold` | `[judge]` | 0.8 | 0.1 | The share of an operator rule's content words at which a note that does not cite the rule is a near copy of it, and is declined whatever the judge answered. At most 1.0. |
 | `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
 | `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |
@@ -1853,7 +1855,7 @@ Limits I know of, measured in the v1.18 run:
 - A restricting directive in the scope's own summary isn't weighed by the judge: 2 items, every run.
 - The ordinary judge's input wraps the scope summary in an ambiguous fence; on qwen this can make it misread the summary.
 - A retirement isn't required to state what changed. The judge is asked for it, no model I measured fills it reliably, and the engine doesn't enforce it (#209).
-- Batched judgment is not verdict-equivalent to serial judgment: measured batch-vs-serial agreement 0.808 against a serial-repeat floor of 0.975 (qwen/qwen3-235b-a22b-2507 @ Parasail, n=120). Batches form only when several contributions to one scope queue in one process (mostly `strata start` serving many clients). Setting `judgment_batch_cap = 1` makes every judgment a single call. That is the default: batching is opt-in, so this limit applies only when you raise the cap (a refresh after an upstream change still judges its notices together).
+- Batched judgment is not verdict-equivalent to serial judgment: measured batch-vs-serial agreement 0.808 against a serial-repeat floor of 0.975 (qwen/qwen3-235b-a22b-2507 @ Parasail, n=120). Batches form only when several contributions to one scope queue in one process (mostly `strata start` serving many clients). Setting `judgment_batch_cap = 1` makes every judgment a single call. In this version batches are off: every contribution is judged alone. The catch-up after an input changes still judges a scope's pending change notices together; its accuracy hasn't been measured yet (#144). A cap above 1 has no effect, and `strata start`, `strata doctor` and `strata config show` say so (#317).
 
 **A model id ages.** Routers rename and retire models, and providers come and go. If an id or provider stops resolving, `strata doctor` says so and prints the override lines. A new provider is a new measurement, not the same judge.
 
@@ -1906,7 +1908,7 @@ server (project config wins):
 | `STRATA_JUDGE_DAILY_TOKEN_CAP` | (unset) | Off when unset. A non-negative integer is today's token budget for new judgments and standalone judge calls. A judgment that has already called the model still finishes. Over the cap, the contribution waits unjudged (the same 503 as an unreachable judge). |
 | `STRATA_JUDGE_PRICE_TABLE` | (unset) | Path to a JSON object keyed by model id, each value `{"input_per_million": <number>, "output_per_million": <number>}`. Used only when reporting cost. No entry for a model means that row stays tokens-only. |
 | `STRATA_MIGRATION_LOCK_TIMEOUT_S` | `30` | Seconds that opening the store (`strata-mcp`, `strata start`, `strata migrate`, the other commands and the embedded API) waits for another process that holds it, usually one upgrading it. After that it stops with one line saying so. A `strata-mcp` session then stays up without memory until it is restarted. A value that is not a positive number means `30`. |
-| `STRATA_JUDGMENT_BATCH_CAP` | `1` | How many contributions to one scope, queued in one process while a judgment runs, one judge call may carry (an integer, at least 1). `1` judges every contribution on its own. Batched judgment is not verdict-equivalent to single judgment (see the judge limits). A refresh after an upstream change (`strata refresh`, `strata launch`, the MCP server's drain-on-read) judges all of a scope's pending change notices in one call whatever this is set to. |
+| `STRATA_JUDGMENT_BATCH_CAP` | `1` | No effect in this version, because batches made more mistakes (#317): every contribution is judged alone. The catch-up after an input changes still judges a scope's pending change notices together; its accuracy hasn't been measured yet (#144). A value above 1 still loads, and `strata start`, `strata doctor` and `strata config show` say it has no effect. The refresh runs from `strata refresh`, `strata launch` and the MCP server's drain-on-read. |
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
 
@@ -1959,7 +1961,8 @@ src/strata/              # Python backend package
     ds.jsx               # Design system components, on window.DS
     ds-words.json        # The label and explanation of each state and kind
     reference.html       # Every ds.jsx component in every state; served at /ui/reference.html
-    graph.jsx            # Force-directed scope graph
+    graph.jsx            # The main screen: scope graph, list view and side panel
+    graph-layout.js      # Where the graph puts each scope and how it cuts long names
     scope-detail.jsx     # Scope drill-in: backend summary + scope info
     settings.jsx         # Settings screen (display prefs + fleet read-only view)
     tweaks-panel.jsx     # Floating tweaks panel

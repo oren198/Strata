@@ -145,6 +145,7 @@
       edges: (data.edges || []).map((e) => ({
         from: e.from_scope_id,
         to: e.to_scope_id,
+        kind: e.kind, // "chain" (child to parent) or "reference" (reader to publisher)
       })),
     };
   }
@@ -238,8 +239,10 @@
     });
     const data = await resp.json().catch(() => null);
     if (!resp.ok) {
+      // A refused request (401, 403) carries its reason one level deeper, as in refusalText.
       const detail = data && data.detail;
-      throw new Error(typeof detail === "string" ? detail : `Request failed (${resp.status})`);
+      const said = detail && typeof detail === "object" ? detail.detail : detail;
+      throw new Error(typeof said === "string" && said ? said : `Request failed (${resp.status})`);
     }
     return data;
   }

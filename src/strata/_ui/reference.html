@@ -114,6 +114,9 @@
             )}
           </Picked>
         )],
+        ["its tabs not built yet", () => (
+          <DS.Panel title="Warehouse" tabs={{ items: [] }} onClose={nothing}><DS.Explain>Only the empty tab row.</DS.Explain></DS.Panel>
+        )],
         ["without tabs", () => <DS.Panel title="History of a directive" onClose={nothing}><p>Pallets over 800 kg go on the ground racks only.</p></DS.Panel>],
       ]],
       ["Tabs", "Parts of one thing. To narrow a list, use FilterChips.", [
@@ -198,8 +201,12 @@
       ["Loading", "While the first answer is on its way. Keep showing what is already there during a refresh.", [
         ["loading", () => <DS.Loading />],
       ]],
+      ["MessageBar", "Across the top when the server answered and said no. The title says what failed, and the server's own words follow. Never say \"can't reach\" for it.", [
+        ["a refused request", () => <DS.MessageBar title="The Strata backend refused this request.">The Console token is missing or wrong. Open the link strata start printed.</DS.MessageBar>],
+      ]],
       ["ErrorBar", "Across the top while the backend can't be reached. The page stays, and the bar says what may be out of date.", [
         ["the whole page", () => <DS.ErrorBar />],
+        ["before anything is shown, with the error", () => <DS.ErrorBar what={null} detail="GET /scopes returned 500" />],
         ["one part", () => <DS.ErrorBar what="the record" />],
       ]],
       ["ConfirmDialog", "Before anything that changes memory or the fleet: what is there now, and what will be. The button names the act.", [
@@ -208,6 +215,13 @@
         )],
         ["needs a reason", () => (
           <DS.ConfirmDialog inPlace needsReason title="Retire this directive" before="Gate 2 is the default exit." after="It stops binding agents. The record keeps it." confirmLabel="Retire directive" />
+        )],
+        ["refused: press the button to see it stay open", () => (
+          <DS.ConfirmDialog
+            inPlace title="Retire this directive" before="Gate 2 is the default exit."
+            after="It stops binding agents. The record keeps it." confirmLabel="Retire directive"
+            onConfirm={() => Promise.reject(new Error("This directive was already retired."))}
+          />
         )],
         ["over the page", () => <OpenDialog />],
       ]],

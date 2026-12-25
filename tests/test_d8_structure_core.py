@@ -120,6 +120,7 @@ def test_0025_keeps_rows_and_admits_both_kinds(tmp_path: Path) -> None:
         "0043_context_line_drops.sql",
         "0044_contribution_supersedes.sql",
         "0045_review_fingerprints.sql",
+        "0046_operator_approved_retire_provenance.sql",
     ]
 
     conn = sqlite3.connect(db)

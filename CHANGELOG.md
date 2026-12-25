@@ -29,6 +29,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - `strata scope-starts` and `GET /scope-starts`: when each scope started (#291).
 
 ### Fixed
+- A report of a habit is no longer stored as a one-time departure from an inherited rule. A few
+  reports may now be declined with a request to name the occasion (setting
+  `[judge] first_quote_checks`; `0` restores the earlier behaviour) (#296).
 - A note that tightens an inherited rule by restating it could be declined: the judge was asked
   which directives the note replaces and could pick the inherited one. It is now asked only about
   the scope's own directives, and not at all when the scope has none (#278).
@@ -41,11 +44,18 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   1 without writing to the store, instead of ending in a Python traceback (#297).
 
 ### Changed
+- Batches are off, because they made more mistakes: every contribution is judged alone. The
+  catch-up after an input changes still judges a scope's pending change notices together; its
+  accuracy hasn't been measured yet (#144). If you set `batch_cap` above 1, it now has no effect
+  and you will see more judge calls (#317).
 - The Console works without internet access: React, Babel and the icons ship with the package,
   with their licences, and the page loads nothing from another site. It uses your system's fonts
   unless Inter Tight and JetBrains Mono are installed. The wheel grows by about 0.8 MB (#293).
 - The Console has one design system for the pages that 1.26 rebuilds: shared colours, components and
   words, each shown in light and dark at `/ui/reference.html`. Today's pages look the same (#287).
+- The Console opens on a new graph: arrows show which way knowledge flows, a Knowledge lens shows
+  how much each scope holds, an Activity lens shows how recently it learned, and a click opens a
+  panel beside the graph. The pages not rebuilt yet are under "Earlier pages" in the top bar (#288).
 
 ## 1.25.1 (2026-12-24)
 

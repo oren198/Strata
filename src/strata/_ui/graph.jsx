@@ -1,558 +1,599 @@
 // ─────────────────────────────────────────────────────────────────────
-// Strata · Memory Graph (swimlane).
-// V1 is read-only. Mutations land via the backend bootstrap and CC contribute tool.
+// Strata · the graph page: the memory graph, its lenses, the list, and the panel beside it.
+//
+// Where things go is decided in graph-layout.js; the look is in atlas.css (.graph-* classes, tokens
+// only). This file reads GET /staleness and GET /scopes/{id}/summary; the scopes and connections
+// come from app.jsx, which polls GET /scopes. Nothing here writes.
+//
+// Wrapped in a function because the pages' scripts share one global scope.
 // ─────────────────────────────────────────────────────────────────────
 
-function MemoryGraph({ state, tweaks, onOpenScope, onExpandSummary }) {
-  const wrapRef = React.useRef(null);
-  const svgRef = React.useRef(null);
-  const [size, setSize] = React.useState({ w: 900, h: 560 });
-  const [hoverScopeId, setHoverScopeId] = React.useState(null);
-  const [selectedScopeId, setSelectedScopeId] = React.useState(null);
-  const hoverTooltipRef = React.useRef(null);
+(function () {
+  const { makePlan, arrange, dragTo, carry, tree } = window.STRATA_GRAPH;
+  const DAY_MS = 86400000;
+  const MOVE_MS = 350; // how long scopes take to slide to a new place
+  const HOLD_MS = 500; // how long a finger rests on a scope before its preview opens
+  const PREVIEWED = 3; // directives shown in the preview
 
-  // ─── Resize ────────────────────────────────────────────────────
-  React.useEffect(() => {
-    if (!wrapRef.current) return;
-    const ro = new ResizeObserver((entries) => {
-      for (const e of entries) {
-        const r = e.contentRect;
-        setSize({ w: Math.max(420, r.width), h: Math.max(360, r.height) });
-      }
-    });
-    ro.observe(wrapRef.current);
-    return () => ro.disconnect();
-  }, []);
+  const LENSES = [{ id: "knowledge", label: "Knowledge" }, { id: "activity", label: "Activity" }];
 
-  // ─── Layout constants ──────────────────────────────────────────
-  const padX = 18;
-  const padY = 18;
-  const labelGutter = 100;
-  const innerW = size.w - labelGutter - padX;
-  const innerH = size.h - padY * 2;
-  const bandH = Math.max(140, innerH / Math.max(state.strata.length, 1));
-
-  function scopeRadius(scope_id) {
-    // In V1 we don't have per-scope memory counts in state; use a fixed base.
-    return 40;
+  function plural(n, word) {
+    return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
 
-  const stratumIndex = React.useMemo(() => {
-    const m = {};
-    state.strata.forEach((s, i) => { m[s.id] = i; });
-    return m;
-  }, [state.strata]);
+  // ── What each scope holds ──────────────────────────────────────────
+  // GET /scopes has no counts, so each scope's summary is read once, a few at a time, and kept for as
+  // long as the page is open. It is read again only when /staleness names a newer version.
+  const READS_AT_ONCE = 4;
+  const summaries = new Map(); // id → { summary, version, failed, wanted }
+  const queue = [];
+  const listeners = new Set();
+  let reading = 0;
 
-  const scopeById = React.useMemo(() => {
-    const m = {};
-    state.scopes.forEach((g) => { m[g.id] = g; });
-    return m;
-  }, [state.scopes]);
-
-  // Structural signature — only changes when scopes are added/removed
-  // or move between strata.
-  const structuralSig = React.useMemo(
-    () => state.scopes.map((g) => g.id + ":" + g.stratum_id).sort().join("|"),
-    [state.scopes]
-  );
-  const strataSig = React.useMemo(
-    () => state.strata.map((s) => s.id).join("|"),
-    [state.strata]
-  );
-
-  function laneCenterY(stratum_id) {
-    const i = stratumIndex[stratum_id] ?? 0;
-    return padY + i * bandH + bandH / 2;
-  }
-
-  // ─── Force sim ─────────────────────────────────────────────────
-  // Cooldown model (d3-force style). `alpha` is the simulation temperature:
-  // it starts at 1 on every kick and decays a little each frame. All forces
-  // are scaled by alpha, so as the layout cools the forces fade out and the
-  // velocity damping drives every node to rest. Below ALPHA_MIN the loop goes
-  // idle and nodes stop moving — which is what lets a double-click actually
-  // land (#65: nodes used to drift forever because the collision pass kept
-  // injecting motion the old fixed tick-budget never let decay). A drag or a
-  // structural change reheats alpha to 1 so interaction still animates.
-  const ALPHA_DECAY = 0.94; // per-frame cooldown → ~65 frames (~1s) to settle
-  const ALPHA_MIN = 0.02; // below this the layout is considered settled
-  const nodesRef = React.useRef(new Map());
-  const alphaRef = React.useRef(1);
-  const settledRef = React.useRef(false);
-  const [, setTick] = React.useState(0);
-  const draggingRef = React.useRef(null);
-  const hoverCloseTimer = React.useRef(null);
-
-  function holdHover(id) {
-    if (hoverCloseTimer.current) {
-      clearTimeout(hoverCloseTimer.current);
-      hoverCloseTimer.current = null;
-    }
-    setHoverScopeId(id);
-  }
-  function scheduleHoverClose() {
-    if (hoverCloseTimer.current) clearTimeout(hoverCloseTimer.current);
-    hoverCloseTimer.current = setTimeout(() => {
-      setHoverScopeId(null);
-      hoverCloseTimer.current = null;
-    }, 180);
-  }
-
-  function kickSim() {
-    alphaRef.current = 1;
-    settledRef.current = false;
-  }
-
-  // Rebuild nodes only on structural change.
-  React.useEffect(() => {
-    const prev = nodesRef.current;
-    const next = new Map();
-    for (const g of state.scopes) {
-      const prior = prev.get(g.id);
-      const yTarget = laneCenterY(g.stratum_id);
-      if (prior) {
-        next.set(g.id, { ...prior, stratum_id: g.stratum_id });
-      } else {
-        next.set(g.id, {
-          id: g.id,
-          stratum_id: g.stratum_id,
-          x: labelGutter + padX + innerW * (0.2 + 0.6 * Math.random()),
-          y: yTarget + (Math.random() - 0.5) * 30,
-          vx: 0, vy: 0,
-          pinned: false,
+  function readNext() {
+    while (reading < READS_AT_ONCE && queue.length) {
+      const id = queue.shift();
+      reading += 1;
+      STRATA_STORE.fetchScopeSummary(id)
+        .then((summary) => {
+          if (!summary) throw new Error("no such scope");
+          summaries.set(id, { summary, version: summary.version });
+        })
+        .catch(() => summaries.set(id, { ...summaries.get(id), failed: true, wanted: false }))
+        .then(() => {
+          reading -= 1;
+          listeners.forEach((tell) => tell());
+          readNext();
         });
-      }
     }
-    nodesRef.current = next;
-    kickSim();
-    setTick((t) => t + 1);
-  }, [structuralSig, strataSig, size.w, size.h]);
+  }
 
-  // Kick on layout-affecting changes.
-  React.useEffect(() => { kickSim(); }, [state.edges.length, state.options.graph_charge, state.options.graph_link_distance]);
+  // `version` is the newest one known for the scope, if any. `first` is for the scope the person is
+  // looking at.
+  function read(id, { version, first } = {}) {
+    const known = summaries.get(id) || {};
+    if (known.wanted) {
+      const at = queue.indexOf(id);
+      if (first && at > 0) queue.unshift(...queue.splice(at, 1));
+      return;
+    }
+    if (known.summary && !known.failed && (version === undefined || version === known.version)) return;
+    summaries.set(id, { ...known, wanted: true });
+    queue[first ? "unshift" : "push"](id);
+    readNext();
+  }
 
-  // ─── Force loop ───────────────────────────────────────────────
-  React.useEffect(() => {
-    let raf;
-    const charge = state.options.graph_charge || 800;
-    const linkDist = state.options.graph_link_distance || 120;
-    const damping = 0.74;
-    const yPull = 0.22;
-    const innerLeft = labelGutter + padX;
-    const innerRight = size.w - padX;
+  // The non-blank lines of the context, as the engine counts them.
+  function noteCount(summary) {
+    return (summary.context || "").split("\n").filter((line) => line.trim()).length;
+  }
 
-    function step() {
-      if (alphaRef.current < ALPHA_MIN && !draggingRef.current) {
-        raf = requestAnimationFrame(step);
-        return;
+  function useHoldings(scopes, learned) {
+    const [, redraw] = React.useReducer((n) => n + 1, 0);
+    React.useEffect(() => {
+      listeners.add(redraw);
+      return () => listeners.delete(redraw);
+    }, []);
+    React.useEffect(() => {
+      for (const scope of scopes) {
+        const row = learned && learned[scope.id];
+        read(scope.id, { version: row ? row.summary_version : undefined });
       }
+    }, [scopes, learned]);
+    const out = {};
+    for (const scope of scopes) {
+      const { summary, failed } = summaries.get(scope.id) || {};
+      out[scope.id] = summary
+        ? { summary, directives: summary.directives.length, notes: noteCount(summary) }
+        : { failed };
+    }
+    return out;
+  }
 
-      const list = Array.from(nodesRef.current.values());
-      if (list.length === 0) { raf = requestAnimationFrame(step); return; }
-
-      // Temperature for this frame: forces are scaled by it so motion fades as
-      // the layout cools. While a node is held, keep the sim fully warm so its
-      // neighbours keep reacting to the drag.
-      const alpha = draggingRef.current ? 1 : alphaRef.current;
-
-      for (const n of list) { n.fx = 0; n.fy = 0; }
-
-      for (let i = 0; i < list.length; i++) {
-        for (let j = i + 1; j < list.length; j++) {
-          const a = list[i], b = list[j];
-          let dx = a.x - b.x, dy = a.y - b.y;
-          let d2 = dx * dx + dy * dy;
-          if (d2 < 1) { d2 = 1; dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
-          const d = Math.sqrt(d2);
-          const sameLane = a.stratum_id === b.stratum_id;
-          const ra = scopeRadius(a.id), rb = scopeRadius(b.id);
-          const minD = ra + rb + 32;
-          let k = sameLane ? charge : charge * 0.6;
-          if (d < minD) k *= 4;
-          const f = k / d2;
-          const fx = (dx / d) * f, fy = (dy / d) * f;
-          a.fx += fx; a.fy += fy;
-          b.fx -= fx; b.fy -= fy;
+  // ── When each scope last learned ───────────────────────────────────
+  function useLearned() {
+    const [state, setState] = React.useState({ byId: null, error: null });
+    React.useEffect(() => {
+      let cancelled = false, timer = null;
+      async function refresh() {
+        try {
+          const body = await STRATA_STORE.fetchStaleness();
+          const byId = Object.fromEntries(body.scopes.map((row) => [row.scope_id, row]));
+          if (!cancelled) setState({ byId, error: null });
+        } catch (err) {
+          if (!cancelled) setState((was) => ({ ...was, error: err.message }));
+        } finally {
+          if (!cancelled) timer = setTimeout(refresh, STRATA_STORE.REFRESH_INTERVAL_MS);
         }
       }
+      refresh();
+      return () => { cancelled = true; clearTimeout(timer); };
+    }, []);
+    return state;
+  }
 
-      for (const e of state.edges) {
-        const a = nodesRef.current.get(e.from);
-        const b = nodesRef.current.get(e.to);
-        if (!a || !b) continue;
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-        const ra = scopeRadius(a.id), rb = scopeRadius(b.id);
-        const restLen = Math.max(linkDist, ra + rb + 60);
-        const stretch = d - restLen;
-        const f = stretch * 0.06;
-        const fx = (dx / d) * f, fy = (dy / d) * f;
-        a.fx += fx; a.fy += fy;
-        b.fx -= fx; b.fy -= fy;
-      }
+  function learnedText(row) {
+    if (!row) return "not known yet";
+    return row.last_accepted_contribution_at ? humanAgo(row.last_accepted_contribution_at) : "never";
+  }
 
-      for (const n of list) {
-        const yT = laneCenterY(n.stratum_id);
-        n.fy += (yT - n.y) * yPull;
-      }
+  // 1 for a scope that learned today, down to about 0.1 after three months; 0 when it never has.
+  function warmth(row) {
+    const at = row && row.last_accepted_contribution_at;
+    if (!at) return 0;
+    const days = Math.max(0, (Date.now() - new Date(at).getTime()) / DAY_MS - 1);
+    return Math.max(0.1, 1 - (0.9 * Math.log(1 + days)) / Math.log(90));
+  }
 
-      let maxV = 0;
-      for (const n of list) {
-        if (n.pinned) { n.vx = 0; n.vy = 0; continue; }
-        n.vx = (n.vx + n.fx * alpha) * damping;
-        n.vy = (n.vy + n.fy * alpha) * damping;
-        if (Math.abs(n.vx) < 0.04) n.vx = 0;
-        if (Math.abs(n.vy) < 0.04) n.vy = 0;
-        const sp = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
-        if (sp > 22) { n.vx = (n.vx / sp) * 22; n.vy = (n.vy / sp) * 22; }
-        n.x += n.vx; n.y += n.vy;
-
-        const r = scopeRadius(n.id);
-        if (n.x < innerLeft + r) { n.x = innerLeft + r; n.vx = Math.abs(n.vx) * 0.4; }
-        if (n.x > innerRight - r) { n.x = innerRight - r; n.vx = -Math.abs(n.vx) * 0.4; }
-        if (n.y < padY + r) { n.y = padY + r; n.vy = Math.abs(n.vy) * 0.3; }
-        if (n.y > size.h - padY - r) { n.y = size.h - padY - r; n.vy = -Math.abs(n.vy) * 0.3; }
-
-        if (sp > maxV) maxV = sp;
-      }
-
-      // Cool the simulation. Once it is cold (or already essentially still),
-      // stop cleanly: zero the velocities so nodes settle exactly in place.
-      // Dragging keeps it warm — don't decay while a node is held.
-      if (!draggingRef.current) alphaRef.current *= ALPHA_DECAY;
-      if (maxV < 0.08 || alphaRef.current < ALPHA_MIN) {
-        alphaRef.current = 0;
-        settledRef.current = true;
-        for (const n of list) { n.vx = 0; n.vy = 0; }
-      }
-
-      // Hard collision-resolution pass.
-      for (let pass = 0; pass < 3; pass++) {
-        let collided = false;
-        for (let i = 0; i < list.length; i++) {
-          for (let j = i + 1; j < list.length; j++) {
-            const a = list[i], b = list[j];
-            const ra = scopeRadius(a.id), rb = scopeRadius(b.id);
-            const minGap = ra + rb + 20;
-            let dx = b.x - a.x, dy = b.y - a.y;
-            let d = Math.sqrt(dx * dx + dy * dy);
-            if (d < minGap) {
-              collided = true;
-              if (d < 0.001) { dx = 1; dy = 0; d = 1; }
-              const overlap = (minGap - d) / 2;
-              const ux = dx / d, uy = dy / d;
-              if (!a.pinned) { a.x -= ux * overlap; a.y -= uy * overlap; }
-              if (!b.pinned) { b.x += ux * overlap; b.y += uy * overlap; }
-            }
-          }
-        }
-        if (!collided) break;
-        for (const n of list) {
-          const r = scopeRadius(n.id);
-          if (n.x < innerLeft + r) n.x = innerLeft + r;
-          if (n.x > innerRight - r) n.x = innerRight - r;
-          if (n.y < padY + r) n.y = padY + r;
-          if (n.y > size.h - padY - r) n.y = size.h - padY - r;
-        }
-      }
-
-      setTick((t) => (t + 1) % 1e9);
-      raf = requestAnimationFrame(step);
+  // The small text under a circle, in parts: they share a line where there is room.
+  function underParts(lens, held, row) {
+    if (lens === "activity") {
+      if (!row) return ["…"];
+      return row.last_accepted_contribution_at ? [`learned ${learnedText(row)}`] : ["never learned"];
     }
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [state.edges, state.options.graph_charge, state.options.graph_link_distance, size.w, size.h]);
+    if (held.failed) return ["could not be read"];
+    if (!held.summary) return ["…"];
+    if (held.directives + held.notes === 0) return ["nothing yet"];
+    return [plural(held.directives, "directive"), plural(held.notes, "note")];
+  }
 
-  // ─── Drag (view-only — no stratum reassignment in V1) ──────────
-  function svgPoint(evt) {
-    const svg = svgRef.current;
-    if (!svg) return { x: 0, y: 0 };
-    const r = svg.getBoundingClientRect();
-    return { x: evt.clientX - r.left, y: evt.clientY - r.top };
-  }
-  function onNodeMouseDown(e, id) {
-    e.stopPropagation();
-    if (e.detail >= 2) return;
-    const n = nodesRef.current.get(id);
-    if (!n) return;
-    draggingRef.current = { id, moved: false };
-    n.pinned = true;
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
-  }
-  function onMouseMove(e) {
-    const drag = draggingRef.current;
-    if (!drag) return;
-    const n = nodesRef.current.get(drag.id);
-    if (!n) return;
-    const p = svgPoint(e);
-    if (!drag.moved && Math.hypot(p.x - n.x, p.y - n.y) > 3) drag.moved = true;
-    n.x = p.x; n.y = p.y; n.vx = 0; n.vy = 0;
-    setTick((t) => (t + 1) % 1e9);
-  }
-  function onMouseUp() {
-    const drag = draggingRef.current;
-    window.removeEventListener("mousemove", onMouseMove);
-    window.removeEventListener("mouseup", onMouseUp);
-    if (!drag) return;
-    const n = nodesRef.current.get(drag.id);
-    if (n) n.pinned = false;
-
-    if (!drag.moved) {
-      setSelectedScopeId(drag.id);
-    } else if (n) {
-      kickSim();
+  // ── Placing and moving ─────────────────────────────────────────────
+  let canvas = null;
+  const widths = new Map();
+  function measure(text, size, weight) {
+    const key = `${weight} ${size} ${text}`;
+    if (!widths.has(key)) {
+      canvas = canvas || document.createElement("canvas").getContext("2d");
+      canvas.font = `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
+      widths.set(key, canvas.measureText(text).width);
     }
-    draggingRef.current = null;
+    return widths.get(key);
   }
-  function onNodeDoubleClick(id) { onOpenScope(id); }
 
-  // ─── Render ────────────────────────────────────────────────────
-  return (
-    <div
-      ref={wrapRef}
-      style={{
-        position: "relative", flex: 1,
-        background: "var(--at-surface)",
-        border: "1px solid var(--at-rule)",
-        borderRadius: 14,
-        overflow: "hidden",
-        minHeight: 500,
-      }}
-    >
-      <svg
-        ref={svgRef}
-        width={size.w} height={size.h}
-        style={{ display: "block", cursor: "default" }}
-        onMouseDown={() => { setSelectedScopeId(null); }}
+  function calmly() {
+    return !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  // The places on screen now. A new plan or a moved slider slides the scopes to their new rest.
+  function usePlaces(plan, charge, length) {
+    const [places, setPlaces] = React.useState({});
+    const now = React.useRef({ plan: null, places: {}, frame: 0 });
+
+    function show(next) {
+      now.current.places = next;
+      setPlaces(next);
+    }
+    function slide(target) {
+      const from = now.current.places, start = performance.now();
+      cancelAnimationFrame(now.current.frame);
+      if (calmly() || !Object.keys(from).length) { show(target); return; }
+      function step(time) {
+        const t = Math.min(1, Math.max(0, (time - start) / MOVE_MS)), eased = 1 - (1 - t) ** 3;
+        show(Object.fromEntries(Object.entries(target).map(([id, p]) => {
+          const was = from[id] || p;
+          return [id, { x: was.x + (p.x - was.x) * eased, y: was.y + (p.y - was.y) * eased }];
+        })));
+        if (t < 1) now.current.frame = requestAnimationFrame(step);
+      }
+      now.current.frame = requestAnimationFrame(step);
+    }
+
+    React.useLayoutEffect(() => {
+      const last = now.current;
+      if (!plan) return;
+      const same = last.plan && last.plan.shape === plan.shape && last.charge === charge && last.length === length;
+      // Another width or a scope that holds more: keep the arrangement and only make room.
+      const kept = last.plan ? carry(last.plan, last.places, plan) : null;
+      const target = arrange(plan, kept, { charge, length, forces: !same });
+      const resized = last.plan && last.plan.width !== plan.width;
+      Object.assign(last, { plan, charge, length });
+      if (resized) last.places = kept;
+      slide(target);
+    }, [plan, charge, length]);
+    React.useEffect(() => () => cancelAnimationFrame(now.current.frame), []);
+
+    return {
+      places,
+      drag(id, point) {
+        cancelAnimationFrame(now.current.frame);
+        show(dragTo(plan, now.current.places, id, point));
+      },
+      settle() { slide(arrange(plan, now.current.places, { charge, length, forces: false })); },
+    };
+  }
+
+  // ── The drawing ────────────────────────────────────────────────────
+  function Arrow({ edge, plan, places, lit }) {
+    // An edge is stored from the child to its parent, or from the reader to the scope that publishes.
+    // What they know flows the other way, and so do the arrows.
+    const reference = edge.kind === "reference";
+    const [tail, head] = [edge.to, edge.from].map((id) => plan.nodes.find((n) => n.id === id));
+    if (!tail || !head || !places[tail.id] || !places[head.id]) return null;
+    const p = places[tail.id], q = places[head.id];
+    const d = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / d, uy = (q.y - p.y) / d;
+    return (
+      <line
+        className={`graph-edge${reference ? " graph-edge-reference" : ""}${lit ? " graph-lit" : ""}`}
+        data-from={tail.id} data-to={head.id}
+        x1={p.x + ux * tail.r} y1={p.y + uy * tail.r}
+        x2={q.x - ux * (head.r + 5)} y2={q.y - uy * (head.r + 5)}
+        markerEnd="url(#graph-arrow)"
+      />
+    );
+  }
+
+  function Scope({ node, plan, place, scope, lens, held, row, chosen, describedBy, handlers }) {
+    const total = (held.directives || 0) + (held.notes || 0);
+    const warm = warmth(row);
+    const activity = lens === "activity";
+    const parts = underParts(lens, held, row);
+    const bare = activity ? !!row && !row.last_accepted_contribution_at : !!held.summary && total === 0;
+    let y = node.inside ? node.r + 6 : node.r + 5;
+    const line = (step) => { y += step; return y - step * 0.25; };
+    return (
+      <g
+        className={`graph-node${chosen ? " graph-chosen" : ""}`}
+        transform={`translate(${place.x},${place.y})`}
+        data-scope={scope.id}
+        role="button" tabIndex={0}
+        aria-label={`${scope.name}, ${plan.lanes[node.lane].name}: ${parts.join(", ")}`}
+        aria-describedby={describedBy}
+        {...handlers}
       >
-        <defs>
-          <marker
-            id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
-            markerWidth="6" markerHeight="6" orient="auto-start-reverse"
-          >
-            <path d="M0,0 L10,5 L0,10 z" fill="var(--at-ink-soft)" opacity={0.7} />
-          </marker>
-        </defs>
+        <circle className="graph-focus" r={node.r + 5} />
+        <circle className="graph-behind" r={node.r} />
+        <circle
+          className={`graph-circle${bare ? " graph-bare" : ""}`}
+          r={node.r} fill={scope.color} stroke={scope.color}
+          fillOpacity={activity ? 0.55 * warm : bare ? 0.04 : 0.2}
+          strokeOpacity={activity ? 0.3 + 0.7 * warm : 1}
+        />
+        {node.inside
+          ? <text className="graph-name graph-inside" fontSize={plan.nameSize} y={plan.nameSize * 0.35}>{node.lines[0]}</text>
+          : node.lines.map((text, i) => (
+            <text key={i} className="graph-name" fontSize={plan.nameSize} y={line(plan.nameStep)}>{text}</text>
+          ))}
+        {plan.under(parts).map((text, i) => (
+          <text key={`u${i}`} className="graph-under" fontSize={plan.subSize} y={line(plan.subStep)}>{text}</text>
+        ))}
+      </g>
+    );
+  }
 
-        {/* Lanes */}
-        {state.strata.map((s, i) => {
-          const y = padY + i * bandH;
-          return (
-            <g key={s.id}>
-              {i % 2 === 0 && (
-                <rect
-                  x={labelGutter} y={y}
-                  width={size.w - labelGutter - padX} height={bandH}
-                  fill="var(--at-bg)" opacity={0.5}
-                />
-              )}
-              {i > 0 && (
-                <line
-                  x1={labelGutter} y1={y}
-                  x2={size.w - padX} y2={y}
-                  stroke="var(--at-rule)" strokeDasharray="4 4"
-                />
-              )}
-              <foreignObject x={padX} y={y} width={labelGutter - padX - 6} height={bandH}>
-                <div xmlns="http://www.w3.org/1999/xhtml" style={{
-                  height: "100%", display: "flex", flexDirection: "column",
-                  justifyContent: "center", paddingRight: 8,
-                }}>
-                  <div style={{
-                    fontSize: 11, color: "var(--at-muted)",
-                    fontFamily: "var(--font-mono)", letterSpacing: "0.08em",
-                    textTransform: "uppercase", marginBottom: 2,
-                  }}>L{i + 1}</div>
-                  <div style={{
-                    fontSize: 14, fontWeight: 600, color: "var(--at-ink)",
-                    lineHeight: 1.2, overflow: "hidden",
-                    textOverflow: "ellipsis", whiteSpace: "nowrap",
-                  }}>{s.name}</div>
-                </div>
-              </foreignObject>
-            </g>
-          );
-        })}
-
-        {/* Edges */}
-        <g>
-          {state.edges.map((e, i) => {
-            const a = nodesRef.current.get(e.from);
-            const b = nodesRef.current.get(e.to);
-            if (!a || !b) return null;
-            const ga = scopeById[e.from], gb = scopeById[e.to];
-            if (!ga || !gb) return null;
-            const ra = scopeRadius(e.from), rb = scopeRadius(e.to);
-            const dx = b.x - a.x, dy = b.y - a.y;
-            const d = Math.sqrt(dx * dx + dy * dy) || 1;
-            const ux = dx / d, uy = dy / d;
-            const x1 = a.x + ux * ra, y1 = a.y + uy * ra;
-            const x2 = b.x - ux * (rb + 4), y2 = b.y - uy * (rb + 4);
-            const ia = stratumIndex[ga.stratum_id] ?? 0;
-            const ib = stratumIndex[gb.stratum_id] ?? 0;
-            const sameLane = ia === ib;
-            return (
-              <line
-                key={i}
-                x1={x1} y1={y1} x2={x2} y2={y2}
-                stroke="var(--at-ink-soft)"
-                strokeOpacity={sameLane ? 0.55 : 0.45}
-                strokeWidth={1.6}
-                strokeDasharray={sameLane ? "0" : "5 4"}
-                markerEnd="url(#arrow)"
-              />
-            );
-          })}
-        </g>
-
-        {/* Scope bubbles */}
-        <g>
-          {state.scopes.map((g) => {
-            const n = nodesRef.current.get(g.id);
-            if (!n) return null;
-            const r = scopeRadius(g.id);
-            const isHover = hoverScopeId === g.id;
-            const isSelected = selectedScopeId === g.id;
-
-            const fill = g.color + "26";
-            const stroke = g.color;
-
-            return (
-              <g
-                key={g.id}
-                transform={`translate(${n.x}, ${n.y})`}
-                style={{ cursor: "pointer", transition: "opacity 200ms" }}
-                onMouseDown={(ev) => onNodeMouseDown(ev, g.id)}
-                onDoubleClick={() => onNodeDoubleClick(g.id)}
-                onMouseEnter={() => holdHover(g.id)}
-                onMouseLeave={() => scheduleHoverClose()}
-              >
-                <circle
-                  r={r}
-                  fill={fill}
-                  stroke={stroke}
-                  strokeWidth={isSelected || isHover ? 3 : 2}
-                  style={{ transition: "stroke-width 120ms" }}
-                />
-                {/* Scope name */}
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  style={{
-                    fontFamily: "var(--font-display)",
-                    fontSize: r > 50 ? 14 : 12.5, fontWeight: 600,
-                    fill: "var(--at-ink)",
-                    pointerEvents: "none", userSelect: "none",
-                  }}
-                >
-                  {g.name.length > Math.floor(r / 4) + 4
-                    ? g.name.slice(0, Math.floor(r / 4) + 3) + "…"
-                    : g.name}
-                </text>
-              </g>
-            );
-          })}
-        </g>
+  function Dot({ color, opacity }) {
+    return (
+      <svg className="ds-dot" viewBox="0 0 12 12" aria-hidden="true">
+        <circle cx="6" cy="6" r="5.5" fill={color} fillOpacity={opacity} stroke={color} strokeOpacity={opacity && 0.3 + opacity} />
       </svg>
+    );
+  }
 
-      {/* Toolbar (read-only: only Open button) */}
-      {selectedScopeId && (
-        <div style={{
-          position: "absolute", top: 14, right: 14, zIndex: 4,
-          display: "flex", gap: 8, alignItems: "center",
-        }}>
-          <button
-            className="at-btn at-btn-sm at-btn-primary"
-            onClick={() => onOpenScope(selectedScopeId)}
+  // Opens on hover, on keyboard focus and on a long press. It holds nothing to click.
+  function Preview({ id, scope, held, node, place, width }) {
+    const ref = React.useRef(null);
+    React.useLayoutEffect(() => {
+      const box = ref.current;
+      const beside = place.x + node.r + 14;
+      const fits = beside + box.offsetWidth <= width - 4;
+      const left = fits ? beside : place.x - node.r - 14 - box.offsetWidth;
+      const frame = box.parentNode;
+      const lowest = frame.scrollTop + frame.clientHeight - box.offsetHeight - 6;
+      box.style.left = `${Math.max(4, Math.min(left, width - box.offsetWidth - 4))}px`;
+      box.style.top = `${Math.max(frame.scrollTop + 4, Math.min(place.y - 20, lowest))}px`;
+    });
+    const directives = held.summary ? held.summary.directives : [];
+    return (
+      <div className="graph-preview" role="tooltip" id={id} ref={ref}>
+        <p className="graph-preview-name"><Dot color={scope.color} /> <b>{scope.name}</b></p>
+        <p className="ds-muted graph-purpose">{scopeDescriptionText(scope)}</p>
+        {held.failed && <p className="ds-tone-bad">What it holds could not be read.</p>}
+        {!held.failed && !held.summary && <DS.Loading />}
+        {held.summary && <p>{plural(held.directives, "directive")} · {plural(held.notes, "note")}</p>}
+        {directives.length > 0 && (
+          <ul>
+            {directives.slice(0, PREVIEWED).map((d) => (
+              <li key={d.id}>{d.subject && <b>{d.subject}: </b>}{d.content}</li>
+            ))}
+          </ul>
+        )}
+        {directives.length > PREVIEWED && <p className="ds-muted">and {directives.length - PREVIEWED} more</p>}
+      </div>
+    );
+  }
+
+  function Graph({ state, lens, holdings, learned, selectedId, onSelect }) {
+    const frame = React.useRef(null);
+    const svg = React.useRef(null);
+    const press = React.useRef(null); // the scope being held: { id, x, y, moved, timer, previewed }
+    const tip = React.useId();
+    const [size, setSize] = React.useState(null);
+    const [shown, setShown] = React.useState(null); // the scope whose preview is open
+    const [dragging, setDragging] = React.useState(false);
+
+    React.useLayoutEffect(() => {
+      const el = frame.current;
+      const read = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+      read();
+      const watch = new ResizeObserver(read);
+      watch.observe(el);
+      return () => watch.disconnect();
+    }, []);
+
+    const holds = {};
+    for (const s of state.scopes) holds[s.id] = (holdings[s.id].directives || 0) + (holdings[s.id].notes || 0);
+    // The fleet is polled every few seconds; the plan is made again only when something it uses changed.
+    const shape = JSON.stringify([
+      state.strata.map((s) => [s.id, s.name]),
+      state.scopes.map((s) => [s.id, s.name, s.stratum_id]),
+      state.edges,
+    ]);
+    const plan = React.useMemo(() => size && Object.assign(makePlan({
+      strata: state.strata, scopes: state.scopes, edges: state.edges,
+      width: size.w, minHeight: size.h, holds, measure,
+    }), { shape }), [shape, size && size.w, size && size.h, JSON.stringify(holds)]);
+    const { places, drag, settle } = usePlaces(plan, state.options.graph_charge, state.options.graph_link_distance);
+    const byId = Object.fromEntries(state.scopes.map((s) => [s.id, s]));
+
+    function preview(id) {
+      read(id, { first: true });
+      setShown(id);
+    }
+
+    function onPointerDown(ev, id) {
+      if (ev.button) return;
+      const touch = ev.pointerType === "touch";
+      const held = { id, x: ev.clientX, y: ev.clientY, touch, moved: false, previewed: false };
+      press.current = held;
+      if (touch) {
+        setShown(null);
+        held.timer = setTimeout(() => {
+          if (press.current !== held || held.moved) return;
+          held.previewed = true;
+          preview(id);
+        }, HOLD_MS);
+      }
+      function onMove(move) {
+        if (!held.moved && Math.hypot(move.clientX - held.x, move.clientY - held.y) <= 5) return;
+        if (held.previewed) return;
+        if (!held.moved) { held.moved = true; clearTimeout(held.timer); setShown(null); setDragging(true); }
+        const box = svg.current.getBoundingClientRect();
+        drag(id, { x: move.clientX - box.left, y: move.clientY - box.top });
+      }
+      function onEnd() {
+        clearTimeout(held.timer);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onEnd);
+        window.removeEventListener("pointercancel", onEnd);
+        if (held.moved) { setDragging(false); settle(); }
+      }
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onEnd);
+    }
+
+    // A press anywhere else closes a preview that a finger opened.
+    React.useEffect(() => {
+      if (!shown) return undefined;
+      const close = () => setShown(null);
+      window.addEventListener("pointerdown", close);
+      return () => window.removeEventListener("pointerdown", close);
+    }, [shown]);
+
+    const handlers = (id) => ({
+      onPointerDown: (ev) => onPointerDown(ev, id),
+      onPointerEnter: (ev) => { if (ev.pointerType !== "touch" && !dragging) preview(id); },
+      onPointerLeave: (ev) => { if (ev.pointerType !== "touch") setShown(null); },
+      onFocus: (ev) => { if (ev.currentTarget.matches(":focus-visible")) preview(id); },
+      onBlur: () => setShown(null),
+      onContextMenu: (ev) => { if (press.current && press.current.touch) ev.preventDefault(); },
+      onClick: () => {
+        const was = press.current;
+        press.current = null;
+        if (was && (was.moved || was.previewed)) return; // the end of a drag or a long press
+        setShown(null);
+        onSelect(id);
+      },
+      onKeyDown: (ev) => {
+        if (ev.key === "Escape") setShown(null);
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        setShown(null);
+        onSelect(id);
+      },
+    });
+
+    const node = shown && !dragging && plan && plan.nodes.find((n) => n.id === shown);
+    return (
+      <div className="graph-frame" ref={frame}>
+        {plan && (
+          <svg
+            ref={svg} className={plan.compact ? "graph graph-compact" : "graph"}
+            width={plan.width} height={plan.height} role="group" aria-label="Memory graph"
           >
-            <Icon name="maximize-2" size={12} /> <span>Open</span>
+            <defs>
+              <marker id="graph-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0,1L9,5L0,9z" />
+              </marker>
+            </defs>
+            {plan.lanes.map((lane) => (
+              <g key={lane.id} className="graph-lane">
+                <title>{lane.name}</title>
+                <rect y={lane.y} width={plan.width} height={lane.height} />
+                <text x="14" y={lane.y + 21} fontSize={plan.laneSize}>{lane.label}</text>
+              </g>
+            ))}
+            {state.edges.map((edge) => (
+              <Arrow
+                key={`${edge.kind} ${edge.from} ${edge.to}`} edge={edge} plan={plan} places={places}
+                lit={[edge.from, edge.to].some((id) => id === shown || id === selectedId)}
+              />
+            ))}
+            {plan.nodes.map((n) => places[n.id] && byId[n.id] && (
+              <Scope
+                key={n.id} node={n} plan={plan} place={places[n.id]} scope={byId[n.id]} lens={lens}
+                held={holdings[n.id]} row={learned && learned[n.id]} chosen={selectedId === n.id}
+                describedBy={shown === n.id ? tip : undefined} handlers={handlers(n.id)}
+              />
+            ))}
+          </svg>
+        )}
+        {node && places[shown] && byId[shown] && (
+          <Preview
+            id={tip} scope={byId[shown]} held={holdings[shown]} node={node} place={places[shown]} width={plan.width}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // What the drawing means. Each lens has its own first sentence.
+  function Key({ lens }) {
+    return (
+      <div className="graph-key">
+        {lens === "activity" ? (
+          <p>
+            Stronger colour: learned more recently.{" "}
+            {[[0, "today"], [7, "a week ago"], [30, "a month ago"]].map(([days, label]) => {
+              const at = new Date(Date.now() - days * DAY_MS).toISOString();
+              return (
+                <span className="graph-key-item" key={label}>
+                  <Dot color="currentColor" opacity={warmth({ last_accepted_contribution_at: at })} /> {label}
+                </span>
+              );
+            })}
+            Dashed: never learned.
+          </p>
+        ) : <p>Bigger circle: holds more. Dashed: holds nothing yet.</p>}
+        <p>
+          Arrow: directives flow down. Dotted arrow: a publication and who reads it. Drag to rearrange,
+          click to open.
+        </p>
+      </div>
+    );
+  }
+
+  // ── The list ───────────────────────────────────────────────────────
+  function ScopeList({ state, holdings, learned, onSelect }) {
+    const lane = Object.fromEntries(state.strata.map((s) => [s.id, s.name]));
+    const count = (id, what) => {
+      const held = holdings[id];
+      return held.summary ? held[what] : held.failed ? "could not be read" : "…";
+    };
+    const columns = [
+      {
+        key: "name", label: "Scope", render: (row) => (
+          <span className={`graph-depth graph-depth-${Math.min(row.depth, 6)}`}><Dot color={row.color} /> {row.name}</span>
+        ),
+      },
+      { key: "layer", label: "Layer" },
+      { key: "directives", label: "Directives" },
+      { key: "notes", label: "Notes" },
+      { key: "learned", label: "Last learned" },
+    ];
+    const rows = tree(state.scopes, state.edges).map(({ scope, depth }) => ({
+      id: scope.id, name: scope.name, color: scope.color, depth,
+      layer: lane[scope.stratum_id],
+      directives: count(scope.id, "directives"),
+      notes: count(scope.id, "notes"),
+      learned: learnedText(learned && learned[scope.id]),
+    }));
+    return <DS.Table columns={columns} rows={rows} onRow={(row) => onSelect(row.id)} />;
+  }
+
+  // ── The page ───────────────────────────────────────────────────────
+  function Choice({ label, items, active, onPick }) {
+    return (
+      <span className="graph-choice" role="group" aria-label={label}>
+        {items.map((item) => (
+          <button key={item.id} type="button" aria-pressed={item.id === active} onClick={() => onPick(item.id)}>
+            {item.label}
           </button>
-        </div>
-      )}
+        ))}
+      </span>
+    );
+  }
 
-      {/* Hover preview */}
-      {hoverScopeId && !draggingRef.current && (() => {
-        const n = nodesRef.current.get(hoverScopeId);
-        const g = scopeById[hoverScopeId];
-        if (!n || !g) return null;
-        const r = scopeRadius(g.id);
-        const wantW = 280;
-        let left = n.x + r + 12;
-        if (left + wantW > size.w - 8) left = n.x - r - wantW - 12;
-        left = Math.max(8, left);
-        let top = n.y - 40;
-        top = Math.max(8, Math.min(top, size.h - 180));
-        return (
-          <div
-            ref={hoverTooltipRef}
-            onMouseEnter={() => holdHover(g.id)}
-            onMouseLeave={() => scheduleHoverClose()}
-            style={{
-              position: "absolute", left, top, width: wantW,
-              background: "var(--at-surface)",
-              border: "1px solid var(--at-rule)",
-              borderRadius: 12,
-              boxShadow: "var(--at-shadow-pop)",
-              padding: 14, zIndex: 3,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <span style={{ width: 12, height: 12, borderRadius: 6, background: g.color }} />
-              <span style={{ fontSize: 14, fontWeight: 600, color: "var(--at-ink)", flex: 1 }}>{g.name}</span>
-              <span style={{ fontSize: 10, color: "var(--at-muted)", fontFamily: "var(--font-mono)", letterSpacing: "0.06em", textTransform: "uppercase" }}>
-                {state.strata.find((s) => s.id === g.stratum_id)?.name}
+  function Slider({ label, value, min, max, step, onChange }) {
+    return (
+      <label>
+        {label}
+        <input type="range" min={min} max={max} step={step} value={value} onChange={(ev) => onChange(Number(ev.target.value))} />
+      </label>
+    );
+  }
+
+  // Everything picked here (view, lens, open scope) lives as long as the page is shown, so a link that
+  // leads here always starts from the plain graph.
+  function GraphPage({ state, onOption, onOpenScope, onExpandSummary }) {
+    const [view, setView] = React.useState("graph");
+    const [lens, setLens] = React.useState("knowledge");
+    const [layout, setLayout] = React.useState(false);
+    const [selectedId, setSelectedId] = React.useState(null);
+    const side = React.useRef(null);
+    const { byId: learned, error } = useLearned();
+    const holdings = useHoldings(state.scopes, learned);
+    const selected = state.scopes.find((s) => s.id === selectedId);
+
+    // On a narrow window the panel opens under the graph, so bring it into view.
+    React.useEffect(() => {
+      if (selected && side.current) side.current.scrollIntoView({ block: "nearest" });
+    }, [selected && selected.id]);
+
+    if (state.scopes.length === 0) {
+      return (
+        <DS.EmptyState
+          title="No scopes yet"
+          text="Add scopes to fleet.yaml, by hand or with Edit fleet under Earlier pages. They appear here within a few seconds."
+        />
+      );
+    }
+    const lane = selected && state.strata.find((s) => s.id === selected.stratum_id);
+    return (
+      <React.Fragment>
+        {error && !state.error && (
+          <DS.MessageBar title="Could not read when each scope last learned.">{error}</DS.MessageBar>
+        )}
+        <div className={selected ? "graph-page graph-page-open" : "graph-page"}>
+          <section className="graph-card" aria-label="Memory graph">
+            <div className="graph-bar">
+              <Choice label="View" active={view} onPick={setView} items={[{ id: "graph", label: "Graph" }, { id: "list", label: "List" }]} />
+              {view === "graph" && <Choice label="Lens" active={lens} onPick={setLens} items={LENSES} />}
+              {view === "graph" && (
+                <button type="button" className="ds-btn" aria-expanded={layout} onClick={() => setLayout(!layout)}>Layout</button>
+              )}
+              {selected && <button type="button" className="ds-btn" onClick={() => setSelectedId(null)}>Clear</button>}
+              <span className="graph-counts">
+                {plural(state.strata.length, "layer")} · {plural(state.scopes.length, "scope")} · {plural(state.edges.length, "connection")}
               </span>
             </div>
-            <div style={{ fontSize: 11, color: "var(--at-muted)", fontFamily: "var(--font-mono)", marginBottom: 8 }}>
-              {g.id}
+            {view === "graph" && layout && (
+              <div className="graph-layout">
+                <Slider label="Repulsion" value={state.options.graph_charge} min={300} max={1800} step={50} onChange={(v) => onOption("graph_charge", v)} />
+                <Slider label="Edge length" value={state.options.graph_link_distance} min={60} max={240} step={5} onChange={(v) => onOption("graph_link_distance", v)} />
+              </div>
+            )}
+            {view === "graph" ? (
+              <React.Fragment>
+                <Graph state={state} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} onSelect={setSelectedId} />
+                <Key lens={lens} />
+              </React.Fragment>
+            ) : <ScopeList state={state} holdings={holdings} learned={learned} onSelect={setSelectedId} />}
+          </section>
+          {selected && (
+            <div className="graph-side" ref={side}>
+              <DS.Panel title={selected.name} tabs={{ items: [] }} onClose={() => setSelectedId(null)}>
+                <p className="ds-muted">{lane && `${lane.name} · `}{scopeDescriptionText(selected)}</p>
+                <div className="ds-actions">
+                  <button type="button" className="ds-btn" onClick={() => onOpenScope(selected.id)}>Open scope page</button>
+                  <button type="button" className="ds-btn" onClick={() => onExpandSummary(selected.id)}>Show summary</button>
+                </div>
+              </DS.Panel>
             </div>
-            <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-              <button
-                className="at-btn at-btn-ghost at-btn-sm"
-                onClick={() => onExpandSummary && onExpandSummary(g.id)}
-              >
-                <Icon name="maximize-2" size={12} /> Expand
-              </button>
-              <button
-                className="at-btn at-btn-secondary at-btn-sm"
-                onClick={() => onOpenScope(g.id)}
-              >
-                Open details <Icon name="arrow-right" size={12} />
-              </button>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Empty state */}
-      {state.scopes.length === 0 && (
-        <div style={{
-          position: "absolute", inset: 0,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          flexDirection: "column", gap: 12,
-          color: "var(--at-muted)",
-          pointerEvents: "none", zIndex: 1,
-        }}>
-          <Icon name="circle-dashed" size={28} />
-          <div style={{ fontSize: 14 }}>No scopes yet. Run the backend bootstrap to populate the fleet.</div>
+          )}
         </div>
-      )}
-    </div>
-  );
-}
+      </React.Fragment>
+    );
+  }
 
-// ─────────────────────────────────────────────────────────────────────
-// EditFleetButton — opens the fleet editor (fleet-edit.jsx). Lives in the
-// graph view's header, next to the Graph/List toggle.
-// ─────────────────────────────────────────────────────────────────────
-function EditFleetButton({ onClick }) {
-  return (
-    <button className="at-btn at-btn-secondary at-btn-sm" onClick={onClick}>
-      <Icon name="pencil" size={12} style={{ marginRight: 6, verticalAlign: "-2px" }} />
-      Edit fleet
-    </button>
-  );
-}
-
-Object.assign(window, { MemoryGraph, EditFleetButton });
+  window.GraphPage = GraphPage;
+})();
