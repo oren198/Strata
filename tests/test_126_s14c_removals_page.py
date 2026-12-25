@@ -11,6 +11,7 @@ import pytest
 from strata.settings import get_settings
 from tests import v126_s9_support as bakery
 from tests.test_126_s9_history_page import Shop, _open
+from tests.test_console_graph_shell import UI
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
@@ -62,3 +63,11 @@ def test_an_agents_replacement_names_its_scope_and_shows_no_reason(shop: Shop) -
 
 def test_a_retirement_reads_as_before(shop: Shop) -> None:
     assert _why(shop, "Count the till") == "RetiredThe new till counts itself."
+
+
+def test_the_settings_table_stacks_on_a_phone() -> None:
+    """The fake DOM lays nothing out, so the rule is read; the width was measured in Chrome."""
+    css = Path(UI, "atlas.css").read_text("utf-8")
+    phone = css.split("@media (max-width: 600px) {\n  .ds-settings", 1)[1].split("\n}\n", 1)[0]
+    assert ".ds-settings .ds-table td { display: block;" in ".ds-settings" + phone
+    assert 'content: "Default: "' in phone

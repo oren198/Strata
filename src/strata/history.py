@@ -205,15 +205,21 @@ class Replacements:
         )
 
     def of(self, row: dict[str, Any]) -> dict[str, Any] | None:
-        """``{replaced_by, reason}`` of a directive row that left by being replaced, else
-        ``None``. A note that replaced it gives no reason."""
+        """``{replaced_by, replaced_by_scope, reason}`` of a directive row that left by being
+        replaced, else ``None``. The scope is the sender's (``operator`` for the operator). A
+        note that replaced it gives no reason."""
         if row["removed_by"] in ("retire", "lapse"):
             return None
-        new_ids = [note.id for note, _ in self.superseding(row["scope_id"], row["id"])]
+        notes = [note for note, _ in self.superseding(row["scope_id"], row["id"])]
+        new_ids = [note.id for note in notes]
         if not new_ids:
             return None
         new_id = row["ref"] if row["ref"] in new_ids else new_ids[-1]
-        return {"replaced_by": new_id, "reason": self.reason(row["id"], new_id)}
+        return {
+            "replaced_by": new_id,
+            "replaced_by_scope": notes[new_ids.index(new_id)].contributor.scope_id,
+            "reason": self.reason(row["id"], new_id),
+        }
 
 
 def with_text(

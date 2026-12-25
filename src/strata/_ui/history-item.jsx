@@ -300,5 +300,5 @@
     );
   }
 
-  window.HISTORY_PARTS = { BECAME, KIND, Day, causeOf, unexplained, inFleet, HistoryPanel };
+  window.HISTORY_PARTS = { BECAME, KIND, Day, causeOf, unexplained, inFleet, whoIs, HistoryPanel };
 })();
