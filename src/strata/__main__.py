@@ -2553,19 +2553,19 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     )
                 )
 
-    # A setting a scope overrides that is not accepted (#306): the fleet-wide value is in use.
+    # A setting a scope overrides that is ignored, or large enough to cost something (#306).
     if fleet_config is not None:
-        from strata.scope_settings import problems  # noqa: PLC0415
+        from strata.scope_settings import cautions, problems  # noqa: PLC0415
 
         for scope in fleet_config.active_scopes():
-            ignored = problems(scope)
-            if ignored:
+            found = problems(scope) + cautions(scope)
+            if found:
                 checks.append(
                     Check(
                         name=f"Scope settings ({scope.id})",
                         kind="soft",
                         passed=False,
-                        message="; ".join(ignored),
+                        message="; ".join(found),
                     )
                 )
 

@@ -2,7 +2,7 @@
 
 A value that is not accepted never stops the fleet from loading: the fleet-wide value is used,
 with a warning and a soft ``strata doctor`` check. Writes through :mod:`strata.fleet_changes`
-refuse it.
+refuse it. A large value is accepted and warned about the same way.
 """
 
 from __future__ import annotations
@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
+
+from strata import memory_settings
 
 if TYPE_CHECKING:
     from strata.fleet_config import Scope
@@ -19,16 +21,15 @@ logger = logging.getLogger("strata.scope_settings")
 
 @dataclass(frozen=True)
 class Override:
-    """One overridable setting and the whole numbers it accepts."""
+    """One overridable setting: the smallest whole number it accepts, and the value above which
+    it is accepted with a warning."""
 
     minimum: int
-    maximum: int
+    warn_above: int
 
 
 #: Every setting a scope may override. A later setting is one more entry here.
-#: The budget's ceiling keeps a condense answer inside the judge's retry output limit
-#: (``[judge] judge_retry_max_tokens``, 8192). The fleet-wide value has no ceiling.
-OVERRIDABLE: dict[str, Override] = {"summary_max_words": Override(1, 5000)}
+OVERRIDABLE: dict[str, Override] = {"summary_max_words": Override(minimum=1, warn_above=5000)}
 
 Source = Literal["scope", "fleet", "default"]
 
@@ -43,29 +44,32 @@ def refusal(key: object, value: object) -> str | None:
             f"{key!r} is not a setting a scope can override; "
             f"it can override: {', '.join(OVERRIDABLE)}"
         )
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int)
-        or not spec.minimum <= value <= spec.maximum
-    ):
-        why = f"{key} must be a whole number from {spec.minimum} to {spec.maximum}, not {value!r}"
-        if type(value) is int and value > spec.maximum:
-            why += (
-                f"; that is above the per-scope maximum of {spec.maximum}, and "
-                f"the fleet-wide value{_fleet_wide(key)} is not limited"
-            )
-        return why
+    if isinstance(value, bool) or not isinstance(value, int) or value < spec.minimum:
+        return f"{key} must be a whole number of at least {spec.minimum}, not {value!r}"
     return None
 
 
-def _fleet_wide(key: str) -> str:
-    """`` (N)``, the fleet-wide value of *key*, or nothing when the settings cannot be read."""
-    from strata.settings import get_settings  # noqa: PLC0415
+def caution(key: str, value: object) -> str | None:
+    """What to say about an accepted ``key: value`` that is large enough to cost something."""
+    if value is None or refusal(key, value) is not None or value <= OVERRIDABLE[key].warn_above:
+        return None
+    limit = memory_settings.read(
+        memory_settings.project_config_path(), memory_settings.CONDENSE_MAX_TOKENS
+    )
+    return (
+        f"every session in this scope reads up to {value} words each time it starts, and a "
+        f"condensed memory above about {OVERRIDABLE[key].warn_above} words may not fit the "
+        f"judge's answer limit ({limit} tokens), so condensing can fail."
+    )
 
-    try:
-        return f" ({getattr(get_settings(), key)})"
-    except Exception:  # noqa: BLE001 — a message must never fail on a bad setting elsewhere
-        return ""
+
+def cautions(scope: Scope) -> list[str]:
+    """One sentence for each entry on *scope* that is in force but large."""
+    settings = scope.settings
+    if not isinstance(settings, dict):
+        return []
+    found = (caution(key, value) for key, value in settings.items() if key in OVERRIDABLE)
+    return [f"scope {scope.id}: {sentence}" for sentence in found if sentence is not None]
 
 
 def problems(scope: Scope) -> list[str]:
@@ -92,7 +96,7 @@ def scope_setting(
 ) -> tuple[int, Source]:
     """``(value, source)`` of *key* for *scope*. *fleet_set* is False when the fleet-wide value
     is only the built-in default."""
-    for sentence in problems(scope):
+    for sentence in problems(scope) + cautions(scope):
         if sentence not in _warned:
             _warned.add(sentence)
             logger.warning("fleet.yaml: %s", sentence)

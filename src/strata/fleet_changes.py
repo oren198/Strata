@@ -41,7 +41,7 @@ from strata.ids import check_added_ids as _id_report
 from strata.ids import check_new_id
 from strata.operator import record_fleet_structure_act
 from strata.record_store import FleetChangeProposal, RecordStore
-from strata.scope_settings import OVERRIDABLE, refusal, scope_setting
+from strata.scope_settings import OVERRIDABLE, caution, refusal, scope_setting
 from strata.settings import get_settings
 from strata.single_line import collapse, collapse_noting
 
@@ -659,6 +659,10 @@ def _label_notices(change: FleetChange) -> tuple[str, ...]:
         collapse_noting(change.payload.get("name"), "name", notes)
     if change.change_type in ("add_scope", "describe"):
         collapse_noting(change.payload.get("description"), "description", notes)
+    if change.change_type == "set_setting":
+        sentence = caution(change.payload["key"], change.payload["value"])
+        if sentence is not None:
+            notes.append(sentence)
     return tuple(notes)
 
 
