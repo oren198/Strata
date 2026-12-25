@@ -8,9 +8,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from strata.app import _judge_and_record
 from strata.derived_metrics import decline_class
 from strata.judge_usage import call_kind_from_request
-from strata.record_store import RecentContribution
+from strata.record_store import ContributorRef, RecentContribution
 from strata.scope_manager import ScopeManager
 from tests.test_scope_manager import (
     CURRENT_SUMMARY,
@@ -20,6 +21,7 @@ from tests.test_scope_manager import (
     STRATUM,
     _fake_response,
 )
+from tests.v121_126_support import World
 
 FINDING = "The dock pump seals crack below -10 degrees."
 EMPTY = CURRENT_SUMMARY.model_copy(update={"directives": [], "context": ""})
@@ -129,7 +131,7 @@ def test_a_duplicate_of_a_note_not_in_memory_is_asked_once_more(state: str) -> N
     assert len(judge.requests) == 2
     line = (
         "c_a was not admitted to memory, so this note is not a duplicate of anything stored. "
-        "Judge it on its merits."
+        "A duplicate must repeat an admitted row. Judge it on its merits."
     )
     assert judge.requests[1]["messages"][-1]["content"].endswith(line)
     assert call_kind_from_request(judge.requests[1]) == "duplicate_reask"
@@ -203,3 +205,48 @@ def test_two_members_each_declined_as_the_other_are_both_asked_again() -> None:
     line = judge.requests[1]["messages"][-1]["content"]
     assert "c_a was not admitted" in line and "c_b was not admitted" in line
     assert [v.decision for v in batch.verdicts] == ["accept_as_context", "accept_as_context"]
+
+
+def test_the_field_says_a_duplicate_repeats_an_admitted_row() -> None:
+    judge = Judge(_dup("c_a"))
+    judge.one(B, [ADMITTED])
+    schema = judge.requests[0]["tools"][0]["input_schema"]["properties"]["duplicate_of"]
+    assert "Name only a row that was admitted" in schema["description"]
+
+
+def test_the_ids_offered_are_this_scopes_recent_notes_and_never_the_judged_one(
+    tmp_path: Path,
+) -> None:
+    w = World(tmp_path)
+
+    def append(scope: str, text: str) -> str:
+        return w.store.append_contribution(
+            scope_id=scope,
+            content=text,
+            proposed_classification="context",
+            subject=None,
+            supersedes=None,
+            contributor=ContributorRef(
+                scope_id=scope, skill=None, session_id="s", ts="2026-12-22T00:00:00Z"
+            ),
+        ).id
+
+    append("g_web", "The oldest note.")
+    second = append("g_web", "The second note.")
+    append("g_org", "Another scope's note.")
+    third = append("g_web", "The third note.")
+    judged = append("g_web", "The note being judged.")
+    judge = Judge(_dup(None))
+    scope = w.fleet.get_scope("g_web")
+    _judge_and_record(
+        contribution=w.store.get_contribution(judged),
+        scope=scope,
+        stratum=next(s for s in w.fleet.strata if s.id == scope.stratum_id),
+        fleet=w.fleet,
+        record_store=w.store,
+        summary_store=w.summaries,
+        scope_manager=judge.manager,
+        summary_max_words=500,
+        recency_window_size=3,
+    )
+    assert judge.offered() == [second, third, None]
