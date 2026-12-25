@@ -1047,6 +1047,37 @@ def _file(
 # -- delivery: the report reaches its recipient (ADR 0020 D5) ------------------------------------
 
 
+def open_review_reports(
+    store: Any,  # noqa: ANN401
+    scope_id: str,
+    texts: ItemTexts | None = None,
+) -> list[dict[str, Any]]:
+    """The open reports for *scope_id*, oldest first: what its perspective and its Console panel
+    both show. A report of two clashing rules has the rules filed with it, any other the reason
+    and the ids. With *texts*, each also has ``items`` (``{id, text}``) and its ``fingerprint``."""
+    rows = store._conn.execute(  # noqa: SLF001
+        "SELECT id, kind, created_at, reason, payload_json, item_ids_json, fingerprint "
+        "FROM review_reports WHERE recipient_scope = ? AND state = 'open' ORDER BY rowid",
+        (scope_id,),
+    ).fetchall()
+    out = []
+    for row in rows:
+        report = {"id": row["id"], "kind": row["kind"], "created_at": row["created_at"]}
+        if row["payload_json"]:
+            payload = json.loads(row["payload_json"])
+            for key in ("rules", "ancestor", "publications"):
+                report[key] = payload.get(key, [])
+        else:  # a finding about the scope's own memory: ids and the one-line reason
+            report["reason"] = row["reason"]
+            report["item_ids"] = json.loads(row["item_ids_json"] or "[]")
+        if texts is not None:
+            ids = json.loads(row["item_ids_json"] or "[]")
+            report["items"] = [{"id": i, "text": t} for i, t in texts.of(ids).items()]
+            report["fingerprint"] = report_fingerprint(row, texts)
+        out.append(report)
+    return out
+
+
 def reports_block(
     store: Any,  # noqa: ANN401
     scope_id: str,
@@ -1056,37 +1087,11 @@ def reports_block(
     """The ``review_reports`` block for *scope_id*'s perspective: its open reports with exactly the
     allowed fields, or ``None`` (no key at all) when it has none, so a quiet perspective is byte for
     byte what it was. ``deliver`` records the first delivery (the scope's own session reading)."""
-    conn = store._conn  # noqa: SLF001
-    rows = conn.execute(
-        "SELECT id, kind, created_at, reason, payload_json, item_ids_json FROM review_reports "
-        "WHERE recipient_scope = ? AND state = 'open' ORDER BY rowid",
-        (scope_id,),
-    ).fetchall()
-    if not rows:
+    items = open_review_reports(store, scope_id)
+    if not items:
         return None
-    items = []
-    for rid, kind, created, reason, payload_json, item_ids_json in rows:
-        payload = json.loads(payload_json) if payload_json else None
-        if payload is not None:
-            item = {
-                "id": rid,
-                "kind": kind,
-                "created_at": created,
-                "rules": payload.get("rules", []),
-                "ancestor": payload.get("ancestor", []),
-                "publications": payload.get("publications", []),
-            }
-        else:  # a finding about the scope's own memory: ids and the one-line reason
-            item = {
-                "id": rid,
-                "kind": kind,
-                "created_at": created,
-                "reason": reason,
-                "item_ids": json.loads(item_ids_json) if item_ids_json else [],
-            }
-        items.append(item)
     if deliver:
-        with conn:
+        with store._conn as conn:  # noqa: SLF001
             conn.execute(
                 "UPDATE review_reports SET delivered_at = datetime('now') "
                 "WHERE recipient_scope = ? AND state = 'open' AND delivered_at IS NULL",

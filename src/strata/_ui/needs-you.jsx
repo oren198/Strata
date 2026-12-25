@@ -150,7 +150,7 @@ function HeldView({ item, id, hasKey, onPick, onClose }) {
   );
 }
 
-function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
+function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord, onOpenReports }) {
   const condense = item.kind === "held" && item.ids.find((id) => id.startsWith("hc_"));
   // "Read it" is a button here, so its command is not repeated below
   const readOnly = item.actions.filter((a) => !a.run && !(condense && a.label === "Read it"));
@@ -177,7 +177,11 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
             {action.label}
           </button>
         ))}
-        {item.scope_id && (
+        {item.kind === "lost_rule" ? (
+          <button type="button" className="ds-link" onClick={() => onOpenReports(item.scope_id)}>
+            See them
+          </button>
+        ) : item.scope_id && (
           <button type="button" className="ds-link" onClick={() => onOpenRecord(item.scope_id)}>
             Open the record
           </button>
@@ -195,7 +199,7 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
   );
 }
 
-function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
+function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord, onOpenReports }) {
   const { items, error, reload } = attention;
   const [picked, setPicked] = React.useState(null);
   const [days, setDays] = React.useState(0);
@@ -237,7 +241,7 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
             {inGroup.map((item) => (
               <NeedsYouEntry
                 key={item.fingerprint} item={item} scopes={scopes} hasKey={hasKey}
-                onPick={pick} onOpenRecord={onOpenRecord}
+                onPick={pick} onOpenRecord={onOpenRecord} onOpenReports={onOpenReports}
                 onRead={(entry, id) => setReading({ item: entry, id })}
               />
             ))}

@@ -140,7 +140,7 @@
               {tab === "holds" && (
                 <Holds
                   scope={scope} summary={held.summary} summaryFailed={held.failed} news={news}
-                  onDirective={setDirective} onEntry={openEntry} onTab={pick}
+                  onDirective={setDirective} onEntry={openEntry} onTab={pick} show={start.section}
                 />
               )}
               {tab === "sees" && <AgentsSee state={state} scope={scope} news={news} onDirective={setDirective} />}

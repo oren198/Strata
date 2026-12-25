@@ -162,6 +162,7 @@ _RUN: dict[str, Callable[[Context, dict, str, int | None], Any]] = {
     "refresh": _refresh,
     "rejudge": _rejudge,
     "settle": _settle,
+    "seen": lambda c, a, reason, days: _settle(c, a, "Seen", days),
     "retire_directive": _retire_directive,
     "use_sent_text": lambda c, a, reason, days: operator_supersede(
         a["scope_id"],

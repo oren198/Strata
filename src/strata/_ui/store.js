@@ -343,6 +343,15 @@
     return resp.json();
   }
 
+  async function fetchReviewReports(scope_id) {
+    const base = getApiBase();
+    const resp = await fetch(`${base}/scopes/${encodeURIComponent(scope_id)}/review-reports`);
+    if (!resp.ok) {
+      throw new Error(`GET /scopes/${scope_id}/review-reports returned ${resp.status}`);
+    }
+    return resp.json();
+  }
+
   // Open candidates on operator items.
   async function fetchOperatorCandidates(scope_id) {
     const base = getApiBase();
@@ -466,6 +475,7 @@
     restoreCorrectionWithdrawal,
     acknowledgeCorrectionWithdrawal,
     fetchScopeCandidates,
+    fetchReviewReports,
     fetchOperatorCandidates,
     dismissOperatorCandidate,
     fetchForgettingMetrics,
