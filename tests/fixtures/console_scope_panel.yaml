@@ -1,0 +1,413 @@
+# What the server answers for an invented fleet of four scopes, by route: the data behind
+# tests/test_console_scope_panel.py. Dock is the scope with something of everything; Office is empty.
+# test_the_invented_answers_have_the_shape_of_the_real_ones compares these keys with the real routes.
+
+/scopes:
+  fleet_file_warning: null
+  strata: [{id: top, name: Company}, {id: teams, name: Teams}]
+  scopes:
+  - id: company
+    name: Harbour Freight
+    stratum_id: top
+    color: "#c026d3"
+    description: Rules for everyone who works here.
+    effective_settings: &fleet_budget {summary_max_words: {value: 800, source: fleet}}
+    counts: {own_directives: 1, inherited_directives: {total: 1, operator: 1, parent: 0}, context_words: 12, last_learned: "2026-12-20T08:00:00Z", read: {sessions: 9, window_days: 30}}
+  - id: dock
+    name: Dock
+    stratum_id: teams
+    color: "#16a34a"
+    description: Loading, unloading and the forklifts at gate 3.
+    effective_settings: {summary_max_words: {value: 400, source: scope}}
+    counts: {own_directives: 2, inherited_directives: {total: 2, operator: 1, parent: 1}, context_words: 41, last_learned: "2026-12-24T09:30:00Z", read: {sessions: 14, window_days: 30}}
+  - id: night
+    name: Night shift
+    stratum_id: teams
+    color: "#7c3aed"
+    description: null
+    description_suggestion: Work at the dock between 22:00 and 06:00.
+    effective_settings: *fleet_budget
+    counts: {own_directives: 0, inherited_directives: {total: 4, operator: 1, parent: 3}, context_words: 4, last_learned: "2026-11-02T09:30:00Z", read: {sessions: 1, window_days: 30}}
+  - id: office
+    name: Office
+    stratum_id: teams
+    color: "#2563eb"
+    description: Invoices and customer mail.
+    effective_settings: {summary_max_words: {value: 800, source: default}}
+    counts: {own_directives: 0, inherited_directives: {total: 0, operator: 0, parent: 0}, context_words: 0, last_learned: null, read: {sessions: 0, window_days: 30}}
+  edges:
+  - {from_scope_id: dock, to_scope_id: company, kind: chain}
+  - {from_scope_id: office, to_scope_id: company, kind: chain}
+  - {from_scope_id: night, to_scope_id: dock, kind: chain}
+  - {from_scope_id: office, to_scope_id: dock, kind: reference}
+  - {from_scope_id: dock, to_scope_id: office, kind: reference}
+
+/staleness:
+  window_days: 30
+  scopes:
+  - {scope_id: company, summary_version: 7, last_accepted_contribution_at: "2026-12-20T08:00:00Z"}
+  - {scope_id: dock, summary_version: 12, last_accepted_contribution_at: "2026-12-24T09:30:00Z"}
+  - {scope_id: night, summary_version: 1, last_accepted_contribution_at: "2026-11-02T09:30:00Z"}
+  - {scope_id: office, summary_version: 0, last_accepted_contribution_at: null}
+
+/scopes/company/summary:
+  scope_id: company
+  exists: true
+  version: 7
+  directives:
+  - {id: c_speed, subject: Speed, content: "Drive at walking speed inside every building.", source_scope_id: company, source_skill: null, created_at: "2026-10-01T08:00:00Z", adopted_from: null, end_condition: null, set_by: null}
+  context: Two forklifts are rented until spring.
+  retirements: []
+/scopes/dock/summary:
+  scope_id: dock
+  exists: true
+  version: 12
+  directives:
+  - {id: c_gate, subject: Gate 3, content: "Unload cold goods at gate 3 only.", source_scope_id: dock, source_skill: loading, created_at: "2026-11-10T08:00:00Z", adopted_from: null, end_condition: {until: "2027-03-31"}, set_by: null}
+  - {id: c_helmet, subject: null, content: "Wear a helmet next to the crane.", source_scope_id: dock, source_skill: loading, created_at: "2026-11-12T08:00:00Z", adopted_from: null, end_condition: null, set_by: null}
+  context: |-
+    Gate 3 has the only cold store with a working door.
+    The crane is serviced on the first Monday of the month.
+    Drivers from the north arrive before seven.
+  retirements:
+  - {id: ret_1, scope_id: dock, directive_id: c_old_gate, retired_by: scope-session, reason: "Gate 2 is closed for good.", created_at: "2026-12-01T10:00:00Z", kind: retraction, notice: null, actor_session_id: s_21, cause: null, end_condition: null, evidence_contribution_id: null, changed_circumstance: "The gate was bricked up."}
+/scopes/night/summary:
+  scope_id: night
+  exists: true
+  version: 1
+  directives: []
+  context: The heater hums.
+  retirements: []
+/scopes/office/summary: {scope_id: office, exists: false, version: 0, directives: [], context: "", retirements: []}
+
+/scopes/dock/knowledge:
+  scope_id: dock
+  version: 12
+  directives:
+  - group: subject
+    subject: Gate 3
+    items: [{id: c_gate, text: "Unload cold goods at gate 3 only.", created_at: "2026-11-10T08:00:00Z", by_operator: false, ends: {until: "2027-03-31"}}]
+  - group: no_subject
+    subject: null
+    items: [{id: c_helmet, text: "Wear a helmet next to the crane.", created_at: "2026-11-12T08:00:00Z", by_operator: false, ends: null, reason: not_given, reason_text: The note had no subject}]
+  context:
+  - group: subject
+    subject: Gate 3
+    items: [{line_id: cl_1, text: Gate 3 has the only cold store with a working door., rests_on: [c_door], also_about: [Cold store], since_version: 9}]
+  - group: no_subject
+    subject: null
+    items:
+    - {line_id: cl_2, text: The crane is serviced on the first Monday of the month., rests_on: [c_crane], also_about: [], since_version: 10, reason: not_given, reason_text: The note had no subject}
+    - {line_id: cl_3, text: Drivers from the north arrive before seven., rests_on: [], also_about: [], since_version: null, reason: source_not_recorded, reason_text: Source not recorded}
+/scopes/company/knowledge:
+  scope_id: company
+  version: 7
+  directives:
+  - group: subject
+    subject: Speed
+    items: [{id: c_speed, text: Drive at walking speed inside every building., created_at: "2026-10-01T08:00:00Z", by_operator: false, ends: null}]
+  context:
+  - group: no_subject
+    subject: null
+    items: [{line_id: cl_c1, text: Two forklifts are rented until spring., rests_on: [], also_about: [], since_version: null, reason: source_not_recorded, reason_text: Source not recorded}]
+/scopes/night/knowledge:
+  scope_id: night
+  version: 1
+  directives: []
+  context:
+  - group: no_subject
+    subject: null
+    items: [{line_id: cl_n1, text: The heater hums., rests_on: [], also_about: [], since_version: null, reason: source_not_recorded, reason_text: Source not recorded}]
+/scopes/office/knowledge: {scope_id: office, version: 0, directives: [], context: []}
+
+/scopes/dock/retirement-candidates:
+  candidates:
+  - {id: cand_1, directive_id: c_helmet, ground: circumstance_changed, note: "The crane was sold.", display: "Its circumstance may have changed: The crane was sold."}
+/scopes/company/retirement-candidates: {candidates: []}
+/scopes/night/retirement-candidates: {candidates: []}
+/scopes/office/retirement-candidates: {candidates: []}
+
+/removals?scope=dock:
+  removals:
+  - {kind: directive, scope_id: dock, id: c_old_gate, text: "Unload everything at gate 2.", rests_on: [c_old_gate], version: 8, removed_by: retire, ref: ret_1, reason: "Gate 2 is closed for good.", created_at: "2026-12-01T10:00:00Z"}
+  - {kind: directive, scope_id: dock, id: c_lamp, text: "Leave the yard lamp on.", rests_on: [c_lamp], version: 9, removed_by: supersede, ref: c_gate, reason: null, created_at: "2026-12-05T10:00:00Z"}
+  - kind: context_line
+    scope_id: dock
+    id: cl_0
+    text: "The cold store at gate 3 has a door that works. The ones at gates 1 and 2 do not."
+    rests_on: [c_door]
+    version: 11
+    removed_by: condense
+    ref: null
+    reason: null
+    created_at: "2026-12-20T10:00:00Z"
+    before_125: false
+    sentences:
+    - {text: The cold store at gate 3 has a door that works., closest_new: Gate 3 has the only cold store with a working door.}
+    - {text: The ones at gates 1 and 2 do not., closest_new: null}
+/removals?scope=company: {removals: []}
+/removals?scope=night: {removals: []}
+/removals?scope=office: {removals: []}
+
+/directives/c_gate/binds:
+  directive_id: c_gate
+  set_in: dock
+  by_operator: false
+  standing: true
+  scopes: [{id: dock, name: Dock, own: true}, {id: night, name: Night shift, own: false}]
+/directives/c_helmet/binds:
+  directive_id: c_helmet
+  set_in: dock
+  by_operator: false
+  standing: true
+  scopes: [{id: dock, name: Dock, own: true}, {id: night, name: Night shift, own: false}]
+/directives/c_speed/binds:
+  directive_id: c_speed
+  set_in: company
+  by_operator: false
+  standing: true
+  scopes: [{id: company, name: Harbour Freight, own: true}, {id: dock, name: Dock, own: false}, {id: night, name: Night shift, own: false}, {id: office, name: Office, own: false}]
+/directives/op_keys/binds:
+  directive_id: op_keys
+  set_in: company
+  by_operator: true
+  standing: true
+  scopes: [{id: company, name: Harbour Freight, own: true}, {id: dock, name: Dock, own: false}, {id: night, name: Night shift, own: false}, {id: office, name: Office, own: false}]
+/directives/c_old_gate/binds: {directive_id: c_old_gate, set_in: dock, by_operator: false, standing: false, scopes: []}
+
+/history/c_gate:
+  id: c_gate
+  scope_id: dock
+  in_summary: true
+  complete: true
+  steps:
+  - {step: sent, at: "2026-11-10T08:00:00Z", by: loading, text: "Unload cold goods at gate 3 only, please.", classification: directive}
+  - {step: judged, at: "2026-11-10T08:01:00Z", decision: accept_as_directive, reason: It is about the dock.}
+  - {step: stored, at: "2026-11-10T08:01:00Z", text: "Unload cold goods at gate 3 only."}
+/history/c_helmet:
+  id: c_helmet
+  scope_id: dock
+  in_summary: true
+  complete: true
+  steps:
+  - {step: sent, at: "2026-11-12T08:00:00Z", by: loading, text: "Wear a helmet next to the crane.", classification: directive}
+/history/c_old_gate:
+  id: c_old_gate
+  scope_id: dock
+  in_summary: false
+  complete: true
+  steps:
+  - {step: sent, at: "2026-09-12T08:00:00Z", by: loading, text: "Unload everything at gate 2.", classification: directive}
+  - {step: retired, at: "2026-12-01T10:00:00Z", by: scope-session, reason: Gate 2 is closed for good.}
+
+/scopes/dock/perspective:
+  scope_id: dock
+  pending:
+    count: 2
+    shown: 1
+    items: [{id: pend_1, kind: conflict, since: "2026-12-22T08:00:00Z", about: c_gate, reason: "Two rules about gate 3 may disagree.", how_to_handle: "Say which one holds with contribute."}]
+    more: true
+  layers:
+  - scope_id: company
+    stratum_id: top
+    relation: operator
+    binding: true
+    token_estimate: 24
+    operator_memory: {directives: [{id: op_keys, content: "Hand the keys in at the gate house.", subject: Keys, created_at: "2026-10-02T08:00:00Z", ends: {until: "2027-01-31"}}]}
+  - scope_id: company
+    stratum_id: top
+    relation: ancestor
+    binding: true
+    token_estimate: 22
+    directives: [{id: c_speed, content: Drive at walking speed inside every building., subject: Speed, source_scope_id: company, created_at: "2026-10-01T08:00:00Z"}]
+  - scope_id: dock
+    stratum_id: teams
+    relation: self
+    binding: true
+    token_estimate: 96
+    summary:
+      version: 12
+      directives:
+      - {id: c_gate, content: Unload cold goods at gate 3 only., subject: Gate 3, source_scope_id: dock, created_at: "2026-11-10T08:00:00Z", end_condition: {until: "2027-03-31"}, annotation: "May disagree with Speed, from Harbour Freight."}
+      - {id: c_helmet, content: Wear a helmet next to the crane., subject: null, source_scope_id: dock, created_at: "2026-11-12T08:00:00Z"}
+      context: |-
+        Gate 3 has the only cold store with a working door.
+        The crane is serviced on the first Monday of the month.
+        Drivers from the north arrive before seven.
+      condensation: {condensed: true, context_contributions_absent: 2}
+      review: [{id: c_held, status: held, text: is held for the operator's review.}]
+  - scope_id: office
+    stratum_id: teams
+    relation: peer_reference
+    binding: false
+    token_estimate: 58
+    publication:
+      items:
+      - {id: pub_mail, kind: fact, content: Customers are told a two-hour window., subject: Windows, anchors: [], published_at: "2026-12-11T08:00:00Z", origin_scope_id: company}
+  input_changes:
+  - {change_id: ch_1, source_scope_id: company, item_id: c_speed, kind: directive_superseded, before: Drive slowly inside., after: Drive at walking speed inside every building., created_at: "2026-12-24T08:00:00Z", contribution_id: c_ch1}
+  - {change_id: ch_2, source_scope_id: office, item_id: pub_old, kind: withdrawn, before: Trucks are washed on Friday., after: null, created_at: "2026-12-24T09:00:00Z", contribution_id: c_ch2}
+  sizes:
+    parts:
+      own_directives: {words: 13, bytes: 66, tokens: 16}
+      inherited: {words: 7, bytes: 45, tokens: 11}
+      operator: {words: 8, bytes: 35, tokens: 9}
+      context: {words: 27, bytes: 150, tokens: 37}
+      publications: {words: 6, bytes: 37, tokens: 9}
+      notices: {words: 20, bytes: 120, tokens: 30}
+    layers: []
+    total: {words: 81, bytes: 453, tokens: 112}
+    operator_share: 0.08
+    method: chars/4
+  token_estimate_total: 200
+  token_estimate_method: chars/4
+/scopes/company/perspective:
+  scope_id: company
+  layers:
+  - {scope_id: company, stratum_id: top, relation: operator, binding: true, token_estimate: 24, operator_memory: {directives: [{id: op_keys, content: "Hand the keys in at the gate house.", subject: Keys, created_at: "2026-10-02T08:00:00Z", ends: {until: "2027-01-31"}}]}}
+  - {scope_id: company, stratum_id: top, relation: self, binding: true, token_estimate: 22, summary: {version: 7, directives: [{id: c_speed, content: Drive at walking speed inside every building., subject: Speed}], context: Two forklifts are rented until spring.}}
+  input_changes: []
+  token_estimate_total: 46
+  token_estimate_method: chars/4
+/scopes/night/perspective:
+  scope_id: night
+  layers:
+  - {scope_id: night, stratum_id: teams, relation: self, binding: true, token_estimate: 5, summary: {version: 1, directives: [], context: The heater hums.}}
+  - {scope_id: dock, stratum_id: teams, relation: parent_publication, binding: false, token_estimate: 4, publication: {items: []}}
+  input_changes: []
+  token_estimate_total: 9
+  token_estimate_method: chars/4
+/scopes/office/perspective:
+  scope_id: office
+  layers:
+  - {scope_id: office, stratum_id: teams, relation: self, binding: true, token_estimate: 0, summary: {version: 0, directives: [], context: ""}}
+  input_changes: []
+  token_estimate_total: 0
+  token_estimate_method: chars/4
+
+/scopes/company/operator-evidence?all=true:
+  evidence:
+  - {id: ev_1, operator_item_id: op_keys, reporter_scope_id: night, reporter_skill: patrol, reporter_session_id: s_40, created_at: "2026-12-23T23:00:00Z", content: "The gate house is locked at night, so nobody could hand in keys.", seen_at: null}
+  - {id: ev_2, operator_item_id: op_keys, reporter_scope_id: dock, reporter_skill: loading, reporter_session_id: s_12, created_at: "2026-12-10T12:00:00Z", content: All keys were back by six., seen_at: "2026-12-11T08:00:00Z"}
+
+/scopes/dock/publication:
+  items:
+  - {id: pub_cold, kind: directive, content: "Send cold goods to gate 3.", subject: Gate 3, anchors: [c_gate, c_door], published_at: "2026-12-02T08:00:00Z"}
+  - {id: pub_speed, kind: fact, content: "Walking speed applies indoors.", subject: null, anchors: [], published_at: "2026-12-03T08:00:00Z", origin_scope_id: company}
+/scopes/company/publication: {items: []}
+/scopes/night/publication: {items: []}
+/scopes/office/publication: {items: []}
+
+/scopes/dock/publication/record:
+  acts:
+  - {id: act_1, act: publish, content: "Gate 2 takes cold goods.", withdraws: null, anchors: [c_old_gate], trigger: null, kind: fact, proposer: {scope_id: dock, skill: loading, session_id: s_9}, created_at: "2026-11-01T08:00:00Z"}
+  - {id: act_2, act: withdraw, content: "", withdraws: act_1, anchors: [], trigger: c_old_gate, kind: null, proposer: {scope_id: dock, skill: null, session_id: engine}, created_at: "2026-12-01T10:00:00Z"}
+  - {id: act_3, act: publish, content: "Send cold goods to gate 3.", withdraws: null, anchors: [c_gate], trigger: null, kind: directive, proposer: {scope_id: dock, skill: loading, session_id: s_22}, created_at: "2026-12-02T08:00:00Z"}
+  judgments:
+  - {act_id: act_1, reasoning: "Readers need to know where cold goods go.", decision: accept}
+  - {act_id: act_3, reasoning: "It rests on a standing directive.", decision: accept}
+  judgment_attempts: []
+  act_states: [{act_id: act_1, state: judged, decision: accept}, {act_id: act_2, state: mechanical, decision: null}, {act_id: act_3, state: judged, decision: accept}]
+/scopes/company/publication/record: {acts: [], judgments: [], judgment_attempts: [], act_states: []}
+/scopes/night/publication/record: {acts: [], judgments: [], judgment_attempts: [], act_states: []}
+/scopes/office/publication/record: {acts: [], judgments: [], judgment_attempts: [], act_states: []}
+
+/scopes/dock/correction-withdrawals:
+  withdrawals:
+  - act: {id: act_9, withdraws: pub_dry, created_at: "2026-12-21T08:00:00Z"}
+    correction: {corrected_claim_content: "Dry goods can wait outside.", correcting_content: "Rain ruined dry goods left outside.", change_id: ch_9}
+    carrier_check: null
+    reader_count: 2
+    method: judge
+  unresolved: [{id: un_1, item_id: pub_speed, outcome: unclassified}]
+/scopes/company/correction-withdrawals: {withdrawals: [], unresolved: []}
+/scopes/night/correction-withdrawals: {withdrawals: [], unresolved: []}
+/scopes/office/correction-withdrawals: {withdrawals: [], unresolved: []}
+
+/scopes/dock/record?limit=50: &dock_record
+  contributions:
+  - &c_held {id: c_held, scope_id: dock, content: "Close gate 1 during storms.", proposed_classification: directive, subject: Storms, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_31, ts: "2026-12-24T10:00:00Z"}, created_at: "2026-12-24T10:00:00Z", received_via: http}
+  - {id: c_outcome, scope_id: dock, content: "Unloading at gate 3 only worked all week.", proposed_classification: context, subject: Gate 3, supersedes: null, acted_on: c_gate, contributor: {scope_id: night, skill: patrol, session_id: s_30, ts: "2026-12-24T09:00:00Z"}, created_at: "2026-12-24T09:00:00Z"}
+  - {id: c_stuck, scope_id: dock, content: "The scale shows two kilos too much.", proposed_classification: context, subject: Scale, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_29, ts: "2026-12-23T09:00:00Z"}, created_at: "2026-12-23T09:00:00Z"}
+  - {id: c_refresh, scope_id: dock, content: "Something this scope reads changed.", proposed_classification: context, subject: manager-refresh, supersedes: null, contributor: {scope_id: dock, skill: null, session_id: engine, ts: "2026-12-22T09:00:00Z"}, created_at: "2026-12-22T09:00:00Z"}
+  - {id: c_party, scope_id: dock, content: "The summer party was fun.", proposed_classification: context, subject: Party, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_27, ts: "2026-12-21T09:00:00Z"}, created_at: "2026-12-21T09:00:00Z"}
+  - {id: c_note, scope_id: dock, content: "The word budget was reached.", proposed_classification: context, subject: memory-health, supersedes: null, contributor: {scope_id: dock, skill: null, session_id: engine, ts: "2026-12-20T09:00:00Z"}, created_at: "2026-12-20T09:00:00Z"}
+  - &c_door {id: c_door, scope_id: dock, content: "The cold store at gate 3 has a door that works. The ones at gates 1 and 2 do not.", proposed_classification: context, subject: Gate 3, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_26, ts: "2026-12-06T09:00:00Z"}, created_at: "2026-12-06T09:00:00Z"}
+  - &c_gate {id: c_gate, scope_id: dock, content: "Unload cold goods at gate 3 only, please.", proposed_classification: directive, subject: Gate 3, supersedes: c_lamp, contributor: {scope_id: dock, skill: loading, session_id: s_22, ts: "2026-11-10T08:00:00Z"}, created_at: "2026-11-10T08:00:00Z", ends: '{"until": "2027-03-31"}'}
+  judgments:
+  - {contribution_id: c_held, decision: accept_as_directive, judged_by: judge, notes: A rule for everyone at the dock., created_at: "2026-12-24T10:01:00Z", summary_version: null, disposition: held}
+  - {contribution_id: c_outcome, decision: accept_as_context, judged_by: judge, notes: The directive was followed and it worked., created_at: "2026-12-24T09:01:00Z", summary_version: 12, disposition: null}
+  - {contribution_id: c_party, decision: decline, judged_by: judge, notes: This has nothing to do with loading., created_at: "2026-12-21T09:01:00Z", summary_version: null, disposition: null}
+  - {contribution_id: c_door, decision: accept_as_context, judged_by: judge, notes: Useful for planning., created_at: "2026-12-06T09:01:00Z", summary_version: 9, disposition: null}
+  - {contribution_id: c_gate, decision: accept_as_directive, judged_by: judge, notes: It is about the dock., created_at: "2026-11-10T08:01:00Z", summary_version: 5, disposition: null}
+  judgment_attempts:
+  - {id: att_1, contribution_id: c_stuck, attempted_at: "2026-12-23T09:01:00Z", error_class: JudgeTimeout, message: No answer in 120 seconds.}
+  - {id: att_2, contribution_id: c_stuck, attempted_at: "2026-12-23T09:10:00Z", error_class: JudgeTimeout, message: No answer in 120 seconds.}
+  contribution_states:
+  - {contribution_id: c_held, state: judged, decision: accept_as_directive, error_class: null}
+  - {contribution_id: c_outcome, state: judged, decision: accept_as_context, error_class: null}
+  - {contribution_id: c_stuck, state: judge_failed, decision: null, error_class: JudgeTimeout}
+  - {contribution_id: c_refresh, state: pending, decision: null, error_class: null}
+  - {contribution_id: c_party, state: judged, decision: decline, error_class: null}
+  - {contribution_id: c_note, state: note, decision: null, error_class: null}
+  - {contribution_id: c_door, state: judged, decision: accept_as_context, error_class: null}
+  - {contribution_id: c_gate, state: judged, decision: accept_as_directive, error_class: null}
+  condensation_drops:
+  - {id: cd_1, contribution_id: c_crane, summary_version: 6, state_at_drop: accepted, words_before: 900, words_after: 380, budget: 400}
+  page: {limit: 50, total: 9, next_before_id: c_gate}
+/scopes/dock/record?limit=50&before_id=c_gate:
+  contributions:
+  - {id: c_crane, scope_id: dock, content: "The crane is serviced on the first Monday of the month, by the maker.", proposed_classification: context, subject: null, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_11, ts: "2026-10-10T08:00:00Z"}, created_at: "2026-10-10T08:00:00Z"}
+  judgments: [{contribution_id: c_crane, decision: accept_as_context, judged_by: judge, notes: Useful., created_at: "2026-10-10T08:01:00Z", summary_version: 3, disposition: null}]
+  judgment_attempts: []
+  contribution_states: [{contribution_id: c_crane, state: judged, decision: accept_as_context, error_class: null}]
+  condensation_drops:
+  - {id: cd_1, contribution_id: c_crane, summary_version: 6, state_at_drop: accepted, words_before: 900, words_after: 380, budget: 400}
+  page: {limit: 50, total: 9, next_before_id: null}
+/scopes/company/record?limit=50: &empty_record {contributions: [], judgments: [], judgment_attempts: [], contribution_states: [], condensation_drops: [], page: {limit: 50, total: 0, next_before_id: null}}
+/scopes/night/record?limit=50: *empty_record
+/scopes/office/record?limit=50: *empty_record
+
+/scopes/dock/record/c_door:
+  contribution: *c_door
+  state: {contribution_id: c_door, state: judged, decision: accept_as_context, error_class: null}
+  judgment: {contribution_id: c_door, decision: accept_as_context, judged_by: judge, notes: Useful for planning., created_at: "2026-12-06T09:01:00Z", summary_version: 9, disposition: null}
+  judgment_attempts: []
+  admitted_at: "2026-12-06T09:01:00Z"
+  in_summary: true
+  dropped_at: null
+  dropped_by: null
+/scopes/dock/record/c_gate:
+  contribution: *c_gate
+  state: {contribution_id: c_gate, state: judged, decision: accept_as_directive, error_class: null}
+  judgment: {contribution_id: c_gate, decision: accept_as_directive, judged_by: judge, notes: It is about the dock., created_at: "2026-11-10T08:01:00Z", summary_version: 5, disposition: null}
+  judgment_attempts: []
+  admitted_at: "2026-11-10T08:01:00Z"
+  in_summary: true
+  dropped_at: null
+  dropped_by: null
+/scopes/dock/record/c_held:
+  contribution: *c_held
+  state: {contribution_id: c_held, state: judged, decision: accept_as_directive, error_class: null}
+  judgment: {contribution_id: c_held, decision: accept_as_directive, judged_by: judge, notes: A rule for everyone at the dock., created_at: "2026-12-24T10:01:00Z", summary_version: null, disposition: held}
+  judgment_attempts: []
+
+/scopes/dock/declines?limit=1: {declines: [], mechanical_declines: {sessions_that_read_and_recorded_nothing: 3, window_days: 30}, page: {limit: 1, total: 1, next_before_id: null}}
+/scopes/company/declines?limit=1: &no_declines {declines: [], mechanical_declines: {sessions_that_read_and_recorded_nothing: 0, window_days: 30}, page: {limit: 1, total: 0, next_before_id: null}}
+/scopes/night/declines?limit=1: *no_declines
+/scopes/office/declines?limit=1: *no_declines
+
+/search?q=gate:
+  query: gate
+  scope_id: null
+  held:
+  - {scope_id: dock, scope: Dock, id: c_gate, kind: directive, subject: Gate 3, subject_marks: [[0, 4]], snippet: Unload cold goods at gate 3 only., marks: [[21, 25]]}
+  - {scope_id: dock, scope: Dock, id: cl_1, kind: context, subject: Gate 3, subject_marks: [[0, 4]], snippet: Gate 3 has the only cold store with a working door., marks: [[0, 4]]}
+  received:
+  - {scope_id: company, scope: Harbour Freight, id: op_keys, kind: operator_directive, subject: Keys, subject_marks: [], snippet: Hand the keys in at the gate house., marks: [[24, 28]], source_scope_id: company, source_scope: Harbour Freight}
+  - {scope_id: dock, scope: Dock, id: op_keys, kind: operator_directive, subject: Keys, subject_marks: [], snippet: Hand the keys in at the gate house., marks: [[24, 28]], source_scope_id: company, source_scope: Harbour Freight}
+  - {scope_id: night, scope: Night shift, id: c_gate, kind: directive, subject: Gate 3, subject_marks: [[0, 4]], snippet: Unload cold goods at gate 3 only., marks: [[21, 25]], source_scope_id: dock, source_scope: Dock}
+  - {scope_id: office, scope: Office, id: pub_cold, kind: publication, subject: Gate 3, subject_marks: [[0, 4]], snippet: Send cold goods to gate 3., marks: [[19, 23]], source_scope_id: dock, source_scope: Dock}
+  record:
+  - {scope_id: dock, scope: Dock, id: c_held, kind: directive, subject: Storms, subject_marks: [], snippet: Close gate 1 during storms., marks: [[6, 10]], state: held, created_at: "2026-12-24T10:00:00Z"}
+/search?q=zebra: {query: zebra, scope_id: null, held: [], received: [], record: []}

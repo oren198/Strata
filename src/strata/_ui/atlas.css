@@ -704,6 +704,9 @@ button.ds-life-name { cursor: pointer; }
 .scope-panel p { margin: 0 0 var(--sp-2); }
 .scope-panel p:last-child { margin-bottom: 0; }
 .scope-lede .ds-link { font-size: 14px; }
+.scope-panel .ds-section > div > p:first-child, .scope-reason > p:first-child { margin-top: var(--sp-2); }
+.scope-panel > .ds-muted, .scope-panel > .ds-btn + .ds-muted { margin-top: var(--sp-3); }
+.scope-panel > .scope-lede { margin-top: 0; }
 .scope-rows { margin: 0; padding: 0; list-style: none; }
 .scope-rows > li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule); }
 .scope-rows > li:last-child { border-bottom: 0; }
@@ -718,7 +721,7 @@ button.ds-life-name { cursor: pointer; }
 .scope-brief { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .scope-full, .scope-text, .scope-before, .scope-after { white-space: pre-wrap; }
 .scope-heading { margin: var(--sp-3) 0 var(--sp-1); font-size: 16px; }
-.scope-directive > .scope-full { margin-top: var(--sp-2); }
+.scope-directive > * { margin-top: var(--sp-2); }
 .scope-ids code { margin-right: var(--sp-1); }
 .scope-reason + .scope-reason { margin-top: var(--sp-3); }
 .scope-form { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); }
@@ -752,6 +755,7 @@ button.ds-life-name { cursor: pointer; }
 }
 @media (max-width: 600px) {
   .shell-top { padding: 10px var(--sp-3); }
+  .graph-side .ds-tabs button { padding: var(--sp-2) 6px; font-size: 14px; }
   .shell-main, .shell-graph .shell-main { padding: var(--sp-3); }
   .graph-depth-2 { padding-left: 34px; }
   .graph-depth-3, .graph-depth-4, .graph-depth-5, .graph-depth-6 { padding-left: 46px; }
