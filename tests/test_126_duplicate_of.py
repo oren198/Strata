@@ -150,7 +150,7 @@ def test_a_duplicate_of_an_admitted_note_stays_declined_and_counts_as_one() -> N
     assert judgment.decision == "decline"
     assert len(judge.requests) == 1
     assert judge.offered() == ["c_a", None]
-    assert "a duplicate must repeat a row whose decision admitted it" in str(
+    assert "A duplicate must repeat a row whose decision admitted it" in str(
         judge.requests[0]["system"]
     )
     assert decline_class(judgment.record_notes) == "duplicate"
@@ -160,7 +160,7 @@ def test_with_no_prior_row_nothing_is_offered() -> None:
     judge = Judge(ADMIT)
     judge.one(B, [])
     assert judge.offered() is None
-    assert "a duplicate must repeat" not in str(judge.requests[0]["system"])
+    assert "A duplicate must repeat" not in str(judge.requests[0]["system"])
 
 
 def test_zero_offers_nothing_and_asks_nothing_more(tmp_path: Path) -> None:
@@ -171,7 +171,7 @@ def test_zero_offers_nothing_and_asks_nothing_more(tmp_path: Path) -> None:
     assert judgment.decision == "decline"
     assert len(judge.requests) == 1
     assert judge.offered() is None
-    assert "a duplicate must repeat" not in str(judge.requests[0]["system"])
+    assert "A duplicate must repeat" not in str(judge.requests[0]["system"])
     assert decline_class(judgment.record_notes) == "other"
 
 
@@ -192,3 +192,14 @@ def test_in_a_batch_two_members_declined_as_each_other_are_asked_once_more() -> 
     assert [v.decision for v in batch.verdicts] == ["accept_as_context", "decline"]
     assert len(judge.requests) == 2
     assert call_kind_from_request(judge.requests[1]) == "duplicate_reask"
+
+
+def test_two_members_each_declined_as_the_other_are_both_asked_again() -> None:
+    judge = Judge(
+        _batch(_verdict("c_a", "c_b", admit=False), _verdict("c_b", "c_a", admit=False)),
+        _batch(_verdict("c_a"), _verdict("c_b")),
+    )
+    batch = judge.batch([A, B], [])
+    line = judge.requests[1]["messages"][-1]["content"]
+    assert "c_a was not admitted" in line and "c_b was not admitted" in line
+    assert [v.decision for v in batch.verdicts] == ["accept_as_context", "accept_as_context"]
