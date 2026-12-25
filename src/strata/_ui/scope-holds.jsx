@@ -101,7 +101,7 @@
     return [...reports].reverse().filter((r) => !seen.has(r.fingerprint) && seen.add(r.fingerprint));
   }
 
-  function Found({ scope, news, show }) {
+  function Found({ scope, news, show, onHistory }) {
     const reports = useRead(() => STRATA_STORE.fetchReviewReports(scope.id), [scope.id, news]);
     const rows = reports.body ? onceEach(reports.body.reports) : [];
     const at = React.useRef(null);
@@ -113,13 +113,15 @@
         {reports.error && <p className="ds-tone-warn">What the review pass found could not be read.</p>}
         {rows.length > 0 && (
           <div ref={at} data-part="review-reports">
-            <DS.Section title="Review pass found: all review-pass findings" count={rows.length}>
+            <DS.Section title="The review pass found" count={rows.length}>
               <p className="ds-muted">This scope's agents handle these reports.</p>
               <Long items={rows} first={5}>
                 {(r) => (
                   <li key={r.id}>
                     <p>{FOUND[r.kind] || r.reason}</p>
-                    {r.items.map((item) => item.text && <p key={item.id}>“{item.text}”</p>)}
+                    {r.items.map((item) => (
+                      <p key={item.id}>{item.text && `“${item.text}” `}<EntryId id={item.id} onEntry={onHistory} /></p>
+                    ))}
                     <p className="ds-muted"><When at={r.created_at} /></p>
                   </li>
                 )}
@@ -131,7 +133,7 @@
     );
   }
 
-  function Holds({ scope, summary, summaryFailed, news, onDirective, onEntry, onTab, show }) {
+  function Holds({ scope, summary, summaryFailed, news, onDirective, onEntry, onTab, show, onHistory }) {
     const knowledge = useRead(() => STRATA_STORE.fetchScopeKnowledge(scope.id), [scope.id, news]);
     const removals = useRead(() => STRATA_STORE.fetchRemovals(scope.id), [scope.id, news]);
     const candidates = useRead(() => STRATA_STORE.fetchScopeCandidates(scope.id), [scope.id, news]);
@@ -170,7 +172,7 @@
             );
           }}
         </Part>
-        <Found scope={scope} news={news} show={show === "review"} />
+        <Found scope={scope} news={news} show={show === "review"} onHistory={onHistory} />
         {above > 0 && (
           <p className="ds-muted">
             {plural(above, "directive")} from above {above === 1 ? "binds" : "bind"} it too.{" "}

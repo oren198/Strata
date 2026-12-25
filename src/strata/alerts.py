@@ -94,7 +94,9 @@ def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
         what = "is held for review" if detail.get("held") else "was admitted; please check it"
         return f"{who}: {detail.get('item', '?')} {what}: {detail.get('reason', '?')}."
     if trigger == REVIEW_FINDINGS:
-        return f"{who}: the last review pass found {detail.get('findings', '?')} problem(s)."
+        found = detail.get("findings", "?")
+        things = "thing" if found == 1 else "things"
+        return f"The last review pass found {found} {things} to check in the fleet's memory."
     if trigger == CONDENSE_PARTIAL_STREAK:
         return (
             f"{who}: {detail.get('streak', '?')} condenses in a row made progress but left the "
