@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import shutil
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+import strata
 from strata.fleet_changes import parse_change
 from tests.test_console_graph_shell import _node
 
@@ -195,3 +198,16 @@ def test_the_budget_form_says_where_the_value_comes_from() -> None:
     out = _run('await open("dock", "budget"); return page.text("dialog");')
 
     assert "500" in out and "default" in out
+
+
+def test_no_two_page_files_declare_the_same_name() -> None:
+    """The Console's files share one global scope: a second function of a name replaces the first."""
+    ui = Path(strata.__file__).parent / "_ui"
+    declared: dict[str, list[str]] = {}
+    for path in [*ui.glob("*.jsx"), *ui.glob("*.js")]:
+        for name in re.findall(
+            r"^(?:async )?(?:function|const|let|var|class) (\w+)", path.read_text("utf-8"), re.M
+        ):
+            declared.setdefault(name, []).append(path.name)
+
+    assert {name: files for name, files in declared.items() if len(files) > 1} == {}

@@ -51,6 +51,7 @@ function FleetScreen({ scopes, onFlash, onFleetSaved, onDirtyChange }) {
   return (
     <div className="ds-needs-page">
       <DS.PageHeader title="Fleet" />
+      <FleetForms onChanged={onFleetSaved} onFlash={onFlash} />
       <SkillList scopes={scopes} />
       <AppliedChanges />
       <FleetEditView onFleetSaved={onFleetSaved} onDirtyChange={onDirtyChange} onFlash={onFlash} />

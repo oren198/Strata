@@ -572,6 +572,8 @@ button.ds-life-name { cursor: pointer; }
 .ds-dialog-actions { justify-content: flex-end; margin-top: var(--sp-4); }
 .ds-dialog-failure { margin: var(--sp-3) 0 0; font-size: 14px; overflow-wrap: anywhere; }
 .ds-field { display: block; font-size: 14px; font-weight: 600; }
+.ds-field > span { display: block; margin-bottom: var(--sp-1); }
+.ds-field { margin-top: var(--sp-2); }
 .ds-field input {
   display: block; width: 100%; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400;
