@@ -135,3 +135,9 @@ def relation_stub(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
 
     monkeypatch.setattr(scope_manager.ScopeManager, "_reask_create", stubbed)
     return per_rule
+
+
+@pytest.fixture
+def batches_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#317: batches are off in 1.26; this reaches the batch path, which stays for #144."""
+    monkeypatch.setattr("strata.app.BATCHES_ENABLED", True)

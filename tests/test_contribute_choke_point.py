@@ -1744,6 +1744,7 @@ def _wait_for_pending(scope_id: str, count: int, *, timeout: float = 10.0) -> No
     raise AssertionError(f"only {queue.pending_count()} of {count} contributions queued")
 
 
+@pytest.mark.usefixtures("batches_on")
 def test_contributions_arriving_during_a_judgment_are_judged_in_one_batch(
     tmp_path: Path,
 ) -> None:
@@ -1821,6 +1822,7 @@ def test_contributions_arriving_during_a_judgment_are_judged_in_one_batch(
     assert written.version == 2
 
 
+@pytest.mark.usefixtures("batches_on")
 def test_batch_cap_splits_a_long_queue_into_two_calls(tmp_path: Path) -> None:
     """The cap bounds the prompt: cap + 2 queued contributions cost two calls."""
     scope_id = "g_capped"
