@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, useEscape, Part, plural, nameOf, EntryId, Pairs, Stamp, leftText, whoText } = window.SCOPE_PARTS;
+  const { useRead, useEscape, Part, plural, nameOf, EntryId, Pairs, Stamp, leftText, whoIs, replacedBy } = window.SCOPE_PARTS;
 
   const NOT_KNOWN = "The record can't say whether this is still in memory";
   const inFleet = (state, id) => state.scopes.some((scope) => scope.id === id);
@@ -35,9 +35,6 @@
     return row.state === "removed" && [null, "rewrite", "unexplained"].includes(row.removed_by);
   }
 
-  // The one wording of a replacement: the table, the months, the bars and a row's history.
-  const replacedBy = (state, by) => `Replaced by ${whoIs(state, by)}`;
-
   // { why, more }: the cause in plain words, and what the record adds to it.
   function causeOf(state, row) {
     const kept = row.kind === "context_line" && row.reason === "replaced"; // the engine's word for it
@@ -48,10 +45,6 @@
       more: kept ? "The line itself stayed, but no longer rests on all of its notes." 
         : row.state === "judge_failed" && /Timeout/.test(row.reason || "") ? TOO_LATE : row.reason,
     };
-  }
-
-  function whoIs(state, by) {
-    return inFleet(state, by) ? `an agent of ${nameOf(state, by)}` : whoText(by);
   }
 
   // ── The steps of a history ─────────────────────────────────────────

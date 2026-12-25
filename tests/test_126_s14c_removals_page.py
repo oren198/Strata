@@ -85,7 +85,9 @@ def test_months_bars_and_the_panel_say_the_same(shop: Shop) -> None:
 def test_the_panels_retired_list_says_the_same(shop: Shop) -> None:
     out = shop.page(
         """await page.click(page.one('.graph-node[data-scope="g_counter"]')); await idle();
-        await press("Retired");
+        const heads = page.all(".ds-section-head");
+        await page.click(heads.find((b) => b.textContent.startsWith("Retired")));
+        await idle();
         return panel();"""
     )
     assert "Replaced by you, the operator" in out

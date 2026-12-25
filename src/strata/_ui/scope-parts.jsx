@@ -222,8 +222,16 @@
     return WHO[by] || by;
   }
 
+  // An agent of a scope of the fleet, or one of the words above.
+  function whoIs(state, by) {
+    return state.scopes.some((scope) => scope.id === by) ? `an agent of ${nameOf(state, by)}` : whoText(by);
+  }
+
+  // The one wording of a replacement: History's table, months, bars and rows, and the scope panel.
+  const replacedBy = (state, by) => `Replaced by ${whoIs(state, by)}`;
+
   window.SCOPE_PARTS = {
     useRead, useNews, useEscape, Safe, safeRow, Part, Long, plural, When, Stamp, nameOf, endsText, DirectiveRow, EntryId,
-    QuietSessions, Pairs, leftText, whoText,
+    QuietSessions, Pairs, leftText, whoText, whoIs, replacedBy,
   };
 })();
