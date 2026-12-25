@@ -272,9 +272,10 @@ def get_record_store(
         store.close()
 
 
-#: #317: batches are off in 1.26, because they made more mistakes than single calls. Every note is
-#: judged alone whatever ``[judge] batch_cap`` says. The batch code stays for #144; only tests set
-#: this, and no setting or environment variable does.
+#: #317: batches are off in 1.26, because they made more mistakes than single calls. Every
+#: contribution is judged alone whatever ``[judge] batch_cap`` says; a refresh still judges its
+#: change notices together. The batch code stays for #144. Only tests set this, and no setting or
+#: environment variable does.
 BATCHES_ENABLED = False
 
 

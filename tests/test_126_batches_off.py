@@ -1,4 +1,4 @@
-"""#317: in 1.26 every note is judged alone, whatever ``[judge] batch_cap`` says."""
+"""#317: in 1.26 every contribution is judged alone, whatever ``[judge] batch_cap`` says."""
 
 from __future__ import annotations
 
@@ -37,8 +37,10 @@ NOTES = [f"note number {i}" for i in range(4)]
 
 def _notice(cap: int) -> str:
     return (
-        f"batch_cap = {cap} has no effect in this version: every note is judged alone, "
-        "because batches made more mistakes (#317)."
+        f"batch_cap = {cap} has no effect in this version, because batches made more mistakes "
+        "(#317): every contribution is judged alone. The catch-up after an input changes still "
+        "judges a scope's pending change notices together; its accuracy hasn't been measured "
+        "yet (#144)."
     )
 
 

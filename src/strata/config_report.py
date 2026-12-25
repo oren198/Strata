@@ -79,8 +79,10 @@ def batch_cap_notice() -> str | None:
     if cap <= 1:
         return None
     return (
-        f"batch_cap = {cap} has no effect in this version: every note is judged alone, because "
-        "batches made more mistakes (#317)."
+        f"batch_cap = {cap} has no effect in this version, because batches made more mistakes "
+        "(#317): every contribution is judged alone. The catch-up after an input changes still "
+        "judges a scope's pending change notices together; its accuracy hasn't been measured "
+        "yet (#144)."
     )
 
 
