@@ -40,6 +40,10 @@ def test_health_says_where_older_judge_days_are() -> None:
     assert "For days before this window: <code>strata stats judge</code>." in page
 
 
+def test_the_table_says_how_far_it_looks() -> None:
+    assert "State and counts look back 30 days." in Path(UI, "health.jsx").read_text("utf-8")
+
+
 def test_the_state_is_a_written_word() -> None:
     page = Path(UI, "health.jsx").read_text("utf-8")
     for word in ('"No memory yet"', '"Stale"', '"Fresh"'):

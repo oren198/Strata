@@ -486,25 +486,14 @@ def test_the_list_is_nested_under_the_parent(harbour: dict[str, Any]) -> None:
 
 # -- the top bar -----------------------------------------------------------------------------------
 
-EARLIER = [
-    "Freshness",
-    "Judge usage",
-]
-
 
 def test_the_top_bar_links_only_pages_that_exist(harbour: dict[str, Any]) -> None:
     out = _console(
         harbour,
         """await settled(4);
         const search = page.one(".shell-search");
-        const menu = page.one("#earlier-pages"), opener = page.all(".shell-menu button")[0];
-        const closed = menu.hasAttribute("hidden");
-        await page.click(opener);
-        const opened = !menu.hasAttribute("hidden");
-        await page.fire(opener, "keydown", { key: "Escape" });
         return {
-          links: page.all(".shell-nav button").map((b) => b.textContent), closed, opened,
-          escaped: menu.hasAttribute("hidden"),
+          links: page.all(".shell-nav button").map((b) => b.textContent),
           search: [search.hasAttribute("disabled"), search.getAttribute("placeholder")],
           operator: page.text(".shell-operator"),
         };""",
@@ -515,35 +504,9 @@ def test_the_top_bar_links_only_pages_that_exist(harbour: dict[str, Any]) -> Non
         "Fleet",
         "Settings",
         "Health",
-        "Earlier pages ▾",
-        *EARLIER,
     ]
-    assert (out["closed"], out["opened"], out["escaped"]) == (True, True, True)
     assert out["search"] == [False, "Search all scopes"]
     assert out["operator"] == "operator"
-
-
-def test_every_earlier_page_still_opens(harbour: dict[str, Any]) -> None:
-    out = _console(
-        harbour,
-        """await settled(4);
-        const seen = {};
-        for (const label of [...earlier, "Settings"]) {
-          await page.click(page.button(label));
-          await page.wait(20);
-          seen[label] = {
-            text: page.text(".shell-main").length,
-            here: page.button(label).getAttribute("aria-current"),
-            graph: page.all(".graph-page").length,
-            crashed: page.root.textContent.includes("unexpected error"),
-          };
-        }
-        return seen;""".replace("...earlier", "..." + json.dumps(EARLIER)),
-    )
-    assert set(out) == {*EARLIER, "Settings"}
-    for label, page in out.items():
-        assert page["text"] > 0, f"{label} is empty"
-        assert (page["here"], page["graph"], page["crashed"]) == ("page", 0, False), label
 
 
 def test_dark_mode_is_kept_for_the_next_visit(harbour: dict[str, Any]) -> None:

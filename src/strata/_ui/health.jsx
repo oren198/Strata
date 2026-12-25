@@ -681,6 +681,9 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
               rows={freshnessRows}
               empty="No active scopes."
             />
+            <p className="ds-muted" data-note="freshness-window">
+              State and counts look back 30 days.
+            </p>
           </section>
 
           <section className="ds-health-card ds-health-wide" data-section="judge-table">
