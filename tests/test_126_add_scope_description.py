@@ -82,13 +82,15 @@ def test_a_blank_answer_adds_the_scope_without_one(
 
 
 def test_ctrl_c_at_the_question_adds_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
     _terminal(monkeypatch, KeyboardInterrupt)
 
-    with pytest.raises(KeyboardInterrupt):
-        _add(tmp_path)
+    assert _add(tmp_path) == 130
 
+    captured = capsys.readouterr()
+    assert captured.err == "\nCancelled; no scope added.\n"
+    assert "Traceback" not in captured.out + captured.err
     assert _entry(tmp_path) is None
 
 
