@@ -115,6 +115,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ### Fixed
 - A directive that was replaced now says in `strata removals` and `GET /removals` what replaced
   it (`replaced_by`), and the reason when you gave one (#291).
+- History: opening a row writes nothing to the store; dates read one way; a judge that did not
+  answer in time is said in plain words; replaced ids are links, and two bars of one subject can
+  be told apart (#291).
 - `GET /scopes` failed in the Console that `strata start` serves, since scopes got their own word
   budget earlier in this release.
 - A `fleet.yaml` that isn't valid YAML gives a plain message on the command line instead of a

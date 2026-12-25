@@ -325,8 +325,8 @@ def history_of(
     current = {d.id: d for d in (summary.directives if summary is not None else [])}
     in_summary: bool | None = None
     if admitted:
-        membership = summary_membership(
-            scope_id, record_store=record_store, summary_store=summary_store
+        membership = summary_membership(  # opening a history writes nothing
+            scope_id, record_store=record_store, summary_store=summary_store, seed=False
         )
         in_summary = membership.in_summary(item_id, judgment.decision)  # type: ignore[union-attr]
 
