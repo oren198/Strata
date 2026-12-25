@@ -41,6 +41,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   1 without writing to the store, instead of ending in a Python traceback (#297).
 
 ### Changed
+- Batches are off: every note is judged alone, because batches made more mistakes. If you set
+  `batch_cap` above 1, it now has no effect and you will see more judge calls (#317).
 - The Console works without internet access: React, Babel and the icons ship with the package,
   with their licences, and the page loads nothing from another site. It uses your system's fonts
   unless Inter Tight and JetBrains Mono are installed. The wheel grows by about 0.8 MB (#293).

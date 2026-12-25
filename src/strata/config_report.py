@@ -68,6 +68,22 @@ def _file_key_row(
     return _row(spec.dotted, value, source, ignored=ignored, note=note, name=spec.name)
 
 
+def batch_cap_notice() -> str | None:
+    """#317: what start, doctor and ``config show`` say when ``batch_cap`` is above 1."""
+    from strata.settings import Settings  # noqa: PLC0415
+
+    try:
+        cap = Settings().judgment_batch_cap
+    except Exception:  # noqa: BLE001 — a bad value is reported by the settings readers
+        return None
+    if cap <= 1:
+        return None
+    return (
+        f"batch_cap = {cap} has no effect in this version: every note is judged alone, because "
+        "batches made more mistakes (#317)."
+    )
+
+
 def rows() -> list[dict[str, Any]]:
     """One row per setting, for the project of the working directory."""
     path = memory_settings.project_config_path()

@@ -539,6 +539,12 @@ def cmd_start(args: argparse.Namespace) -> int:
         )
         return 1
 
+    from strata.config_report import batch_cap_notice
+
+    notice = batch_cap_notice()
+    if notice:
+        print(notice)
+
     # 3. Migrate.
     applied = run_migrations(db_path)
     if applied:
@@ -2680,6 +2686,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # judge. Informational only: one line, never a failure, so it cannot
     # change this command's exit status and it never calls the judge.
     checks.append(_judge_check_status())
+    from strata.config_report import batch_cap_notice
+
+    notice = batch_cap_notice()
+    if notice:
+        checks.append(Check(name="Batches", kind="soft", passed=True, message=notice))
 
     # 13. Directives the record admitted that are missing from their summary with no retirement or
     # supersession on record (v1.22 P2). Report only: it repairs nothing and, as a passing soft
@@ -6688,6 +6699,9 @@ def cmd_config_show(args: argparse.Namespace) -> int:
         return 1
     print(json.dumps({"settings": table}, indent=2) if args.json else
           config_report.format_rows(table))  # fmt: skip
+    notice = config_report.batch_cap_notice()
+    if notice:  # stderr beside --json, so the output stays one JSON document
+        print(notice, file=sys.stderr if args.json else sys.stdout)
     return 0
 
 

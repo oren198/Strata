@@ -1854,7 +1854,7 @@ Limits I know of, measured in the v1.18 run:
 - A restricting directive in the scope's own summary isn't weighed by the judge: 2 items, every run.
 - The ordinary judge's input wraps the scope summary in an ambiguous fence; on qwen this can make it misread the summary.
 - A retirement isn't required to state what changed. The judge is asked for it, no model I measured fills it reliably, and the engine doesn't enforce it (#209).
-- Batched judgment is not verdict-equivalent to serial judgment: measured batch-vs-serial agreement 0.808 against a serial-repeat floor of 0.975 (qwen/qwen3-235b-a22b-2507 @ Parasail, n=120). Batches form only when several contributions to one scope queue in one process (mostly `strata start` serving many clients). Setting `judgment_batch_cap = 1` makes every judgment a single call. That is the default: batching is opt-in, so this limit applies only when you raise the cap (a refresh after an upstream change still judges its notices together).
+- Batched judgment is not verdict-equivalent to serial judgment: measured batch-vs-serial agreement 0.808 against a serial-repeat floor of 0.975 (qwen/qwen3-235b-a22b-2507 @ Parasail, n=120). So batches are off in this version: every contribution is judged alone, and `[judge] batch_cap` above 1 has no effect (`strata start`, `strata doctor` and `strata config show` say so). A refresh after an upstream change still judges its notices together.
 
 **A model id ages.** Routers rename and retire models, and providers come and go. If an id or provider stops resolving, `strata doctor` says so and prints the override lines. A new provider is a new measurement, not the same judge.
 
