@@ -22,10 +22,11 @@ from tests.test_126_s6a_attention import (
     _report,
     _retired_notice,
 )
-from tests.test_126_settle import _change, _missing, _withdrawn_world
+from tests.test_126_settle import GONE, _change, _missing, _withdrawn_world
 from tests.test_v124_2c_held import _hold
 from tests.v121_126_support import World, directive_answer
 from tests.v124_2c_support import CondenseWorld, resp, text, verdict
+from tests.v124_s7_support import put_rules, rule
 
 pytestmark = pytest.mark.usefixtures("relation_stub")
 
@@ -191,6 +192,39 @@ def test_publish_back(world: World, http: TestClient) -> None:
     _missing(world)
 
     _do(http, "directive_missing", "publish_back")
+
+    assert [a["action"] for a in world.store.list_attention_acts("c_gone")] == ["publish_back"]
+    assert http.get("/attention", params={"settled": True}).json()["items"] == []
+
+
+def test_publishing_the_lost_text_by_hand_clears_the_entry(world: World) -> None:
+    from strata.__main__ import main  # noqa: PLC0415
+
+    _missing(world)
+
+    assert main(["operator", "publish", "g_web", "--content", GONE]) == 0
+
+    assert _listed(world) == []
+
+
+def test_the_same_text_active_again_in_the_scope_clears_the_entry(world: World) -> None:
+    _missing(world)
+    put_rules(world, "g_web", [rule("c_again", f"  {GONE} ", "g_web")])
+
+    assert _listed(world) == []
+
+
+def test_the_same_text_in_another_scope_does_not(world: World) -> None:
+    _missing(world)
+    put_rules(world, "g_api", [rule("c_other", GONE, "g_api")])
+
+    assert [i["kind"] for i in _listed(world)] == ["directive_missing"]
+
+
+def _listed(world: World) -> list[dict[str, Any]]:
+    return attention.attention_report(world.store, world.summaries, world.fleet, config_path=None)[
+        "items"
+    ]
 
 
 def test_restore_publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
