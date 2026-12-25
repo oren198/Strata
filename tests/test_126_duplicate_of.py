@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -9,7 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from strata.app import _judge_and_record
-from strata.derived_metrics import decline_class
+from strata.derived_metrics import decline_class, m5_declines
 from strata.judge_usage import call_kind_from_request
 from strata.record_store import ContributorRef, RecentContribution
 from strata.scope_manager import ScopeManager
@@ -143,7 +144,7 @@ def test_the_second_answer_stands_and_its_second_claim_is_ignored() -> None:
     assert judgment.decision == "decline"
     assert len(judge.requests) == 2
     assert judgment.duplicate_of is None
-    assert decline_class(judgment.record_notes) == "other"
+    assert decline_class(judgment.record_notes) == "duplicate_claim_not_in_memory"
 
 
 def test_a_duplicate_of_an_admitted_note_stays_declined_and_counts_as_one() -> None:
@@ -250,3 +251,24 @@ def test_the_ids_offered_are_this_scopes_recent_notes_and_never_the_judged_one(
         recency_window_size=3,
     )
     assert judge.offered() == [second, third, None]
+
+
+def test_stats_show_repeated_claims_on_their_own_line_only_when_there_are_any() -> None:
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE contributions (id TEXT, scope_id TEXT)")
+    conn.execute(
+        "CREATE TABLE judgments (contribution_id TEXT, decision TEXT, notes TEXT, created_at TEXT)"
+    )
+
+    def declined(ident: str, scope: str, notes: str) -> None:
+        conn.execute("INSERT INTO contributions VALUES (?, ?)", (ident, scope))
+        conn.execute(
+            "INSERT INTO judgments VALUES (?, 'decline', ?, '2026-12-25 00:00:00')", (ident, notes)
+        )
+
+    declined("c_1", "g_web", "Repeats it. [Duplicate claim on c_a, not in memory]")
+    declined("c_2", "g_api", "No.")
+    got = m5_declines(conn, "2026-01-01 00:00:00", None, None)
+    assert got["g_web"]["duplicate_claim_not_in_memory"] == 1
+    assert got["g_web"]["other"] == 0
+    assert "duplicate_claim_not_in_memory" not in got["g_api"]
