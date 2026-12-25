@@ -81,6 +81,8 @@ _CITED_MARK = "Your reasoning cites operator directive"
 OCCURRENCE_REASK_TAIL = (
     "is not in the text. Copy it exactly from the text, or set names_specific_occurrence to false."
 )
+#: The end of the line appended to a judgment asked again over a duplicate claim (#279).
+DUPLICATE_REASK_TAIL = "is not a duplicate of anything stored. Judge it on its merits."
 _SCOPE_MARK = "SCOPE: "
 _CONTRIBUTION_MARK = "NEW CONTRIBUTION TO JUDGE:\n- id: "
 
@@ -202,6 +204,10 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
         return _FOLLOW_KIND[tool]
     if tool in _RELATION_TOOLS and _last_user_ends(messages, OCCURRENCE_REASK_TAIL):
         return "occurrence_reask"
+    if tool in ("submit_judgment", "submit_batch_judgment") and _last_user_ends(
+        messages, DUPLICATE_REASK_TAIL
+    ):
+        return "duplicate_reask"
     return _FIRST_KIND.get(tool, tool)
 
 

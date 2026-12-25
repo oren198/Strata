@@ -36,6 +36,8 @@ DECLINE_TAGS: tuple[tuple[str, str], ...] = (
 )
 #: the D14 decline reason is fixed engine text, not a bracket tag
 DUPLICATE_MARKER = "restates operator directive"
+#: the engine's note on a decline as the duplicate of a note that is in memory (#279)
+DUPLICATE_OF_TAG = "[Duplicate of "
 CLASSES = (
     "contrary_to_rule",
     "followed_rule_report",
@@ -80,7 +82,7 @@ def _keep(scope: str | None, scopes: Collection[str] | None, only: str | None) -
 def decline_class(notes: str | None) -> str:
     """The M5 class of one decline: its engine tag, else ``other``."""
     text = notes or ""
-    if DUPLICATE_MARKER in text:
+    if DUPLICATE_MARKER in text or DUPLICATE_OF_TAG in text:
         return "duplicate"
     for prefix, name in DECLINE_TAGS:
         if prefix in text:

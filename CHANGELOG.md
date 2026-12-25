@@ -32,6 +32,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A report of a habit is no longer stored as a one-time departure from an inherited rule. A few
   reports may now be declined with a request to name the occasion (setting
   `[judge] first_quote_checks`; `0` restores the earlier behaviour) (#296).
+- Two notes with the same finding can no longer both be declined as each other's duplicate: a
+  note counts as a duplicate only of one that reached memory, and `strata stats memory` counts
+  these declines as duplicates (setting `[judge] duplicate_reask`) (#279).
 - A note that tightens an inherited rule by restating it could be declined: the judge was asked
   which directives the note replaces and could pick the inherited one. It is now asked only about
   the scope's own directives, and not at all when the scope has none (#278).

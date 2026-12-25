@@ -563,6 +563,69 @@ def _raw_context_lineage(raw: object) -> list | None:
     return list(value) if isinstance(value, list) else None
 
 
+#: The line the recency paragraph gains on a call that offers ``duplicate_of`` (#279).
+_DUPLICATE_RULE = " In short: a duplicate must repeat a row whose decision admitted it."
+_RECENCY_ANCHOR = "except that it was declined."
+
+
+def _with_duplicate_field(tool: dict, ids: Sequence[str]) -> dict:
+    """*tool* with `duplicate_of` on its verdict (a deep copy): one of *ids*, or null."""
+    variant = copy.deepcopy(tool)
+    schema = variant["input_schema"]
+    if "verdicts" in schema["properties"]:
+        schema = schema["properties"]["verdicts"]["items"]
+    schema["properties"]["duplicate_of"] = {
+        "type": ["string", "null"],
+        "enum": [*ids, None],
+        "description": (
+            "The id of the earlier contribution this note repeats, "
+            "if you decline it as a duplicate."
+        ),
+    }
+    return variant
+
+
+def _shown_ids(rows: Sequence[RecentContribution], message: str) -> list[str]:
+    """The ids of the rows of *rows* the digest in *message* actually renders."""
+    return [r.contribution.id for r in rows if f"\n[{r.contribution.id}] at=" in message]
+
+
+def _row_admitted(row: RecentContribution) -> bool:
+    """Whether the row's note reached memory."""
+    return (
+        row.state == "judged"
+        and row.decision is not None
+        and verdict_admits(row.decision)
+        and row.disposition in (None, "approved")
+    )
+
+
+def _claimed_duplicate(block: object, contribution_id: str | None = None) -> str | None:
+    """The `duplicate_of` a verdict in *block* carries, or ``None``. *contribution_id* picks the
+    verdict of a batch answer."""
+    raw = getattr(block, "input", None)
+    if contribution_id is not None and isinstance(raw, Mapping):
+        entries = raw.get("verdicts")
+        entries = entries if isinstance(entries, list) else []
+        raw = next(
+            (
+                e
+                for e in entries
+                if isinstance(e, Mapping) and e.get("contribution_id") == contribution_id
+            ),
+            None,
+        )
+    value = raw.get("duplicate_of") if isinstance(raw, Mapping) else None
+    return value if isinstance(value, str) and value else None
+
+
+def _duplicate_line(ids: Sequence[str]) -> str:
+    return "\n".join(
+        f"{i} was not admitted to memory, so this note {judge_usage.DUPLICATE_REASK_TAIL}"
+        for i in ids
+    )
+
+
 def _with_lineage_property(tool: dict) -> dict:
     """*tool* with the optional `context_lineage` property added (a deep copy). Offered only
     on a call whose message carries the CONTEXT LINES block, so every other call keeps the
@@ -4326,6 +4389,9 @@ class ScopeManagerJudgment(_AmendmentJudgment):
     reasoning: str
     """Brief explanation of the verdict — written to the judgment record."""
 
+    duplicate_of: str | None = None
+    """#279: on a decline, the note in memory this one repeats."""
+
     inherited_relation: dict | None = None
     """#242: ``{"contribution_id", "kind", "verdict", "fallback", "inherited_id",
     "origin", "reason"}`` whenever the context re-ask fired (see
@@ -4526,6 +4592,9 @@ class BatchVerdict(BaseModel):
     decision: Literal["accept_as_directive", "accept_as_context", "decline"]
     reasoning: str
     """Brief explanation of THIS contribution's verdict."""
+
+    duplicate_of: str | None = None
+    """#279: on a decline, the note in memory (or admitted by this batch) this one repeats."""
 
     restates_operator: list[str] = Field(default_factory=list)
     claims_operator_backing: bool | None = None
@@ -5228,6 +5297,7 @@ _ENGINE_NOTE_OPENERS: tuple[str, ...] = (
     "[A departure from ",  # _inherited_relation_note: departure_report
     "[Recorded as a departure from ",  # the own-directive departure note (v1.19)
     "[Engine: ",  # _provenance_line and the engine's own record notes (v1.19 op-drop note)
+    "[Duplicate of ",  # a decline as the duplicate of a note in memory (#279)
 )
 #: Whole-reasoning engine notes: the engine REPLACES the judge's reasoning with them.
 _ENGINE_WHOLE_NOTE_RES: tuple[re.Pattern[str], ...] = (
@@ -11524,6 +11594,7 @@ class ScopeManager:
         context_lines: Sequence[object] | None = None,
         lineage_view: Sequence[LineageLineView] | None = None,
         _admit_reask: dict | None = None,
+        _duplicate: tuple[str, object] | None = None,
         **_extra: object,
     ) -> ScopeManagerJudgment:
         """Judge a new contribution against the scope's current state.
@@ -11714,7 +11785,7 @@ class ScopeManager:
         }
         _call_kwargs.update(_extra)
         _convo: dict = {}
-        _metrics_before = _metrics.counter_snapshot(self)
+        _metrics_before = _duplicate[1] if _duplicate else _metrics.counter_snapshot(self)
         # Fail with an actionable message when no API key is available — the
         # SDK's own error never names the env var the user needs.
         if getattr(self._client, "api_key", None) is None:
@@ -11761,6 +11832,11 @@ class ScopeManager:
             acted_on=acted_on_target is not None,
             lines=lines,
         )
+        _duplicates = memory_settings.read(self.config_path, memory_settings.DUPLICATE_REASK)
+        _prior_rows = [r for r in recent_contributions if r.contribution.id != new_contribution.id]
+        _dup_ids = _shown_ids(_prior_rows, user_message) if _duplicates else []
+        if _duplicate:
+            user_message = f"{user_message}\n{_duplicate[0]}"
         # ADR 0017 P3: a failed_* disposition replaces `acted_on` through the #199
         # path exactly like an ordinary `supersedes` reference does — but only when
         # the target is not a directive (D6: an outcome never replaces a directive).
@@ -11802,6 +11878,14 @@ class ScopeManager:
                 lines=lines,
                 acted_on_is_directive=acted_on_target is not None and acted_on_target.is_directive,
             )
+
+        def _with_claim(judgment: ScopeManagerJudgment, block: object) -> ScopeManagerJudgment:
+            if not _dup_ids or judgment.decision != "decline":
+                return judgment
+            return judgment.model_copy(update={"duplicate_of": _claimed_duplicate(block)})
+
+        def _parse_claimed(block) -> ScopeManagerJudgment:  # noqa: ANN001 — tool_use block
+            return _with_claim(_parse(block), block)
 
         def _parse_lenient(block) -> ScopeManagerJudgment:  # noqa: ANN001 — tool_use block
             """#204: the retry after the one reasoning re-ask never crashes on a second miss."""
@@ -12566,16 +12650,21 @@ class ScopeManager:
                 update={"reasoning": _withdrawn_reason(names, judgment.decision)}
             )
 
+        _tool = verdict_questions.with_questions(
+            _with_already_held_field(_judge_tool_for_call(acted_on_target, offered=False))
+            if _admit_reask
+            else _judge_tool_for_call(acted_on_target, offered=False),
+            operator_directive_ids if acted_on_target is None and mode == "ordinary" else [],
+            _own_ids(current_summary) if acted_on_target is None and mode == "ordinary" else [],
+        )
+        _system = _SYSTEM_PROMPT
+        if _dup_ids:
+            _tool = _with_duplicate_field(_tool, _dup_ids)
+            _system = _system.replace(_RECENCY_ANCHOR, _RECENCY_ANCHOR + _DUPLICATE_RULE)
         judgment = self._call_with_correctives(
             user_message=user_message,
-            system_prompt=_SYSTEM_PROMPT,
-            tool=verdict_questions.with_questions(
-                _with_already_held_field(_judge_tool_for_call(acted_on_target, offered=False))
-                if _admit_reask
-                else _judge_tool_for_call(acted_on_target, offered=False),
-                operator_directive_ids if acted_on_target is None and mode == "ordinary" else [],
-                _own_ids(current_summary) if acted_on_target is None and mode == "ordinary" else [],
-            ),
+            system_prompt=_system,
+            tool=_tool,
             unnamed_replacement=lambda j: (
                 acted_on_target is None
                 and mode == "ordinary"
@@ -12593,7 +12682,7 @@ class ScopeManager:
             reasoning_adopt=_reasoning_adopt,
             max_tokens=self._first_try_cap(),
             summary_max_words=summary_max_words,
-            parse=_parse,
+            parse=_parse_claimed,
             invalid_ops=_invalid_ops,
             invalid_corrective=_invalid_corrective,
             drop_invalid=_drop_invalid,
@@ -12796,6 +12885,18 @@ class ScopeManager:
         final = _labelled_by_ops(final)
         if _admit_reask is not None:
             return final  # the re-ask's own pass: the caller settles it
+        if final.decision == "decline" and final.duplicate_of:
+            stored = {r.contribution.id for r in _prior_rows if _row_admitted(r)}
+            claim = final.duplicate_of
+            if claim in stored:
+                final = final.model_copy(
+                    update={"engine_notes": [*final.engine_notes, f"Duplicate of {claim}"]}
+                )
+            elif claim in _dup_ids and _duplicate is None:
+                line = _duplicate_line([claim])
+                return self.judge(**{**_call_kwargs, "_duplicate": (line, _metrics_before)})
+            else:
+                final = final.model_copy(update={"duplicate_of": None})
         settled = self._settle_admit_nothing_stored(
             final,
             current_summary=current_summary,
@@ -15969,6 +16070,7 @@ class ScopeManager:
         adopted_proposals: Mapping[str, Contribution] | None = None,
         context_lines: Sequence[object] | None = None,
         lineage_view: Sequence[LineageLineView] | None = None,
+        _duplicate: tuple[str, object] | None = None,
         **_extra: object,
     ) -> ScopeManagerBatchJudgment:
         """Judge several new contributions, in arrival order, in ONE call (ADR 0011 D3).
@@ -16014,7 +16116,12 @@ class ScopeManager:
                 contribution, an amendment on an all-declined batch).
             RuntimeError: No Anthropic API key is configured.
         """
-        _metrics_before = _metrics.counter_snapshot(self)
+        # #279 may run this very call once more, with one line added.
+        _call_kwargs = {
+            k: v for k, v in locals().items() if k not in ("self", "_extra", "__class__")
+        }
+        _call_kwargs.update(_extra)
+        _metrics_before = _duplicate[1] if _duplicate else _metrics.counter_snapshot(self)
         self._check_api_key()
         # Two events of one wave collapse to one id: a derived change row is
         # written per (change id, affected scope), so a duplicate here would be
@@ -16079,6 +16186,7 @@ class ScopeManager:
                         decision=judgment.decision,
                         reasoning=judgment.reasoning,
                         judge_failure=judgment.judge_failure,
+                        duplicate_of=judgment.duplicate_of,
                     )
                 ],
                 new_summary=judgment.new_summary,
@@ -16154,6 +16262,10 @@ class ScopeManager:
             lines=lines,
         )
 
+        _duplicates = memory_settings.read(self.config_path, memory_settings.DUPLICATE_REASK)
+        _dup_ids = _shown_ids(recent_contributions, user_message) if _duplicates else []
+        if _duplicate:
+            user_message = f"{user_message}\n{_duplicate[0]}"
         _batch_lineage_offered = current_summary is not None and lineage_offered(
             current_summary.context, summary_max_words, mode=mode
         )
@@ -16481,14 +16593,32 @@ class ScopeManager:
                 ),
             )
 
+        _tool = verdict_questions.with_questions(
+            JUDGE_BATCH_TOOL,
+            [i for i, _text in batch_operator_directives] if mode == "ordinary" else [],
+            _own_ids(current_summary) if mode == "ordinary" else [],
+        )
+        _system = _BATCH_SYSTEM_PROMPT
+        if _dup_ids:
+            _tool = _with_duplicate_field(_tool, _dup_ids)
+            _system = _system.replace(_RECENCY_ANCHOR, _RECENCY_ANCHOR + _DUPLICATE_RULE)
+
+        def _parse_claimed(block) -> ScopeManagerBatchJudgment:  # noqa: ANN001 — tool_use block
+            judgment = _parse(block)
+            if not _dup_ids:
+                return judgment
+            verdicts = [
+                v.model_copy(update={"duplicate_of": _claimed_duplicate(block, v.contribution_id)})
+                if v.decision == "decline"
+                else v
+                for v in judgment.verdicts
+            ]
+            return judgment.model_copy(update={"verdicts": verdicts})
+
         batch_judgment = self._call_with_correctives(
             user_message=user_message,
-            system_prompt=_BATCH_SYSTEM_PROMPT,
-            tool=verdict_questions.with_questions(
-                JUDGE_BATCH_TOOL,
-                [i for i, _text in batch_operator_directives] if mode == "ordinary" else [],
-                _own_ids(current_summary) if mode == "ordinary" else [],
-            ),
+            system_prompt=_system,
+            tool=_tool,
             unnamed_replacement=lambda j: (
                 mode == "ordinary"
                 and any(
@@ -16520,7 +16650,7 @@ class ScopeManager:
             reasoning_adopt=_batch_reasoning_adopt,
             max_tokens=_batch_max_tokens(len(new_contributions), self._first_try_cap()),
             summary_max_words=summary_max_words,
-            parse=_parse,
+            parse=_parse_claimed,
             invalid_ops=_invalid_ops,
             invalid_corrective=_invalid_corrective,
             drop_invalid=_drop_invalid,
@@ -16664,6 +16794,33 @@ class ScopeManager:
             summary_max_words,
         )
         final = _labelled_by_ops(final)
+        stored = {
+            r.contribution.id
+            for r in recent_contributions
+            if r.contribution.id not in contributions and _row_admitted(r)
+        }
+        stored |= {v.contribution_id for v in final.verdicts if verdict_admits(v.decision)}
+        unstored = [
+            v.duplicate_of
+            for v in final.verdicts
+            if v.decision == "decline" and v.duplicate_of in _dup_ids
+            if v.duplicate_of not in stored
+        ]
+        if unstored and _duplicate is None:
+            line = _duplicate_line(list(dict.fromkeys(unstored)))
+            return self.judge_batch(**{**_call_kwargs, "_duplicate": (line, _metrics_before)})
+        verdicts = []
+        notes = {cid: list(n) for cid, n in final.engine_notes_by_contribution.items()}
+        for v in final.verdicts:
+            if v.decision == "decline" and v.duplicate_of:
+                if v.duplicate_of in stored and v.duplicate_of != v.contribution_id:
+                    notes.setdefault(v.contribution_id, []).append(f"Duplicate of {v.duplicate_of}")
+                else:
+                    v = v.model_copy(update={"duplicate_of": None})
+            verdicts.append(v)
+        final = final.model_copy(
+            update={"verdicts": verdicts, "engine_notes_by_contribution": notes}
+        )
         settled = self._with_metric_events(
             self._settle_batch_admits_nothing_stored(
                 final,
