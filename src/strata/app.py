@@ -258,6 +258,7 @@ from strata.session_state import (
 from strata.settings import Settings, get_settings
 from strata.settings_view import view as view_settings
 from strata.single_line import collapse, collapse_noting, note_for
+from strata.skill_folders import skill_list
 from strata.summary_scope_check import (
     FLAG_KIND,
     UNCHECKED_KIND,
@@ -5713,6 +5714,11 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         await _refuse_scoped_fleet_actor(request)
         fleet, warning = request.app.state.fleet_reloader.get_with_warning()
         return {"scopes": len(fleet.scopes), "edges": len(fleet.edges), "warning": warning}
+
+    @application.get("/skills")
+    def get_skills(request: Request) -> dict:
+        """The one skill list, as ``strata fleet skills --json`` prints it (#299)."""
+        return skill_list(request.app.state.fleet_reloader.get())
 
     @application.get("/fleet/acts")
     def get_fleet_acts(

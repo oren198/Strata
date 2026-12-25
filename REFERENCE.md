@@ -1070,6 +1070,10 @@ is allowed and there is no default. `strata fleet set-layer <scope> <layer>
 a free ordinal in the same change. A move that would change what an edge means is
 refused.
 
+`strata fleet skills [--json]` lists the skills in the project's `.claude/skills`
+and those fleet.yaml names, with where each is permitted and the default. The
+Console's Fleet page shows the same list (`GET /skills`).
+
 A
 scope proposes the same changes with the MCP tools `strata_fleet_propose`,
 `strata_fleet_pending`, `strata_fleet_approve`, and `strata_fleet_reject`;

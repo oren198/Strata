@@ -97,7 +97,7 @@ const answer = async (path) => {
 };
 const page = require(DOM).open(UI, { answer });
 let asked = 0;
-page.window.confirm = () => { asked += 1; return false; };
+globalThis.confirm = () => { asked += 1; return false; };
 const link = () => page.all(".shell-nav button").find((b) => b.textContent === "Fleet");
 await page.until(() => link(), "the Fleet link");
 await page.click(link());

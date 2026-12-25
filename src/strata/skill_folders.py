@@ -1,0 +1,75 @@
+"""The one skill list (1.26, #299): the folders under the project's ``.claude/skills``, and the
+skills fleet.yaml names."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from strata.memory_settings import project_config_path
+
+if TYPE_CHECKING:
+    from strata.fleet_config import FleetConfig
+
+
+def _project_root() -> Path:
+    config = project_config_path()
+    return Path.cwd() if config is None else config.parent.parent
+
+
+def _description(folder: Path) -> str | None:
+    """The folder's description; ``None`` when it holds no skill file."""
+    for name in ("SKILL.md", "Skill.md"):
+        path = folder / name
+        if path.is_file():
+            head = path.read_text(encoding="utf-8", errors="replace").split("\n---", 1)[0]
+            for line in head.splitlines():
+                if line.startswith("description:"):
+                    return line.partition(":")[2].strip().strip("\"'")
+            return ""
+    return None
+
+
+def skill_list(fleet: FleetConfig, root: Path | None = None) -> dict[str, Any]:
+    """``{skills: [{name, description, on_disk, scopes, default_in}], any_skill}``, by name.
+
+    ``scopes`` are those that permit the skill by name, ``default_in`` those that start with it,
+    and ``any_skill`` the scopes that name no skills and so allow every one."""
+    skills_dir = (root or _project_root()) / ".claude" / "skills"
+    found: dict[str, str] = {}
+    if skills_dir.is_dir():
+        for folder in skills_dir.iterdir():
+            description = _description(folder) if folder.is_dir() else None
+            if description is not None:
+                found[folder.name] = description
+    scopes = fleet.active_scopes()
+    named = {s for scope in scopes for s in (scope.permitted_skills or [])}
+    named |= {scope.default_skill for scope in scopes if scope.default_skill}
+    return {
+        "skills": [
+            {
+                "name": name,
+                "description": found.get(name, ""),
+                "on_disk": name in found,
+                "scopes": [s.id for s in scopes if name in (s.permitted_skills or [])],
+                "default_in": [s.id for s in scopes if s.default_skill == name],
+            }
+            for name in sorted(found.keys() | named)
+        ],
+        "any_skill": [s.id for s in scopes if s.permitted_skills is None],
+    }
+
+
+def format_skills(report: dict[str, Any]) -> str:
+    """The list as text."""
+    lines = []
+    for row in report["skills"]:
+        notes = [] if row["on_disk"] else ["not on disk"]
+        if row["default_in"]:
+            notes.append(f"default in {', '.join(row['default_in'])}")
+        if row["scopes"]:
+            notes.append(f"permitted in {', '.join(row['scopes'])}")
+        lines.append(row["name"] + (f"  ({'; '.join(notes)})" if notes else ""))
+        if row["description"]:
+            lines.append(f"    {row['description']}")
+    return "\n".join(lines) if lines else "No skills."

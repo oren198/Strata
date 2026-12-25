@@ -8105,6 +8105,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fleet_layer.add_argument("--ordinal", type=int, default=None, help="Only for a new layer.")
     p_fleet_layer.set_defaults(func=cmd_fleet)
 
+    p_fleet_skills_list = fleet_sub.add_parser(
+        "skills", help="List the project's skills and which scopes use each."
+    )
+    p_fleet_skills_list.add_argument("--json", action="store_true")
+    p_fleet_skills_list.set_defaults(func=cmd_fleet)
+
     p_fleet_reemit = fleet_sub.add_parser(
         "reemit",
         help="Emit change events for one applied structure act (operator). Idempotent.",

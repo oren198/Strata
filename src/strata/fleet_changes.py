@@ -44,6 +44,7 @@ from strata.record_store import FleetChangeProposal, RecordStore
 from strata.scope_settings import OVERRIDABLE, caution, refusal, scope_setting
 from strata.settings import get_settings
 from strata.single_line import collapse, collapse_noting
+from strata.skill_folders import format_skills, skill_list
 
 _logger = logging.getLogger("strata.fleet_changes")
 
@@ -1176,6 +1177,10 @@ def _open_cli(db: str | None, fleet_path: str | None) -> tuple[FleetConfig, Reco
 
 def _cli_dispatch(args: object, fleet: FleetConfig, store: RecordStore) -> int:
     command = getattr(args, "fleet_command", None)
+    if command == "skills":
+        report = skill_list(fleet)
+        print(json.dumps(report) if args.json else format_skills(report))
+        return 0
     operator = Actor(None)
     if command == "pending":
         _print_pending(list_approvable(fleet, store, operator))

@@ -539,7 +539,7 @@ def test_the_top_bar_links_only_pages_that_exist(harbour: dict[str, Any]) -> Non
           operator: page.text(".shell-operator"),
         };""",
     )
-    assert out["links"] == ["Graph", "Settings", "Earlier pages ▾", *EARLIER]
+    assert out["links"] == ["Graph", "Fleet", "Settings", "Earlier pages ▾", *EARLIER]
     assert (out["closed"], out["opened"], out["escaped"]) == (True, True, True)
     assert out["search"] == [True, "Search arrives with the scope panel"]
     assert out["operator"] == "operator"
