@@ -261,3 +261,20 @@ def test_a_held_condensation_is_read_on_the_page_and_decided_from_there() -> Non
     assert (out["commands"], out["left"]) == (0, 0)
     assert out["posted"] == [{"fingerprint": "held", "action": "held_approve"}]
     assert "rule A" not in out["view"]
+
+
+def test_an_action_that_was_not_recorded_is_still_done_and_says_so() -> None:
+    out = _node(
+        OPEN.replace("body: { done: true }", "body: { done: true, recorded: false }")
+        + """
+        await open();
+        await press("ack_alert");
+        await confirm();
+        const said = "Done; it could not be added to the history.";
+        await page.until(() => page.root.textContent.includes(said), "the word");
+        return page.all("[data-item]").length;
+        """,
+        world={**_harbour(), "items": [_item("alert", "ack_alert")], "key": True},
+    )
+
+    assert out == 0

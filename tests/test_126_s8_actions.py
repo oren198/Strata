@@ -5,6 +5,7 @@ The judge-calling actions run with a scripted judge. No live call.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -345,3 +346,26 @@ def test_a_report_about_a_replaced_rule_says_replaced(world: World, http: TestCl
     (item,) = _items(http, "operator_report")
 
     assert "already replaced" in item["what"]
+
+
+def test_an_action_that_cannot_be_recorded_still_succeeds_and_says_so(
+    world: World,
+    http: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def fail(*_: Any, **__: Any) -> None:  # noqa: ANN401
+        raise sqlite3.OperationalError("database is locked")
+
+    _missing(world)
+    monkeypatch.setattr(RecordStore, "record_attention_act", fail)
+    (item,) = _items(http, "directive_missing")
+    body = {"fingerprint": item["fingerprint"], "action": "publish_back"}
+
+    answer = http.post("/attention/act", json=body)
+
+    assert (answer.status_code, answer.json()) == (200, {"done": True, "recorded": False})
+    assert item["fingerprint"] not in {i["fingerprint"] for i in _items(http)}  # it happened
+    assert http.post("/attention/act", json=body).status_code == 409  # and can't happen twice
+    said = [r for r in caplog.records if "history" in r.getMessage()]
+    assert len(said) == 1 and "publish_back" in said[0].getMessage()
