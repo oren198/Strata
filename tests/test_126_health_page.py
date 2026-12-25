@@ -1,8 +1,9 @@
 """S10b: the Console's Health page, drawn by its own files over tests/console_dom.js.
 
-Covers every numbered requirement of Task 12 against invented 90-day fixtures in
-the S10a JSON shape (``tests/fixtures/health_page/``) and verifies the page against
-the real served ``GET /health`` route built from the engine's own functions.
+Covers the approved Console sketch requirements (Task 12d) against invented 90-day fixtures
+in ``tests/fixtures/health_page/`` (edge cases: not_kept, all-unpriced, mixed-priced, with and
+without token_limit, singular labels) and against the real served ``GET /health`` route built
+from the engine's own functions.
 """
 
 from __future__ import annotations
@@ -75,9 +76,9 @@ def _expected_sessions(fixture: dict[str, Any], window: int) -> dict[str, int]:
 def _expected_judge(fixture: dict[str, Any], window: int) -> dict[str, Any]:
     cov = (fixture.get("coverage") or {}).get("judge_usage")
     end_s = fixture["until"]
-    calls = tokens = today_tokens = rows = 0
+    calls = input_tokens = output_tokens = today_in = today_out = rows = 0
+    priced_rows = unpriced_rows = 0
     cost_sum = 0.0
-    missing_price = False
     for d in _window_days(fixture, window):
         if "judge_usage" in (d.get("not_kept") or []) or "judge" not in d:
             continue
@@ -86,22 +87,40 @@ def _expected_judge(fixture: dict[str, Any], window: int) -> dict[str, Any]:
         for row in d["judge"]:
             rows += 1
             calls += row["calls"]
-            row_tokens = row["input_tokens"] + row["output_tokens"]
-            tokens += row_tokens
+            in_tok = row["input_tokens"]
+            out_tok = row["output_tokens"]
+            input_tokens += in_tok
+            output_tokens += out_tok
             if d["day"] == end_s:
-                today_tokens += row_tokens
+                today_in += in_tok
+                today_out += out_tok
             if isinstance(row.get("cost_usd"), int | float):
                 cost_sum += float(row["cost_usd"])
+                priced_rows += 1
             else:
-                missing_price = True
+                unpriced_rows += 1
     return {
         "calls": calls,
-        "tokens": tokens,
-        "today_tokens": today_tokens,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "tokens": input_tokens + output_tokens,
+        "today_in": today_in,
+        "today_out": today_out,
+        "today_tokens": today_in + today_out,
         "cost_sum": cost_sum,
-        "missing_price": missing_price,
+        "priced_rows": priced_rows,
+        "unpriced_rows": unpriced_rows,
         "rows": rows,
     }
+
+
+def _fmt_int(n: int) -> str:
+    return f"{n:,}"
+
+
+def _fmt_day(iso_day: str) -> str:
+    d = date.fromisoformat(iso_day)
+    return f"{d.strftime('%b')} {d.day}, {d.year}"
 
 
 OPEN = """
@@ -114,6 +133,15 @@ const answer = async (path, options) => {
   }
   if (path === "/attention") {
     return { status: 200, body: { items: [] } };
+  }
+  if (path === "/staleness") {
+    return { status: 200, body: { scopes: [] } };
+  }
+  if (path.endsWith("/summary")) {
+    return { status: 200, body: { version: 1, directives: [], context: "", retirements: [] } };
+  }
+  if (path.endsWith("/knowledge")) {
+    return { status: 200, body: { directives: [], context_lines: [], retired: [] } };
   }
   if (path.startsWith("/health")) {
     callCount += 1;
@@ -147,57 +175,226 @@ def _health_page(
     **extra: Any,
 ) -> Any:
     world: dict[str, Any] = {**_harbour(), "health": fixture, **extra}
+    if fixture and fixture.get("freshness"):
+        known = {s["id"] for s in world["scopes"]}
+        for row in fixture["freshness"]:
+            if row["scope_id"] not in known:
+                world["scopes"].append(
+                    {
+                        "id": row["scope_id"],
+                        "name": row["name"],
+                        "stratum_id": "teams",
+                        "color": "#5b6bbf",
+                    }
+                )
     return _node(OPEN + script, world=world)
 
 
-def _fmt_int(n: int) -> str:
-    return f"{n:,}"
-
-
-def _fmt_share(part: int, total: int) -> str:
-    return "0%" if not total else f"{round(part * 100 / total)}%"
-
-
 # ---------------------------------------------------------------------------
-# Item 1: Freshness ranking
+# Item 3: Freshness, worst first (order, links to scope panel, singular words)
 # ---------------------------------------------------------------------------
 
 
-def test_item1_freshness_ranking_order_and_never_learned() -> None:
+def test_item1_freshness_worst_first_order_links_and_no_memory_yet() -> None:
     fx = _load(FIXTURE_NO_LIMIT)
     out = _health_page(
         fx,
         """
         await page.until(() => page.all('[data-section="freshness"] tbody tr').length === 4);
+        const heading = page.text('[data-section="freshness"] h2');
+        const rows = page.all('[data-section="freshness"] tbody tr').map(
+          (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
+        );
+        const links = page.all('[data-section="freshness"] tbody button.ds-link').map(
+          (b) => b.textContent.trim()
+        );
+        // Clicking a scope link opens its panel on the Graph page.
+        await page.click(page.one('[data-section="freshness"] tbody button.ds-link'));
+        await page.until(() => page.all(".ds-panel").length === 1, "scope panel");
+        const panelTitle = page.text(".ds-panel h2");
+        const activeNav = page.all(".shell-nav button").find(
+          (b) => b.getAttribute("aria-current") === "page"
+        ).textContent.trim();
+        return { heading, rows, links, panelTitle, activeNav };
+        """,
+    )
+    assert out["heading"] == "Freshness, worst first"
+    assert out["rows"] == [
+        ["Berth Control", "14 sessions", "53 days ago"],
+        ["Crane Crew", "6 sessions", "15 days ago"],
+        ["Harbour Ops", "0 sessions", "1 day ago"],
+        ["Customs Office", "—", "No memory yet"],
+    ]
+    assert out["links"] == ["Berth Control", "Crane Crew", "Harbour Ops", "Customs Office"]
+    assert out["panelTitle"] == "Berth Control"
+    assert out["activeNav"] == "Graph"
+
+
+def test_freshness_puts_no_memory_yet_last_even_when_engine_sends_it_first() -> None:
+    fx = _load(FIXTURE_NO_LIMIT)
+    fx["freshness"] = [
+        {
+            "scope_id": "g_customs",
+            "name": "Customs Office",
+            "last_learned_at": None,
+            "days_since": None,
+            "sessions_read_since": 25,
+        },
+        {
+            "scope_id": "g_berth",
+            "name": "Berth Control",
+            "last_learned_at": "2026-11-02T10:00:00+00:00",
+            "days_since": 53,
+            "sessions_read_since": 14,
+        },
+        {
+            "scope_id": "g_new",
+            "name": "New Dock",
+            "last_learned_at": None,
+            "days_since": None,
+            "sessions_read_since": 9,
+        },
+        {
+            "scope_id": "g_crane",
+            "name": "Crane Crew",
+            "last_learned_at": "2026-12-10T10:00:00+00:00",
+            "days_since": 15,
+            "sessions_read_since": 6,
+        },
+        {
+            "scope_id": "g_harbour",
+            "name": "Harbour Ops",
+            "last_learned_at": "2026-12-25T10:00:00+00:00",
+            "days_since": 0,
+            "sessions_read_since": 1,
+        },
+    ]
+    out = _health_page(
+        fx,
+        """
+        await page.until(() => page.all('[data-section="freshness"] tbody tr').length === 5);
         return page.all('[data-section="freshness"] tbody tr').map(
           (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
         );
         """,
     )
     assert out == [
-        ["Berth Control", "read in 14 sessions since it last learned", "last learned 53 days ago"],
-        ["Crane Crew", "read in 6 sessions since it last learned", "last learned 15 days ago"],
-        ["Customs Office", "read in 3 sessions since it last learned", "never learned"],
-        ["Harbour Ops", "read in 0 sessions since it last learned", "last learned 1 days ago"],
+        ["Berth Control", "14 sessions", "53 days ago"],
+        ["Crane Crew", "6 sessions", "15 days ago"],
+        ["Harbour Ops", "1 session", "today"],
+        ["Customs Office", "—", "No memory yet"],
+        ["New Dock", "—", "No memory yet"],
     ]
 
 
+def test_singular_words_one_session_today_and_no_memory_yet() -> None:
+    fx = {
+        "since": "2026-12-25",
+        "until": "2026-12-25",
+        "scope_id": None,
+        "timezone": "UTC",
+        "coverage": {
+            "record": "2026-12-25",
+            "judge_usage": "2026-12-25",
+            "sessions": "2026-12-25",
+            "removals": "2026-12-25",
+            "engine_versions": "2026-12-25",
+        },
+        "token_limit": None,
+        "price_note": "No price table is set (STRATA_JUDGE_PRICE_TABLE); tokens only.",
+        "days": [
+            {
+                "day": "2026-12-25",
+                "engine_versions": ["1.26.0"],
+                "notes": [
+                    {
+                        "scope_id": "g_harbour",
+                        "kind": "context",
+                        "sent": 1,
+                        "accepted": 1,
+                        "declined": 0,
+                        "held": 0,
+                        "rejected": 0,
+                        "lapsed": 0,
+                        "judge_failed": 0,
+                        "waiting": 0,
+                        "removed": 0,
+                    }
+                ],
+                "judge": [
+                    {
+                        "scope_id": "g_harbour",
+                        "call_kind": "judgment",
+                        "calls": 1,
+                        "input_tokens": 500,
+                        "output_tokens": 100,
+                        "cost_usd": None,
+                    }
+                ],
+                "sessions": [
+                    {"scope_id": "g_harbour", "contributed": 1, "closed_out": 0, "silent": 0}
+                ],
+            }
+        ],
+        "freshness": [
+            {
+                "scope_id": "g_harbour",
+                "name": "Harbour Ops",
+                "last_learned_at": "2026-12-25T10:00:00+00:00",
+                "days_since": 0,
+                "sessions_read_since": 1,
+            },
+            {
+                "scope_id": "g_customs",
+                "name": "Customs Office",
+                "last_learned_at": None,
+                "days_since": None,
+                "sessions_read_since": 4,
+            },
+        ],
+    }
+    out = _health_page(
+        fx,
+        """
+        await page.until(() => page.all('[data-section="freshness"] tbody tr').length === 2);
+        return {
+          freshness: page.all('[data-section="freshness"] tbody tr').map(
+            (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
+          ),
+          sessionsTotal: page.text('[data-stat="sessions-total"]'),
+          judgeWindow: page.text('[data-section="judge-window-totals"]'),
+          whole: page.text(".ds-health"),
+        };
+        """,
+    )
+    assert out["freshness"] == [
+        ["Harbour Ops", "1 session", "today"],
+        ["Customs Office", "—", "No memory yet"],
+    ]
+    assert out["sessionsTotal"] == "1 session. Counts sessions, not agents."
+    assert "1 call" in out["judgeWindow"]
+    assert "0 days ago" not in out["whole"]
+    assert "4 sessions" not in out["whole"]
+
+
 # ---------------------------------------------------------------------------
-# Item 2: Sessions (7 / 30 / 90 days) + coverage note + never 0 for not_kept
+# Item 1: What sessions did (3-part bar, sketch wording, 7/30/90 sums, not_kept)
 # ---------------------------------------------------------------------------
 
 
-def test_item2_sessions_7_30_90_sums_match_fixture_and_coverage_note() -> None:
+def test_item2_what_sessions_did_bar_wording_and_7_30_90_sums() -> None:
     fx = _load(FIXTURE_NO_LIMIT)
     out = _health_page(
         fx,
         """
-        await page.until(() => page.all('[data-stat="sessions-contributed"]').length === 1);
+        await page.until(() => page.all('[data-stat="sessions-breakdown"]').length === 1);
         const snap = () => ({
-          contributed: page.text('[data-stat="sessions-contributed"]'),
-          closed_out: page.text('[data-stat="sessions-closed-out"]'),
-          silent: page.text('[data-stat="sessions-silent"]'),
+          heading: page.text('[data-section="sessions"] h2'),
+          barCount: page.all('[data-section="sessions"] .ds-health-bar svg rect').length,
+          breakdown: page.text('[data-stat="sessions-breakdown"]'),
+          total: page.text('[data-stat="sessions-total"]'),
           note: page.all('[data-note="sessions-coverage"]').map((n) => n.textContent.trim()),
+          section: page.text('[data-section="sessions"]'),
         });
         const w30 = snap();
         await page.click(page.button("7 days"));
@@ -213,25 +410,24 @@ def test_item2_sessions_7_30_90_sums_match_fixture_and_coverage_note() -> None:
     for key, days in (("w7", 7), ("w30", 30), ("w90", 90)):
         exp = _expected_sessions(fx, days)
         got = out[key]
-        t = exp["total"]
-        assert (
-            got["contributed"]
-            == f"{_fmt_int(exp['contributed'])} ({_fmt_share(exp['contributed'], t)})"
+        assert got["heading"] == "What sessions did"
+        assert got["barCount"] >= 2  # track + at least 1 segment
+        assert got["breakdown"] == (
+            f"{_fmt_int(exp['contributed'])} contributed · "
+            f"{_fmt_int(exp['closed_out'])} closed with nothing to record · "
+            f"{_fmt_int(exp['silent'])} read and gave nothing back"
         )
-        assert (
-            got["closed_out"]
-            == f"{_fmt_int(exp['closed_out'])} ({_fmt_share(exp['closed_out'], t)})"
-        )
-        assert got["silent"] == f"{_fmt_int(exp['silent'])} ({_fmt_share(exp['silent'], t)})"
+        assert got["total"] == f"{_fmt_int(exp['total'])} sessions. Counts sessions, not agents."
+        assert "Silent" not in got["section"]
+        assert "Closed out" not in got["section"]
 
     assert out["w7"]["note"] == []
     assert out["w30"]["note"] == []
-    assert out["w90"]["note"] == ["Sessions not kept before 2026-10-15."]
+    assert out["w90"]["note"] == ["Sessions not kept before Oct 15, 2026."]
 
 
 def test_item2_all_not_kept_sessions_never_rendered_as_zero() -> None:
     fx = _load(FIXTURE_NO_LIMIT)
-    # Build a 7-day slice where every day has sessions not kept.
     fx["coverage"]["sessions"] = "2026-12-30"
     for d in fx["days"]:
         d.pop("sessions", None)
@@ -245,26 +441,30 @@ def test_item2_all_not_kept_sessions_never_rendered_as_zero() -> None:
         """,
     )
     assert "not kept" in out.lower()
-    assert "Sessions not kept before 2026-12-30." in out
-    assert "0 (" not in out
+    assert "Sessions not kept before Dec 30, 2026." in out
+    assert "contributed" not in out
 
 
 # ---------------------------------------------------------------------------
-# Item 3: Judge usage (sums, cost, price_note, X of Y only with token_limit)
+# Item 2 & 5: Judge use today (in/out split, with/without limit, all-unpriced vs mixed)
 # ---------------------------------------------------------------------------
 
 
-def test_item3_judge_usage_without_token_limit_and_mixed_pricing() -> None:
+def test_item3_judge_use_today_without_limit_and_mixed_pricing() -> None:
     fx = _load(FIXTURE_NO_LIMIT)
     out = _health_page(
         fx,
         """
         await page.until(() => page.all('[data-stat="judge-calls"]').length === 1);
         const snap = () => ({
+          heading: page.text('[data-section="judge-usage"] h2'),
+          today: page.text('[data-stat="judge-today"]'),
+          split: page.text('[data-stat="judge-today-split"]'),
           calls: page.text('[data-stat="judge-calls"]'),
           tokens: page.text('[data-stat="judge-tokens"]'),
           cost: page.text('[data-stat="judge-cost"]'),
           limit: page.all('[data-stat="judge-today-limit"]').map((n) => n.textContent),
+          limitBar: page.all('[data-section="judge-usage"] .ds-health-bar').length,
           priceNote: page.all('[data-note="price-note"]').map((n) => n.textContent),
           section: page.text('[data-section="judge-usage"]'),
         });
@@ -282,25 +482,54 @@ def test_item3_judge_usage_without_token_limit_and_mixed_pricing() -> None:
     for key, days in (("w7", 7), ("w30", 30), ("w90", 90)):
         exp = _expected_judge(fx, days)
         got = out[key]
+        assert got["heading"] == "Judge use today"
+        assert got["today"] == f"{_fmt_int(exp['today_tokens'])} tokens"
+        assert got["split"] == (
+            f"{_fmt_int(exp['today_in'])} in, {_fmt_int(exp['today_out'])} out. "
+            "No daily limit is set."
+        )
         assert got["calls"] == _fmt_int(exp["calls"])
         assert got["tokens"] == f"{_fmt_int(exp['tokens'])} tokens"
         assert got["limit"] == []
+        assert got["limitBar"] == 0
         assert " of " not in got["section"]
 
-    # 7-day window has every row priced -> shows dollar sum, no unknown-cost note.
     exp7 = _expected_judge(fx, 7)
-    assert exp7["missing_price"] is False
+    assert exp7["unpriced_rows"] == 0
     assert out["w7"]["cost"].startswith("$")
     assert "cost not known" not in out["w7"]["cost"]
     assert out["w7"]["priceNote"] == []
 
-    # 30-day and 90-day windows include unpriced rows -> unknown cost + price_note.
     for key in ("w30", "w90"):
         assert out[key]["cost"] == "cost not known for some calls"
         assert out[key]["priceNote"] == [fx["price_note"]]
 
 
-def test_item3_judge_usage_with_token_limit_shows_x_of_y_tokens() -> None:
+def test_item3_all_unpriced_calls_never_say_some_calls() -> None:
+    fx = _load(FIXTURE_NO_LIMIT)
+    for d in fx["days"]:
+        for row in d.get("judge") or []:
+            row["cost_usd"] = None
+
+    out = _health_page(
+        fx,
+        """
+        await page.until(() => page.all('[data-stat="judge-cost"]').length === 1);
+        return {
+          cost: page.text('[data-stat="judge-cost"]'),
+          tableCosts: page.all('[data-section="judge-table"] tbody tr').map(
+            (tr) => tr.querySelectorAll("td")[6].textContent.trim()
+          ),
+          whole: page.text(".ds-health"),
+        };
+        """,
+    )
+    assert out["cost"] == "no price set"
+    assert out["tableCosts"] and set(out["tableCosts"]) == {"no price set"}
+    assert "cost not known for some calls" not in out["whole"]
+
+
+def test_item3_judge_use_today_with_token_limit_shows_bar_and_midnight_utc() -> None:
     fx = _load(FIXTURE_WITH_LIMIT)
     exp30 = _expected_judge(fx, 30)
     out = _health_page(
@@ -309,76 +538,123 @@ def test_item3_judge_usage_with_token_limit_shows_x_of_y_tokens() -> None:
         await page.until(() => page.all('[data-stat="judge-today-limit"]').length === 1);
         return {
           today: page.text('[data-stat="judge-today-limit"]'),
+          split: page.text('[data-stat="judge-today-split"]'),
+          barLabel: page.one('[data-section="judge-usage"] .ds-health-bar')
+            .getAttribute("aria-label"),
           total: page.text('[data-stat="judge-tokens"]'),
         };
         """,
     )
     assert out["today"] == f"{_fmt_int(exp30['today_tokens'])} of 250,000 tokens"
+    assert out["split"] == (
+        f"{_fmt_int(exp30['today_in'])} in, {_fmt_int(exp30['today_out'])} out. "
+        "At the limit, new notes wait unjudged until midnight UTC."
+    )
+    assert out["barLabel"] == "Share of the daily limit used"
     assert out["total"] == f"{_fmt_int(exp30['tokens'])} tokens"
 
 
 # ---------------------------------------------------------------------------
-# Item 4: Table by day, scope and kind (columns, order, load more, filters, not_kept)
+# Item 4, 5 & 6: Two separate tables, filters, Load more, dates via format.jsx, not_kept
 # ---------------------------------------------------------------------------
 
 
-def test_item4_daily_table_columns_order_load_more_filters_and_not_kept() -> None:
+def test_item4_two_separate_tables_filters_load_more_dates_and_not_kept() -> None:
     fx = _load(FIXTURE_NO_LIMIT)
     out = _health_page(
         fx,
         """
-        await page.until(() => page.all('[data-section="daily-table"] tbody tr').length > 0);
-        const headers = page.all('[data-section="daily-table"] thead th').map(
+        await page.until(() => page.all('[data-section="judge-table"] tbody tr').length > 0);
+        const judgeHeading = page.text('[data-section="judge-table"] h2');
+        const judgeHeaders = page.all('[data-section="judge-table"] thead th').map(
           (th) => th.textContent
         );
-        const initialTotal = page.text('[data-stat="table-total"]');
-        const initialRows = page.all('[data-section="daily-table"] tbody tr').map(
+        const judgeTotalBefore = page.text('[data-stat="judge-table-total"]');
+        const judgeRowsInitial = page.all('[data-section="judge-table"] tbody tr').map(
+          (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
+        );
+        const judgeDates = page.all('[data-section="judge-table"] tbody time.ds-health-day').map(
+          (t) => ({ dt: t.getAttribute("dateTime"), text: t.textContent.trim() })
+        );
+        const priceHelp = page.text('[data-note="price-help"]');
+
+        const notesHeading = page.text('[data-section="notes-table"] h2');
+        const notesHeaders = page.all('[data-section="notes-table"] thead th').map(
+          (th) => th.textContent
+        );
+        const notesTotalBefore = page.text('[data-stat="notes-table-total"]');
+        const notesRowsInitial = page.all('[data-section="notes-table"] tbody tr').map(
           (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
         );
 
-        // Load more increases rendered rows.
-        await page.click(page.button("Load more"));
+        // Load more on judge table increases rendered judge rows.
+        await page.click(page.one('[data-section="judge-table"] .ds-health-more button'));
         await page.wait(30);
-        const afterMoreCount = page.all('[data-section="daily-table"] tbody tr').length;
-        const afterMoreTotal = page.text('[data-stat="table-total"]');
+        const judgeAfterMore = page.all('[data-section="judge-table"] tbody tr').length;
 
-        // Switch to 90 days and filter to context kind, then load all to inspect not_kept cells.
+        // Load more on notes table increases rendered notes rows.
+        await page.click(page.one('[data-section="notes-table"] .ds-health-more button'));
+        await page.wait(30);
+        const notesAfterMore = page.all('[data-section="notes-table"] tbody tr').length;
+
+        // Switch to 90 days and inspect pre-coverage removals in Notes table.
         await page.click(page.button("90 days"));
         await page.wait(40);
-        const kindBtn = page.all('[data-filter="kind"] .ds-chips button')
+        const notesKindBtn = page.all('[data-filter="notes-kind"] .ds-chips button')
           .find((b) => b.textContent.startsWith("context "));
-        await page.click(kindBtn);
+        await page.click(notesKindBtn);
         await page.wait(30);
-        while (page.all('[data-section="daily-table"] .ds-health-more button').length > 0) {
-          await page.click(page.button("Load more"));
+        while (page.all('[data-section="notes-table"] .ds-health-more button').length > 0) {
+          await page.click(page.one('[data-section="notes-table"] .ds-health-more button'));
           await page.wait(10);
         }
-        const contextRows90 = page.all('[data-section="daily-table"] tbody tr').map(
-          (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
-        );
+        const notesContext90 = page.all('[data-section="notes-table"] tbody tr').map((tr) => ({
+          day: tr.querySelector("time").getAttribute("dateTime"),
+          cells: tr.querySelectorAll("td").map((td) => td.textContent.trim()),
+        }));
 
-        // Scope filter narrows to Harbour Ops only.
-        const scopeBtn = page.all('[data-filter="scope"] .ds-chips button')
+        // Scope filter on notes table narrows to Harbour Ops only.
+        const notesScopeBtn = page.all('[data-filter="notes-scope"] .ds-chips button')
           .find((b) => b.textContent.startsWith("Harbour Ops "));
-        await page.click(scopeBtn);
+        await page.click(notesScopeBtn);
         await page.wait(30);
-        const harbourScopes = page.all('[data-section="daily-table"] tbody tr').map(
+        const harbourScopes = page.all('[data-section="notes-table"] tbody tr').map(
           (tr) => tr.querySelectorAll("td")[1].textContent.trim()
         );
 
+        // Kind filter on judge table narrows to review_pass only and checks "no price set".
+        const judgeKindBtn = page.all('[data-filter="judge-kind"] .ds-chips button')
+          .find((b) => b.textContent.startsWith("review pass "));
+        await page.click(judgeKindBtn);
+        await page.wait(30);
+        const reviewRows = page.all('[data-section="judge-table"] tbody tr').map(
+          (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
+        );
+
         return {
-          headers,
-          initialTotal,
-          initialRows,
-          afterMoreCount,
-          afterMoreTotal,
-          contextRows90,
+          judgeHeading,
+          judgeHeaders,
+          judgeTotalBefore,
+          judgeRowsInitial,
+          judgeDates,
+          priceHelp,
+          notesHeading,
+          notesHeaders,
+          notesTotalBefore,
+          notesRowsInitial,
+          judgeAfterMore,
+          notesAfterMore,
+          notesContext90,
           harbourScopes,
+          reviewRows,
         };
         """,
     )
 
-    assert out["headers"] == [
+    assert out["judgeHeading"] == "Judge use by day, scope and kind"
+    assert out["judgeHeaders"] == ["Day", "Scope", "Call", "Calls", "Input", "Output", "Cost"]
+    assert out["notesHeading"] == "Notes by day and scope"
+    assert out["notesHeaders"] == [
         "Day",
         "Scope",
         "Kind",
@@ -386,45 +662,47 @@ def test_item4_daily_table_columns_order_load_more_filters_and_not_kept() -> Non
         "Accepted",
         "Declined",
         "Removed",
-        "Judge calls",
-        "Tokens",
-        "Cost",
     ]
-    # Newest first
-    days = [row[0] for row in out["initialRows"]]
-    assert days == sorted(days, reverse=True)
-    # Scope names, never raw scope ids
-    scopes_shown = {row[1] for row in out["initialRows"]}
-    assert not any(s.startswith("g_") for s in scopes_shown), scopes_shown
-    assert {"Harbour Ops", "Berth Control", "Crane Crew"} & scopes_shown
 
-    # Pagination: 25 initially, load more expands, total always shown
-    assert out["initialTotal"].startswith("Showing 25 of ")
-    assert out["afterMoreCount"] > 25
-    assert " of " in out["afterMoreTotal"]
+    # Newest first and dates formatted via format.jsx (e.g. "Dec 25, 2026")
+    iso_days = [d["dt"] for d in out["judgeDates"]]
+    assert iso_days == sorted(iso_days, reverse=True)
+    assert out["judgeDates"][0]["text"] == _fmt_day(out["judgeDates"][0]["dt"])
 
-    # Kind filter kept only context rows
-    assert all(row[2] == "context" for row in out["contextRows90"])
+    # No dashes anywhere in either table; no raw scope ids
+    for rows in (out["judgeRowsInitial"], out["notesRowsInitial"]):
+        for row in rows:
+            assert "—" not in row, row
+            assert not row[1].startswith("g_"), row
 
-    # Days before 2026-11-10 carry not_kept: ["judge_usage"] -> cells show "not kept", never 0/blank
-    pre_judge_rows = [row for row in out["contextRows90"] if row[0] < "2026-11-10"]
-    assert pre_judge_rows, "expected rows before judge_usage coverage"
-    for row in pre_judge_rows:
-        assert row[7] == "not kept", row
-        assert row[8] == "not kept", row
-        assert row[9] == "not kept", row
-    # Days before 2026-10-20 also carry not_kept: ["removals"] -> Removed shows "not kept"
-    pre_rem_rows = [row for row in out["contextRows90"] if row[0] < "2026-10-20"]
-    assert pre_rem_rows
-    for row in pre_rem_rows:
-        assert row[6] == "not kept", row
+    # Pagination on both tables independently
+    assert out["judgeTotalBefore"].startswith("Showing 25 of ")
+    assert out["judgeAfterMore"] > 25
+    assert out["notesTotalBefore"].startswith("Showing 25 of ")
+    assert out["notesAfterMore"] > 25
 
-    # Scope filter leaves only Harbour Ops
+    # Price help sentence mentions Settings / [judge] price_table / STRATA_JUDGE_PRICE_TABLE
+    assert "Settings" in out["priceHelp"]
+    assert "[judge] price_table" in out["priceHelp"]
+    assert "STRATA_JUDGE_PRICE_TABLE" in out["priceHelp"]
+
+    # Unpriced judge rows say "no price set"
+    assert out["reviewRows"]
+    assert all(row[2] == "review_pass" for row in out["reviewRows"])
+    assert any(row[6] == "no price set" for row in out["reviewRows"])
+
+    # Pre-coverage removals in Notes table show "not kept", never 0 or blank
+    assert all(r["cells"][2] == "context" for r in out["notesContext90"])
+    pre_rem = [r for r in out["notesContext90"] if r["day"] < "2026-10-20"]
+    assert pre_rem
+    for r in pre_rem:
+        assert r["cells"][6] == "not kept", r
+
     assert out["harbourScopes"] and set(out["harbourScopes"]) == {"Harbour Ops"}
 
 
 # ---------------------------------------------------------------------------
-# Item 5: Not on this page (no version comparison, no memory-over-time; no inline styles/colours)
+# Item 5 & 7: No version comparison, no memory-over-time, no inline styles/hex, no banned words
 # ---------------------------------------------------------------------------
 
 
@@ -441,6 +719,8 @@ def test_item5_no_version_comparison_or_memory_over_time_or_inline_styles() -> N
     assert "compare version" not in lower
     assert "1.26.0" not in lower
     assert "memory over time" not in lower
+    assert "silent" not in lower
+    assert "closed out" not in lower
 
     jsx = (UI / "health.jsx").read_text(encoding="utf-8")
     assert "style=" not in jsx
@@ -449,7 +729,7 @@ def test_item5_no_version_comparison_or_memory_over_time_or_inline_styles() -> N
 
 
 # ---------------------------------------------------------------------------
-# Item 6: States (loading, error keeping last data, empty store, 422 bad range)
+# States: loading, error keeping last data, empty store, 422 bad range
 # ---------------------------------------------------------------------------
 
 
@@ -528,7 +808,7 @@ def test_item6_422_bad_range_shows_server_message() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Item 7: Top nav placement, keyboard reachability, dark mode
+# Nav placement, keyboard reachability, dark mode
 # ---------------------------------------------------------------------------
 
 
@@ -537,7 +817,7 @@ def test_item7_health_in_nav_after_settings_keyboard_and_dark_mode() -> None:
     out = _health_page(
         fx,
         """
-        await page.until(() => page.all('[data-filter="scope"] button').length > 0);
+        await page.until(() => page.all('[data-filter="judge-scope"] button').length > 0);
         const navLabels = page.all(".shell-nav button").slice(0, 5).map(
           (b) => b.textContent.trim()
         );
@@ -546,7 +826,7 @@ def test_item7_health_in_nav_after_settings_keyboard_and_dark_mode() -> None:
         const winBtn = page.button("7 days");
         await page.tabTo(winBtn);
         const winFocused = document.activeElement === winBtn;
-        const scopeBtn = page.one('[data-filter="scope"] button');
+        const scopeBtn = page.one('[data-filter="judge-scope"] button');
         await page.tabTo(scopeBtn);
         const selFocused = document.activeElement === scopeBtn;
         const darkBefore = document.documentElement.matches(".dark");
@@ -628,12 +908,12 @@ def _clean_text(text: str) -> None:
 def test_health_page_renders_real_served_health_route(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Every number in both tables, sessions, judge use, and freshness matches the real store."""
     world = World(tmp_path)
     now = datetime.now(UTC)
     now_sql = now.strftime("%Y-%m-%d %H:%M:%S")
     yesterday_sql = (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
 
-    # Seed notes (accepted context + declined directive) using engine helpers.
     _note(
         world,
         "c_web_ok",
@@ -653,7 +933,6 @@ def test_health_page_renders_real_served_health_route(
         at=now_sql,
     )
 
-    # Seed a real removal via operator_retire + RecordStore.append_directive_drops.
     operator_retire(
         "g_org",
         "c_suite",
@@ -668,7 +947,6 @@ def test_health_page_renders_real_served_health_route(
         drops=[("c_suite", "retire", None)],
     )
 
-    # Seed real session files via SessionStateStore.
     sessions = SessionStateStore(sessions_dir_for(world.summaries.summaries_dir))
     sessions.record_read("s_contrib", "g_web", now=now)
     sessions.record_contribution("s_contrib", now=now)
@@ -676,7 +954,6 @@ def test_health_page_renders_real_served_health_route(
     sessions.record_read("s_silent_2", "g_api", now=now)
     sessions.record_read("s_silent_3", "g_web", now=now)
 
-    # Seed a real judge_usage row via metered_messages_create.
     fake_client = SimpleNamespace(
         messages=SimpleNamespace(
             create=lambda **_kw: SimpleNamespace(
@@ -719,7 +996,8 @@ def test_health_page_renders_real_served_health_route(
             + """
             await page.until(
               () => page.all('[data-section="freshness"] tbody tr').length > 0
-                && page.all('[data-section="daily-table"] tbody tr').length > 0,
+                && page.all('[data-section="judge-table"] tbody tr').length > 0
+                && page.all('[data-section="notes-table"] tbody tr').length > 0,
               "real health page"
             );
             return {
@@ -727,16 +1005,21 @@ def test_health_page_renders_real_served_health_route(
               freshness: page.all('[data-section="freshness"] tbody tr').map(
                 (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
               ),
-              contributed: page.text('[data-stat="sessions-contributed"]'),
-              closedOut: page.text('[data-stat="sessions-closed-out"]'),
-              silent: page.text('[data-stat="sessions-silent"]'),
+              sessionsBreakdown: page.text('[data-stat="sessions-breakdown"]'),
+              sessionsTotal: page.text('[data-stat="sessions-total"]'),
+              judgeToday: page.text('[data-stat="judge-today"]'),
+              judgeSplit: page.text('[data-stat="judge-today-split"]'),
               judgeCalls: page.text('[data-stat="judge-calls"]'),
               judgeTokens: page.text('[data-stat="judge-tokens"]'),
               judgeCost: page.text('[data-stat="judge-cost"]'),
-              priceNote: page.all('[data-note="price-note"]').map((n) => n.textContent.trim()),
-              tableRows: page.all('[data-section="daily-table"] tbody tr').map(
-                (tr) => tr.querySelectorAll("td").map((td) => td.textContent.trim())
-              ),
+              judgeRows: page.all('[data-section="judge-table"] tbody tr').map((tr) => ({
+                day: tr.querySelector("time").getAttribute("dateTime"),
+                cells: tr.querySelectorAll("td").map((td) => td.textContent.trim()),
+              })),
+              noteRows: page.all('[data-section="notes-table"] tbody tr').map((tr) => ({
+                day: tr.querySelector("time").getAttribute("dateTime"),
+                cells: tr.querySelectorAll("td").map((td) => td.textContent.trim()),
+              })),
               asked,
               errors: page.errors,
             };
@@ -749,51 +1032,99 @@ def test_health_page_renders_real_served_health_route(
         assert out["errors"] == []
         _clean_text(out["text"])
 
-        # Freshness table matches the real /health response order and values.
-        expected_freshness = [
-            [
-                row["name"],
-                f"read in {row['sessions_read_since']} sessions since it last learned",
-                "never learned"
-                if row["last_learned_at"] is None
-                else f"last learned {row['days_since']} days ago",
-            ]
-            for row in real["freshness"]
-        ]
-        assert out["freshness"] == expected_freshness
+        scope_names = {row["scope_id"]: row["name"] for row in real["freshness"]}
 
-        # Sessions and judge summaries match the real /health response.
+        # Freshness table keeps engine order for scopes with memory and puts "No memory yet" last.
+        with_memory = []
+        without_memory = []
+        for row in real["freshness"]:
+            if row["last_learned_at"] is None:
+                without_memory.append([row["name"], "—", "No memory yet"])
+            else:
+                reads = row["sessions_read_since"]
+                days_ago = (
+                    "today"
+                    if row["days_since"] == 0
+                    else "1 day ago"
+                    if row["days_since"] == 1
+                    else f"{row['days_since']} days ago"
+                )
+                with_memory.append(
+                    [row["name"], f"{reads} {'session' if reads == 1 else 'sessions'}", days_ago]
+                )
+        assert out["freshness"] == with_memory + without_memory
+
+        # Sessions breakdown matches real /health response.
         exp_sessions = _expected_sessions(real, 30)
-        t = exp_sessions["total"]
-        contrib_n = exp_sessions["contributed"]
-        closed_n = exp_sessions["closed_out"]
-        silent_n = exp_sessions["silent"]
-        assert out["contributed"] == f"{_fmt_int(contrib_n)} ({_fmt_share(contrib_n, t)})"
-        assert out["closedOut"] == f"{_fmt_int(closed_n)} ({_fmt_share(closed_n, t)})"
-        assert out["silent"] == f"{_fmt_int(silent_n)} ({_fmt_share(silent_n, t)})"
+        assert out["sessionsBreakdown"] == (
+            f"{_fmt_int(exp_sessions['contributed'])} contributed · "
+            f"{_fmt_int(exp_sessions['closed_out'])} closed with nothing to record · "
+            f"{_fmt_int(exp_sessions['silent'])} read and gave nothing back"
+        )
+        assert out["sessionsTotal"] == (
+            f"{_fmt_int(exp_sessions['total'])} sessions. Counts sessions, not agents."
+        )
 
+        # Judge use today and window totals match real /health response.
         exp_judge = _expected_judge(real, 30)
-        assert exp_judge["calls"] == 1
-        assert exp_judge["tokens"] == 2000
-        assert out["judgeCalls"] == "1"
-        assert out["judgeTokens"] == "2,000 tokens"
-        assert out["judgeCost"] == "cost not known for some calls"
-        assert out["priceNote"] == [real["price_note"]]
+        assert out["judgeToday"] == f"{_fmt_int(exp_judge['today_tokens'])} tokens"
+        assert out["judgeSplit"] == (
+            f"{_fmt_int(exp_judge['today_in'])} in, {_fmt_int(exp_judge['today_out'])} out. "
+            "No daily limit is set."
+        )
+        assert out["judgeCalls"] == _fmt_int(exp_judge["calls"])
+        assert out["judgeTokens"] == f"{_fmt_int(exp_judge['tokens'])} tokens"
+        assert out["judgeCost"] == "no price set"
+        assert "cost not known for some calls" not in out["text"]
 
-        # Daily table shows scope names (never raw ids) plus real notes, removal, and judge rows.
-        scopes_shown = {row[1] for row in out["tableRows"]}
-        assert not any(s.startswith("g_") for s in scopes_shown), scopes_shown
-        kinds_shown = {row[2] for row in out["tableRows"]}
-        assert "judgment" in kinds_shown
-        assert any(
-            row[0] == today and row[1] == "Org" and row[2] == "directive" and row[6] == "1"
-            for row in out["tableRows"]
-        ), out["tableRows"]
-        yesterday = (now - timedelta(days=1)).date().isoformat()
-        assert any(
-            row[0] == yesterday and row[1] == "Web" and row[6] == "not kept"
-            for row in out["tableRows"]
-        ), out["tableRows"]
+        # Check EVERY row and EVERY number in Judge use table against real /health JSON.
+        expected_judge_rows = []
+        for d in sorted(real["days"], key=lambda x: x["day"], reverse=True):
+            if "judge_usage" in (d.get("not_kept") or []) or "judge" not in d:
+                continue
+            for j in d["judge"]:
+                expected_judge_rows.append(
+                    (
+                        d["day"],
+                        [
+                            _fmt_day(d["day"]),
+                            scope_names.get(j["scope_id"], j["scope_id"] or "Fleet-wide"),
+                            j["call_kind"],
+                            _fmt_int(j["calls"]),
+                            _fmt_int(j["input_tokens"]),
+                            _fmt_int(j["output_tokens"]),
+                            "no price set" if j["cost_usd"] is None else f"${j['cost_usd']:.2f}",
+                        ],
+                    )
+                )
+        got_judge_rows = [(r["day"], r["cells"]) for r in out["judgeRows"]]
+        assert got_judge_rows == expected_judge_rows
+
+        # Check EVERY row and EVERY number in Notes table against real /health JSON.
+        expected_note_rows = []
+        for d in sorted(real["days"], key=lambda x: x["day"], reverse=True):
+            nk = set(d.get("not_kept") or [])
+            rec_missing = "record" in nk or "notes" not in d
+            rem_missing = "removals" in nk
+            for n in d.get("notes") or []:
+                expected_note_rows.append(
+                    (
+                        d["day"],
+                        [
+                            _fmt_day(d["day"]),
+                            scope_names.get(n["scope_id"], n["scope_id"] or "Fleet-wide"),
+                            n["kind"],
+                            "not kept" if rec_missing else _fmt_int(n["sent"]),
+                            "not kept" if rec_missing else _fmt_int(n["accepted"]),
+                            "not kept" if rec_missing else _fmt_int(n["declined"]),
+                            "not kept"
+                            if rem_missing or "removed" not in n
+                            else _fmt_int(n["removed"]),
+                        ],
+                    )
+                )
+        got_note_rows = [(r["day"], r["cells"]) for r in out["noteRows"]]
+        assert got_note_rows == expected_note_rows
     finally:
         server.should_exit = True
         thread.join(timeout=10)

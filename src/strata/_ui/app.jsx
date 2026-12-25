@@ -200,7 +200,11 @@ function App() {
         )}
 
         {tab === "health" && (
-          <HealthScreen state={state} />
+          <HealthScreen
+            state={state}
+            onScope={openScope}
+            onOpenSettings={() => openPage("settings")}
+          />
         )}
 
         {tab === "judge-usage" && (
