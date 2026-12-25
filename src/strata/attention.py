@@ -636,20 +636,36 @@ def _fleet_change(r: _Reader) -> Iterator[dict[str, Any]]:
         )
 
 
+def _left_the_operator_layer(r: _Reader, item_id: str) -> tuple[str | None, str, str]:
+    """``(scope, words, how)`` for an operator directive that is no longer in force."""
+    acts = r.store.list_operator_acts()
+    made = next((a for a in acts if a.id == item_id), None)
+    ended = next((a for a in acts if item_id in (a.retires, a.supersedes)), None)
+    how = "replaced" if ended is not None and ended.act == "supersede" else "retired"
+    if made is None:
+        return None, "", how
+    return made.target_scope_id, made.content or "", how
+
+
 def _operator_report(r: _Reader) -> Iterator[dict[str, Any]]:
     """An agent's report about one of the operator's directives that has not been seen."""
     for evidence in r.store.list_operator_evidence(unseen_only=True):
         mine = evidence.operator_item_id
-        rule = canonical(r.texts.of([mine])[mine] or "")
-        named = f' "{rule}"' if rule else ""
+        scope_id = r.texts.operator_scope(mine)
+        rule = r.texts.of([mine])[mine] or ""
+        gone, why = "", "Only you can change or retire a directive you set."
+        if scope_id is None:  # no longer in force: the record still has its words
+            scope_id, rule, how = _left_the_operator_layer(r, mine)
+            gone, why = f", which is already {how}", f"There is nothing to change: it is {how}."
+        named = f' "{canonical(rule)}"' if rule else ""
         yield _item(
             "operator_report",
             WAITING,
-            r.texts.operator_scope(mine),
-            {evidence.id: evidence.content, mine: r.texts.of([mine])[mine] or ""},
-            what=f"A session in {evidence.reporter_scope_id} reports on your directive{named}: "
-            f"{_quote(evidence.content)}",
-            why="Only you can change or retire a directive you set.",
+            scope_id,
+            {evidence.id: evidence.content, mine: rule},
+            what=f"A session in {evidence.reporter_scope_id} reports on your directive{named}"
+            f"{gone}: {_quote(evidence.content)}",
+            why=why,
             actions=[
                 _action(
                     "Mark it seen",

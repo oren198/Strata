@@ -8085,6 +8085,32 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fleet_describe.add_argument("--description", required=True)
     p_fleet_describe.set_defaults(func=cmd_fleet)
 
+    p_fleet_rename = fleet_sub.add_parser("rename", help="Give a scope another name.")
+    p_fleet_rename.add_argument("scope_id")
+    p_fleet_rename.add_argument("--name", required=True)
+    p_fleet_rename.set_defaults(func=cmd_fleet)
+
+    p_fleet_skills = fleet_sub.add_parser("set-skills", help="Replace a scope's skills.")
+    p_fleet_skills.add_argument("scope_id")
+    p_fleet_skills.add_argument(
+        "--permitted", default=None, help="Comma-separated; left out, any skill is allowed."
+    )
+    p_fleet_skills.add_argument("--default", default=None, help="Left out, there is none.")
+    p_fleet_skills.set_defaults(func=cmd_fleet)
+
+    p_fleet_layer = fleet_sub.add_parser("set-layer", help="Move a scope to another layer.")
+    p_fleet_layer.add_argument("scope_id")
+    p_fleet_layer.add_argument("stratum_id")
+    p_fleet_layer.add_argument("--name", default=None, help="Only for a new layer.")
+    p_fleet_layer.add_argument("--ordinal", type=int, default=None, help="Only for a new layer.")
+    p_fleet_layer.set_defaults(func=cmd_fleet)
+
+    p_fleet_skills_list = fleet_sub.add_parser(
+        "skills", help="List the project's skills and which scopes use each."
+    )
+    p_fleet_skills_list.add_argument("--json", action="store_true")
+    p_fleet_skills_list.set_defaults(func=cmd_fleet)
+
     p_fleet_reemit = fleet_sub.add_parser(
         "reemit",
         help="Emit change events for one applied structure act (operator). Idempotent.",

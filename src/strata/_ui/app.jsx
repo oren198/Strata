@@ -70,7 +70,7 @@ function App() {
   // with an unsaved textarea edit asks first. No beforeunload reliance —
   // this only guards navigation the app itself controls.
   function openPage(nextTab, scopeId = null) {
-    if (tab === "fleet-edit" && nextTab !== "fleet-edit" && fleetEditDirty) {
+    if (["fleet", "fleet-edit"].includes(tab) && nextTab !== tab && fleetEditDirty) {
       const proceed = window.confirm("You have unsaved fleet edits. Leave without saving?");
       if (!proceed) return;
     }
@@ -119,7 +119,7 @@ function App() {
     }
   }, [state.scopes, openScopeId]);
 
-  function flash(text) { setToast({ text, id: Date.now() }); }
+  function flash(text) { setToast(text ? { text, id: Date.now() } : null); }
   const attention = useAttention();
   const needs = {};
   (attention.items || []).forEach((i) => {
@@ -219,6 +219,25 @@ function App() {
           <ReviewView />
         )}
 
+        {tab === "fleet" && (
+          <FleetScreen
+            scopes={state.scopes}
+            onDirtyChange={setFleetEditDirty}
+            onFleetSaved={async () => {
+              // Best-effort refresh of the graph state a save just changed —
+              // the existing 5s poll (see the effect above) will also pick
+              // it up, so a failure here is never fatal to the app.
+              try {
+                const data = await STRATA_STORE.fetchFleet();
+                dispatch({ type: "hydrate", data });
+              } catch (err) {
+                console.warn("Strata: could not refresh fleet state after save.", err);
+              }
+            }}
+            onFlash={flash}
+          />
+        )}
+
         {tab === "fleet-edit" && (
           <FleetEditView
             onDirtyChange={setFleetEditDirty}
@@ -284,7 +303,7 @@ function EarlierPages({ tab, onTab }) {
     <span className="shell-menu" ref={ref} onKeyDown={onKeyDown} onBlur={onBlur}>
       <button
         type="button" ref={button} aria-expanded={open} aria-controls="earlier-pages"
-        className={["graph", "scope", "settings", "needs-you"].includes(tab) ? undefined : "shell-here"}
+        className={["graph", "scope", "settings", "needs-you", "fleet"].includes(tab) ? undefined : "shell-here"}
         onClick={() => setOpen(!open)}
       >
         Earlier pages <span aria-hidden="true">▾</span>
@@ -314,6 +333,7 @@ function TopBar({ tab, onTab, needCount, dark, onToggleDark }) {
       <span className="shell-operator">operator</span>
       <nav className="shell-nav" aria-label="Pages">
         <button type="button" aria-current={tab === "graph" ? "page" : undefined} onClick={() => onTab("graph")}>Graph</button>
+        <button type="button" aria-current={tab === "fleet" ? "page" : undefined} onClick={() => onTab("fleet")}>Fleet</button>
         <button type="button" aria-current={tab === "settings" ? "page" : undefined} onClick={() => onTab("settings")}>Settings</button>
         <EarlierPages tab={tab} onTab={onTab} />
       </nav>

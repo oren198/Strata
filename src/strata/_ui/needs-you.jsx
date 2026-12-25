@@ -76,7 +76,7 @@ async function runAction(body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (res.ok) return;
+  if (res.ok) return res.json().catch(() => ({}));
   const answer = await res.json().catch(() => ({}));
   const detail = answer.detail;
   throw new Error((detail && detail.detail) || detail || `HTTP ${res.status}`);
@@ -92,14 +92,80 @@ function named(text, scopes) {
   )).join("");
 }
 
-function NeedsYouEntry({ item, scopes, hasKey, onPick, onOpenRecord }) {
-  const readOnly = item.actions.filter((a) => !a.run);
+// The engine's short form of a shrink, in plain words.
+function plain(text) {
+  return text.replace(/(\d+) -> (\d+) words \(rule \w+\)/g, "The new version is much shorter: $2 words instead of $1.");
+}
+
+// What a held condensation would do to a scope's memory, with the two decisions on it.
+function HeldView({ item, id, hasKey, onPick, onClose }) {
+  const ref = React.useRef(null);
+  const [state, setState] = React.useState({ held: null, error: null });
+  React.useEffect(() => {
+    if (ref.current && !ref.current.open && ref.current.showModal) ref.current.showModal();
+    window.strataFetch(`${STRATA_STORE.getApiBase()}/held/${encodeURIComponent(id)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error((await window.strataRefusalText(res)) || `HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((held) => setState({ held, error: null }), (e) => setState({ held: null, error: e.message }));
+  }, [id]);
+  const { held, error } = state;
+  return (
+    <dialog ref={ref} className="ds-dialog ds-held-view" onClose={onClose}>
+      <h2 className="ds-title">Held for your review</h2>
+      {error && <p className="ds-tone-bad">{error}</p>}
+      {!held && !error && <DS.Loading />}
+      {held && (
+        <React.Fragment>
+          <p><b>Held because</b> {plain(held.reason)}</p>
+          <div className="ds-held-columns">
+            <section>
+              <h3>{`Now (${held.old_words} words)`}</h3>
+              <div className="ds-pre">{held.current_context}</div>
+            </section>
+            <section>
+              <h3>{`Proposed (${held.new_words} words)`}</h3>
+              <div className="ds-pre">{held.proposed_context}</div>
+            </section>
+          </div>
+          <div className="ds-held-notes">
+            <h3>Notes it drops</h3>
+            {(held.dropped_notes || []).map((n) => <p key={n.id}>{n.text} <small className="ds-muted">{n.id}</small></p>)}
+            {!(held.dropped_notes || []).length && <p>None</p>}
+          </div>
+        </React.Fragment>
+      )}
+      <div className="ds-actions">
+        {held && item.actions.filter((a) => a.run).map((action) => (
+          <button
+            key={action.run} type="button" className="ds-btn" data-run={action.run}
+            disabled={action.spends && hasKey === false} onClick={() => onPick(item, action)}
+          >
+            {action.label}
+          </button>
+        ))}
+        <button type="button" className="ds-btn" onClick={onClose}>Close</button>
+      </div>
+    </dialog>
+  );
+}
+
+function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
+  const condense = item.kind === "held" && item.ids.find((id) => id.startsWith("hc_"));
+  // "Read it" is a button here, so its command is not repeated below
+  const readOnly = item.actions.filter((a) => !a.run && !(condense && a.label === "Read it"));
   return (
     <div className="ds-needs-entry" data-item={item.kind}>
-      <p><b>{named(item.what, scopes)}</b></p>
+      <p><b>{named(plain(item.what), scopes)}</b></p>
       <p className="ds-muted">{named(item.why, scopes)}</p>
       {item.sent_text !== undefined && <DS.TextDiff sent={item.sent_text} stored={item.stored_text} />}
       <div className="ds-actions">
+        {condense && (
+          <button type="button" className="ds-btn" data-read={condense} onClick={() => onRead(item, condense)}>
+            Read it
+          </button>
+        )}
         {item.actions.filter((a) => a.run).map((action) => (
           <button
             key={action.run}
@@ -135,8 +201,10 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
   const [picked, setPicked] = React.useState(null);
   const [days, setDays] = React.useState(SNOOZE_DAYS);
   const hasKey = useJudgeKey();
+  const [reading, setReading] = React.useState(null);
 
   function pick(item, action) {
+    setReading(null);
     setDays(SNOOZE_DAYS);
     setPicked({ item, action });
   }
@@ -146,13 +214,14 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
     const body = { fingerprint: item.fingerprint, action: action.run };
     if (action.needs.includes("reason")) body.reason = reason;
     if (action.needs.includes("days")) body.days = days;
+    let answered;
     try {
-      await runAction(body);
+      answered = await runAction(body);
     } finally {
       await reload();
     }
     setPicked(null);
-    if (onFlash) onFlash("Done.");
+    if (onFlash) onFlash(answered.recorded === false ? "Done; it could not be added to the history." : "Done.");
   }
 
   const groups = [["Faults", "fault"], ["Waiting for you", "waiting"]];
@@ -170,15 +239,22 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
               <NeedsYouEntry
                 key={item.fingerprint} item={item} scopes={scopes} hasKey={hasKey}
                 onPick={pick} onOpenRecord={onOpenRecord}
+                onRead={(entry, id) => setReading({ item: entry, id })}
               />
             ))}
           </DS.Section>
         );
       })}
+      {reading && (
+        <HeldView
+          item={reading.item} id={reading.id} hasKey={hasKey} onPick={pick}
+          onClose={() => setReading(null)}
+        />
+      )}
       {picked && (
         <DS.ConfirmDialog
           title={picked.action.label}
-          before={named(picked.item.what, scopes)}
+          before={named(plain(picked.item.what), scopes)}
           after={`${AFTER_ACTION[picked.action.run] || ""}${picked.action.spends ? " This calls the judge and spends tokens." : ""}`}
           needsReason={picked.action.needs.includes("reason")}
           days={picked.action.needs.includes("days") ? days : undefined}

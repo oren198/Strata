@@ -188,10 +188,15 @@ def test_non_reparent_topology_omits_chain_and_descendants(tmp_path: Path) -> No
     )
     describe_act = store.get_fleet_structure_act(described.act_id)
     edge_act = store.get_fleet_structure_act(removed.act_id)
-    assert set(describe_act.before_topology["g_a"]) == {"parent", "references"}
-    assert set(describe_act.after_topology["g_a"]) == {"parent", "references"}
-    for snapshot in edge_act.before_topology.values():
-        assert set(snapshot) == {"parent", "references"}
+    # the scope a change is on also records what it was called and held (S12b, approved)
+    detailed = {
+        "parent", "references", "name", "stratum_id", "permitted_skills", "default_skill",
+        "description",
+    }  # fmt: skip
+    assert set(describe_act.before_topology["g_a"]) == detailed
+    assert set(describe_act.after_topology["g_a"]) == detailed
+    for scope_id, snapshot in edge_act.before_topology.items():
+        assert set(snapshot) == (detailed if scope_id == "g_a" else {"parent", "references"})
     assert edge_act.after_topology["g_a"]["references"] == []
     store.close()
 
