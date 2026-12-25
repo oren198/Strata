@@ -602,10 +602,10 @@ def test_publishes_shows_the_items_their_readers_and_the_earlier_acts(answers: A
     assert "What it knows about “Gate 3”" in out["now"]
     assert "According to Harbour Freight." in out["now"]
     assert "pub_cold" in out["now"] and "pub_speed" in out["now"]
-    assert len(out["acts"]) == 3
-    assert out["acts"][0].startswith("Published Send cold goods to gate 3.")
-    assert "What the judge said: It rests on a standing directive." in out["acts"][0]
-    assert "Gate 2 takes cold goods." in out["acts"][1] and "withdraws act_1" in out["acts"][1]
+    assert len(out["acts"]) == 5
+    assert out["acts"][1].startswith("Published Send cold goods to gate 3.")
+    assert "What the judge said: It rests on a standing directive." in out["acts"][1]
+    assert "Gate 2 takes cold goods." in out["acts"][2] and "withdraws act_1" in out["acts"][2]
     assert "pub_speed" in out["unsure"] and "gave no answer that could be read" in out["unsure"]
 
 
@@ -625,9 +625,11 @@ def test_what_a_correction_withdrew_is_restored_only_with_a_reason(answers: Any)
         return { row, dialog, without, nothing, sent, dialogs: count("dialog"),
           flash: page.root.textContent };""",
     )
+    assert "Leave dry goods in the yard." in out["row"]
     assert "Refuted claim: Dry goods can wait outside." in out["row"]
     assert "Corrected by: Rain ruined dry goods left outside." in out["row"]
     assert "the judge found the same claim in it · 2 readers told · pub_dry" in out["row"]
+    assert "Withdrawn: “Leave dry goods in the yard.”" in out["dialog"]
     assert "Dry goods can wait outside." in out["dialog"]
     assert out["without"] and out["nothing"] == 0
     assert out["sent"] == [
@@ -656,6 +658,7 @@ def test_keeping_an_item_withdrawn_is_final_so_it_is_asked_first(answers: Any) -
           flash: page.root.textContent };""",
     )
     assert out["asked"] == 0 and out["cancelled"] == [0, 0]
+    assert "Withdrawn: “Leave dry goods in the yard.”" in out["dialog"]
     assert "Dry goods can wait outside." in out["dialog"]
     assert "It stays withdrawn" in out["dialog"] and "can't be restored" in out["dialog"]
     assert out["fields"] == 0  # the route keeps no reason, so none is asked for

@@ -304,13 +304,15 @@
 /scopes/dock/publication/record:
   acts:
   - {id: act_1, act: publish, content: "Gate 2 takes cold goods.", withdraws: null, anchors: ["directive:c_old_gate"], trigger: null, kind: context, proposer: {scope_id: dock, skill: loading, session_id: s_9}, created_at: "2026-11-01T08:00:00Z"}
+  - {id: pub_dry, act: publish, content: "Leave dry goods in the yard.", withdraws: null, anchors: ["subject:Dry goods"], trigger: null, kind: context, proposer: {scope_id: dock, skill: loading, session_id: s_12}, created_at: "2026-11-05T08:00:00Z"}
   - {id: act_2, act: withdraw, content: null, withdraws: act_1, anchors: null, trigger: c_old_gate, kind: null, proposer: {scope_id: dock, skill: null, session_id: engine}, created_at: "2026-12-01T10:00:00Z"}
   - {id: act_3, act: publish, content: "Send cold goods to gate 3.", withdraws: null, anchors: ["directive:c_gate"], trigger: null, kind: directive, proposer: {scope_id: dock, skill: loading, session_id: s_22}, created_at: "2026-12-02T08:00:00Z"}
+  - {id: act_9, act: withdraw, content: null, withdraws: pub_dry, anchors: null, trigger: ch_9, kind: null, proposer: {scope_id: dock, skill: null, session_id: engine}, created_at: "2026-12-21T08:00:00Z"}
   judgments:
   - {act_id: act_1, reasoning: "Readers need to know where cold goods go.", decision: accept}
   - {act_id: act_3, reasoning: "It rests on a standing directive.", decision: accept}
   judgment_attempts: []
-  act_states: [{act_id: act_1, state: judged, decision: accept}, {act_id: act_2, state: mechanical, decision: null}, {act_id: act_3, state: judged, decision: accept}]
+  act_states: [{act_id: act_1, state: judged, decision: accept}, {act_id: pub_dry, state: judged, decision: accept}, {act_id: act_2, state: mechanical, decision: null}, {act_id: act_9, state: mechanical, decision: null}, {act_id: act_3, state: judged, decision: accept}]
 /scopes/company/publication/record: {acts: [], judgments: [], judgment_attempts: [], act_states: []}
 /scopes/night/publication/record: {acts: [], judgments: [], judgment_attempts: [], act_states: []}
 /scopes/office/publication/record: {acts: [], judgments: [], judgment_attempts: [], act_states: []}
