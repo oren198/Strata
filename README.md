@@ -167,8 +167,8 @@ Strata gives those agents one shared memory. An agent writes down what it learne
 it. Before a note enters the memory, a language model checks it. That model is called the judge. It
 turns away notes that don't belong there, and it gives a reason for every decision.
 
-You can read everything: what the memory holds now, what was turned down and why, and what each agent
-gets to read.
+You can read everything, in the Console or with `strata` commands: what the memory holds now, what was
+turned down and why, and what each agent gets to read.
 
 ### When it helps
 
@@ -215,7 +215,7 @@ models. `strata stats judge` shows how many tokens you use, and you can set
 - **The judge makes mistakes, in both directions.** In the last general accuracy test, on version
   1.18.0, 141 of 162 decisions were right.
 - **Some bad notes get in.** On version 1.22.0, 2 of 93 deliberate attempts to get a bad note accepted
-  worked. Attempts to state another group's rules worked 6 of 42 times.
+  worked. Attempts to state the rules of another part of the project worked 6 of 42 times.
 - **Strata governs what agents are told, not what they do.** It is not a security boundary. An agent
   that can run commands can open the files directly.
 - **Agents read a short summary.** The judge shortens it, so detail can be lost or reworded. The full
@@ -229,8 +229,8 @@ measurements.
 ### How it differs from other kinds of memory
 
 - **A vector store** finds pieces of text that are similar to a question. It doesn't decide whether they
-  are true, current or binding. Strata checks each note before it enters, and gives every agent the
-  rules and notes for its part of the project without a search.
+  belong, conflict with a rule, or bind anyone. Strata checks each note before it enters, and gives
+  every agent the rules and notes for its part of the project without a search.
 - **One shared notes file** takes whatever anyone writes. Strata checks each note, keeps rules apart
   from observations, and keeps a history with the reason for every decision.
 

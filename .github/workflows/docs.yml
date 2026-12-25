@@ -116,6 +116,8 @@ jobs:
           cd pages
           # Everything: the root files, and the canonical line in older versions' pages.
           git add -A
+          # Nothing else may change in a version that is already published.
+          python ../website/docs_versions.py check --pages . --version "$version"
           if git diff --cached --quiet; then
             echo "gh-pages already has this build of $version."
             exit 0

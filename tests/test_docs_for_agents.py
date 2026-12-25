@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import importlib
 import re
+import shutil
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -248,6 +250,116 @@ def test_only_the_canonical_line_of_an_old_page_changes(versions, tmp_path) -> N
     after = page.read_bytes()
     line = b'<link rel="canonical" href="https://example.test/2/a.html" />\n'
     assert after.count(line) == 1 and after.replace(line, b"") == before
+
+
+def _old_style_tree(folder: Path) -> Path:
+    """Pages as Sphinx wrote them for 1.25.1: an indented ``</head>`` and no canonical address."""
+    for path in ("index", "gone", "reference/index", "reference/console"):
+        page = folder / f"{path}.html"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(
+            f"<!doctype html>\n<html>\n  <head>\n    <title>{path}</title>\n"
+            '    <script src="searchindex.js"></script>\n  \n  </head>\n'
+            '  <body data-default-mode="">\n    <pre>  </head></pre>\n  </body>\n</html>\n',
+            "utf-8",
+        )
+    return folder
+
+
+def _lines(folder: Path) -> dict[str, list[str]]:
+    return {
+        p.relative_to(folder).as_posix(): p.read_bytes().decode("utf-8").splitlines(keepends=True)
+        for p in folder.rglob("*")
+        if p.is_file()
+    }
+
+
+def test_a_deploy_changes_one_line_of_each_page_of_a_published_version(versions, tmp_path) -> None:
+    base, pages = "https://example.test/Strata", tmp_path / "pages"
+    old = _old_style_tree(pages / "1.25.1")
+    new = _old_style_tree(tmp_path / "new")
+    (new / "gone.html").unlink()
+    before = _lines(old)
+
+    versions.deploy(new, pages, "1.26.0", base)
+    first = _lines(old)
+    assert first.keys() == before.keys()
+    for path, lines in first.items():
+        added = [i for i, line in enumerate(lines) if line.startswith('<link rel="canonical"')]
+        assert len(added) == 1, path
+        assert lines[: added[0]] + lines[added[0] + 1 :] == before[path], path
+        assert lines[added[0] + 1] == "  </head>\n", path
+
+    versions.deploy(new, pages, "1.26.0", base)
+    assert _lines(old) == first
+
+    versions.deploy(new, pages, "1.27.0", base)
+    for path, lines in _lines(old).items():
+        changed = [(a, b) for a, b in zip(first[path], lines, strict=True) if a != b]
+        if path == "gone.html":  # no newer version has it, so it keeps naming itself
+            assert changed == []
+            assert _canonical(old / path) == [f"{base}/1.25.1/gone.html"]
+            continue
+        address = f"{base}/%s/{path.removesuffix('index.html')}"
+        line = f'<link rel="canonical" href="{address}" />\n'
+        assert changed == [(line % "1.26.0", line % "1.27.0")], path
+
+
+@pytest.fixture
+def published(versions, tmp_path):
+    """A gh-pages checkout with 1.25.1 committed and the deploys of 1.26.0 and 1.27.0 staged."""
+    pages = tmp_path / "pages"
+    _old_style_tree(pages / "1.25.1")
+
+    def git(*args: str) -> None:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "-C", str(pages), *who, *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "core.autocrlf", "false")
+    git("add", "-A")
+    git("commit", "-q", "-m", "1.25.1")
+    new = _old_style_tree(tmp_path / "new")
+    for version in ("1.26.0", "1.27.0"):
+        versions.deploy(new, pages, version, "https://example.test/Strata")
+        git("add", "-A")
+        assert versions.check_other_versions(pages, version) == []
+        if version == "1.26.0":
+            git("commit", "-q", "-m", version)
+    return pages, git
+
+
+def _edit(page: Path) -> None:
+    page.write_text(page.read_text("utf-8").replace("  </head>", "</head>", 1), "utf-8")
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        (lambda old: _edit(old / "index.html"), "1.25.1/index.html: a line other than"),
+        (lambda old: (old / "gone.html").unlink(), "1.25.1/gone.html: added, deleted"),
+        (lambda old: (old / "new.html").write_text("x", "utf-8"), "1.25.1/new.html: added"),
+        (lambda old: shutil.rmtree(old), "1.25.1/gone.html: added, deleted"),
+    ],
+    ids=["another line", "a deleted file", "a new file", "a deleted folder"],
+)
+def test_any_other_change_to_a_published_version_fails(
+    versions, published, capsys, change, said
+) -> None:
+    pages, git = published
+    command = ["check", "--pages", str(pages), "--version", "1.27.0"]
+    assert versions.main(command) == 0
+    change(pages / "1.25.1")
+    git("add", "-A")
+    assert versions.main(command) == 1
+    assert said in capsys.readouterr().out
+
+
+def test_the_publish_job_checks_published_versions_before_it_commits() -> None:
+    workflow = (ROOT / ".github/workflows/docs.yml").read_text(encoding="utf-8")
+    add = workflow.index("git add -A\n")
+    check = workflow.index("docs_versions.py check --pages . ")
+    assert add < check < workflow.index("commit -q -m")
 
 
 # --- the package details ----------------------------------------------------------------------

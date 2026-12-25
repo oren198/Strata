@@ -10,6 +10,9 @@ root: ``versions.json`` (what the theme's version switcher lists, newest first),
 
 The one thing it changes inside other versions is each page's ``<link rel="canonical">`` line, which
 names the newest version that has the page, so search engines don't offer an old version instead.
+``check`` fails if anything else in them is staged:
+
+    python website/docs_versions.py check --pages pages --version 1.25.0
 """
 
 from __future__ import annotations
@@ -19,11 +22,13 @@ import html
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 _CANONICAL = re.compile(r'<link rel="canonical" href="[^"]*" ?/?>')
+_CANONICAL_LINE = re.compile(r'<link rel="canonical" href="[^"]*" />')
 
 #: Files of the newest version that are also served from the root of the site.
 ROOT_COPIES = ("llms.txt", "llms-full.txt", "sitemap.xml")
@@ -53,9 +58,18 @@ def page_address(site: str, path: str) -> str:
 
 
 def add_to_head(page: Path, lines: str) -> None:
-    """Put *lines* at the end of the page's ``<head>``; every other byte stays."""
+    """Put *lines* at the end of the page's ``<head>``; every other byte stays.
+
+    They go above the line that holds ``</head>``, so that line keeps its indent.
+    """
     text = page.read_bytes().decode("utf-8")
-    page.write_bytes(text.replace("</head>", f"{lines}\n</head>", 1).encode("utf-8"))
+    at = text.find("</head>")
+    if at < 0:
+        return
+    above = text[:at].rstrip(" \t")
+    if above.endswith("\n"):
+        at = len(above)
+    page.write_bytes(f"{text[:at]}{lines}\n{text[at:]}".encode())
 
 
 def set_canonical(page: Path, url: str) -> None:
@@ -81,6 +95,35 @@ def update_canonicals(pages: Path, versions: list[str], base: str) -> None:
                 continue
             newest.setdefault(path, version)
             set_canonical(page, page_address(f"{base}/{newest[path]}", path))
+
+
+def _staged(pages: Path, *args: str) -> bytes:
+    command = ["git", "-C", str(pages), "diff", "--cached", "--no-renames", "--no-ext-diff"]
+    return subprocess.run([*command, *args], check=True, capture_output=True).stdout
+
+
+def check_other_versions(pages: Path, version: str) -> list[str]:
+    """What is staged in *pages* for versions other than *version*, beyond their canonical lines."""
+    errors: list[str] = []
+    changed: list[str] = []
+    fields = _staged(pages, "--raw", "-z").decode("utf-8", "surrogateescape").split("\0")
+    for info, path in zip(fields[::2], fields[1::2], strict=False):
+        folder, slash, _ = path.partition("/")
+        if not slash or not _VERSION.match(folder) or folder == version:
+            continue
+        old_mode, new_mode, _, _, status = info.removeprefix(":").split()
+        if status != "M" or old_mode != new_mode:
+            errors.append(f"{path}: added, deleted or given another mode ({status}).")
+        else:
+            changed.append(path)
+    for path in changed:
+        diff = _staged(pages, "--text", "--no-textconv", "--no-color", "-U0", "--", path)
+        # Before the first "@@" are git's own header lines, which also start with "---" and "+++".
+        body = diff.decode("utf-8", "replace").partition("\n@@")[2].split("\n")[1:]
+        wrong = [x for x in body if x[:1] in {"+", "-"} and not _CANONICAL_LINE.fullmatch(x[1:])]
+        if wrong:
+            errors.append(f"{path}: a line other than the canonical one changed: {wrong[0][:120]}")
+    return errors
 
 
 def deploy(site: Path, pages: Path, version: str, base_url: str) -> list[str]:
@@ -132,7 +175,14 @@ def main(argv: list[str] | None = None) -> int:
     p_deploy.add_argument("--pages", type=Path, required=True, help="a gh-pages checkout")
     p_deploy.add_argument("--version", required=True, help="X.Y.Z")
     p_deploy.add_argument("--base-url", required=True, help="where the site is served")
+    p_check = sub.add_parser("check", help="fail if another version's folder changed")
+    p_check.add_argument("--pages", type=Path, required=True, help="a gh-pages checkout")
+    p_check.add_argument("--version", required=True, help="the version being published")
     args = parser.parse_args(argv)
+    if args.command == "check":
+        errors = check_other_versions(args.pages, args.version)
+        print("\n".join(errors) or "other versions: only canonical lines changed, if anything")
+        return 1 if errors else 0
     versions = deploy(args.site, args.pages, args.version, args.base_url)
     print(f"deployed {args.version}; versions: {', '.join(versions)}")
     return 0
