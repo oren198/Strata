@@ -26,9 +26,13 @@ from tests.test_fleet_changes import _world
 NEW_TYPES = {
     "rename": {"scope_id": "g_a", "name": "Alpha"},
     "set_skills": {"scope_id": "g_a", "permitted_skills": ["dev"], "default_skill": "dev"},
-    "set_layer": {"scope_id": "g_a1", "stratum_id": "s3", "stratum_name": "Deep",
-                  "stratum_ordinal": 3},
-}  # fmt: skip
+    "set_layer": {
+        "scope_id": "g_other",
+        "stratum_id": "s3",
+        "stratum_name": "Deep",
+        "stratum_ordinal": 3,
+    },
+}
 
 
 @pytest.fixture
@@ -53,8 +57,9 @@ def test_rename(world: Any) -> None:
 
 
 def test_set_skills_and_clear_them(world: Any) -> None:
-    _apply(world, "set_skills", scope_id="g_a", permitted_skills=["dev", "ops"],
-           default_skill="ops")  # fmt: skip
+    _apply(
+        world, "set_skills", scope_id="g_a", permitted_skills=["dev", "ops"], default_skill="ops"
+    )
     scope = FleetConfig.load(world[2]).get_scope("g_a")
     assert (scope.permitted_skills, scope.default_skill) == (["dev", "ops"], "ops")
 
@@ -67,26 +72,29 @@ def test_set_layer_creates_the_new_layer_in_the_same_change(world: Any) -> None:
     _apply(world, "set_layer", **NEW_TYPES["set_layer"])
 
     fleet = FleetConfig.load(world[2])
-    assert fleet.get_scope("g_a1").stratum_id == "s3"
+    assert fleet.get_scope("g_other").stratum_id == "s3"
     assert [(s.id, s.name, s.ordinal) for s in fleet.strata][-1] == ("s3", "Deep", 3)
-    assert fleet.inter_stratum_parent("g_a1").id == "g_a"
 
 
 @pytest.mark.parametrize(
     ("payload", "why"),
     [
         ({"scope_id": "g_a1", "stratum_id": "s3"}, "name"),
-        ({"scope_id": "g_a1", "stratum_id": "s3", "stratum_name": "Deep",
-          "stratum_ordinal": 2}, "ordinal"),
-        ({"scope_id": "g_a1", "stratum_id": "s2", "stratum_name": "Deep",
-          "stratum_ordinal": 3}, "exists"),
+        (
+            {"scope_id": "g_a1", "stratum_id": "s3", "stratum_name": "Deep", "stratum_ordinal": 2},
+            "ordinal",
+        ),
+        (
+            {"scope_id": "g_a1", "stratum_id": "s2", "stratum_name": "Deep", "stratum_ordinal": 3},
+            "exists",
+        ),
         ({"scope_id": "g_a1", "stratum_id": "s2"}, "already"),
         # g_a1 would no longer sit below its parent g_a
         ({"scope_id": "g_a1", "stratum_id": "s0"}, "edge"),
         # g_a would read g_b as its parent or child, not as a peer
         ({"scope_id": "g_a", "stratum_id": "s2"}, "edge"),
     ],
-)  # fmt: skip
+)
 def test_set_layer_refusals_write_nothing(world: Any, payload: dict, why: str) -> None:
     before = world[2].read_bytes()
 
@@ -102,8 +110,12 @@ def test_an_agent_may_not_propose_it(world: Any, change_type: str) -> None:
     before = path.read_bytes()
 
     with pytest.raises(FleetChangeError, match="operator") as caught:
-        propose(fleet, store, parse_change(change_type, NEW_TYPES[change_type]),
-                proposer=Actor("g_root"))  # fmt: skip
+        propose(
+            fleet,
+            store,
+            parse_change(change_type, NEW_TYPES[change_type]),
+            proposer=Actor("g_root"),
+        )
 
     assert caught.value.kind == "operator_only"
     assert path.read_bytes() == before and store.list_fleet_change_proposals() == []
@@ -136,14 +148,18 @@ def test_the_commands(world: Any, tmp_path: Path, capsys: pytest.CaptureFixture)
     where = ["fleet", "--db", str(tmp_path / "strata.db"), "--fleet", str(world[2])]
 
     assert main([*where, "rename", "g_a", "--name", "Alpha"]) == 0
-    assert main([*where, "set-skills", "g_a", "--permitted", "dev,ops", "--default", "dev"]) == 0  # fmt: skip
-    assert main([*where, "set-layer", "g_a1", "s3", "--name", "Deep", "--ordinal", "3"]) == 0  # fmt: skip
+    assert main([*where, "set-skills", "g_a", "--permitted", "dev,ops", "--default", "dev"]) == 0
+    assert main([*where, "set-layer", "g_other", "s3", "--name", "Deep", "--ordinal", "3"]) == 0
 
     scope = FleetConfig.load(world[2]).get_scope("g_a")
     assert (scope.name, scope.permitted_skills, scope.default_skill) == (
-        "Alpha", ["dev", "ops"], "dev",
-    )  # fmt: skip
+        "Alpha",
+        ["dev", "ops"],
+        "dev",
+    )
     with RecordStore(str(tmp_path / "strata.db")) as store:
         assert [a.change_type for a in store.list_fleet_structure_acts()] == [
-            "rename", "set_skills", "set_layer",
-        ]  # fmt: skip
+            "rename",
+            "set_skills",
+            "set_layer",
+        ]

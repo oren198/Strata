@@ -56,6 +56,9 @@ ChangeType = Literal[
     "describe",
     "set_automation",
     "set_setting",
+    "rename",
+    "set_skills",
+    "set_layer",
 ]
 
 CHANGE_TYPES: tuple[str, ...] = (
@@ -67,7 +70,13 @@ CHANGE_TYPES: tuple[str, ...] = (
     "describe",
     "set_automation",
     "set_setting",
+    "rename",
+    "set_skills",
+    "set_layer",
 )
+
+#: Types a session may not propose in 1.26: the operator applies them directly.
+OPERATOR_ONLY: frozenset[str] = frozenset({"rename", "set_skills", "set_layer"})
 
 FLAG_WIDENS = "widens the proposer's own reach"
 FLAG_BINDS = "changes what binds the proposer"
@@ -107,6 +116,9 @@ _PAYLOAD_FIELDS: dict[str, frozenset[str]] = {
     "describe": frozenset({"scope_id", "description"}),
     "set_automation": frozenset({"level"}),
     "set_setting": frozenset({"scope_id", "key", "value"}),
+    "rename": frozenset({"scope_id", "name"}),
+    "set_skills": frozenset({"scope_id", "permitted_skills", "default_skill"}),
+    "set_layer": frozenset({"scope_id", "stratum_id", "stratum_name", "stratum_ordinal"}),
 }
 
 
@@ -235,6 +247,8 @@ def owner_scope(fleet: FleetConfig, change: FleetChange) -> str | None:
         return None  # a fleet-wide level belongs to the operator alone
     if change.change_type == "set_setting":
         return None  # it changes what the judge costs, so the operator alone decides
+    if change.change_type in OPERATOR_ONLY:
+        return None
     raise FleetChangeError("invalid_change", f"Unknown change type {change.change_type!r}.")
 
 
@@ -300,6 +314,12 @@ def propose(
                 "operator_uses_apply",
                 "The operator applies a fleet change directly; propose is for a bound scope.",
             )
+        if change.change_type in OPERATOR_ONLY:
+            raise FleetChangeError(
+                "operator_only",
+                f"Only the operator makes a {change.change_type.replace('_', ' ')} change "
+                "(`strata fleet`, or the Console). Nothing was written; ask the operator.",
+            )
         preview = _preview(fleet, change, proposer)
         if actor_qualifies(fleet, proposer, preview.owner):
             return _apply(
@@ -343,6 +363,20 @@ def apply_as_operator(
             approver_position="operator",
             proposal_id=None,
         )
+
+    return _under_fleet_lock(fleet, _body)
+
+
+def preview_as_operator(fleet: FleetConfig, change: FleetChange) -> dict:
+    """What :func:`apply_as_operator` would answer, without writing: the same checks run on the
+    same transform. ``{"refused": why or None, "notices": [...]}``."""
+
+    def _body() -> dict:
+        try:
+            preview = _preview(fleet, change, Actor(None))
+        except (FleetChangeError, FleetConfigError) as exc:
+            return {"refused": exc.message, "notices": []}
+        return {"refused": None, "notices": [*preview.warnings, *_label_notices(change)]}
 
     return _under_fleet_lock(fleet, _body)
 
@@ -528,6 +562,32 @@ def _normalize_payload(change_type: str, payload: dict) -> dict:
         if why is not None:
             raise FleetChangeError("invalid_change", f"{why}.")
         return {"scope_id": _require_str(payload, "scope_id"), "key": key, "value": value}
+    if change_type == "rename":
+        name = collapse(_require_str(payload, "name"))
+        if not name:
+            raise FleetChangeError("invalid_change", "rename requires a name.")
+        return {"scope_id": _require_str(payload, "scope_id"), "name": payload["name"]}
+    if change_type == "set_skills":
+        if not {"permitted_skills", "default_skill"} <= payload.keys():
+            raise FleetChangeError(
+                "invalid_change",
+                "set_skills requires permitted_skills and default_skill (null unsets).",
+            )
+        return {
+            "scope_id": _require_str(payload, "scope_id"),
+            "permitted_skills": _optional_str_list(payload["permitted_skills"]),
+            "default_skill": _optional_str(payload["default_skill"]),
+        }
+    if change_type == "set_layer":
+        ordinal = payload.get("stratum_ordinal")
+        if ordinal is not None and (not isinstance(ordinal, int) or isinstance(ordinal, bool)):
+            raise FleetChangeError("invalid_change", "stratum_ordinal must be a whole number.")
+        return {
+            "scope_id": _require_str(payload, "scope_id"),
+            "stratum_id": _require_str(payload, "stratum_id"),
+            "stratum_name": _optional_str(payload.get("stratum_name")),
+            "stratum_ordinal": ordinal,
+        }
     if "description" not in payload:
         raise FleetChangeError("invalid_change", "describe requires description.")
     return {
@@ -655,7 +715,7 @@ def _apply(
 def _label_notices(change: FleetChange) -> tuple[str, ...]:
     """The one-line sentences for a new name or description that has a line break (spec 03a)."""
     notes: list[str] = []
-    if change.change_type == "add_scope":
+    if change.change_type in ("add_scope", "rename"):
         collapse_noting(change.payload.get("name"), "name", notes)
     if change.change_type in ("add_scope", "describe"):
         collapse_noting(change.payload.get("description"), "description", notes)
@@ -781,6 +841,13 @@ def _transform(raw: dict, change: FleetChange) -> dict:
         return raw
     if kind == "set_setting":
         return _transform_set_setting(raw, **change.payload)
+    if kind == "rename":
+        _scope_entry(raw, change.payload["scope_id"])["name"] = collapse(change.payload["name"])
+        return raw
+    if kind == "set_skills":
+        return _transform_set_skills(raw, **change.payload)
+    if kind == "set_layer":
+        return _transform_set_layer(raw, **change.payload)
     return _transform_describe(raw, change.payload["scope_id"], change.payload["description"])
 
 
@@ -916,6 +983,78 @@ def _transform_set_setting(raw: dict, scope_id: str, key: str, value: int | None
     raise FleetChangeError("unknown_scope", f"No scope {scope_id}.")
 
 
+def _scope_entry(raw: dict, scope_id: str) -> dict:
+    for entry in raw["scopes"]:
+        if isinstance(entry, dict) and entry.get("id") == scope_id:
+            return entry
+    raise FleetChangeError("scope_not_found", f"Scope {scope_id!r} is not in the fleet.")
+
+
+def _transform_set_skills(
+    raw: dict, scope_id: str, permitted_skills: list[str] | None, default_skill: str | None
+) -> dict:
+    entry = _scope_entry(raw, scope_id)
+    for key, value in (("permitted_skills", permitted_skills), ("default_skill", default_skill)):
+        if value is None:
+            entry.pop(key, None)
+        else:
+            entry[key] = value
+    return raw
+
+
+def _edge_kinds(raw: dict) -> set[tuple[str, str, str]]:
+    """Each edge as it reads now: ``(from, to, kind)``."""
+    return {(e.from_, e.to, e.kind) for e in _document(raw)[1]}
+
+
+def _transform_set_layer(
+    raw: dict,
+    scope_id: str,
+    stratum_id: str,
+    stratum_name: str | None,
+    stratum_ordinal: int | None,
+) -> dict:
+    entry = _scope_entry(raw, scope_id)
+    declared = {s.get("id") for s in raw["strata"]}
+    new = stratum_name is not None or stratum_ordinal is not None
+    if stratum_id in declared:
+        if new:
+            raise FleetChangeError(
+                "duplicate_stratum_id",
+                f"Layer {stratum_id!r} already exists; it takes no new name or ordinal.",
+            )
+        if entry.get("stratum_id") == stratum_id:
+            raise FleetChangeError(
+                "no_change", f"Scope {scope_id!r} is already in layer {stratum_id!r}."
+            )
+    elif not collapse(stratum_name) or stratum_ordinal is None:
+        raise FleetChangeError(
+            "invalid_change",
+            f"Layer {stratum_id!r} is new: give it a name and an ordinal.",
+        )
+    elif any(s.get("ordinal") == stratum_ordinal for s in raw["strata"]):
+        raise FleetChangeError(
+            "duplicate_ordinal", f"Another layer already has ordinal {stratum_ordinal}."
+        )
+    before = _edge_kinds(raw)
+    if new:
+        raw["strata"].append(
+            {"id": stratum_id, "name": collapse(stratum_name), "ordinal": stratum_ordinal}
+        )
+    entry["stratum_id"] = stratum_id
+    broken = (
+        f"Scope {scope_id!r} cannot move to layer {stratum_id!r}: it would change what an "
+        "edge means."
+    )
+    try:
+        after = _edge_kinds(raw)
+    except FleetConfigError as exc:
+        raise FleetChangeError("invalid_edge", f"{broken} {exc.message}") from exc
+    if after != before:
+        raise FleetChangeError("invalid_edge", broken)
+    return raw
+
+
 def _transform_describe(raw: dict, scope_id: str, description: str | None) -> dict:
     description = collapse(description)  # one line (spec 03a)
     for entry in raw["scopes"]:
@@ -988,7 +1127,7 @@ def _touched_scope_ids(fleet: FleetConfig, change: FleetChange) -> list[str]:
     payload = change.payload
     if change.change_type == "add_scope":
         return [payload["id"]]
-    if change.change_type in ("remove_scope", "reparent", "describe"):
+    if change.change_type in ("remove_scope", "reparent", "describe", *sorted(OPERATOR_ONLY)):
         return [payload["scope_id"]]
     if change.change_type in ("set_automation", "set_setting"):
         return []
@@ -1129,6 +1268,30 @@ def _change_from_cli(args: object, command: str | None) -> FleetChange:
             value = int(value)
         return parse_change(
             "set_setting", {"scope_id": args.scope_id, "key": args.key, "value": value}
+        )
+    if command == "rename":
+        return parse_change("rename", {"scope_id": args.scope_id, "name": args.name})
+    if command == "set-skills":
+        listed = None
+        if args.permitted is not None:
+            listed = [s.strip() for s in args.permitted.split(",") if s.strip()]
+        return parse_change(
+            "set_skills",
+            {
+                "scope_id": args.scope_id,
+                "permitted_skills": listed,
+                "default_skill": args.default,
+            },
+        )
+    if command == "set-layer":
+        return parse_change(
+            "set_layer",
+            {
+                "scope_id": args.scope_id,
+                "stratum_id": args.stratum_id,
+                "stratum_name": args.name,
+                "stratum_ordinal": args.ordinal,
+            },
         )
     if command == "describe":
         return parse_change(

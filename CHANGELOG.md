@@ -14,6 +14,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A note that was never judged can be dismissed with a reason, by a session of its scope
   (`strata_dismiss_pending`) or with `strata operator dismiss-note`. It stays in the record, is not
   judged and no longer counts as waiting (#280).
+- `strata fleet rename`, `set-skills` and `set-layer` change a scope's name, skills and layer (a
+  new layer is created in the same change). Only the operator makes these (#299).
 - `strata fleet add-scope`, run in a terminal without `--description`, asks what the new scope's
   memory is for; blank is allowed, and a script is never asked (#210).
 - `strata config get`, `set` and `unset`, and a Console Settings page that shows every setting with
