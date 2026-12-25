@@ -7,3 +7,15 @@ CREATE TABLE note_dismissals (
     dismissed_by_session TEXT,
     dismissed_at TEXT NOT NULL
 );
+
+-- #290: who did what from the Needs-you list, and why.
+CREATE TABLE attention_acts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    action TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    scope_id TEXT,
+    ids_json TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    reason TEXT,
+    created_at TEXT NOT NULL
+);

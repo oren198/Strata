@@ -3498,6 +3498,40 @@ class RecordStore:
         ).fetchall()
         return [JudgmentAttempt(**dict(row)) for row in rows]
 
+    def record_attention_act(
+        self,
+        *,
+        action: str,
+        kind: str,
+        scope_id: str | None,
+        ids: Sequence[str],
+        actor: str,
+        reason: str | None,
+    ) -> None:
+        """One act from the Needs-you list (#290)."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO attention_acts (action, kind, scope_id, ids_json, actor, reason, "
+                "created_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))",
+                (action, kind, scope_id, json.dumps(list(ids)), actor, reason),
+            )
+
+    def list_attention_acts(self, item_id: str) -> list[dict]:
+        """The acts from the Needs-you list that concern *item_id*, oldest first."""
+        rows = self._conn.execute("SELECT * FROM attention_acts ORDER BY id").fetchall()
+        found = []
+        for row in rows:
+            ids = json.loads(row["ids_json"])
+            if item_id in ids:
+                found.append(
+                    {
+                        **{k: row[k] for k in ("action", "kind", "scope_id", "actor", "reason")},
+                        "ids": ids,
+                        "at": row["created_at"],
+                    }
+                )
+        return found
+
     def dismissed_notes(self, contribution_ids: Collection[str]) -> dict[str, str]:
         """``{id: reason}`` of those of *contribution_ids* that were dismissed unjudged (#280)."""
         wanted = set(contribution_ids)

@@ -40,10 +40,16 @@ function useAttention() {
     ),
     [],
   );
+  // one read per poll; the next is set only when this one has answered
   React.useEffect(() => {
-    reload();
-    const timer = setInterval(reload, STRATA_STORE.REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
+    let timer = null;
+    let cancelled = false;
+    async function poll() {
+      await reload();
+      if (!cancelled) timer = setTimeout(poll, STRATA_STORE.REFRESH_INTERVAL_MS);
+    }
+    poll();
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [reload]);
   return { ...state, reload };
 }

@@ -99,6 +99,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
+from starlette.concurrency import run_in_threadpool
 
 from strata import __version__, attention, attention_actions, history, list_hit, relations
 from strata import alerts as _alerts
@@ -5763,40 +5764,45 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         longer offers it, and then nothing is written."""
         await _refuse_scoped_fleet_actor(request)
         fleet: FleetConfig = request.app.state.fleet_reloader.get()
-        config_path = _memory_settings.project_config_path()
 
-        def judge() -> ScopeManager:
-            return ScopeManager(
-                client=settings.build_judge_client(),
-                model=settings.manager_model,
-                judge_provider=settings.judge_provider,
+        def run() -> None:
+            config_path = _memory_settings.project_config_path()
+
+            def judge() -> ScopeManager:
+                return ScopeManager(
+                    client=settings.build_judge_client(),
+                    model=settings.manager_model,
+                    judge_provider=settings.judge_provider,
+                    config_path=config_path,
+                )
+
+            context = attention_actions.Context(
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
                 config_path=config_path,
+                summary_max_words=settings.summary_max_words,
+                judge=judge,
             )
+            items = attention.attention_items(
+                record_store, summary_store, fleet, config_path=config_path
+            )
+            try:
+                attention_actions.perform(
+                    items,
+                    body.fingerprint,
+                    body.action,
+                    reason=body.reason,
+                    days=body.days,
+                    context=context,
+                )
+            except attention_actions.ActionNotOffered as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except attention_actions.ActionRefused as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        context = attention_actions.Context(
-            fleet=fleet,
-            record_store=record_store,
-            summary_store=summary_store,
-            config_path=config_path,
-            summary_max_words=settings.summary_max_words,
-            judge=judge,
-        )
-        items = attention.attention_items(
-            record_store, summary_store, fleet, config_path=config_path
-        )
-        try:
-            attention_actions.perform(
-                items,
-                body.fingerprint,
-                body.action,
-                reason=body.reason,
-                days=body.days,
-                context=context,
-            )
-        except attention_actions.ActionNotOffered as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except attention_actions.ActionRefused as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        # off the event loop: an action may call the judge, which takes seconds
+        await run_in_threadpool(run)
         return {"done": True}
 
     @application.get("/review/held")

@@ -314,6 +314,10 @@ def history_of(
                 reason=line["reason"],
             )
 
+    for act in record_store.list_attention_acts(item_id):
+        add("operator_action", act["at"], by=act["actor"], action=act["action"],
+            reason=act["reason"])  # fmt: skip
+
     left = {"superseded", "retired", "lapsed", "dropped", "gap"}
     if in_summary is False and not left & {s["step"] for s in steps}:
         add("gap", None, reason="not in the summary; nothing records when it left or why")
@@ -336,7 +340,8 @@ def history_of(
 def format_history(history: dict[str, Any]) -> str:
     lines = [f"{history['id']} ({history['scope_id']})"]
     for step in history["steps"]:
-        facts = [f"{k} {step[k]}" for k in ("decision", "by", "ref") if step.get(k)]
+        keys = ("action", "decision", "by", "ref")
+        facts = [f"{k} {step[k]}" for k in keys if step.get(k)]
         lines.append(f"  {step['at'] or 'no date'}  {step['step']}  {', '.join(facts)}".rstrip())
         for key in ("text", "reason"):
             if step.get(key):

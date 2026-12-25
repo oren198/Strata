@@ -180,15 +180,15 @@ def perform(
     context: Context,
 ) -> None:
     """Run action *run* of the entry with *fingerprint* in *items*, the list as it is now."""
-    action = next(
+    item, action = next(
         (
-            a
+            (item, a)
             for item in items
             if item["fingerprint"] == fingerprint
             for a in item["actions"]
             if a.get("run") == run
         ),
-        None,
+        (None, None),
     )
     if action is None:
         raise ActionNotOffered("This is no longer offered. Reload the list; nothing was changed.")
@@ -203,3 +203,14 @@ def perform(
         raise
     except Exception as exc:  # the engine's own refusals, in their own words
         raise ActionRefused(str(exc)) from exc
+    # the entry's ids and whatever the action works on, so history finds it under any of them
+    args = action["args"]
+    worked_on = [args.get("id"), args.get("directive_id"), *args.get("replaces", "").split(",")]
+    context.record_store.record_attention_act(
+        action=run,
+        kind=item["kind"],
+        scope_id=item["scope_id"],
+        ids=list(dict.fromkeys(i for i in [*item["ids"], *worked_on] if i)),
+        actor="operator",
+        reason=reason or None,
+    )

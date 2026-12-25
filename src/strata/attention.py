@@ -292,12 +292,14 @@ def _text_differs(r: _Reader) -> Iterator[dict[str, Any]]:
                 _action(
                     "Store the text that was sent",
                     "operator", "supersede", row.scope_id, row.directive.id, "--content", sent,
-                    run="use_sent_text", scope_id=row.scope_id, directive_id=row.directive.id,
+                    run="use_sent_text", needs=("reason",),
+                    scope_id=row.scope_id, directive_id=row.directive.id,
                     content=sent, subject=row.directive.subject,
                 ),
                 _action(
                     "Retire it", "operator", "retire", row.scope_id, row.directive.id,
-                    run="retire_directive", scope_id=row.scope_id, directive_id=row.directive.id,
+                    run="retire_directive", needs=("reason",),
+                    scope_id=row.scope_id, directive_id=row.directive.id,
                 ),
             ],
             created_at=judgment.created_at if judgment else row.note.created_at,
@@ -393,8 +395,21 @@ def _alert(r: _Reader) -> Iterator[dict[str, Any]]:
 # -- waiting for a decision -----------------------------------------------------------------------
 
 
+def _replaced_by_approving(r: _Reader, held: Any) -> list[str]:  # noqa: ANN401
+    """The directives that approving *held* removes or replaces."""
+    if held.kind == "retirement_request":
+        request = r.store.get_retirement_request(held.id)
+        return [request.directive_id] if request is not None else []
+    if held.kind != "judgment":
+        return []
+    stored = json.loads(r.store.get_held_payload(held.id) or "{}")
+    ops = stored.get("judgment", stored).get("directive_ops") or []
+    return [op["id"] for op in ops if op["op"] in ("supersede", "retire") and op.get("id")]
+
+
 def _held(r: _Reader) -> Iterator[dict[str, Any]]:
     for held in review.list_held(record_store=r.store, now=r.now).items:
+        replaces = _replaced_by_approving(r, held)
         actions = [
             _action(
                 "Approve it",
@@ -404,6 +419,8 @@ def _held(r: _Reader) -> Iterator[dict[str, Any]]:
                 held.id,
                 run="held_approve",
                 spends=held.kind == "condense",
+                needs=("reason",) if replaces else (),
+                replaces=",".join(replaces),
                 id=held.id,
             ),
             _action(
@@ -534,7 +551,8 @@ def _operator_candidate(r: _Reader) -> Iterator[dict[str, Any]]:
             actions=[
                 _action(
                     "Retire it", "operator", "retire-item", scope_id, directive_id,
-                    run="retire_item", scope_id=scope_id, id=directive_id,
+                    run="retire_item", needs=("reason",),
+                    scope_id=scope_id, id=directive_id,
                 ),
                 _action(
                     "Keep it, and ask again later",

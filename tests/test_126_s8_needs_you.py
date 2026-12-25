@@ -291,7 +291,10 @@ def test_approving_a_held_note_that_replaces_a_rule_needs_a_reason(
     ):
         monkeypatch.setenv(name, str(tmp_path / value))
     get_settings.cache_clear()
-    held = w.propose(directive_answer([{"op": "retire", "id": "c_tokens"}]))
+    held = w.propose(
+        directive_answer([{"op": "retire", "id": "c_tokens", "changed_circumstance": "Gone."}]),
+        supersedes="c_tokens",
+    )
     with TestClient(create_app(settings=get_settings())) as http:
         item = _one(http, "held")
         (approve,) = [a for a in item["actions"] if a.get("run") == "held_approve"]

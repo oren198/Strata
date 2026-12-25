@@ -1495,7 +1495,8 @@ Approving a held item writes one `rule_change` metrics row per op it applies, na
 where the action needs one. Each does what its command does, as the operator, behind the Console's
 request checks. An action the list no longer offers is answered 409 and nothing is written. The
 actions that judge (a held condensation, a pending structure change) need the judge key in the
-server process.
+server process. Removing or replacing a rule needs a reason. Every action taken there is recorded
+with its reason, and `strata history <id>` shows it for a note or a directive that came from one.
 
 **What needs you (1.26).** `strata attention [--scope S] [--json]` lists every fault and every decision that waits for you, faults first, then newest first. Each entry says what happened, why it matters and which command settles it. "Nothing needs you." is the usual answer. `GET /attention?scope=` returns the same body as `--json`. Listing only reads, and it never calls the judge. With `--scope`, entries about the whole fleet are left out.
 
