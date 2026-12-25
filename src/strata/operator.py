@@ -51,6 +51,7 @@ supersession.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from collections.abc import Mapping
@@ -122,6 +123,8 @@ class OperatorItem:
 # memory has no descendant-staleness concept, only the record's append-only
 # history.
 # ---------------------------------------------------------------------------
+
+_logger = logging.getLogger(__name__)
 
 _OPERATOR_LAYER_DIRNAME = "operator"
 _NONE_YET = "_(none yet)_"
@@ -499,12 +502,18 @@ def operator_publish(
         return item
 
 
-def _keep_replace_reason(
+def keep_replace_reason(
     record_store: RecordStore, scope_id: str, old_id: str, new_id: str, reason: str | None
-) -> None:
+) -> bool:
     """Keep why the operator replaced *old_id* with *new_id*, so that the history of both has it.
-    Without a reason nothing is written."""
-    if reason and reason.strip():
+    Without a reason nothing is written.
+
+    The caller asks for this once the replacement stands. A failure here must not read as a failed
+    replacement, or the operator would replace the directive again: it is logged, and the answer is
+    ``False`` when a reason was given and is lost."""
+    if not (reason and reason.strip()):
+        return True
+    try:
         record_store.record_attention_act(
             action="replace_directive",
             kind="directive",
@@ -513,6 +522,10 @@ def _keep_replace_reason(
             actor="operator",
             reason=reason.strip(),
         )
+    except Exception:  # noqa: BLE001 — the replacement stands, whatever became of its reason
+        _logger.exception("could not keep the reason for replacing %s with %s", old_id, new_id)
+        return False
+    return True
 
 
 def operator_supersede_item(
@@ -525,7 +538,6 @@ def operator_supersede_item(
     summaries_dir: str,
     fleet: FleetConfig | None = None,
     ends: Mapping[str, object] | None = None,
-    reason: str | None = None,
 ) -> OperatorItem:
     """Supersede an existing operator item attached at *target_scope_id*.
 
@@ -552,7 +564,6 @@ def operator_supersede_item(
         fleet: Optional; read to name the scopes this write affects (ADR 0014 D3). When
             omitted it is read from beside *record_store* (see
             :func:`_resolve_operator_fleet`).
-        reason: Optional; kept as the act's reason (see :func:`_keep_replace_reason`).
 
     Returns:
         The new :class:`OperatorItem` (``kind="directive"``).
@@ -616,7 +627,6 @@ def operator_supersede_item(
             before=existing.content,
             after=content,
         )
-        _keep_replace_reason(record_store, target_scope_id, item_id, new_item.id, reason)
         return new_item
 
 
@@ -952,7 +962,6 @@ def operator_supersede(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
-    reason: str | None = None,
 ) -> Directive:
     """Supersede a directive inside *scope_id*'s own summary, in person.
 
@@ -973,7 +982,6 @@ def operator_supersede(
             Must be present in *scope_id*'s CURRENT summary.
         content: Verbatim replacement directive text.
         subject: Optional short subject line for the replacement.
-        reason: Optional; kept as the act's reason (see :func:`_keep_replace_reason`).
 
     Returns:
         The new :class:`~strata.summary_store.Directive`, spliced into the
@@ -1072,7 +1080,6 @@ def operator_supersede(
             after=f"{new_directive.id}: {content}",
             by_operator=True,
         )
-        _keep_replace_reason(record_store, scope_id, directive_id, new_directive.id, reason)
         return new_directive
 
 

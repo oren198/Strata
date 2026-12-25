@@ -58,10 +58,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   guessed one (#304).
 - `strata search <text>` and `GET /search`: matches in what scopes hold, in what they read from
   other scopes, and in notes that are only on record, with their state. Each group gives its newest
-  100 results and its full count; `--limit` takes up to 500 (#304).
+  100 results and its full count; `--limit` takes up to 500. The engine's own notices and notes are
+  left out (#304).
 - Replacing a directive takes a reason, which `strata history` shows for the old and the new one:
   `strata operator supersede --reason`, and `reason` in the body of the supersede route. The Console
-  asks for it (#304).
+  asks for it. If the reason cannot be written, the replacement stands and the answer says
+  `reason_kept: false` (#304).
 - `strata binds <id>` and `GET /directives/{id}/binds`: the scopes that receive a directive (#304).
 - `GET /scopes` and `strata scopes --json` give each scope its counts: own and inherited
   directives, context words, when it last learned something, and how many sessions read it lately

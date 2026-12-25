@@ -37,6 +37,46 @@
     return seen.current.news;
   }
 
+  // What cannot be drawn fails by itself: the rest of the panel, and the page around it, stay. It is
+  // tried again when what it shows changes. row: it stands in a list.
+  class Safe extends React.Component {
+    constructor(props) {
+      super(props);
+      this.state = { failed: false };
+    }
+    static getDerivedStateFromError() {
+      return { failed: true };
+    }
+    componentDidCatch(error) {
+      console.error("Strata: a part of the scope panel could not be drawn:", error);
+    }
+    componentDidUpdate(was) {
+      if (this.state.failed && was.children !== this.props.children) this.setState({ failed: false });
+    }
+    render() {
+      if (!this.state.failed) return this.props.children;
+      return this.props.row ? <li><Undrawn /></li> : <Undrawn />;
+    }
+  }
+  function Undrawn() {
+    return <p className="ds-tone-bad" role="alert">This could not be shown. The rest of the page still works.</p>;
+  }
+  // Calls `draw` as a component of its own, so that an error in the call is also the Safe's to catch.
+  function Drawn({ draw, of }) {
+    return draw(of);
+  }
+
+  // One row of a list, which keeps the key it was drawn with.
+  function safeRow(draw, i) {
+    try {
+      const row = draw();
+      return <Safe key={row.key} row>{row}</Safe>;
+    } catch (err) {
+      console.error("Strata: a row of the scope panel could not be drawn:", err);
+      return <li key={i}><Undrawn /></li>;
+    }
+  }
+
   // One read's place in a tab: loading, or the server's own words about what went wrong, or the body.
   // what: "the record", as in "Could not read the record."
   function Part({ read, what, children }) {
@@ -44,7 +84,7 @@
       <React.Fragment>
         {read.error && <DS.MessageBar title={`Could not read ${what}.`}>{read.error}</DS.MessageBar>}
         {!read.error && read.body === null && <DS.Loading />}
-        {read.body !== null && children(read.body)}
+        {read.body !== null && <Safe><Drawn draw={children} of={read.body} /></Safe>}
       </React.Fragment>
     );
   }
@@ -56,7 +96,7 @@
     const shown = all ? items : items.slice(0, FIRST);
     return (
       <React.Fragment>
-        <ul className="scope-rows">{shown.map(children)}</ul>
+        <ul className="scope-rows">{shown.map((item, i) => safeRow(() => children(item, i), i))}</ul>
         {shown.length < items.length && (
           <button type="button" className="ds-btn" onClick={() => setAll(true)}>
             Show all {formatNumber(items.length)}
@@ -140,6 +180,6 @@
   }
 
   window.SCOPE_PARTS = {
-    useRead, useNews, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId, leftText, whoText,
+    useRead, useNews, Safe, safeRow, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId, leftText, whoText,
   };
 })();

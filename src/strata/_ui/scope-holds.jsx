@@ -77,7 +77,7 @@
         changed: r.changed_circumstance,
         back: standing.has(id),
       };
-    }).sort((a, b) => (a.at < b.at ? 1 : -1));
+    }).sort((a, b) => parseTime(b.at) - parseTime(a.at));
   }
 
   function cap(text) {
@@ -131,18 +131,19 @@
         )}
         <Part read={candidates} what="what may no longer be needed">
           {(body) => {
-            const rows = (body.candidates || []).filter((row) => !String(row.directive_id || "").startsWith("op_"));
+            // A proposal can outlive its directive: only what this scope holds now is asked about.
+            const rows = (body.candidates || []).filter((row) => directives.some((d) => d.id === row.directive_id));
             if (rows.length === 0) return null;
             return (
               <DS.Section title="May no longer be needed" count={rows.length}>
                 <Long items={rows}>
                   {(row) => {
                     const d = directives.find((one) => one.id === row.directive_id);
-                    const subject = d && knowledge.body.directives.find((group) => group.items.includes(d)).subject;
+                    const { subject } = knowledge.body.directives.find((group) => group.items.includes(d));
                     return (
                       <DirectiveRow
-                        key={row.id} subject={subject} text={d ? d.text : row.directive_id}
-                        onOpen={() => open({ id: row.directive_id, subject, text: d && d.text })}
+                        key={row.id} subject={subject} text={d.text}
+                        onOpen={() => open({ ...d, subject })}
                       >
                         <p className="ds-muted">{candidateDisplay(row)}</p>
                       </DirectiveRow>
@@ -261,10 +262,19 @@
       onChanged(setIn);
       onBack();
     }
+    // A refusal is shown in the dialog. It can mean that the directive was replaced or retired somewhere
+    // else, so what is behind the dialog is read again.
     function confirm(reason) {
-      return asking.act === "replace"
-        ? STRATA_STORE.supersedeDirective(setIn, id, { content: asking.text, subject: asking.subject, reason }).then(() => done("Directive replaced."))
-        : STRATA_STORE.retireDirective(setIn, id, { reason }).then(() => done("Directive retired."));
+      const sent = asking.act === "replace"
+        ? STRATA_STORE.supersedeDirective(setIn, id, { content: asking.text, subject: asking.subject, reason })
+          .then((body) => (body.reason_kept === false ? "Replaced. The reason could not be kept." : "Directive replaced."))
+        : STRATA_STORE.retireDirective(setIn, id, { reason }).then(() => "Directive retired.");
+      return sent.then(done, (err) => {
+        binds.again();
+        history.again();
+        onChanged(setIn);
+        throw err;
+      });
     }
 
     return (

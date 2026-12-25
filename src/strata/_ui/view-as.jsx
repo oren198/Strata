@@ -400,7 +400,7 @@ function EvidenceMarker({ reports, onMarkSeen }) {
                 <span>
                   {r.reporter_skill ? `${r.reporter_skill}@${r.reporter_scope_id}` : r.reporter_scope_id}
                   {" — "}{r.reporter_session_id}
-                  {" · "}{new Date(r.created_at).toLocaleString()}
+                  {" · "}{absoluteTime(r.created_at)}
                   {r.seen_at ? " · seen" : ""}
                 </span>
                 {!r.seen_at && (

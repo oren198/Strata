@@ -3,8 +3,9 @@
 A scope opens beside the graph with five tabs: Holds, Agents see, Publishes, Record and About. The
 page runs as in tests/test_console_graph_shell.py, on the answers of
 tests/fixtures/console_scope_panel.yaml: four invented scopes, of which Dock has something of
-everything and Office has nothing. Two tests use the real server instead: one for the shape of those
-answers, one for the text of Agents see. What a browser's layout decides is checked by eye.
+everything and Office has nothing. A few tests use the real server instead: for the shape of those
+answers, the text of Agents see, one of everything that can wait on a scope, and the search. What a
+browser's layout decides is checked by eye.
 """
 
 from __future__ import annotations
@@ -13,17 +14,22 @@ import copy
 import json
 import shutil
 from dataclasses import fields
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from strata import app, change_events, publication, review
 from strata import record_store as record
 from strata.app import create_app
+from strata.pending import HOW_TO_HANDLE
 from strata.publication import PublishedItem
+from strata.scope_manager import DirectiveOp, ScopeManagerJudgment
 from strata.settings import get_settings
 from tests.test_126_s6b_reads import _agent_answer, world  # noqa: F401
 from tests.test_console_graph_shell import _node
@@ -33,15 +39,18 @@ ANSWERS = Path(__file__).resolve().parent / "fixtures" / "console_scope_panel.ya
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
 # `answers` can be changed while the page is open. `sent` is every write, in order; a route in
-# `refuse` turns a write down with those words.
+# `refuse` turns a write down with those words, and one in `lost`
+# answers that the reason was not kept.
 OPEN = """
 const sent = [];
 const refuse = {};
+const lost = [];
 const answer = async (path, options) => {
   if (options.method && options.method !== "GET") {
     sent.push([path, JSON.parse(options.body)]);
     if (refuse[path]) return { status: 409, body: { detail: refuse[path] } };
-    return { status: 200, body: { decision: "accept" } };
+    const kept = lost.includes(path) ? { reason_kept: false } : {};
+    return { status: 200, body: { decision: "accept", ...kept } };
   }
   if (answers[path] === undefined) return { status: 404,
     body: { detail: `no answer for ${path}` } };
@@ -114,6 +123,31 @@ def _console(answers: dict[str, Any], script: str) -> Any:
     )
     assert out["errors"] == []
     return out["out"]
+
+
+def test_a_time_without_a_zone_is_utc_wherever_the_reader_is(
+    answers: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SQLite writes its times in UTC and does not say so."""
+    monkeypatch.setenv("TZ", "Asia/Jerusalem")
+    five_ago = datetime.now(UTC) - timedelta(minutes=5)
+    rows = answers["/scopes/dock/record?limit=50"]["contributions"]
+    rows[0]["created_at"] = five_ago.strftime("%Y-%m-%d %H:%M:%S")
+    rows[1]["created_at"] = five_ago.isoformat()
+    out = _console(
+        answers,
+        """await open("dock", "Record");
+        const same = ["2026-12-25 16:12:59", "2026-12-25T16:12:59", "2026-12-25T16:12:59Z",
+          "2026-12-25T18:12:59+02:00", "2026-12-25 16:12:59.250"];
+        return { hours: new Date(2026, 11, 25).getTimezoneOffset() / -60,
+          rows: page.all(".scope-panel .scope-rows li").slice(0, 2).map((li) => li.textContent),
+          shown: [...new Set(same.map(absoluteTime))], at: new Date(2026, 11, 25, 18, 12, 59)
+            .toLocaleString(), none: [humanAgo(null), humanAgo("soon"), absoluteTime("soon")] };""",
+    )
+    assert out["hours"] == 2
+    assert all("5 minutes ago" in row for row in out["rows"])
+    assert out["shown"] == [out["at"]]
+    assert out["none"] == ["never", "unknown", "soon"]
 
 
 # -- Holds -----------------------------------------------------------------------------------------
@@ -336,6 +370,83 @@ def test_a_refused_retirement_keeps_the_dialog_and_says_why(answers: Any) -> Non
     assert any(url.endswith("/scopes/dock/summary") for url in out["again"])
 
 
+def test_a_replacement_whose_reason_was_lost_says_so_and_is_not_offered_again(answers: Any) -> None:
+    out = _console(
+        answers,
+        """lost.push("/scopes/dock/directives/c_gate/supersede");
+        await open("dock");
+        await row("Unload cold goods");
+        await press("Replace…");
+        await page.set(page.one(".scope-form textarea"), "Unload cold goods at gate 4 only.");
+        await page.fire(page.one(".scope-form"), "submit");
+        await page.set(page.one("dialog input"), "Gate 3 is being repaired.");
+        await page.fire(page.one("dialog form"), "submit");
+        await idle();
+        return { flash: page.root.textContent, dialogs: count("dialog"), sent: sent.length };""",
+    )
+    assert "Replaced. The reason could not be kept." in out["flash"]
+    assert "Directive replaced." not in out["flash"]
+    assert (out["dialogs"], out["sent"]) == (0, 1)
+
+
+@pytest.mark.parametrize("act", ["Replace", "Retire"])
+def test_a_directive_that_was_changed_elsewhere_is_refused_and_the_scope_read_again(
+    answers: Any, act: str
+) -> None:
+    route = f"/scopes/dock/directives/c_gate/{'supersede' if act == 'Replace' else 'retire'}"
+    out = _node(
+        OPEN
+        + """await open("dock");
+        await row("Unload cold goods");
+        await press(`${act}…`);
+        if (act === "Replace") {
+          await page.set(page.one(".scope-form textarea"), "Unload cold goods at gate 4 only.");
+          await page.fire(page.one(".scope-form"), "submit");
+        }
+        // Someone else replaces it while this page is open.
+        refuse[route] = "Directive 'c_gate' not found in scope 'dock's current summary.";
+        answers["/directives/c_gate/binds"].standing = false;
+        const held = answers["/scopes/dock/summary"].directives;
+        const at = held.findIndex((d) => d.id === "c_gate");
+        held[at] = { ...held[at], id: "c_new_gate", content: "Unload cold goods at gate 5." };
+        const known = answers["/scopes/dock/knowledge"].directives;
+        for (const group of known) for (const item of group.items) if (item.id === "c_gate") {
+          item.id = "c_new_gate"; item.text = item.content = "Unload cold goods at gate 5.";
+        }
+        const before = page.asked.length;
+        await page.set(page.one("dialog input"), "Gate 3 is being repaired.");
+        await page.fire(page.one("dialog form"), "submit");
+        await idle();
+        const refused = page.text("dialog"), read = page.asked.slice(before);
+        await press("Cancel", page.one("dialog"));
+        const behind = panel();
+        await press("← Back");
+        return { refused, read, behind, now: section("Directives").textContent, sent,
+          errors: page.errors };""",
+        answers=answers,
+        act=act,
+        route=route,
+    )
+    assert "Not done. Directive 'c_gate' not found" in out["refused"]
+    for path in ("/directives/c_gate/binds", "/scopes/dock/summary"):
+        assert any(url.endswith(path) for url in out["read"])
+    assert "It does not stand now" in out["behind"]
+    assert "Unload cold goods at gate 5." in out["now"]
+    assert "Unload cold goods at gate 3 only." not in out["now"]
+    assert len(out["sent"]) == 1 and out["errors"] == []
+
+
+def test_a_directive_that_no_longer_stands_is_not_a_candidate(answers: Any) -> None:
+    """The engine leaves the question open when a directive is replaced, and only names its id."""
+    answers["/scopes/dock/retirement-candidates"]["candidates"] += [
+        {"id": "cand_2", "directive_id": "c_old_gate", "ground": "judge_proposal",
+         "note": "", "display": "prompts the question only"},
+    ]  # fmt: skip
+    out = _console(answers, """await open("dock"); return section("May no longer").textContent;""")
+    assert "Wear a helmet next to the crane." in out
+    assert "c_old_gate" not in out and "prompts the question only" not in out
+
+
 def test_the_operators_directive_and_a_retired_one_offer_no_button(answers: Any) -> None:
     out = _console(
         answers,
@@ -399,8 +510,54 @@ def test_agents_see_lists_the_changes_the_judge_has_not_looked_at(answers: Any) 
     assert "After: Drive at walking speed inside every building." in out["waiting"]
     assert "Before: Trucks are washed on Friday." in out["waiting"]
     assert "Nothing takes its place." in out["waiting"]
-    assert "Two rules about gate 3 may disagree." in out["asked"]
-    assert "An agent is shown 1 at a time; 2 are waiting." in out["asked"]
+    assert "An agent is shown 7 at a time; 9 are waiting." in out["asked"]
+
+
+# What each kind of request says: its label, the engine's reason, the text it is about, its id.
+ASKED = {
+    "memory_health": ("Its memory has trouble taking notes in", "the last 3 attempts failed"),
+    "declined": ("The judge declined a note", "nothing to do with loading", "summer party",
+                 "c_party", "passed on to you"),
+    "not_stored": ("Accepted, and not stored", "An older note says the same.", "cold store",
+                   "c_door"),
+    "retire_proposal": ("A directive may no longer be needed", "crane was sold", "helmet",
+                        "c_helmet"),
+    "suggested_wording": ("The judge suggests this wording", "Keep the crane free", "serviced",
+                          "c_crane"),
+    "held_review": ("Held for your review", "waiting for the operator"),
+}  # fmt: skip
+
+
+def test_each_thing_asked_of_the_next_session_is_said_with_its_text_and_id(answers: Any) -> None:
+    out = _console(
+        answers,
+        """await open("dock", "Agents see");
+        return section("Asked of").querySelectorAll("li").map((li) => li.textContent);""",
+    )
+    items = answers["/scopes/dock/perspective"]["pending"]["items"]
+    assert {item["kind"] for item in items} == set(ASKED)
+    for shown, item in zip(out, items, strict=True):
+        for words in (*ASKED[item["kind"]], item["how_to_handle"]):
+            assert words in shown
+    # A held change shows its text, a held restore what it would bring back and why.
+    assert "Close gate 1 during storms." in out[-2] and "c_held" in out[-2]
+    assert "restore c_lamp: The yard is dark again." in out[-1]
+
+
+def test_what_cannot_be_drawn_fails_alone(answers: Any) -> None:
+    """React refuses an object where it expects words, and would take the whole page away."""
+    pending = answers["/scopes/dock/perspective"]["pending"]["items"]
+    pending[1]["reason"] = {"unforeseen": True}
+    out = _console(
+        answers,
+        """console.error = () => {};
+        await open("dock", "Agents see");
+        const asked = section("Asked of").querySelectorAll("li").map((li) => li.textContent);
+        return { asked, layers: count("[data-layer]"), nodes: count(".graph-node") };""",
+    )
+    assert out["asked"][1] == "This could not be shown. The rest of the page still works."
+    assert "Accepted, and not stored" in out["asked"][2]
+    assert out["layers"] > 0 and out["nodes"] == 4
 
 
 def test_reports_about_the_operators_directive_are_read_and_marked_seen(answers: Any) -> None:
@@ -452,36 +609,59 @@ def test_publishes_shows_the_items_their_readers_and_the_earlier_acts(answers: A
     assert "pub_speed" in out["unsure"] and "gave no answer that could be read" in out["unsure"]
 
 
-@pytest.mark.parametrize(
-    ("press", "route", "body", "words"),
-    [
-        ("Restore…", "restore", {"reason": None}, "Restored: the item is back"),
-        ("Keep withdrawn", "acknowledge", {}, "Kept withdrawn."),
-    ],
-)
-def test_what_a_correction_withdrew_can_be_restored_or_kept(
-    answers: Any, press: str, route: str, body: dict[str, Any], words: str
-) -> None:
-    confirm = 'await page.fire(page.one("dialog form"), "submit"); await idle();'
+def test_what_a_correction_withdrew_is_restored_only_with_a_reason(answers: Any) -> None:
     out = _console(
         answers,
-        f"""await open("dock", "Publishes");
+        """await open("dock", "Publishes");
         const row = section("Withdrawn by a correction").textContent;
-        await press("{press}");
-        const asked = sent.length, dialog = page.all("dialog").map((d) => d.textContent).join("");
-        {confirm if route == "restore" else ""}
-        return {{ row, asked, dialog, sent, dialogs: count("dialog"),
-          flash: page.root.textContent }};""",
+        await press("Restore…");
+        const dialog = page.text("dialog"),
+          without = page.button("Restore").hasAttribute("disabled");
+        await page.fire(page.one("dialog form"), "submit");
+        const nothing = sent.length;
+        await page.set(page.one("dialog input"), "The goods stayed dry after all.");
+        await page.fire(page.one("dialog form"), "submit");
+        await idle();
+        return { row, dialog, without, nothing, sent, dialogs: count("dialog"),
+          flash: page.root.textContent };""",
     )
     assert "Refuted claim: Dry goods can wait outside." in out["row"]
     assert "Corrected by: Rain ruined dry goods left outside." in out["row"]
     assert "the judge found the same claim in it · 2 readers told · pub_dry" in out["row"]
-    if route == "restore":
-        assert out["asked"] == 0
-        assert "Dry goods can wait outside." in out["dialog"]
-    assert out["sent"] == [[f"/scopes/dock/correction-withdrawals/pub_dry/{route}", body]]
+    assert "Dry goods can wait outside." in out["dialog"]
+    assert out["without"] and out["nothing"] == 0
+    assert out["sent"] == [
+        [
+            "/scopes/dock/correction-withdrawals/pub_dry/restore",
+            {"reason": "The goods stayed dry after all."},
+        ]
+    ]
     assert out["dialogs"] == 0
-    assert words in out["flash"]
+    assert "Restored: the item is back" in out["flash"]
+
+
+def test_keeping_an_item_withdrawn_is_final_so_it_is_asked_first(answers: Any) -> None:
+    out = _console(
+        answers,
+        """await open("dock", "Publishes");
+        await press("Keep withdrawn…");
+        const asked = sent.length, dialog = page.text("dialog"),
+          fields = count("dialog input") + count("dialog textarea");
+        await press("Cancel", page.one("dialog"));
+        const cancelled = [sent.length, count("dialog")];
+        await press("Keep withdrawn…");
+        await page.fire(page.one("dialog form"), "submit");
+        await idle();
+        return { asked, dialog, fields, cancelled, sent, dialogs: count("dialog"),
+          flash: page.root.textContent };""",
+    )
+    assert out["asked"] == 0 and out["cancelled"] == [0, 0]
+    assert "Dry goods can wait outside." in out["dialog"]
+    assert "It stays withdrawn" in out["dialog"] and "can't be restored" in out["dialog"]
+    assert out["fields"] == 0  # the route keeps no reason, so none is asked for
+    assert out["sent"] == [["/scopes/dock/correction-withdrawals/pub_dry/acknowledge", {}]]
+    assert out["dialogs"] == 0
+    assert "Kept withdrawn." in out["flash"]
 
 
 # -- Record ----------------------------------------------------------------------------------------
@@ -500,11 +680,12 @@ def test_the_record_shows_every_entry_with_its_state_and_loads_the_older_ones(an
           more: page.all("button").filter((b) => b.textContent === "Load older entries").length,
             last: page.all(".scope-brief").pop().textContent };""",
     )
-    assert len(out["first"]) == 8
+    assert len(out["first"]) == 9
     assert out["first"][0] == "Held for your review"
-    assert out["first"][3] == "Refresh pending"
-    assert "9 entries in all, newest first." in out["text"]
-    assert "The newest 8 are shown." in out["text"]
+    # The judge has not looked at the first change yet; the second notice only tells.
+    assert out["first"][3:5] == ["Refresh pending", "Notice of a change"]
+    assert "10 entries in all, newest first." in out["text"]
+    assert "The newest 9 are shown." in out["text"]
     assert (
         "Separately: 3 sessions read this scope in the last 30 days and recorded nothing."
         in out["text"]
@@ -512,11 +693,121 @@ def test_the_record_shows_every_entry_with_its_state_and_loads_the_older_ones(an
     # A chip counts only once the whole record is read; what left memory is always read whole.
     assert out["chips"] == ["All", "Accepted", "Declined", "Waiting", "Removed 3", "Replacements",
                             "Refresh pending", "Engine notes"]  # fmt: skip
-    assert out["after"] == ["All 9", "Accepted 4", "Declined 1", "Waiting 3", "Removed 3",
-                            "Replacements 1", "Refresh pending 1", "Engine notes 1"]  # fmt: skip
-    assert len(out["all"]) == 9
+    assert out["after"] == ["All 10", "Accepted 4", "Declined 1", "Waiting 3", "Removed 3",
+                            "Replacements 1", "Refresh pending 1", "Engine notes 2"]  # fmt: skip
+    assert len(out["all"]) == 10
     assert out["more"] == 0
     assert out["last"].startswith("The crane is serviced")
+
+
+def _written_by_the_engine() -> dict[str, tuple[str, str, str]]:
+    """What the engine itself writes, by the code that writes it: id -> (subject, text, words)."""
+    sent: list[str] = []
+    store: Any = SimpleNamespace(append_contribution=lambda **row: sent.append(row["content"]))
+
+    def change(kind: str, item: str, source: str, before: str | None, after: str | None) -> str:
+        return change_events._render_notice(
+            change_id="ch_x", item=item, kind=kind, source_scope_id=source, before=before,
+            after=after, note="No refresh follows: this scope has refreshed for this change.",
+        )  # fmt: skip
+
+    chain = json.dumps({"conflict_lines": ["Two rules now say when to open."], "act_id": "a_1"})
+    told = {
+        "n_added": (change("directive_appended", "c_fri", "company", None, "No\ndeliveries."),
+                    "Harbour Freight's directive was added: No\ndeliveries."),
+        "n_ids": (change("directive_superseded", "c_old_gate", "dock", "c_old_gate", "c_gate"),
+                  "This scope's directive was replaced."),
+        "n_replaced": (change("directive_superseded", "c_a", "company", "Open at 8.",
+                              "c_b: Open at 9."),
+                       "Harbour Freight's directive was replaced: Open at 9."),
+        "n_retired": (change("directive_retired", "c_a", "company", "Open at 8.", None),
+                      "Harbour Freight's directive was retired: Open at 8."),
+        "n_back": (change("directive_restored", "c_a", "company", None, "Open at 8."),
+                   "Harbour Freight's directive was restored: Open at 8."),
+        "n_yours": (change("operator_directive_changed", "op_a", "company", None, "Keys at six."),
+                    "Your directive for Harbour Freight was added: Keys at six."),
+        "n_yours_new": (change("operator_directive_changed", "op_a", "company", "Five.", "At six."),
+                        "Your directive for Harbour Freight was replaced: At six."),
+        "n_yours_ended": (change("operator_directive_changed", "op_a", "dock", "At five.", None),
+                          "Your directive for this scope was retired: At five."),
+        "n_published": (change("published", "pub_a", "office", None, "Trucks at ten."),
+                        "Office published something: Trucks at ten."),
+        "n_amended": (change("amended", "pub_a", "office", "Trucks at ten.", "Trucks at noon."),
+                      "Office changed what it publishes: Trucks at noon."),
+        "n_withdrawn": (change("withdrawn", "pub_a", "office", "Trucks at ten.", None),
+                        "Office withdrew what it had published: Trucks at ten."),
+        "n_corrected": (change("claim_corrected", "pub_a", "office", "Ten.", "Noon."),
+                        "Office found this wrong: Ten."),
+        "n_restored": (publication._render_restore_notice("pub_a", "ch_1", "Dry goods can wait."),
+                       "Restored, because the correction of it was wrong: Dry goods can wait."),
+        "n_channel": (change("channel_removed", "office", "office", None, "{}"),
+                      "This scope no longer reads what Office publishes."),
+        "n_chain": (change("chain_changed", "dock", "dock", None, chain),
+                    "The scopes above this scope changed."),
+        "n_other": ("[Something new happened.]", "Something new happened."),
+    }  # fmt: skip
+    change_events._record_emission_failure(
+        record_store=store, change_id="ch_x", item="pub_cold", kind="amended",
+        source_scope_id="dock", affected_scope_id="night",
+    )  # fmt: skip
+    app._record_condense_note(
+        store, scope_id="dock", old_words=1900, new_words=380, dropped=[], judged=["c_door"],
+        call_id="call_7",
+    )  # fmt: skip
+    app._record_suspect_intent_note(store, scope_id="dock", intent_id="ai_1", expected=3, found=5)
+    words = [
+        "Night shift was not told that pub_cold changed, so it still goes by what it knew.",
+        "The context was shortened from 1,900 to 380 words, to fit its budget. "
+        "No note was dropped.",
+        "A change that was interrupted could not be finished, so part of it may be missing. "
+        "The command strata doctor says more.",
+    ]
+    out = {key: (record.MANAGER_REFRESH_SUBJECT, *said) for key, said in told.items()}
+    for n, (text, said) in enumerate(zip(sent, words, strict=True)):
+        out[f"e_{n}"] = (record.ENGINE_NOTE_SUBJECT, text, said)
+    return out
+
+
+def test_what_the_engine_wrote_is_said_in_plain_words(answers: Any) -> None:
+    written = _written_by_the_engine()
+    body = answers["/scopes/dock/record?limit=50"]
+    [row] = [c for c in body["contributions"] if c["id"] == "c_told"]
+    body["contributions"] = [
+        {**row, "id": key, "subject": subject, "content": text}
+        for key, (subject, text, _) in written.items()
+    ]
+    body["contribution_states"] = [
+        {"contribution_id": key, "state": "note" if key.startswith("e_") else "pending",
+         "decision": None, "error_class": None}
+        for key in written
+    ]  # fmt: skip
+    body["page"] = {"limit": 50, "total": len(written), "next_before_id": None}
+    out = _console(
+        answers,
+        """await open("dock", "Record");
+        const briefs = page.all(".scope-brief").map((b) => b.textContent), entries = [];
+        const states = page.all(".scope-panel .scope-rows .ds-state").map((s) => s.textContent);
+        for (let i = 0; i < briefs.length; i += 1) {
+          await page.click(page.all(".scope-open")[i]);
+          await idle();
+          entries.push(page.text(".scope-entry"));
+          await page.click(page.all(".scope-open")[i]);
+        }
+        return { briefs, states, entries, text: panel() };""",
+    )
+    assert out["briefs"] == [words for _, _, words in written.values()]
+    assert set(out["states"]) == {"Notice of a change", "Engine note"}
+    # The engine's subjects and its form stay out of the list, and its own text is one click away.
+    for word in ("manager-refresh", "change-emission-failed", "source scope:", "[Input change"):
+        assert word not in out["text"]
+    entries = dict(zip(written, out["entries"], strict=True))
+    for key, (_, _, words) in written.items():
+        assert words in entries[key] and "As the engine wrote it" in entries[key]
+    assert "Before: Trucks at ten." in entries["n_amended"]
+    assert "Corrected by: Noon." in entries["n_corrected"]
+    assert "Two rules now say when to open." in entries["n_chain"]
+    # A change that names only ids is told with the directive's own text, from its history.
+    assert "Unload everything at gate 2." in entries["n_ids"]
 
 
 def test_the_records_filters_find_each_kind_of_entry(answers: Any) -> None:
@@ -535,9 +826,15 @@ def test_the_records_filters_find_each_kind_of_entry(answers: Any) -> None:
     found = out["found"]
     assert found["Declined"] == ["The summer party was fun."]
     assert found["Replacements"] == ["Unload cold goods at gate 3 only, please."]
-    assert found["Refresh pending"] == ["Something this scope reads changed."]
-    assert found["Engine notes"] == ["The word budget was reached."]
-    assert [text.split()[0] for text in found["Waiting"]] == ["Close", "The", "Something"]
+    assert found["Refresh pending"] == [
+        "Harbour Freight's directive was replaced: Drive at walking speed inside every building."
+    ]
+    assert found["Engine notes"] == [
+        "Harbour Freight's directive was added: No deliveries on Fridays.",
+        "The context was shortened from 900 to 380 words, to fit its budget. "
+        "1 note dropped: c_crane.",
+    ]
+    assert [text.split()[0] for text in found["Waiting"]] == ["Close", "The", "Harbour"]
     assert len(found["Accepted"]) == 3
     removed = out["removed"]
     assert removed.index("Shortened to fit the word budget") < removed.index(
@@ -871,6 +1168,120 @@ async def test_agents_see_is_word_for_word_what_the_mcp_server_gives_an_agent(
     assert [layer["texts"] for layer in out] == [list(_texts(layer)) for layer in layers]
     for shown, layer in zip(out, layers, strict=True):
         assert ("does not bind" in shown["head"]) is not layer["binding"]
+
+
+def _ask_everything(w: Any) -> None:
+    """Leaves one thing of each kind that a scope can be asked for, in the way the engine does."""
+
+    def send(text: str) -> str:
+        sent = w.store.append_contribution(
+            scope_id="g_till", content=text, proposed_classification="directive", subject="asked",
+            supersedes=None, contributor=record.ContributorRef("g_till", "desk", "s_1", "t"),
+        )  # fmt: skip
+        return sent.id
+
+    def judge(text: str, decision: Any, **more: Any) -> None:
+        w.store.record_judgment(
+            contribution_id=send(text), decision=decision, judged_by="judge", **more
+        )
+
+    note = record.PendingNoticeInput
+    judge("Paint the till.", "decline", pending_notices=[note("declined", "Not about sales.")])
+    judge("Count coins twice.", "accept_as_context",
+          pending_notices=[note("not_stored", "It is already known.")])  # fmt: skip
+    judge("Close at six.", "accept_as_context", directive_proposals=[
+        record.DirectiveProposalInput("wording", "Close the till at six."),
+    ])  # fmt: skip
+    w.store.open_retirement_candidate(
+        directive_id="c_float", scope_id="g_till", ground="judge_proposal", note="Cards only now."
+    )
+    held = send("Never open on Sundays.")
+    summary = w.summaries.read("g_till")
+    verdict = ScopeManagerJudgment(
+        decision="accept_as_directive",
+        reasoning="A rule for the till.",
+        directive_ops=[DirectiveOp(op="append", contribution_id=held)],
+        new_summary=summary,
+    )  # fmt: skip
+    w.store.record_judgment(
+        contribution_id=held, decision="accept_as_directive", judged_by="judge",
+        held_payload=review.encode_held(verdict.model_dump_json(), summary.version),
+    )  # fmt: skip
+    w.store.append_restore_request(
+        scope_id="g_till", directive_id="c_old", reason="It is cold again.", actor_session_id="s_1"
+    )
+    stuck = send("Buy more paper.")
+    for _ in range(3):
+        w.store.record_judgment_attempt(contribution_id=stuck, error_class="JudgeTimeout")
+
+
+def test_every_tab_draws_what_the_server_really_sends(world: Any) -> None:  # noqa: F811
+    """A store with one of everything that can wait on a scope, and what the engine writes itself.
+
+    The page's answers are the server's: what it asks for and does not have yet is fetched, and the
+    page is opened again."""
+    _ask_everything(world)
+    change_events.emit(
+        fleet=world.fleet, record_store=world.store, item="c_friday", kind="directive_appended",
+        source_scope_id="g_shop", after="No deliveries on Fridays.",
+    )  # fmt: skip
+    script = (
+        OPEN.replace("=== 4", "=== 5")
+        + """
+        await open("g_till", "Agents see");
+        const asked = section("Asked of").querySelectorAll("li").map((li) => li.textContent);
+        const drawn = {};
+        for (const name of ["Holds", "Agents see", "Publishes", "Record", "About"]) {
+          await tab(name);
+          drawn[name] = panel();
+        }
+        return { asked, drawn, errors: page.errors, urls: page.asked };"""
+    )
+    with TestClient(create_app(settings=get_settings())) as http:
+        pending = http.get("/scopes/g_till/perspective").json()["pending"]
+        real = {path: http.get(path).json() for path in ("/scopes", "/scopes/g_till/perspective")}
+        for _ in range(6):
+            out = _node(script, answers=real)
+            urls = {url.replace("http://127.0.0.1:8000", "") for url in out["urls"]}
+            missing = {url for url in urls if url.startswith("/")} - set(real)
+            if not missing:
+                break
+            for path in missing:
+                answer = http.get(path)
+                assert answer.status_code == 200, (path, answer.text)
+                real[path] = answer.json()
+    assert not missing and out["errors"] == []
+    kinds = [item["kind"] for item in pending["items"]]
+    assert set(kinds) == set(HOW_TO_HANDLE) and kinds.count("held_review") == 2
+    for shown, item in zip(out["asked"], pending["items"], strict=True):
+        about = item["about"]
+        assert ASKED[item["kind"]][0] in shown and item["reason"] in shown
+        for key in ("contribution_id", "directive_id", "text", "content"):
+            assert about.get(key, "") in shown
+    assert all("could not be shown" not in text for text in out["drawn"].values())
+    assert "Shop's directive was added: No deliveries on Fridays." in out["drawn"]["Record"]
+    assert "Input change" not in out["drawn"]["Record"]
+
+
+def test_the_search_leaves_out_what_the_engine_wrote(world: Any) -> None:  # noqa: F811
+    """A change of one directive leaves a notice with its text in every scope below."""
+    change_events.emit(
+        fleet=world.fleet, record_store=world.store, item="c_friday", kind="directive_appended",
+        source_scope_id="g_org", after="No deliveries on Fridays.",
+    )  # fmt: skip
+    below = ("g_shop", "g_farm", "g_till", "g_site")
+    notes = [c for scope in below for c in world.store.list_contributions(scope_id=scope)]
+    told = [c for c in notes if "Fridays" in c.content]
+    assert len(told) >= 2 and all(record.is_refresh_notice(c.subject) for c in told)
+    sent = world.store.append_contribution(
+        scope_id="g_till", content="Buy flour on Fridays.", proposed_classification="context",
+        subject=None, supersedes=None,
+        contributor=record.ContributorRef("g_till", "desk", "s_1", "t"),
+    )  # fmt: skip
+    with TestClient(create_app(settings=get_settings())) as http:
+        found = http.get("/search", params={"q": "friday"}).json()
+    assert found["counts"] == {"held": 0, "received": 0, "record": 1}
+    assert [row["id"] for row in found["record"]] == [sent.id]
 
 
 def _names(kind: type, **nested: Any) -> dict[str, Any]:

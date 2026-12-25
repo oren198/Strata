@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useNews, Long, plural, When, nameOf, Holds, DirectiveDetails, AgentsSee, Publishes, Record } = window.SCOPE_PARTS;
+  const { useNews, Safe, Long, plural, When, nameOf, Holds, DirectiveDetails, AgentsSee, Publishes, Record } = window.SCOPE_PARTS;
 
   const TABS = [
     { id: "holds", label: "Holds" }, { id: "sees", label: "Agents see" }, { id: "publishes", label: "Publishes" },
@@ -146,13 +146,13 @@
             )}
           </p>
           {directive ? (
-            <DirectiveDetails
-              key={directive.id} state={state} directive={directive}
+            <Safe key={directive.id}><DirectiveDetails
+              state={state} directive={directive}
               onBack={closeDirective} onScope={onScope} onEntry={openEntry} onBound={onBound} onFlash={onFlash}
               onChanged={(id) => { setActs(acts + 1); onChanged(id); }}
-            />
+            /></Safe>
           ) : (
-            <React.Fragment>
+            <Safe key={tab}>
               {tab === "holds" && (
                 <Holds
                   scope={scope} summary={held.summary} summaryFailed={held.failed} news={news}
@@ -170,7 +170,7 @@
               {tab === "about" && (
                 <About state={state} scope={scope} lane={lane} summary={held.summary} onScope={onScope} onEditFleet={onEditFleet} />
               )}
-            </React.Fragment>
+            </Safe>
           )}
         </div>
       </DS.Panel>

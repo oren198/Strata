@@ -199,10 +199,17 @@
 /scopes/dock/perspective:
   scope_id: dock
   pending:
-    count: 2
-    shown: 1
-    items: [{id: pend_1, kind: conflict, since: "2026-12-22T08:00:00Z", about: c_gate, reason: "Two rules about gate 3 may disagree.", how_to_handle: "Say which one holds with contribute."}]
-    more: true
+    count: 9
+    shown: 7
+    items: # one of each kind that pending.py sends, and both forms of held_review
+    - {id: mh_dock_12, since: "2026-12-23 09:10:00", reason: "Your scope's memory has not accepted a contribution since 2026-12-06: the last 3 attempts failed (JudgeTimeout ×3).", about: {failures: 3, classes: {JudgeTimeout: 3}, context_loss_holds: 0, last_success_at: "2026-12-06 09:01:00"}, kind: memory_health, how_to_handle: "Nothing is lost: your contributions are kept and judged again."}
+    - {id: pn_1, kind: declined, since: "2026-12-21 09:01:00", about: {contribution_id: c_party, text: The summer party was fun.}, reason: This has nothing to do with loading., how_to_handle: "Contribute it again with strata_contribute, or dismiss it.", escalated_at: "2026-12-24 09:00:00"}
+    - {id: pn_2, kind: not_stored, since: "2026-12-20 09:01:00", about: {contribution_id: c_door, text: The cold store at gate 3 has a door that works.}, reason: An older note says the same., how_to_handle: "Contribute it again with strata_contribute, or dismiss it."}
+    - {id: cand_1, kind: retire_proposal, since: "2026-12-19 09:01:00", about: {directive_id: c_helmet, content: Wear a helmet next to the crane.}, reason: The crane was sold., how_to_handle: "Retire the directive with strata_retire, or dismiss the proposal."}
+    - {id: dp_1, kind: suggested_wording, since: "2026-12-18 09:01:00", about: {contribution_id: c_crane, text: The crane is serviced on the first Monday of the month.}, reason: Keep the crane free on the first Monday of the month., how_to_handle: "Adopt it by contributing the wording as your own decision."}
+    - {id: held_c_held, kind: held_review, since: "2026-12-24 10:01:00", about: {contribution_id: c_held, text: Close gate 1 during storms.}, reason: waiting for the operator, how_to_handle: Waiting for the operator; there is nothing for you to do.}
+    - {id: held_rs_1, kind: held_review, since: "2026-12-24 11:01:00", about: {contribution_id: c_lamp, text: "restore c_lamp: The yard is dark again."}, reason: waiting for the operator, how_to_handle: Waiting for the operator; there is nothing for you to do.}
+    more: 2
   layers:
   - scope_id: company
     stratum_id: top
@@ -325,9 +332,10 @@
   - &c_held {id: c_held, scope_id: dock, content: "Close gate 1 during storms.", proposed_classification: directive, subject: Storms, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_31, ts: "2026-12-24T10:00:00Z"}, created_at: "2026-12-24T10:00:00Z", received_via: http}
   - {id: c_outcome, scope_id: dock, content: "Unloading at gate 3 only worked all week.", proposed_classification: context, subject: Gate 3, supersedes: null, acted_on: c_gate, contributor: {scope_id: night, skill: patrol, session_id: s_30, ts: "2026-12-24T09:00:00Z"}, created_at: "2026-12-24T09:00:00Z"}
   - {id: c_stuck, scope_id: dock, content: "The scale shows two kilos too much.", proposed_classification: context, subject: Scale, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_29, ts: "2026-12-23T09:00:00Z"}, created_at: "2026-12-23T09:00:00Z"}
-  - {id: c_refresh, scope_id: dock, content: "Something this scope reads changed.", proposed_classification: context, subject: manager-refresh, supersedes: null, contributor: {scope_id: dock, skill: null, session_id: engine, ts: "2026-12-22T09:00:00Z"}, created_at: "2026-12-22T09:00:00Z"}
+  - {id: c_ch1, scope_id: dock, content: "[Input change ch_1 — an input this scope's memory rests on has changed.]\n- change: directive_superseded\n- item: c_speed\n- source scope: company\n- before: Drive slowly inside.\n- after: Drive at walking speed inside every building.", proposed_classification: context, subject: manager-refresh, supersedes: null, contributor: {scope_id: dock, skill: scope-manager, session_id: change-event, ts: "2026-12-22T09:00:00Z"}, created_at: "2026-12-22T09:00:00Z"}
+  - {id: c_told, scope_id: dock, content: "[Input change ch_0 — an input this scope's memory rests on has changed.]\n- change: directive_appended\n- item: c_fri\n- source scope: company\n- before: (nothing — this is an addition)\n- after: No deliveries on Fridays.", proposed_classification: context, subject: manager-refresh, supersedes: null, contributor: {scope_id: dock, skill: scope-manager, session_id: change-event, ts: "2026-12-21T10:00:00Z"}, created_at: "2026-12-21T10:00:00Z"}
   - {id: c_party, scope_id: dock, content: "The summer party was fun.", proposed_classification: context, subject: Party, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_27, ts: "2026-12-21T09:00:00Z"}, created_at: "2026-12-21T09:00:00Z"}
-  - {id: c_note, scope_id: dock, content: "The word budget was reached.", proposed_classification: context, subject: memory-health, supersedes: null, contributor: {scope_id: dock, skill: null, session_id: engine, ts: "2026-12-20T09:00:00Z"}, created_at: "2026-12-20T09:00:00Z"}
+  - {id: c_note, scope_id: dock, content: "[Condensed the context from 900 to 380 words before judging c_door. Notes dropped: c_crane. Call call_7.]", proposed_classification: context, subject: change-emission-failed, supersedes: null, contributor: {scope_id: dock, skill: scope-manager, session_id: condense, ts: "2026-12-20T09:00:00Z"}, created_at: "2026-12-20T09:00:00Z"}
   - &c_door {id: c_door, scope_id: dock, content: "The cold store at gate 3 has a door that works. The ones at gates 1 and 2 do not.", proposed_classification: context, subject: Gate 3, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_26, ts: "2026-12-06T09:00:00Z"}, created_at: "2026-12-06T09:00:00Z"}
   - &c_gate {id: c_gate, scope_id: dock, content: "Unload cold goods at gate 3 only, please.", proposed_classification: directive, subject: Gate 3, supersedes: c_lamp, contributor: {scope_id: dock, skill: loading, session_id: s_22, ts: "2026-11-10T08:00:00Z"}, created_at: "2026-11-10T08:00:00Z", ends: '{"until": "2027-03-31"}'}
   judgments:
@@ -343,14 +351,15 @@
   - {contribution_id: c_held, state: judged, decision: accept_as_directive, error_class: null}
   - {contribution_id: c_outcome, state: judged, decision: accept_as_context, error_class: null}
   - {contribution_id: c_stuck, state: judge_failed, decision: null, error_class: JudgeTimeout}
-  - {contribution_id: c_refresh, state: pending, decision: null, error_class: null}
+  - {contribution_id: c_ch1, state: pending, decision: null, error_class: null}
+  - {contribution_id: c_told, state: pending, decision: null, error_class: null}
   - {contribution_id: c_party, state: judged, decision: decline, error_class: null}
   - {contribution_id: c_note, state: note, decision: null, error_class: null}
   - {contribution_id: c_door, state: judged, decision: accept_as_context, error_class: null}
   - {contribution_id: c_gate, state: judged, decision: accept_as_directive, error_class: null}
   condensation_drops:
   - {id: cd_1, contribution_id: c_crane, summary_version: 6, state_at_drop: accepted, words_before: 900, words_after: 380, budget: 400}
-  page: {limit: 50, total: 9, next_before_id: c_gate}
+  page: {limit: 50, total: 10, next_before_id: c_gate}
 /scopes/dock/record?limit=50&before_id=c_gate:
   contributions:
   - {id: c_crane, scope_id: dock, content: "The crane is serviced on the first Monday of the month, by the maker.", proposed_classification: context, subject: null, supersedes: null, contributor: {scope_id: dock, skill: loading, session_id: s_11, ts: "2026-10-10T08:00:00Z"}, created_at: "2026-10-10T08:00:00Z"}
@@ -359,7 +368,7 @@
   contribution_states: [{contribution_id: c_crane, state: judged, decision: accept_as_context, error_class: null}]
   condensation_drops:
   - {id: cd_1, contribution_id: c_crane, summary_version: 6, state_at_drop: accepted, words_before: 900, words_after: 380, budget: 400}
-  page: {limit: 50, total: 9, next_before_id: null}
+  page: {limit: 50, total: 10, next_before_id: null}
 /scopes/company/record?limit=50: &empty_record {contributions: [], judgments: [], judgment_attempts: [], contribution_states: [], condensation_drops: [], page: {limit: 50, total: 0, next_before_id: null}}
 /scopes/night/record?limit=50: *empty_record
 /scopes/office/record?limit=50: *empty_record

@@ -119,7 +119,7 @@
   function warmth(row) {
     const at = row && row.last_accepted_contribution_at;
     if (!at) return 0;
-    const days = Math.max(0, (Date.now() - new Date(at).getTime()) / DAY_MS - 1);
+    const days = Math.max(0, (Date.now() - parseTime(at).getTime()) / DAY_MS - 1);
     return Math.max(0.1, 1 - (0.9 * Math.log(1 + days)) / Math.log(90));
   }
 

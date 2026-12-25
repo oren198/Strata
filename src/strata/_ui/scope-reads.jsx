@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId } = window.SCOPE_PARTS;
+  const { useRead, Safe, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId } = window.SCOPE_PARTS;
 
   // ── Agents see ─────────────────────────────────────────────────────
   function layerName(state, layer, scope) {
@@ -110,19 +110,41 @@
     );
   }
 
+  // Each kind of pending item, in the engine's order (pending.py), and what it is about: a note that was
+  // sent, with its first words; the directive that a proposal names; and for the health of the memory
+  // only numbers, which the reason already says in words.
+  const ASKED = {
+    memory_health: "Its memory has trouble taking notes in", declined: "The judge declined a note",
+    not_stored: "Accepted, and not stored", retire_proposal: "A directive may no longer be needed",
+    suggested_wording: "The judge suggests this wording", held_review: "Held for your review",
+  };
+  function aboutOf(about) {
+    if (!about || typeof about !== "object") return { id: about };
+    return { id: about.contribution_id || about.directive_id, text: about.text || about.content };
+  }
+  function Asked({ item }) {
+    const { id, text } = aboutOf(item.about);
+    return (
+      <li>
+        <b>{ASKED[item.kind] || String(item.kind).replace(/_/g, " ")}</b>
+        {item.reason && <p className="scope-text">{item.reason}</p>}
+        {text && <blockquote className="scope-quote">{text}</blockquote>}
+        <p className="ds-muted">
+          {id && <React.Fragment><code>{id}</code> · </React.Fragment>}<When at={item.since} />
+          {item.escalated_at && <React.Fragment> · passed on to you <When at={item.escalated_at} /></React.Fragment>}
+        </p>
+        {item.how_to_handle && <p className="ds-muted">{item.how_to_handle}</p>}
+      </li>
+    );
+  }
+
   // What a session of this scope is asked to settle before anything else.
   function Pending({ pending }) {
     if (!pending || !pending.items.length) return null;
     return (
       <DS.Section title="Asked of its next session" count={pending.count}>
         <Long items={pending.items}>
-          {(item) => (
-            <li key={item.id}>
-              <span className="scope-text">{item.reason}</span>
-              <p className="ds-muted">{item.about && <React.Fragment><code>{item.about}</code> · </React.Fragment>}<When at={item.since} /></p>
-              {item.how_to_handle && <p className="ds-muted">{item.how_to_handle}</p>}
-            </li>
-          )}
+          {(item) => <Asked key={item.id} item={item} />}
         </Long>
         {pending.count > pending.items.length && (
           <p className="ds-muted">An agent is shown {pending.items.length} at a time; {formatNumber(pending.count)} are waiting.</p>
@@ -242,8 +264,8 @@
               <p>Exactly what an agent bound to {scope.name} reads, in this order.</p>
               <ShareBar state={state} layers={body.layers} total={total} name={name} />
               <p className="ds-muted">About {plural(total, "token")} in total, a rough estimate.</p>
-              <Pending pending={body.pending} />
-              <Waiting state={state} scope={scope} changes={body.input_changes || []} />
+              <Safe><Pending pending={body.pending} /></Safe>
+              <Safe><Waiting state={state} scope={scope} changes={body.input_changes || []} /></Safe>
               {body.layers.map((layer, i) => (
                 <div key={`${layer.scope_id} ${layer.relation} ${i}`} data-layer={i}>
                   <DS.Section
@@ -258,14 +280,14 @@
                       </React.Fragment>
                     )}
                   >
-                    {layer.relation === "operator" ? <OperatorDirectives state={state} layer={layer} onDirective={onDirective} />
+                    <Safe>{layer.relation === "operator" ? <OperatorDirectives state={state} layer={layer} onDirective={onDirective} />
                       : layer.relation === "self" ? <OwnMemory layer={layer} onDirective={onDirective} />
                         : layer.binding ? <Directives layer={layer} directives={layer.directives || (layer.summary && layer.summary.directives) || []} onDirective={onDirective} />
-                          : <Received state={state} layer={layer} />}
+                          : <Received state={state} layer={layer} />}</Safe>
                   </DS.Section>
                 </div>
               ))}
-              {body.sizes && <Sizes sizes={body.sizes} />}
+              {body.sizes && <Safe><Sizes sizes={body.sizes} /></Safe>}
             </React.Fragment>
           );
         }}
@@ -315,25 +337,28 @@
     "relay cascade": "it passed on an item that was withdrawn",
   };
 
-  function Corrections({ scope, read, onFlash, onChanged }) {
-    const [asking, setAsking] = React.useState(null); // the row whose Restore was pressed
-    const [failed, setFailed] = React.useState(null);
-    const [busy, setBusy] = React.useState(false);
+  // published: every act of the scope, for the text of the item that a row withdrew.
+  function Corrections({ scope, read, published, onFlash, onChanged }) {
+    const [asking, setAsking] = React.useState(null); // { act: "restore" | "keep", row }
     const rows = read.body ? read.body.withdrawals || [] : [];
     const unresolved = read.body ? read.body.unresolved || [] : [];
 
-    function keep(row) {
-      setBusy(true);
-      setFailed(null);
-      STRATA_STORE.acknowledgeCorrectionWithdrawal(scope.id, row.act.withdraws)
-        .then(() => { onFlash("Kept withdrawn."); read.again(); }, (err) => setFailed(err.message))
-        .then(() => setBusy(false));
+    function itemText(row) {
+      const was = published && published.acts.find((act) => act.id === row.act.withdraws);
+      return (was && was.content) || row.act.withdraws;
     }
-    function restore() {
-      return STRATA_STORE.restoreCorrectionWithdrawal(scope.id, asking.act.withdraws, {}).then((body) => {
-        onFlash(body.decision === "accept"
+    function whyText(row) {
+      return row.correction ? ` It rested on this, which was found wrong: “${row.correction.corrected_claim_content}”` : "";
+    }
+    function confirm(reason) {
+      const id = asking.row.act.withdraws;
+      const sent = asking.act === "keep"
+        ? STRATA_STORE.acknowledgeCorrectionWithdrawal(scope.id, id).then(() => "Kept withdrawn.")
+        : STRATA_STORE.restoreCorrectionWithdrawal(scope.id, id, { reason }).then((body) => (body.decision === "accept"
           ? "Restored: the item is back under its original id."
-          : "The scope's judge declined, so the item stays withdrawn.");
+          : "The scope's judge declined, so the item stays withdrawn."));
+      return sent.then((words) => {
+        onFlash(words);
         setAsking(null);
         read.again();
         onChanged();
@@ -346,10 +371,10 @@
           <React.Fragment>
             {rows.length > 0 && (
               <DS.Section title="Withdrawn by a correction" count={rows.length}>
-                {failed && <DS.MessageBar title="Not done.">{failed}</DS.MessageBar>}
                 <Long items={rows}>
                   {(row) => (
                     <li key={row.act.id}>
+                      <p>{itemText(row)}</p>
                       {row.correction && (
                         <React.Fragment>
                           <p><span className="ds-muted">Refuted claim:</span> {row.correction.corrected_claim_content}</p>
@@ -361,8 +386,8 @@
                         {row.correction && <React.Fragment> · change <code>{row.correction.change_id}</code></React.Fragment>}
                       </p>
                       <div className="ds-actions">
-                        <button type="button" className="ds-btn" disabled={busy} onClick={() => setAsking(row)}>Restore…</button>
-                        <button type="button" className="ds-btn" disabled={busy} onClick={() => keep(row)}>Keep withdrawn</button>
+                        <button type="button" className="ds-btn" onClick={() => setAsking({ act: "restore", row })}>Restore…</button>
+                        <button type="button" className="ds-btn" onClick={() => setAsking({ act: "keep", row })}>Keep withdrawn…</button>
                       </div>
                     </li>
                   )}
@@ -378,10 +403,13 @@
             )}
             {asking && (
               <DS.ConfirmDialog
-                title="Restore this item?"
-                before={`Withdrawn, because this was found wrong: ${asking.correction ? asking.correction.corrected_claim_content : asking.act.withdraws}`}
-                after="Published again under its original id, and the readers who were told it is wrong are told it is back."
-                confirmLabel="Restore" onConfirm={restore} onCancel={() => setAsking(null)}
+                title={asking.act === "keep" ? "Keep this item withdrawn?" : "Restore this item?"}
+                before={`Withdrawn: “${itemText(asking.row)}”${whyText(asking.row)}`}
+                after={asking.act === "keep"
+                  ? "It stays withdrawn and leaves this list, so it can't be restored from here any more."
+                  : "Published again under its original id, and the readers who were told it is wrong are told it is back."}
+                needsReason={asking.act === "restore"}
+                confirmLabel={asking.act === "keep" ? "Keep withdrawn" : "Restore"} onConfirm={confirm} onCancel={() => setAsking(null)}
               />
             )}
           </React.Fragment>
@@ -467,7 +495,7 @@
             </DS.Section>
           )}
         </Part>
-        <Corrections scope={scope} read={corrections} onFlash={onFlash} onChanged={() => { now.again(); acts.again(); }} />
+        <Corrections scope={scope} read={corrections} published={acts.body} onFlash={onFlash} onChanged={() => { now.again(); acts.again(); }} />
         <Part read={acts} what="what it published before">
           {(body) => (
             <DS.Section title="Earlier acts" count={body.acts.length} open={false}>

@@ -5,19 +5,112 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, Part, Long, plural, When, nameOf, endsText, EntryId, leftText } = window.SCOPE_PARTS;
+  const { useRead, safeRow, Part, Long, plural, When, nameOf, endsText, EntryId, leftText } = window.SCOPE_PARTS;
   const PAGE = 50;
 
   // A verdict that a person had to look at says more than the verdict does (ADR 0018).
   const REVIEW = { held: "Held for your review", rejected: "Turned down in review", lapsed: "Lapsed while it was held" };
 
-  // One place decides an entry's words, its tone and its filters.
-  function wordsFor(entry) {
+  // ── The engine's own entries ───────────────────────────────────────
+  // The engine writes to the record too: a notice when something that the scope reads has changed, and a
+  // note about its own work. Their text is for the judge, in fixed forms (change_events._render_notice,
+  // and the writers of ENGINE_NOTE_SUBJECT). Here they are said in plain words; what has another form is
+  // shown as it is.
+  const CHANGED = new RegExp(
+    "^\\[Input change [^\\n]*\\]\\n- change: (\\w+)\\n- item: ([^\\n]*)\\n- source scope: ([^\\n]*)"
+    + "\\n- before: ([\\s\\S]*?)\\n- after: ([\\s\\S]*?)((?:\\n- (?:corrected claim|notice|note): [^\\n]*)*)$",
+  );
+  const RESTORED = /^\[Restore [^\n]*\]\n[\s\S]*?\n- restored content:\n {4}([\s\S]*)$/;
+  const NOT_TOLD = /^\[Change \S+ could not be delivered to scope (.+?): \w+ of (\S+)\. /;
+  const NO_END = /^\[Operator cleared the end condition of \S+ \((.*), set by [^,]*\)\.\]$/;
+  const SHORTENED = /^\[Condensed the context from (\d+) to (\d+) words before judging .*\. Notes dropped: (.*)\. Call .*\.\]$/;
+  const COPIES = /^\[Manager refresh [\s\S]*parent splice were removed; /;
+  const UNFINISHED = /^\[Amendment intent \S+ was not replayed: /;
+
+  // The kind of a change: what happened, and which of the two texts it is about. `who` is the scope it
+  // happened in, and `whose` is that with an s.
+  const HAPPENED = {
+    published: ({ who }) => `${who} published something`,
+    amended: ({ who }) => `${who} changed what it publishes`,
+    withdrawn: ({ who }) => `${who} withdrew what it had published`,
+    directive_appended: ({ whose }) => `${whose} directive was added`,
+    directive_superseded: ({ whose }) => `${whose} directive was replaced`,
+    directive_retired: ({ whose }) => `${whose} directive was retired`,
+    directive_restored: ({ whose }) => `${whose} directive was restored`,
+    operator_directive_changed: ({ at, before, after }) => (
+      `Your directive for ${at} was ${!after ? "retired" : before ? "replaced" : "added"}`
+    ),
+    claim_corrected: ({ who, before }) => `${who} found this wrong${before ? "" : ", and corrected it"}`,
+    channel_removed: ({ at }) => `This scope no longer reads what ${at} publishes`,
+    chain_changed: ({ at }) => `The scopes above ${at} changed`,
+  };
+  const ABOUT_BEFORE = ["withdrawn", "directive_retired", "claim_corrected"];
+  const OF_STRUCTURE = ["channel_removed", "chain_changed"]; // whose two texts are not for people
+
+  // The judge's own changes name only ids, and an operator's replacement puts the new id first.
+  function textOf(written) {
+    if (written.startsWith("(nothing — ") || /^c_\w+(, c_\w+)*$/.test(written)) return null;
+    return written.replace(/^c_\w+: /, "");
+  }
+
+  // { text, before, corrected, lines, item }: what happened in one sentence, and what more there is to say.
+  function changeInWords(state, scope, content) {
+    const [, kind, item, source, was, now, rest] = CHANGED.exec(content) || [];
+    const say = HAPPENED[kind];
+    if (!say) return null;
+    const own = source === scope.id, name = nameOf(state, source);
+    const structure = OF_STRUCTURE.includes(kind);
+    const before = structure ? null : textOf(was), after = structure ? null : textOf(now);
+    const what = say({
+      who: own ? "This scope" : name, whose: own ? "This scope's" : `${name}'s`, at: own ? "this scope" : name, before, after,
+    });
+    const text = ABOUT_BEFORE.includes(kind) || !after ? before : after;
+    return {
+      text: text ? `${what}: ${text}` : `${what}.`,
+      before: text === before ? null : before,
+      corrected: kind === "claim_corrected" ? after : null,
+      lines: [...rest.matchAll(/\n- notice: ([^\n]*)/g)].map((line) => line[1]),
+      item: text || !item.startsWith("c_") ? null : item,
+    };
+  }
+
+  function noteInWords(state, content) {
+    const [, scopeId, item] = NOT_TOLD.exec(content) || [];
+    if (scopeId) return `${nameOf(state, scopeId)} was not told that ${item} changed, so it still goes by what it knew.`;
+    const [, end] = NO_END.exec(content) || [];
+    if (end) return `You, the operator, removed when a directive ends, so it stands until it is retired. It was: ${end}.`;
+    const [, from, to, dropped] = SHORTENED.exec(content) || [];
+    if (from) {
+      const lost = dropped === "none" ? "No note was dropped." : `${plural(dropped.split(", ").length, "note")} dropped: ${dropped}.`;
+      return `The context was shortened from ${formatNumber(Number(from))} to ${formatNumber(Number(to))} words, to fit its budget. ${lost}`;
+    }
+    if (UNFINISHED.test(content)) return "A change that was interrupted could not be finished, so part of it may be missing. The command strata doctor says more.";
+    return null;
+  }
+
+  // What the engine wrote, in plain words, or null for what someone sent.
+  function engineSays(state, scope, { contribution, standing }) {
+    const note = !!standing && standing.state === "note";
+    if (!note && contribution.subject !== "manager-refresh") return null;
+    const { content } = contribution;
+    const [, restored] = RESTORED.exec(content) || [];
+    const said = note ? noteInWords(state, content)
+      : restored ? `Restored, because the correction of it was wrong: ${restored.trim()}`
+        : COPIES.test(content) ? "Copies of directives from the scopes above were taken out of this scope's own memory. They still reach it from there."
+          : null;
+    const text = said || content.replace(/^\[([^\]]*)\]$/, "$1");
+    return { lines: [], ...((!note && changeInWords(state, scope, content)) || { text }) };
+  }
+
+  // One place decides an entry's words, its tone and its filters. A notice stays "pending" in the record
+  // when the judge has looked at it, so `waiting` has the ids of those it has not looked at yet.
+  function wordsFor(entry, waiting) {
     const { contribution, standing, judgment, attempts } = entry;
     const review = judgment && REVIEW[judgment.disposition];
-    const { label } = stateWords(standing, attempts, contribution.subject);
+    const looked = entry.engine && standing && standing.state === "pending" && !waiting.has(contribution.id);
+    const label = looked ? "Notice of a change" : stateWords(standing, attempts, contribution.subject).label;
     const kind = review ? (judgment.disposition === "held" ? "waiting" : "declined")
-      : standing && standing.state === "note" ? "note"
+      : looked || (standing && standing.state === "note") ? "note"
         : standing && standing.state === "dismissed" ? "dismissed"
           : standing && standing.state === "judged" ? (standing.decision === "decline" ? "declined" : "accepted")
             : "waiting";
@@ -47,7 +140,7 @@
 
   // The pages read so far as one list. An entry that arrives while the person reads moves the pages
   // along, so each is kept once.
-  function entriesOf(pages) {
+  function entriesOf(pages, read) {
     const seen = new Map();
     for (const page of pages) {
       const states = group(page.contribution_states, "contribution_id"), judgments = group(page.judgments, "contribution_id");
@@ -55,8 +148,7 @@
       for (const contribution of page.contributions) {
         if (seen.has(contribution.id)) continue;
         const [standing] = states.get(contribution.id) || [], [judgment] = judgments.get(contribution.id) || [];
-        const entry = { contribution, standing, judgment, attempts: attempts.get(contribution.id) || [] };
-        seen.set(contribution.id, { ...entry, words: wordsFor(entry) });
+        seen.set(contribution.id, read({ contribution, standing, judgment, attempts: attempts.get(contribution.id) || [] }));
       }
     }
     return [...seen.values()];
@@ -98,6 +190,25 @@
         <dt>Closest now</dt><dd>{pair.closest_new || "Nothing close to it."}</dd>
       </dl>
     ));
+  }
+
+  // What the engine wrote about a change. A change that names its directive only by id is read here.
+  function EngineEntry({ entry }) {
+    const { contribution: c, engine } = entry;
+    const named = useRead(() => (engine.item ? STRATA_STORE.fetchItemHistory(engine.item).catch(() => null) : Promise.resolve(null)), [engine.item]);
+    const steps = (named.body && named.body.steps) || [];
+    const said = steps.filter((step) => step.text && (step.step === "sent" || step.step === "stored")).pop();
+    return (
+      <div className="scope-entry">
+        <p className="scope-full">{engine.text}</p>
+        {said && <blockquote className="scope-quote">{said.text}</blockquote>}
+        {engine.before && <p><span className="ds-muted">Before:</span> <span className="scope-before">{engine.before}</span></p>}
+        {engine.corrected && <p><span className="ds-muted">Corrected by:</span> {engine.corrected}</p>}
+        {engine.lines.map((line) => <p key={line} className="scope-note">{line}</p>)}
+        <DS.Section title="As the engine wrote it" open={false}><p className="scope-full">{c.content}</p></DS.Section>
+        <p className="ds-muted">Written by the engine · {absoluteTime(c.created_at)} · <code>{c.id}</code></p>
+      </div>
+    );
   }
 
   function Entry({ state, scope, entry, drops, removed, onEntry }) {
@@ -147,13 +258,13 @@
   }
 
   function EntryRow({ entry, open, onToggle, children }) {
-    const { contribution: c, words } = entry;
+    const { contribution: c, words, engine } = entry;
     return (
       <li>
         <button type="button" className="scope-open" aria-expanded={open} onClick={onToggle}>
           <DS.StateLabel state={words.tone}>{words.label}</DS.StateLabel>{" "}
-          <span className="ds-muted">{c.subject && `${c.subject} · `}<When at={c.created_at} /></span>
-          {!open && <span className="scope-brief">{c.content}</span>}
+          <span className="ds-muted">{c.subject && !engine && `${c.subject} · `}<When at={c.created_at} /></span>
+          {!open && <span className="scope-brief">{engine ? engine.text : c.content}</span>}
         </button>
         {open && children}
       </li>
@@ -206,8 +317,17 @@
     const quiet = useRead(() => STRATA_STORE.fetchScopeDeclines(scope.id, { limit: 1 }), [scope.id, news]);
     const one = useRead(() => (focus ? STRATA_STORE.fetchRecordEntry(scope.id, focus) : Promise.resolve(null)), [scope.id, focus, news]);
 
+    // What agents of this scope read also lists the changes that its judge has not looked at yet.
+    const sees = useRead(() => STRATA_STORE.fetchPerspective(scope.id), [scope.id, news]);
+    const waiting = new Set(((sees.body && sees.body.input_changes) || []).map((change) => change.contribution_id));
+    function read(entry) {
+      const known = { ...entry, engine: engineSays(state, scope, entry) };
+      return { ...known, words: wordsFor(known, waiting) };
+    }
+
     const removedRows = removals.body ? [...removals.body.removals].reverse() : [];
     function details(entry) {
+      if (entry.engine) return <EngineEntry entry={entry} />;
       const id = entry.contribution.id;
       const drops = ((first.body && first.body.condensation_drops) || []).filter((d) => d.contribution_id === id);
       const removed = removedRows.filter((row) => row.kind === "context_line" && row.rests_on.includes(id));
@@ -221,13 +341,13 @@
           <Part read={one} what="this entry">
             {(body) => {
               if (!body) return null;
-              const entry = { contribution: body.contribution, standing: body.state, judgment: body.judgment, attempts: body.judgment_attempts || [] };
-              const words = wordsFor(entry);
+              const entry = read({ contribution: body.contribution, standing: body.state, judgment: body.judgment, attempts: body.judgment_attempts || [] });
+              const { words } = entry;
               return (
                 <div data-entry={focus}>
                   <p>
                     <DS.StateLabel state={words.tone}>{words.label}</DS.StateLabel>{" "}
-                    <span className="ds-muted">{body.contribution.subject}</span>
+                    {!entry.engine && <span className="ds-muted">{body.contribution.subject}</span>}
                   </p>
                   {first.body || first.error ? details(entry) : <DS.Loading />}
                   {body.in_summary === false && body.dropped_at && (
@@ -246,7 +366,7 @@
         {(body) => {
           const pages = [body, ...older.pages];
           const last = older.pages.length ? pages[pages.length - 1] : body;
-          const entries = entriesOf(pages);
+          const entries = entriesOf(pages, read);
           const total = body.page.total, more = last.page.next_before_id;
           const picked = FILTERS.find((f) => f.id === filter);
           const shown = picked.fits ? entries.filter(picked.fits) : [];
@@ -290,19 +410,20 @@
                     </p>
                   )}
                   <ul className="scope-rows">
-                    {shown.map((entry) => {
+                    {shown.map((entry, i) => safeRow(() => {
                       const id = entry.contribution.id;
                       return (
                         <EntryRow key={id} entry={entry} open={open === id} onToggle={() => setOpen(open === id ? null : id)}>
                           {details(entry)}
                         </EntryRow>
                       );
-                    })}
+                    }, i))}
                   </ul>
                   {older.error && <DS.MessageBar title="Could not read older entries.">{older.error}</DS.MessageBar>}
                   {more && <button type="button" className="ds-btn" disabled={older.busy} onClick={load}>Load older entries</button>}
                 </React.Fragment>
               )}
+              {sees.error && <DS.MessageBar title="Could not read which changes its judge has not looked at yet.">{sees.error}</DS.MessageBar>}
               {(filter === "all" || filter === "declined") && silent && (
                 <p className="ds-muted">
                   Separately: {plural(silent.sessions_that_read_and_recorded_nothing, "session")} read this scope in the

@@ -72,8 +72,8 @@ first rows and a "Show all" button with the full count.
   about how large it is. Changes the scope's judge has not looked at yet, and
   agents' reports about your own directives, are listed here in full.
 - **Publishes**: what the scope publishes now and what each item rests on, who
-  reads it, what a correction withdrew (with **Restore** and **Keep
-  withdrawn**), and earlier acts.
+  reads it, what a correction withdrew, and earlier acts. **Restore** needs a
+  reason. **Keep withdrawn** is final, so it asks you to confirm.
 - **Record**: the record, described below.
 - **About**: the scope's name, id, layer, colour and description, the scopes
   it is connected to, when it last learned something, how many sessions read
@@ -82,7 +82,9 @@ first rows and a "Show all" button with the full count.
 
 A click on a directive opens its details: the full text, the sent text beside
 the stored text when they differ, the engine's note, and the scopes it binds,
-which are lit on the graph at the same time.
+which are lit on the graph at the same time. If someone else has replaced or
+retired it since the page was read, the dialog shows why your change was
+refused, and the panel is read again.
 
 The sizes are an **estimate**: characters divided by four. They compare the
 parts with each other. They are not a tokenizer's count or a cost.
@@ -148,6 +150,9 @@ that was shortened or reworded: each sentence that left beside the closest
 one that is there now, with no claim that they mean the same. Nothing here is
 ever edited or deleted; this is a read over the same record the engine writes
 to on every contribution.
+
+What the engine writes itself, such as a notice that a directive above this
+scope was replaced, is said in plain words. A click also shows its own text.
 
 Filters show the accepted, declined and waiting entries, replacements,
 pending refreshes and the engine's own notes. **Removed** lists what left the
