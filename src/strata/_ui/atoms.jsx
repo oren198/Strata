@@ -68,30 +68,6 @@ function IconBtn({ name, label, onClick, danger, style }) {
   );
 }
 
-function Tag({ children, color, onClick, active }) {
-  const bg = color ? `${color}22` : "var(--at-highlight)";
-  const fg = color || "var(--at-ink-soft)";
-  const border = color ? `${color}55` : "var(--at-rule-soft)";
-  return (
-    <span
-      onClick={onClick}
-      style={{
-        display: "inline-flex", alignItems: "center", gap: 6,
-        padding: "3px 10px", borderRadius: 999,
-        background: active ? color : bg,
-        color: active ? "#fff" : fg,
-        border: `1px solid ${border}`,
-        fontSize: 12, fontWeight: 500,
-        cursor: onClick ? "pointer" : "default",
-        userSelect: "none",
-        whiteSpace: "nowrap",
-      }}
-    >
-      {children}
-    </span>
-  );
-}
-
 function Toast({ text, onDone }) {
   React.useEffect(() => {
     const id = setTimeout(onDone, 2400);
@@ -182,5 +158,5 @@ function Confirm({ open, title, message, confirmLabel = "Delete", danger = true,
   );
 }
 
-Object.assign(window, { Icon, IconBtn, Tag, Toast, Modal, Confirm });
+Object.assign(window, { Icon, IconBtn, Toast, Modal, Confirm });
 // Re-export now that it's defined.

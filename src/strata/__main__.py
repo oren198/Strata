@@ -1655,7 +1655,9 @@ def cmd_health(args: argparse.Namespace) -> int:
                 )
             else:
                 since, until = hs.default_range(args.since, args.until)
-                report = hs.health_series(since=since, until=until, **shared)
+                report = hs.with_states(
+                    hs.health_series(since=since, until=until, **shared), stores.summary_store
+                )
         except hs.HealthRefused as exc:
             print(str(exc), file=sys.stderr)
             return 1

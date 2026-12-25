@@ -97,7 +97,7 @@
     React.useEffect(() => {
       function onKey(ev) {
         if (ev.key !== "Escape" || ev.defaultPrevented) return;
-        const inside = ev.target && ev.target.closest && ev.target.closest("input, textarea, select, dialog, .shell-menu");
+        const inside = ev.target && ev.target.closest && ev.target.closest("input, textarea, select, dialog");
         if (!inside && !document.querySelector("dialog[open]")) close.current();
       }
       document.addEventListener("keydown", onKey);

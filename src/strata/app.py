@@ -259,6 +259,7 @@ from strata.session_state import (
     DEFAULT_STALENESS_WINDOW_DAYS,
     SessionStateStore,
     compute_fleet_staleness,
+    freshness_state,
     sessions_dir_for,
 )
 from strata.settings import Settings, get_settings
@@ -6039,11 +6040,13 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         scope: str | None = None,
         record_store: RecordStore = Depends(get_record_store),
         session_store: SessionStateStore = Depends(get_session_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
     ) -> dict:
-        """What the engine recorded per day, as ``strata health --json`` prints it (#292)."""
+        """What the engine recorded per day, as ``strata health --json`` prints it (#292), and
+        each scope's freshness ``state`` by the rule ``/staleness`` uses."""
         first, last = health_series.default_range(since, until)
         try:
-            return health_series.health_series(
+            series = health_series.health_series(
                 since=first,
                 until=last,
                 scope_id=scope,
@@ -6053,6 +6056,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             )
         except health_series.HealthRefused as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return health_series.with_states(series, summary_store)
 
     @application.get("/held/{item_id}")
     def get_review_held_item(
@@ -6229,12 +6233,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             summary_version = summary.version if summary is not None else 0
             summary_updated_at = summary.updated_at if summary is not None else None
 
-            if summary_version == 0:
-                state = "no_memory"
-            elif metric.reads_since_last_contribution > 0:
-                state = "stale"
-            else:
-                state = "fresh"
+            state = freshness_state(summary_version, metric.reads_since_last_contribution)
 
             rows.append(
                 {

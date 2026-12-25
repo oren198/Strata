@@ -220,10 +220,10 @@ def test_item1_freshness_worst_first_order_links_and_no_memory_yet() -> None:
     )
     assert out["heading"] == "Freshness, worst first"
     assert out["rows"] == [
-        ["Berth Control", "14 sessions", "53 days ago"],
-        ["Crane Crew", "6 sessions", "15 days ago"],
-        ["Harbour Ops", "0 sessions", "1 day ago"],
-        ["Customs Office", "—", "No memory yet"],
+        ["Berth Control", "14 sessions", "53 days ago", "—"],
+        ["Crane Crew", "6 sessions", "15 days ago", "—"],
+        ["Harbour Ops", "0 sessions", "1 day ago", "—"],
+        ["Customs Office", "—", "No memory yet", "—"],
     ]
     assert out["links"] == ["Berth Control", "Crane Crew", "Harbour Ops", "Customs Office"]
     assert out["panelTitle"] == "Berth Control"
@@ -279,11 +279,11 @@ def test_freshness_puts_no_memory_yet_last_even_when_engine_sends_it_first() -> 
         """,
     )
     assert out == [
-        ["Berth Control", "14 sessions", "53 days ago"],
-        ["Crane Crew", "6 sessions", "15 days ago"],
-        ["Harbour Ops", "1 session", "today"],
-        ["Customs Office", "—", "No memory yet"],
-        ["New Dock", "—", "No memory yet"],
+        ["Berth Control", "14 sessions", "53 days ago", "—"],
+        ["Crane Crew", "6 sessions", "15 days ago", "—"],
+        ["Harbour Ops", "1 session", "today", "—"],
+        ["Customs Office", "—", "No memory yet", "—"],
+        ["New Dock", "—", "No memory yet", "—"],
     ]
 
 
@@ -368,8 +368,8 @@ def test_singular_words_one_session_today_and_no_memory_yet() -> None:
         """,
     )
     assert out["freshness"] == [
-        ["Harbour Ops", "1 session", "today"],
-        ["Customs Office", "—", "No memory yet"],
+        ["Harbour Ops", "1 session", "today", "—"],
+        ["Customs Office", "—", "No memory yet", "—"],
     ]
     assert out["sessionsTotal"] == "1 session. Counts sessions, not agents."
     assert "1 call" in out["judgeWindow"]
@@ -1037,20 +1037,28 @@ def test_health_page_renders_real_served_health_route(
         # Freshness table keeps engine order for scopes with memory and puts "No memory yet" last.
         with_memory = []
         without_memory = []
+        words = {"no_memory": "No memory yet", "stale": "Stale", "fresh": "Fresh"}
         for row in real["freshness"]:
-            if row["last_learned_at"] is None:
-                without_memory.append([row["name"], "—", "No memory yet"])
+            if row["last_learned_at"] is None and row["state"] == "no_memory":
+                without_memory.append([row["name"], "—", "No memory yet", words[row["state"]]])
             else:
                 reads = row["sessions_read_since"]
                 days_ago = (
-                    "today"
+                    "—"
+                    if row["last_learned_at"] is None
+                    else "today"
                     if row["days_since"] == 0
                     else "1 day ago"
                     if row["days_since"] == 1
                     else f"{row['days_since']} days ago"
                 )
                 with_memory.append(
-                    [row["name"], f"{reads} {'session' if reads == 1 else 'sessions'}", days_ago]
+                    [
+                        row["name"],
+                        f"{reads} {'session' if reads == 1 else 'sessions'}",
+                        days_ago,
+                        words[row["state"]],
+                    ]
                 )
         assert out["freshness"] == with_memory + without_memory
 

@@ -1,6 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────
 // Strata · root app. Reducer + routing + backend polling.
-// The pages not replaced yet are in the top bar's "Earlier pages" menu, and each works as before.
 //
 // Judgment stays automatic; the operator steps in only when something needs
 // correcting, via the replace and retire actions on a scope's directives (P5).
@@ -182,10 +181,6 @@ function App() {
           />
         )}
 
-        {tab === "freshness" && (
-          <FreshnessView state={state} onOpenScope={openScope} />
-        )}
-
         {tab === "needs-you" && (
           <NeedsYouScreen
             attention={attention}
@@ -205,10 +200,6 @@ function App() {
             onScope={openScope}
             onOpenSettings={() => openPage("settings")}
           />
-        )}
-
-        {tab === "judge-usage" && (
-          <JudgeUsageView />
         )}
 
         {tab === "fleet" && (
@@ -238,51 +229,6 @@ function App() {
   );
 }
 
-// The pages the new Console has not replaced yet. Escape or a press elsewhere closes the menu.
-function EarlierPages({ tab, onTab }) {
-  const [open, setOpen] = React.useState(false);
-  const ref = React.useRef(null);
-  const button = React.useRef(null);
-  React.useEffect(() => {
-    if (!open) return undefined;
-    const onPress = (ev) => { if (!ref.current.contains(ev.target)) setOpen(false); };
-    document.addEventListener("pointerdown", onPress);
-    return () => document.removeEventListener("pointerdown", onPress);
-  }, [open]);
-
-  function close() {
-    setOpen(false);
-    button.current.focus();
-  }
-
-  function onKeyDown(ev) {
-    if (ev.key === "Escape" && open) close();
-  }
-  function onBlur(ev) {
-    if (ev.relatedTarget && !ref.current.contains(ev.relatedTarget)) setOpen(false);
-  }
-  const page = (id, label, go) => (
-    <button type="button" aria-current={tab === id ? "page" : undefined} onClick={() => { close(); go(); }}>
-      {label}
-    </button>
-  );
-  return (
-    <span className="shell-menu" ref={ref} onKeyDown={onKeyDown} onBlur={onBlur}>
-      <button
-        type="button" ref={button} aria-expanded={open} aria-controls="earlier-pages"
-        className={["graph", "history", "settings", "health", "needs-you", "fleet"].includes(tab) ? undefined : "shell-here"}
-        onClick={() => setOpen(!open)}
-      >
-        Earlier pages <span aria-hidden="true">▾</span>
-      </button>
-      <span className="shell-menu-list" id="earlier-pages" hidden={!open}>
-        {page("freshness", "Freshness", () => onTab("freshness"))}
-        {page("judge-usage", "Judge usage", () => onTab("judge-usage"))}
-      </span>
-    </span>
-  );
-}
-
 function TopBar({ tab, onTab, query, onQuery, needCount, dark, onToggleDark }) {
   const mode = dark ? "Switch to light mode" : "Switch to dark mode";
   return (
@@ -297,7 +243,6 @@ function TopBar({ tab, onTab, query, onQuery, needCount, dark, onToggleDark }) {
         <button type="button" aria-current={tab === "fleet" ? "page" : undefined} onClick={() => onTab("fleet")}>Fleet</button>
         <button type="button" aria-current={tab === "settings" ? "page" : undefined} onClick={() => onTab("settings")}>Settings</button>
         <button type="button" aria-current={tab === "health" ? "page" : undefined} onClick={() => onTab("health")}>Health</button>
-        <EarlierPages tab={tab} onTab={onTab} />
       </nav>
       <DS.NeedsYouBadge count={needCount} onClick={() => onTab("needs-you")} />
       <input

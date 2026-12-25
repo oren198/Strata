@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from strata.judge_usage import _group_rows, configured_daily_token_cap, load_price_table
 from strata.session_state import (
     compute_fleet_staleness,
+    freshness_state,
     last_learned_at,
     session_outcome,
 )
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
     from strata.record_store import RecordStore
     from strata.session_state import SessionState, SessionStateStore
+    from strata.summary_store import SummaryStore
 
 #: The longest range one series covers, in days.
 MAX_DAYS = 366
@@ -287,6 +289,15 @@ def health_series(
         "days": days,
         "freshness": _freshness(fleet, record_store, session_store, scope_id),
     }
+
+
+def with_states(series: dict[str, Any], summary_store: SummaryStore) -> dict[str, Any]:
+    """*series* with each scope's freshness ``state``, by the rule ``/staleness`` uses."""
+    for row in series["freshness"]:
+        summary = summary_store.read(row["scope_id"])
+        version = 0 if summary is None else summary.version
+        row["state"] = freshness_state(version, row["sessions_read_since"])
+    return series
 
 
 # -- the command's text and comparisons ---------------------------------------------------------

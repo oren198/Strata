@@ -286,9 +286,9 @@ strata start               # serve the Console at http://127.0.0.1:8000/ui/index
 adds the rest); its output says what write-back rate and *accounted for* mean.
 
 In the Console (`strata start`; see [Console](#console)), three read-only views
-show the demo's claims: **View as** (exactly what an agent bound to the scope
-receives — the perspective), **Record** (the full contribution record with each
-judgment and its reasoning) and **Turned down** (everything the judge declined,
+show the demo's claims: a scope's **Agents see** tab (exactly what an agent bound to it
+receives — the perspective), its **Record** tab (the full contribution record with each
+judgment and its reasoning) and **History**, filtered to Declined (everything the judge declined,
 with the reason). Stop it with `Ctrl+C` — nothing else depends on it.
 
 ### Binding past one scope
@@ -1009,7 +1009,7 @@ strata stats judge         # judge calls, tokens, and cost by scope, call kind, 
 Cost is filled only from `STRATA_JUDGE_PRICE_TABLE`. With no price for a
 call, that row shows tokens and says so. `STRATA_JUDGE_DAILY_TOKEN_CAP`
 (unset means off) refuses a new judgment once today's tokens reach it; a
-judgment already in progress still finishes. The Console's Judge usage tab
+judgment already in progress still finishes. The Console's Health page
 shows the same numbers.
 
 ### Advanced subcommands
@@ -1091,8 +1091,8 @@ Console's Fleet page shows the same list (`GET /skills`).
 A
 scope proposes the same changes with the MCP tools `strata_fleet_propose`,
 `strata_fleet_pending`, `strata_fleet_approve`, and `strata_fleet_reject`;
-the acting scope is the session's binding. The Console's Fleet changes tab
-is the same operator list. Over HTTP the operator is the only actor, and
+the acting scope is the session's binding. The Console's "Needs you" page
+has the same operator list. Over HTTP the operator is the only actor, and
 any local process that can reach the Console port acts as the operator.
 `PUT /fleet` and every fleet change publish `fleet.yaml` through one helper:
 an exclusive `fcntl.flock` on `fleet.yaml.lock` beside the file, then a
@@ -1231,8 +1231,8 @@ After step 3, edit `fleet.yaml` by hand to add per-scope skill declarations
 ### Strata Console UI
 
 Open <http://127.0.0.1:8000/> while the backend is running — a graph and list
-view of the current fleet state, polling every 5 s, plus the pages under
-"Earlier pages" and the in-place operator corrections described in
+view of the current fleet state, polling every 5 s, plus the History, Fleet, Settings and Health
+pages and the in-place operator corrections described in
 [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) and the [Console](#console) section
 below. Automatic memory writes (accept/decline)
 still flow only through `strata.contribute`; the Console's own write path is
@@ -1304,25 +1304,17 @@ says what changes if you serve it on a network. Stop it with `Ctrl+C` whenever �
 persists in `.strata/strata.db` and `.strata/summaries/` (or `./strata.db` /
 `./summaries/` outside a registered project) and nothing else depends on the
 Console being up. It opens on the memory graph, with a Knowledge and
-an Activity lens and a list view. These pages are under "Earlier pages" in the top bar, and
-the Replace/Retire actions are on a scope's own page;
+an Activity lens and a list view. A click on a scope opens its panel, where the Replace/Retire
+actions are;
 see [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) for the full description of each:
 
-- **Turned down** — every contribution the scope-manager refused for a
-  scope, with the reason given, plus a separate mechanical count of sessions
-  that read the scope and recorded nothing.
-- **Freshness** — every active scope ranked by how many sessions have read
-  it since anything new was accepted, with a fleet-wide breakdown of
-  sessions that contributed, closed out with nothing to record, or read
-  silently.
-- **Record** — one scope's full append-only contribution record, newest
-  first, in plain language.
-- **View as** — exactly what an agent bound to a scope receives on a read,
-  broken into layers with a rough token-weight estimate for each.
+- **Scope panel** — what a scope holds, what an agent bound to it receives (with a rough
+  token-weight estimate per layer), what it publishes and its append-only record.
+- **History** — what left memory or never got in, and why, including every declined note, plus a
+  separate count of sessions that read a scope and recorded nothing.
+- **Health** — sessions, judge use and notes by day, and how fresh each scope is.
 - **Operator corrections** — replace or retire one of a scope's own
   directives in person, each action behind a confirm dialog.
-- **Judge usage** — judge calls, tokens, and cost by day, scope, and call
-  kind, the same numbers as `strata stats judge`. Read-only.
 
 ---
 
@@ -1404,7 +1396,7 @@ API trusts the caller's scope; `acted_on` entitlement is checked against it. A c
 this way carries a mark in the record: "Received over HTTP. The scope is as stated in the request and
 was not checked against a session binding." (with "The request carried the Console token." added when
 `--require-token` is on). It is shown wherever the contribution's author is: the Console's Record and
-Turned down views, `strata record`, and the `received_via` field (`http` or `http+token`) of the record
+History views, `strata record`, and the `received_via` field (`http` or `http+token`) of the record
 routes and the MCP record tools. The judge is not shown it.
 A judge failure the engine cannot fail closed on by itself (a genuine API
 outage, auth failure, a second malformed response surviving the

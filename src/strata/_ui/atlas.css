@@ -134,15 +134,7 @@
 }
 
 /* Eyebrow: uppercase 11px tracked label that anchors every section. */
-.at-section-eyebrow {
-  font-family: var(--font-display);
-  font-size: var(--fs-eyebrow);
-  color: var(--at-muted);
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
+
 
 /* Headings — display-tight tracking, sentence case. */
 .at-h1 { font-family: var(--font-display); font-size: var(--fs-h1); font-weight: 600; letter-spacing: -0.025em; margin: 0; }
@@ -152,12 +144,12 @@
 /* Numerals — always mono, always tight tracking. */
 .at-num-xl { font-family: var(--font-mono); font-feature-settings: "tnum" 1; font-size: var(--fs-num-xl); font-weight: 600; letter-spacing: -0.025em; }
 .at-num-lg { font-family: var(--font-mono); font-feature-settings: "tnum" 1; font-size: var(--fs-num-lg); font-weight: 600; letter-spacing: -0.02em; }
-.at-num-md { font-family: var(--font-mono); font-feature-settings: "tnum" 1; font-size: var(--fs-num-md); font-weight: 600; letter-spacing: -0.015em; }
+
 
 /* Body — Inter Tight, slightly negative letter-spacing inherited from <body>. */
 .at-body    { font-size: var(--fs-body);    line-height: 1.55; color: var(--at-ink-soft); }
-.at-body-sm { font-size: var(--fs-body-sm); line-height: 1.5;  color: var(--at-ink-soft); }
-.at-caption { font-size: var(--fs-caption); line-height: 1.4;  color: var(--at-muted); }
+
+
 
 /* ── Semantic states ────────────────────────────────────────────────── */
 .at-up   { color: var(--at-bull); }
@@ -242,8 +234,8 @@
 .at-btn-primary:hover   { background: var(--at-primary-hover); }
 .at-btn-secondary { background: transparent; color: var(--at-ink); border-color: var(--at-rule); }
 .at-btn-secondary:hover { background: var(--at-highlight); }
-.at-btn-ghost     { background: transparent; color: var(--at-ink-soft); }
-.at-btn-ghost:hover     { color: var(--at-ink); }
+
+
 .at-btn-sm { padding: 8px 12px; font-size: var(--fs-body-sm); }
 
 /* ── Inputs ─────────────────────────────────────────────────────────── */
@@ -311,73 +303,21 @@
 
 /* ── Console proof surfaces ────────────── */
 
-.value-lines {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--at-ink-soft);
-}
 
-.pulse-row {
-  padding: 10px 0;
-  border-top: 1px solid var(--at-rule-soft);
-}
 
-.pulse-row-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 4px;
-}
 
-.pulse-quote {
-  margin: 0;
-  padding-left: 10px;
-  border-left: 3px solid var(--at-bear);
-  color: var(--at-ink);
-  font-size: 13px;
-}
 
-.scope-health-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  width: 100%;
-  text-align: left;
-  padding: 12px 14px;
-  background: var(--at-surface);
-  border: 1px solid var(--at-rule);
-  border-radius: var(--at-radius-md);
-  cursor: pointer;
-}
 
-.pulse-stack {
-  display: flex;
-  height: 14px;
-  width: 100%;
-  border-radius: var(--at-radius-sm);
-  overflow: hidden;
-  background: var(--at-rule-soft);
-}
 
-.pulse-stack-part {
-  height: 100%;
-}
 
-.pulse-key {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  margin-right: 6px;
-  vertical-align: -1px;
-}
+
+
+
+
+
+
+
+
 
 .activity-row {
   border-top: 1px solid var(--at-rule-soft);
@@ -687,14 +627,11 @@ button.ds-life-name { cursor: pointer; }
   color: var(--soft); font: inherit; font-size: 14.5px; white-space: nowrap; cursor: pointer;
 }
 .shell-nav button:hover { background: var(--hi); color: var(--ink); }
-.shell-nav button[aria-current], .shell-nav .shell-here { background: var(--primary); color: var(--onp); }
-.shell-menu { position: relative; }
-.shell-menu-list {
-  position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; display: grid; min-width: 170px; padding: 6px;
-  border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); box-shadow: var(--at-shadow-pop);
-}
-.shell-menu-list[hidden] { display: none; }
-.shell-menu-list button { text-align: left; }
+.shell-nav button[aria-current] { background: var(--primary); color: var(--onp); }
+
+
+
+
 .shell-search {
   flex: 1 1 160px; min-width: 0; max-width: 380px; margin-left: auto; padding: 7px var(--sp-3);
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14px;

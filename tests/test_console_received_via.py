@@ -213,7 +213,7 @@ def test_strata_history_prints_the_mark(world, tmp_path, monkeypatch, capsys):
 def test_the_words_are_the_same_in_the_console_and_in_python():
     format_js = (UI / "format.jsx").read_text("utf-8")
     assert RECEIVED_OVER_HTTP in format_js and CARRIED_THE_TOKEN.strip() in format_js
-    for name in ("scope-record.jsx", "declines.jsx"):
+    for name in ("scope-record.jsx", "history-item.jsx"):
         assert "receivedViaMark(" in (UI / name).read_text("utf-8"), name
     assert received_via_mark(None) == "" and received_via_mark("smtp") == ""
 
