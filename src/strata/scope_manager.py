@@ -578,8 +578,10 @@ def _with_duplicate_field(tool: dict, ids: Sequence[str]) -> dict:
         "type": ["string", "null"],
         "enum": [*ids, None],
         "description": (
-            "The id of the earlier contribution this note repeats, "
-            "if you decline it as a duplicate."
+            "If you decline this note as a duplicate, the id of the earlier contribution it "
+            "repeats. Name only a row that was admitted (accept_as_directive or "
+            "accept_as_context): a pending, failed, declined or held row is not in memory. "
+            "Otherwise null."
         ),
     }
     return variant
@@ -621,7 +623,8 @@ def _claimed_duplicate(block: object, contribution_id: str | None = None) -> str
 
 def _duplicate_line(ids: Sequence[str]) -> str:
     return "\n".join(
-        f"{i} was not admitted to memory, so this note {judge_usage.DUPLICATE_REASK_TAIL}"
+        f"{i} was not admitted to memory, so this note is not a duplicate of anything stored. "
+        f"{judge_usage.DUPLICATE_REASK_TAIL}"
         for i in ids
     )
 

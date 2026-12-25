@@ -82,7 +82,7 @@ OCCURRENCE_REASK_TAIL = (
     "is not in the text. Copy it exactly from the text, or set names_specific_occurrence to false."
 )
 #: The end of the line appended to a judgment asked again over a duplicate claim (#279).
-DUPLICATE_REASK_TAIL = "is not a duplicate of anything stored. Judge it on its merits."
+DUPLICATE_REASK_TAIL = "A duplicate must repeat an admitted row. Judge it on its merits."
 _SCOPE_MARK = "SCOPE: "
 _CONTRIBUTION_MARK = "NEW CONTRIBUTION TO JUDGE:\n- id: "
 
