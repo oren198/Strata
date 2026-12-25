@@ -452,22 +452,25 @@ def test_a_long_life_says_how_far_back_it_was_read(busy_shop: Shop) -> None:
     out = busy_shop.history(
         """await chip("Oven");
         const part = () => box("Oven, month by month");
+        const moments = () => part().querySelectorAll("li").map((li) => li.textContent);
         const seen = [];
         while (!missing.length && part().textContent.includes("There is more before it.")) {
-          seen.push(part().querySelectorAll("li").length);
+          seen.push(moments());
           await press("Load earlier");
         }
-        return { seen, rows: part().querySelectorAll("li").length,
-          months: part().querySelectorAll(".ds-section-head").map((h) => h.textContent) };"""
+        return { seen, all: moments() };"""
     )
-    assert out["seen"] and out["seen"] == sorted(set(out["seen"]))
+    # Two lists are behind it. What is shown early is complete: later reads only add older ones.
+    assert out["seen"]
+    for shown in out["seen"]:
+        assert 0 < len(shown) < len(out["all"]) and out["all"][: len(shown)] == shown
     with RecordStore(str(busy_shop.root / "strata.db")) as store:
         accepted = store._conn.execute(  # noqa: SLF001
             "SELECT count(*) FROM contributions c JOIN judgments j ON j.contribution_id = c.id "
             "WHERE c.scope_id = 'g_oven' AND j.decision != 'decline'"
         ).fetchone()[0]
     removed = busy_shop.http.get("/left-memory", params={"scope": "g_oven"}).json()["counts"]
-    assert out["rows"] == accepted + removed["removed"]
+    assert len(out["all"]) == accepted + removed["removed"]
 
 
 # -- the page's place ------------------------------------------------------------------------------
