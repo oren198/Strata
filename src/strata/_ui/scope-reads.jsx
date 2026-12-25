@@ -195,8 +195,7 @@
   }
 
   function OwnMemory({ layer, onDirective }) {
-    const { summary } = layer;
-    const review = summary.review || [], shortened = summary.condensation;
+    const { summary, review = [], condensation: shortened } = layer;
     return (
       <React.Fragment>
         <Directives layer={layer} directives={summary.directives || []} onDirective={onDirective} />
@@ -281,20 +280,35 @@
       .map((id) => state.scopes.find((s) => s.id === id)).filter(Boolean);
   }
 
+  // An anchor is "directive:<id>" or "subject:<text>" (ADR 0007 D1). The directive can also be one of a
+  // scope above, whose entry is not in this record, so only this scope's own opens.
+  function Anchor({ anchor, summary, onEntry }) {
+    const at = anchor.indexOf(":"), kind = anchor.slice(0, at), rest = anchor.slice(at + 1);
+    if (kind === "subject") return <React.Fragment>What it knows about “{rest}”</React.Fragment>;
+    if (kind !== "directive") return <code>{anchor}</code>;
+    const d = summary && summary.directives.find((one) => one.id === rest);
+    if (!d) return <React.Fragment>Directive <code>{rest}</code></React.Fragment>;
+    return <React.Fragment>{d.subject && <b>{d.subject}: </b>}{d.content} · <EntryId id={rest} onEntry={onEntry} /></React.Fragment>;
+  }
+
   function RestsOn({ anchors, summary, onEntry }) {
     if (!anchors || !anchors.length) return null;
     return (
       <div className="ds-muted">
         Rests on
         <ul className="scope-rests">
-          {anchors.map((id) => {
-            const d = summary && summary.directives.find((one) => one.id === id);
-            return <li key={id}>{d && <React.Fragment>{d.subject && <b>{d.subject}: </b>}{d.content} · </React.Fragment>}<EntryId id={id} onEntry={onEntry} /></li>;
-          })}
+          {anchors.map((anchor) => <li key={anchor}><Anchor anchor={anchor} summary={summary} onEntry={onEntry} /></li>)}
         </ul>
       </div>
     );
   }
+
+  // How a correction found the item it withdrew (CorrectionWithdrawalRow.method).
+  const FOUND_BY = {
+    verbatim: "it says the same, word for word",
+    "judge carries": "the judge found the same claim in it",
+    "relay cascade": "it passed on an item that was withdrawn",
+  };
 
   function Corrections({ scope, read, onFlash, onChanged }) {
     const [asking, setAsking] = React.useState(null); // the row whose Restore was pressed
@@ -338,7 +352,7 @@
                         </React.Fragment>
                       )}
                       <p className="ds-muted">
-                        Withdrawn <When at={row.act.created_at} /> · how: {row.method} · {plural(row.reader_count, "reader")} told · <code>{row.act.withdraws}</code>
+                        Withdrawn <When at={row.act.created_at} /> · {FOUND_BY[row.method] || row.method} · {plural(row.reader_count, "reader")} told · <code>{row.act.withdraws}</code>
                         {row.correction && <React.Fragment> · change <code>{row.correction.change_id}</code></React.Fragment>}
                       </p>
                       <div className="ds-actions">

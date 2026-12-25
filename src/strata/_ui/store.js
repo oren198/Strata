@@ -161,11 +161,20 @@
     return resp.json(); // { scope_id, directives, context, updated_at, retirements }
   }
 
-  // What the scope panel and the search read from 1.26 on. The server's own words come with a refusal.
+  // The server's own words about why it did not do something: `detail`, one level deeper when a
+  // request was refused (401, 403).
+  function reasonOf(data) {
+    const detail = data && data.detail;
+    const said = detail && typeof detail === "object" ? detail.detail : detail;
+    return typeof said === "string" && said ? said : null;
+  }
+
+  // What the scope panel and the search read from 1.26 on.
   async function _read(path) {
     const resp = await fetch(`${getApiBase()}${path}`);
-    if (!resp.ok) throw new Error((await refusalText(resp)) || `GET ${path} returned ${resp.status}`);
-    return resp.json();
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) throw new Error(reasonOf(data) || `GET ${path} returned ${resp.status}`);
+    return data;
   }
   const fetchScopeKnowledge = (scope_id) => _read(`/scopes/${encodeURIComponent(scope_id)}/knowledge`);
   const fetchRemovals = (scope_id) => _read(`/removals?scope=${encodeURIComponent(scope_id)}`);
@@ -250,12 +259,7 @@
       body: JSON.stringify(payload),
     });
     const data = await resp.json().catch(() => null);
-    if (!resp.ok) {
-      // A refused request (401, 403) carries its reason one level deeper, as in refusalText.
-      const detail = data && data.detail;
-      const said = detail && typeof detail === "object" ? detail.detail : detail;
-      throw new Error(typeof said === "string" && said ? said : `Request failed (${resp.status})`);
-    }
+    if (!resp.ok) throw new Error(reasonOf(data) || `Request failed (${resp.status})`);
     return data;
   }
 

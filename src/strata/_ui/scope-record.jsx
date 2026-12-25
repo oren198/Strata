@@ -113,7 +113,8 @@
         {c.acted_on && <About label="Outcome for" id={c.acted_on} scopeId={scope.id} onEntry={onEntry} />}
         {c.acted_on_operator_item && <About label="Outcome for your directive" id={c.acted_on_operator_item} scopeId={scope.id} onEntry={onEntry} />}
         {c.fulfils && <About label="Fulfils" id={c.fulfils} scopeId={scope.id} onEntry={onEntry} />}
-        {c.raised_from && <p className="ds-muted">Raised from {typeof c.raised_from === "string" ? <code>{c.raised_from}</code> : "another scope"}</p>}
+        {c.adopted_from && <About label="Adopts the proposal" id={c.adopted_from} scopeId={scope.id} onEntry={onEntry} />}
+        {c.raised_from && <p className="ds-muted">Raised by the engine, from <code>{c.raised_from}</code> in another scope</p>}
         {endsOf(c) && <p className="ds-muted">{endsOf(c)}</p>}
         {removed.map((row) => (
           <div key={`${row.id} ${row.version}`}>

@@ -122,7 +122,7 @@
 
 /scopes/dock/retirement-candidates:
   candidates:
-  - {id: cand_1, directive_id: c_helmet, ground: circumstance_changed, note: "The crane was sold.", display: "Its circumstance may have changed: The crane was sold."}
+  - {id: cand_1, directive_id: c_helmet, ground: judge_proposal, note: "The crane was sold.", display: "The crane was sold."}
 /scopes/company/retirement-candidates: {candidates: []}
 /scopes/night/retirement-candidates: {candidates: []}
 /scopes/office/retirement-candidates: {candidates: []}
@@ -181,7 +181,7 @@
   in_summary: true
   complete: true
   steps:
-  - {step: sent, at: "2026-11-10T08:00:00Z", by: loading, text: "Unload cold goods at gate 3 only, please.", classification: directive}
+  - {step: sent, at: "2026-11-10T08:00:00Z", by: dock, text: "Unload cold goods at gate 3 only, please.", classification: directive}
   - {step: judged, at: "2026-11-10T08:01:00Z", decision: accept_as_directive, reason: It is about the dock.}
   - {step: stored, at: "2026-11-10T08:01:00Z", text: "Unload cold goods at gate 3 only."}
 /history/c_helmet:
@@ -190,14 +190,14 @@
   in_summary: true
   complete: true
   steps:
-  - {step: sent, at: "2026-11-12T08:00:00Z", by: loading, text: "Wear a helmet next to the crane.", classification: directive}
+  - {step: sent, at: "2026-11-12T08:00:00Z", by: dock, text: "Wear a helmet next to the crane.", classification: directive}
 /history/c_old_gate:
   id: c_old_gate
   scope_id: dock
   in_summary: false
   complete: true
   steps:
-  - {step: sent, at: "2026-09-12T08:00:00Z", by: loading, text: "Unload everything at gate 2.", classification: directive}
+  - {step: sent, at: "2026-09-12T08:00:00Z", by: dock, text: "Unload everything at gate 2.", classification: directive}
   - {step: retired, at: "2026-12-01T10:00:00Z", by: scope-session, reason: Gate 2 is closed for good.}
 
 /scopes/dock/perspective:
@@ -234,8 +234,8 @@
         Gate 3 has the only cold store with a working door.
         The crane is serviced on the first Monday of the month.
         Drivers from the north arrive before seven.
-      condensation: {condensed: true, context_contributions_absent: 2}
-      review: [{id: c_held, status: held, text: is held for the operator's review.}]
+    condensation: {condensed: true, context_contributions_absent: 2}
+    review: [{id: c_held, status: held, text: "held for the operator: proposes Close gate 1 during storms.; not binding"}]
   - scope_id: office
     stratum_id: teams
     relation: peer_reference
@@ -243,7 +243,7 @@
     token_estimate: 58
     publication:
       items:
-      - {id: pub_mail, kind: fact, content: Customers are told a two-hour window., subject: Windows, anchors: [], published_at: "2026-12-11T08:00:00Z", origin_scope_id: company}
+      - {id: pub_mail, kind: context, content: Customers are told a two-hour window., subject: Windows, anchors: [], published_at: "2026-12-11T08:00:00Z", origin_scope_id: company}
   input_changes:
   - {change_id: ch_1, source_scope_id: company, item_id: c_speed, kind: directive_superseded, before: Drive slowly inside., after: Drive at walking speed inside every building., created_at: "2026-12-24T08:00:00Z", contribution_id: c_ch1}
   - {change_id: ch_2, source_scope_id: office, item_id: pub_old, kind: withdrawn, before: Trucks are washed on Friday., after: null, created_at: "2026-12-24T09:00:00Z", contribution_id: c_ch2}
@@ -292,17 +292,17 @@
 
 /scopes/dock/publication:
   items:
-  - {id: pub_cold, kind: directive, content: "Send cold goods to gate 3.", subject: Gate 3, anchors: [c_gate, c_door], published_at: "2026-12-02T08:00:00Z"}
-  - {id: pub_speed, kind: fact, content: "Walking speed applies indoors.", subject: null, anchors: [], published_at: "2026-12-03T08:00:00Z", origin_scope_id: company}
+  - {id: pub_cold, kind: directive, content: "Send cold goods to gate 3.", subject: Gate 3, anchors: ["directive:c_gate", "subject:Gate 3"], published_at: "2026-12-02T08:00:00Z"}
+  - {id: pub_speed, kind: context, content: "Walking speed applies indoors.", subject: null, anchors: [], published_at: "2026-12-03T08:00:00Z", origin_scope_id: company}
 /scopes/company/publication: {items: []}
 /scopes/night/publication: {items: []}
 /scopes/office/publication: {items: []}
 
 /scopes/dock/publication/record:
   acts:
-  - {id: act_1, act: publish, content: "Gate 2 takes cold goods.", withdraws: null, anchors: [c_old_gate], trigger: null, kind: fact, proposer: {scope_id: dock, skill: loading, session_id: s_9}, created_at: "2026-11-01T08:00:00Z"}
-  - {id: act_2, act: withdraw, content: "", withdraws: act_1, anchors: [], trigger: c_old_gate, kind: null, proposer: {scope_id: dock, skill: null, session_id: engine}, created_at: "2026-12-01T10:00:00Z"}
-  - {id: act_3, act: publish, content: "Send cold goods to gate 3.", withdraws: null, anchors: [c_gate], trigger: null, kind: directive, proposer: {scope_id: dock, skill: loading, session_id: s_22}, created_at: "2026-12-02T08:00:00Z"}
+  - {id: act_1, act: publish, content: "Gate 2 takes cold goods.", withdraws: null, anchors: ["directive:c_old_gate"], trigger: null, kind: context, proposer: {scope_id: dock, skill: loading, session_id: s_9}, created_at: "2026-11-01T08:00:00Z"}
+  - {id: act_2, act: withdraw, content: null, withdraws: act_1, anchors: null, trigger: c_old_gate, kind: null, proposer: {scope_id: dock, skill: null, session_id: engine}, created_at: "2026-12-01T10:00:00Z"}
+  - {id: act_3, act: publish, content: "Send cold goods to gate 3.", withdraws: null, anchors: ["directive:c_gate"], trigger: null, kind: directive, proposer: {scope_id: dock, skill: loading, session_id: s_22}, created_at: "2026-12-02T08:00:00Z"}
   judgments:
   - {act_id: act_1, reasoning: "Readers need to know where cold goods go.", decision: accept}
   - {act_id: act_3, reasoning: "It rests on a standing directive.", decision: accept}
@@ -318,8 +318,8 @@
     correction: {corrected_claim_content: "Dry goods can wait outside.", correcting_content: "Rain ruined dry goods left outside.", change_id: ch_9}
     carrier_check: null
     reader_count: 2
-    method: judge
-  unresolved: [{id: un_1, item_id: pub_speed, outcome: unclassified}]
+    method: judge carries
+  unresolved: [{id: un_1, item_id: pub_speed, outcome: unresolved_unreadable}]
 /scopes/company/correction-withdrawals: {withdrawals: [], unresolved: []}
 /scopes/night/correction-withdrawals: {withdrawals: [], unresolved: []}
 /scopes/office/correction-withdrawals: {withdrawals: [], unresolved: []}
