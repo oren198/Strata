@@ -6,6 +6,7 @@ default, whether it can be written, and when a change takes effect.
 
 from __future__ import annotations
 
+import ast
 from typing import Any
 
 from strata import config_report, file_settings, memory_settings
@@ -168,12 +169,26 @@ def _default(key: str) -> str:
     }.get(key, "not set")
 
 
+def _joined(text: str) -> str:
+    """A list as the page shows and takes it, ``a, b``; as it is when an item holds a comma."""
+    try:
+        items = [str(item) for item in ast.literal_eval(text)]
+    except (ValueError, SyntaxError, TypeError):
+        return text
+    return text if any("," in item for item in items) else ", ".join(items)
+
+
 def view() -> list[dict[str, Any]]:
     """One row per setting and per scope budget, for the project of the working directory."""
     import os  # noqa: PLC0415
 
     restart = {spec.dotted for spec in file_settings.FILE_KEYS if spec.restart}
     restart.update(_RESTART_AT_START)
+    lists = {
+        f"[{spec.section}] {name}"
+        for name, spec in memory_settings.REGISTRY.items()
+        if spec.kind == "strlist"
+    }
     out = config_report.rows()
     hosts = os.environ.get("STRATA_CONSOLE_ALLOWED_HOSTS")
     out.append(
@@ -219,4 +234,6 @@ def view() -> list[dict[str, Any]]:
             and "name" in row
             and not row["value"].startswith(config_report.HIDDEN),
         )
+        if key in lists:
+            row.update(page_value=_joined(row["value"]), page_default=_joined(row["default"]))
     return out

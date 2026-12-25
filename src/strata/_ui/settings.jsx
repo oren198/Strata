@@ -11,8 +11,11 @@ const SETTING_GROUPS = [
 // "[memory] summary_max_words" -> "memory.summary_max_words"
 const settingId = (key) => key.replace(/^\[(\w+)\] /, "$1.");
 // What the input holds for a value `config show` words for reading.
-const inputValue = (row) =>
-  row.value === "not set" ? "" : row.value.startsWith("none (") ? "none" : row.value;
+// A list comes as page_value, "a, b".
+const inputValue = (row) => {
+  const value = row.page_value === undefined ? row.value : row.page_value;
+  return value === "not set" ? "" : value.startsWith("none (") ? "none" : value;
+};
 
 async function settingsRequest(body) {
   const options = body && {
@@ -82,7 +85,7 @@ function SettingsScreen({ state, dispatch, onFlash }) {
   function control(row) {
     const draft = drafts[row.key] === undefined ? inputValue(row) : drafts[row.key];
     const type = (value) => setDrafts((d) => ({ ...d, [row.key]: value }));
-    if (!row.editable) return <span>{row.value}</span>;
+    if (!row.editable) return <span>{row.page_value === undefined ? row.value : row.page_value}</span>;
     if (row.default === "True" || row.default === "False") {
       const on = draft.toLowerCase() === "true";
       return (
@@ -144,7 +147,11 @@ function SettingsScreen({ state, dispatch, onFlash }) {
         </div>
       ),
     },
-    { key: "default", label: "Default" },
+    {
+      key: "default",
+      label: "Default",
+      render: (row) => (row.page_default === undefined ? row.default : row.page_default),
+    },
   ];
 
   const rows = (data ? data.settings : []).map((row) => ({ ...row, id: row.key }));

@@ -91,7 +91,8 @@ def _parse(key: str, spec: Any, text: str) -> Any:  # noqa: ANN401
             else:
                 value = [part.strip() for part in text.split(",") if part.strip()]
     except (ValueError, KeyError) as exc:
-        raise ConfigWriteError(f"{key} cannot be {text!r}.") from exc
+        hint = "; write none (lower case) for no cap" if kind == "cap" else ""
+        raise ConfigWriteError(f"{key} cannot be {text!r}{hint}.") from exc
     if isinstance(spec, memory_settings.SettingSpec):
         ok = memory_settings._valid(spec, value)  # noqa: SLF001
     elif kind == "str":
