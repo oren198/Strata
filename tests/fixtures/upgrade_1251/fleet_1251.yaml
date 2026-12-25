@@ -1,0 +1,37 @@
+strata:
+- id: L0
+  name: company
+  ordinal: 0
+- id: L1
+  name: department
+  ordinal: 1
+- id: L2
+  name: team
+  ordinal: 2
+scopes:
+- id: g_nursery
+  name: Nursery
+  stratum_id: L0
+  description: The whole plant nursery.
+- id: g_garden
+  name: Garden
+  stratum_id: L1
+  description: Everything that grows outside.
+- id: g_roses
+  name: Roses
+  stratum_id: L2
+  description: The rose beds.
+- id: g_seeds
+  name: Seeds
+  stratum_id: L2
+  description: The seed store.
+edges:
+- from: g_garden
+  to: g_nursery
+- from: g_roses
+  to: g_garden
+- from: g_seeds
+  to: g_garden
+- from: g_roses
+  to: g_seeds
+  kind: reference
