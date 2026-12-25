@@ -2539,6 +2539,25 @@ class RecordStore:
             raise
         self._conn.execute("RELEASE context_lines")
 
+    def add_summary_scope_flag(
+        self, scope_id: str, version: int, line: ContextLine, scope_ids: Sequence[str]
+    ) -> None:
+        """#282: keep the open flag of a line that names *scope_ids* without a source."""
+        with self._own_or_nested_transaction():
+            self._conn.execute(
+                "INSERT OR REPLACE INTO summary_scope_flags "
+                "(scope_id, version, line_id, line_text, scope_ids) VALUES (?, ?, ?, ?, ?)",
+                (scope_id, version, line.line_id, line.text, json.dumps(list(scope_ids))),
+            )
+
+    def list_summary_scope_flags(self) -> list[dict]:
+        """Every stored scope flag, newest first."""
+        rows = self._conn.execute(
+            "SELECT scope_id, version, line_id, line_text, scope_ids, flagged_at "
+            "FROM summary_scope_flags ORDER BY rowid DESC"
+        ).fetchall()
+        return [{**dict(r), "scope_ids": json.loads(r["scope_ids"])} for r in rows]
+
     def context_lines_at(self, scope_id: str, version: int) -> list[ContextLine]:
         rows = self._conn.execute(
             "SELECT position, line_id, text, rests_on, since_version FROM context_lines "
