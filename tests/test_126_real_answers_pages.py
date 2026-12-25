@@ -191,7 +191,7 @@ def test_needs_you_shows_one_entry_of_every_kind(served: SimpleNamespace) -> Non
     httpx.get(f"{served.base}/scopes")  # the server has the good file before it breaks
     served.fleet_file.write_text("scopes: [unclosed", encoding="utf-8")  # fleet_file
     items = httpx.get(f"{served.base}/attention").json()["items"]
-    assert {i["kind"] for i in items} == kinds and len(kinds) == 14
+    assert {i["kind"] for i in items} == kinds and len(kinds) == 15
 
     out = _node(
         OPEN
