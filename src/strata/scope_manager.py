@@ -10055,11 +10055,13 @@ _CARRIES_FORWARD_RE = re.compile(
 )
 
 
-def _quote_counts(quote: str) -> bool:
-    """A quote that reports one past event: past tense, anchored to a date or a countable
+def _quote_counts(relation: str, quote: str) -> bool:
+    """Whether a quote already found in the note counts for *relation*. Only a departure has
+    to report one past event: past tense, anchored to a date or a countable
     event, with no habitual marker and nothing that carries it forward (#295, #296).
-    Normative words are not refused: past reports use them ("was allowed to"). The caller
-    has already found the quote verbatim in the note."""
+    Normative words are not refused: past reports use them ("was allowed to")."""
+    if relation != relations.DEPARTED:
+        return True
     scanned = _blank_non_marker_clauses(_blank_negated_exemptions(quote))
     return bool(
         _has_past_tense(quote)
@@ -15322,7 +15324,8 @@ class ScopeManager:
         ask_again: Callable[[str], dict],
     ) -> list[relations.Touched]:
         """#295: ask once more for the quotes that are not in the note. A second quote must be
-        verbatim and pass :func:`_quote_counts`. Any failure keeps the first answer."""
+        verbatim and, for a departure, pass :func:`_quote_counts`. Any failure keeps the first
+        answer."""
         allowed = memory_settings.read(self.config_path, memory_settings.OCCURRENCE_REASK)
         missing = relations.missed(answer, touched)
         deciding = relations.deciding(touched)

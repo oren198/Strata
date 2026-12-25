@@ -91,10 +91,10 @@ def read(
     content: str,
     rule_ids: Collection[str],
     in_past_tense: Callable[[str], bool],
-    keeps: Callable[[str], bool] | None = None,
+    keeps: Callable[[str, str], bool] | None = None,
 ) -> list[Touched] | None:
     """The rules the answer says the note touches, or ``None`` when it cannot be read. A quote
-    ``keeps(quote)`` refuses counts as missing (#296)."""
+    ``keeps(relation, quote)`` refuses counts as missing (#296)."""
     if not isinstance(answer, dict):
         return None
     rows = answer.get("rules")
@@ -109,7 +109,7 @@ def read(
             claimed = row.get("names_specific_occurrence") is True
             reports = claimed or relation == DEPARTED  # "departed" is a report by itself
             occurrence = _verbatim(row.get("occurrence"), content) if reports else None
-            if occurrence is not None and keeps is not None and not keeps(occurrence):
+            if occurrence is not None and keeps is not None and not keeps(relation, occurrence):
                 occurrence = None
             touched.append(Touched(rule_id, relation, claimed, occurrence))
         return touched
@@ -152,17 +152,17 @@ def requoted(
     touched: list[Touched],
     second: list[Touched],
     rule_ids: Collection[str],
-    keeps: Callable[[str], bool],
+    keeps: Callable[[str, str], bool],
 ) -> list[Touched]:
     """*touched* with the second answer applied to *rule_ids*: a withdrawn claim, or a quote
-    ``keeps(quote)`` accepts. The relation stays the first answer's."""
+    ``keeps(relation, quote)`` accepts. The relation stays the first answer's."""
     again = {t.rule_id: t for t in second}
     result = []
     for rule in touched:
         new = again.get(rule.rule_id) if rule.rule_id in rule_ids else None
         if new is not None and not new.claimed:
             rule = replace(rule, claimed=False, occurrence=None)
-        elif new is not None and new.occurrence is not None and keeps(new.occurrence):
+        elif new and new.occurrence is not None and keeps(rule.relation, new.occurrence):
             rule = replace(rule, occurrence=new.occurrence)
         result.append(rule)
     return result
