@@ -3,8 +3,8 @@
     python website/docs_checks.py             # every check, the strict build included
     python website/docs_checks.py --no-build  # only the checks that need no Sphinx
 
-1. Coverage: every CLI command, MCP tool and registered setting, read from the code, appears in
-   REFERENCE.md. Gaps that were already there are listed in website/known-gaps.txt.
+1. Coverage: every CLI command, MCP tool, registered setting and environment variable, read from
+   the code, appears in REFERENCE.md. Known gaps are listed in website/known-gaps.txt.
 2. Version: the pyproject.toml version has a CHANGELOG.md section and a release notes page
    ("Unreleased" is enough between releases).
 3. Site: the strict build passes, every link inside the site lands, no page carries text from a
@@ -16,6 +16,7 @@ Each failure names what is missing and where to add it.
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import sys
 from dataclasses import dataclass
@@ -33,7 +34,7 @@ KNOWN_GAPS = build.WEBSITE / "known-gaps.txt"
 
 @dataclass(frozen=True)
 class Item:
-    kind: str  # "cli", "tool" or "setting"
+    kind: str  # "cli", "tool", "setting" or "env"
     name: str
 
     def __str__(self) -> str:
@@ -50,6 +51,8 @@ HOW = {
     ' ("More commands" when there is none)',
     "tool": "Name it as `{name}` in the REFERENCE.md section that describes what it does",
     "setting": 'Add a row for `{name}` to the settings table under "Memory settings"'
+    ' in REFERENCE.md\'s "Configuration" section',
+    "env": 'Add a row for `{name}` to the table under "Environment variables"'
     ' in REFERENCE.md\'s "Configuration" section',
 }
 
@@ -90,6 +93,84 @@ def settings() -> list[str]:
     from strata.memory_settings import REGISTRY  # noqa: PLC0415
 
     return list(REGISTRY)
+
+
+def _settings_env_names() -> set[str]:
+    """The names pydantic reads for `Settings`: a field's aliases, or the prefix plus its name."""
+    from strata.settings import Settings  # noqa: PLC0415
+
+    prefix = Settings.model_config.get("env_prefix", "")
+    names: set[str] = set()
+    for field_name, field in Settings.model_fields.items():
+        alias = field.validation_alias
+        if alias is None:
+            names.add((prefix + field_name).upper())
+        else:
+            names.update(getattr(alias, "choices", [alias]))
+    return names
+
+
+def _env_reads(tree: ast.AST, constants: dict[str, str]) -> set[str]:
+    """The names a module looks up in `os.environ` or in a mapping called `env`."""
+
+    def is_env(node: ast.AST) -> bool:
+        name = node.attr if isinstance(node, ast.Attribute) else getattr(node, "id", "")
+        return name in ("env", "environ")
+
+    keys: list[ast.AST] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and node.args:
+            func = node.func
+            if isinstance(func, ast.Attribute) and func.attr in ("get", "pop"):
+                if is_env(func.value):
+                    keys.append(node.args[0])
+            elif "getenv" in (getattr(func, "attr", ""), getattr(func, "id", "")):
+                keys.append(node.args[0])
+        elif isinstance(node, ast.Subscript) and is_env(node.value):
+            keys.append(node.slice)
+        elif isinstance(node, ast.Compare) and is_env(node.comparators[0]):
+            keys.append(node.left)
+    names = set()
+    for key in keys:
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            names.add(key.value)
+        elif isinstance(key, ast.Name | ast.Attribute):
+            names.add(constants.get(key.id if isinstance(key, ast.Name) else key.attr, ""))
+    return names - {""}
+
+
+def environment_names(package: Path = ROOT / "src" / "strata") -> dict[str, str]:
+    """Every environment variable the engine uses, and the file that names it.
+
+    Three sources: the `Settings` fields, every lookup in the environment (a key held in a
+    module constant included), and every other string in the code that is a STRATA_ name.
+    A name without the prefix that is looked up through a loop variable is not seen.
+    """
+    found = {name: "src/strata/settings.py" for name in _settings_env_names()}
+    trees = {
+        path: ast.parse(path.read_text(encoding="utf-8")) for path in sorted(package.rglob("*.py"))
+    }
+    constants = {
+        target.id: node.value.value
+        for tree in trees.values()
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    for path, tree in trees.items():
+        names = _env_reads(tree, constants) | {
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and re.fullmatch(r"STRATA_[A-Z0-9_]*[A-Z0-9]", node.value)
+        }
+        for name in names:
+            found.setdefault(name, f"src/strata/{path.relative_to(package).as_posix()}")
+    return dict(sorted(found.items()))
 
 
 def _code_spans(paragraph: str) -> list[str]:
@@ -159,14 +240,35 @@ def check_coverage(
         tools if tools is not None else mcp_tools(),
         setting_names if setting_names is not None else settings(),
     )
-    known = known if known is not None else read_known_gaps()
+    if known is None:
+        known = {gap for gap in read_known_gaps() if gap.kind != "env"}
+    return _gap_errors({item: WHERE[item.kind] for item in missing}, known)
+
+
+def check_environment(
+    reference: str | None = None,
+    names: dict[str, str] | None = None,
+    known: set[Item] | None = None,
+) -> list[str]:
+    """Coverage for environment variables. *names* maps each one to the file that names it."""
+    reference = reference if reference is not None else _source("reference")
+    names = names if names is not None else environment_names()
+    if known is None:
+        known = {gap for gap in read_known_gaps() if gap.kind == "env"}
+    spans = " ".join(_code_spans(reference))
+    missing = {Item("env", n): where for n, where in names.items() if not _word(n).search(spans)}
+    return _gap_errors(missing, known)
+
+
+def _gap_errors(missing: dict[Item, str], known: set[Item]) -> list[str]:
+    """What to fix for *missing* (item to the file that defines it), given the *known* gaps."""
     errors = []
-    for item in missing:
+    for item, where in missing.items():
         if item in known:
             continue
         name = f"strata {item.name}" if item.kind == "cli" else item.name
         errors.append(
-            f"coverage: {item.kind} `{name}` (defined in {WHERE[item.kind]}) is not in "
+            f"coverage: {item.kind} `{name}` (defined in {where}) is not in "
             f"REFERENCE.md. {HOW[item.kind].format(name=item.name)}."
         )
     for item in sorted(known - set(missing), key=str):
@@ -393,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-build", action="store_true", help="skip the Sphinx build checks")
     args = parser.parse_args(argv)
 
-    errors = check_coverage()
+    errors = check_coverage() + check_environment()
     try:
         pages = build.generate()
     except build.UnknownAnchor as exc:

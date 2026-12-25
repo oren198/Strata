@@ -1,16 +1,12 @@
-# Commands, MCP tools and settings that the code has and REFERENCE.md does not name yet.
-# website/docs_checks.py allows exactly these, and fails when one of them gets documented (delete
-# its line then) or when a new gap appears. Shrink this list; never grow it to pass a check.
-# Format: <kind>: <name>, where kind is cli, tool or setting. Listed on 2026-12-24 (main 7df7453).
-cli: status
-cli: operator clear-end
-cli: operator evidence
-cli: operator evidence list
-cli: operator evidence seen
-cli: publication
-cli: publication show
-cli: publication bootstrap
-cli: fleet reemit
-tool: strata_publish
-tool: strata_withdraw
-tool: strata_list_scopes
+# Commands, MCP tools, settings and environment variables that the code has and REFERENCE.md does
+# not describe. website/docs_checks.py allows exactly these, and fails when one of them gets
+# documented (delete its line then) or when a new gap appears. Shrink this list; never grow it to
+# pass a check.
+# Format: <kind>: <name>, where kind is cli, tool, setting or env. Listed on 2026-12-24.
+
+# Left out on purpose: internal, or belonging to the system. Not for a user to set.
+# COMSPEC is Windows' own. Strata sets the others for processes it starts itself.
+env: COMSPEC
+env: STRATA_CONSOLE_ALLOWED_HOSTS
+env: STRATA_CONSOLE_TOKEN
+env: STRATA_EVALUATOR_LOCK_TOKEN

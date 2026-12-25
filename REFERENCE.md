@@ -989,6 +989,8 @@ strata summary <scope_id>  # curated summary (directives + context)
 strata record  <scope_id>  # every contribution + judgment in the scope's record
 strata record  <scope_id> --admitted-not-in-summary  # only admitted notes no longer in the summary
 strata contribution <id>   # one contribution by id: state, verdict, note status (--json for the MCP read's keys)
+strata publication show    # every scope's publication (add a <scope_id> for one scope)
+strata status              # per scope: sessions that read it since its last accepted contribution
 strata stats writeback     # write-back rate by harness (sessions that contributed, closed out, or stayed silent)
 strata stats judge         # judge calls, tokens, and cost by scope, call kind, and day
 ```
@@ -999,6 +1001,14 @@ call, that row shows tokens and says so. `STRATA_JUDGE_DAILY_TOKEN_CAP`
 (unset means off) refuses a new judgment once today's tokens reach it; a
 judgment already in progress still finishes. The Console's Judge usage tab
 shows the same numbers.
+
+`strata status` shows where memory is read but not updated. For each active
+scope it prints `reads-since-contrib` and `last accepted contribution`
+(`(none)` if there isn't one). `reads-since-contrib` is the number of sessions
+whose latest read of the scope's perspective came after its last accepted
+contribution. Each session counts once. Only reads inside a recency window
+count: 30 days by default, or `--window-days N`. The command only reads the
+store. It starts no judgment and changes nothing.
 
 ### Advanced subcommands
 
@@ -1077,6 +1087,89 @@ that message. If `strata register` cannot seed, it says so before writing
 A change is recorded and not judged. Removing a
 reference, removing a scope, or re-parenting prints what is not re-checked
 automatically yet.
+
+`strata fleet reemit <act_id>` finishes the notices of a change that was
+already applied. Removing a reference sends a change event to the scope that
+was reading through it. Re-parenting sends one to the moved scope and to every
+scope below it. If that step fails, the change stands and the command prints
+"Structure emission failed for \<act_id\>; run `strata fleet reemit <act_id>`."
+`strata doctor` lists the acts that still owe a change event. `reemit` goes by
+the topology recorded with the act, not by today's fleet, and sends only to the
+scopes that are still owed, so running it twice is safe. It prints what it sent
+as JSON, or `already emitted` when nothing is owed. The other fleet changes owe
+no change event, so for them it always prints `already emitted`. An unknown act
+id exits 1.
+
+An agent reads the fleet with the MCP tool `strata_list_scopes`, which takes no
+arguments. It returns `strata`, the active `scopes`, and the `edges` between
+them. Each edge has `from_scope_id`, `to_scope_id` and `kind`. On a `chain`
+edge, `from_scope_id` is the child and `to_scope_id` its parent. On a
+`reference` edge, `from_scope_id` is the scope that reads and `to_scope_id` the
+scope it references. The tool also works before the session is bound to a
+scope; the reply then carries an `unbound_notice`.
+
+### Publications
+
+A scope's publication is the set of items it chose to show to other scopes. Its
+readers are its chain children and the scopes that reference it. They see the
+items in their perspective, attributed to the scope that published them. A
+published item never binds a reader, even when its kind is `directive`.
+
+**From a session.** Both tools act on the scope the session is bound to, and
+neither takes a scope id. Each call is a proposal that the scope's judge accepts
+or declines, and the act stays in the scope's record either way.
+
+- `strata_publish` proposes one item. The judge accepts only what the scope's
+  current summary supports, and never rewrites the text.
+  - `content` is the text that readers will see. The engine adds a label in one
+    case: a report of departing from an inherited rule (see
+    [The HTTP API](#the-http-api)).
+  - `kind` is `directive` or `context`. It only tells readers how the item
+    stands in the scope's own memory.
+  - `anchors` takes at least one entry, which says what the item rests on. An
+    entry is the id of a directive that binds the scope, its own or an inherited
+    one, or a subject in plain words. With no anchor, or with
+    `directive:<id>` naming a directive that doesn't bind the scope, the call is
+    an error and nothing is recorded.
+  - `subject` is an optional short label.
+  - `relay_source_scope_id` and `relay_source_item_id` republish an item
+    received from another scope. Give both or neither. The source is the scope's
+    chain parent or a scope it references, and the item must be in that scope's
+    publication now. The engine fills in the item's origin from the source item.
+- `strata_withdraw` proposes removing one item, named by its `item_id`
+  (`pub_...`), from the scope's own publication. An id that isn't there is an
+  error and nothing is recorded. When it is accepted, the engine also withdraws
+  every republished copy of the item, with no further judgment. To bring back an
+  item the scope withdrew itself, publish it again.
+
+Both replies carry `act_id` and `judgment`, which holds `decision` (`accept` or
+`decline`), `reasoning` and `artifact_updated`. After an accepted
+`strata_publish`, `act_id` is the id of the published item. An accepted publish
+or withdrawal is a change event for the scope's readers.
+
+**The word budget.** A publication holds up to 500 words by default;
+`STRATA_PUBLICATION_MAX_WORDS` changes that
+([Environment variables](#environment-variables)). An item that would take it
+over is declined without asking the judge, and the reason says to withdraw
+something first.
+
+**From the terminal.** `strata publication` has two subcommands:
+
+```bash
+strata publication show                  # every scope that has a publication
+strata publication show <scope_id>       # one scope's publication, exactly as stored
+strata publication bootstrap <scope_id>  # propose a first publication from the scope's summary
+```
+
+`strata publication show` only reads the store.
+
+`strata publication bootstrap` is for a scope that already has a summary and has
+published nothing yet. It asks the judge, so it needs a judge key. The judge
+proposes a set of items from the current summary, or declines. Items
+that pass the engine's checks are published at once and printed with their ids
+and anchors, so read the result with `strata publication show`. An item with an
+anchor that doesn't hold, or one that goes over the word budget, is left out. On
+a scope that has already published, the new items are added to the ones there.
 
 ### `strata launch` — frictionless CC session binding (ADR 0003)
 
@@ -1523,6 +1616,12 @@ A read that delivers a `directive_retired`, `directive_superseded` or `directive
 - `strata operator retire-item` ends an operator item.
 - `strata operator candidates` lists candidates, and `strata operator dismiss-candidate` dismisses one.
 - `strata stats forgetting` counts scope retirements and candidates. It does not count operator items.
+- `strata operator clear-end <scope_id> <id>` removes the end date or end condition from one of a scope's own directives (a `c_` id). The directive stays, and no judge is asked. The scope's record gets a line that names the directive, the end it had and who set it. It exits 1 when the scope is unknown, the directive isn't in that scope, or the directive has no end.
+
+**Evidence about operator directives.** When a contribution names an operator directive in `acted_on` and the judge finds the report shows that following it went wrong, the engine raises a row for the operator. The row is not judged and changes nothing by itself. `strata operator show` prints how many are unseen, and `strata operator evidence` has two subcommands:
+
+- `strata operator evidence list [scope_id]` prints the unseen rows under the directive each one is about, with the row's id, the scope that reported it, the time and the text. `scope_id` keeps only the directives attached at that scope now. `--all` adds the rows already marked seen.
+- `strata operator evidence seen <evidence_id>` marks one row seen. Listing rows never marks them.
 
 ## Configuration
 
@@ -1859,6 +1958,12 @@ server (project config wins):
 | `STRATA_JUDGE_PRICE_TABLE` | (unset) | Path to a JSON object keyed by model id, each value `{"input_per_million": <number>, "output_per_million": <number>}`. Used only when reporting cost. No entry for a model means that row stays tokens-only. |
 | `STRATA_MIGRATION_LOCK_TIMEOUT_S` | `30` | Seconds that opening the store (`strata-mcp`, `strata start`, `strata migrate`, the other commands and the embedded API) waits for another process that holds it, usually one upgrading it. After that it stops with one line saying so. A `strata-mcp` session then stays up without memory until it is restarted. A value that is not a positive number means `30`. |
 | `STRATA_JUDGMENT_BATCH_CAP` | `1` | How many contributions to one scope, queued in one process while a judgment runs, one judge call may carry (an integer, at least 1). `1` judges every contribution on its own. Batched judgment is not verdict-equivalent to single judgment (see the judge limits). A refresh after an upstream change (`strata refresh`, `strata launch`, the MCP server's drain-on-read) judges all of a scope's pending change notices in one call whatever this is set to. |
+| `STRATA_SUMMARY_MAX_WORDS` | `500` | The word budget for a scope's summary (an integer, at least 1). It counts the summary's context only, never its directives. The same budget holds for every scope: `fleet.yaml` has no word budget of its own, and one written there is ignored. |
+| `STRATA_PUBLICATION_MAX_WORDS` | `500` | The word budget for a scope's [publication](#publications): the words of all its published items together (an integer, at least 1). Checked when an item is offered for publishing. Lowering it never withdraws an item that is already published. |
+| `STRATA_RECENCY_WINDOW_SIZE` | `20` | How many of a scope's newest contributions the judge sees when it judges a contribution or refreshes a summary (an integer, at least 1). Raise it when judgment needs more of the record in view; lower it to shrink the prompt. |
+| `STRATA_WINDOW_VERBATIM_TAIL` | `3` | How many of the newest contributions in that window keep their full text (an integer, 0 or more). Older ones are shown as one short digest row each. |
+| `STRATA_RECORD_PAGE_SIZE` | `20` | How many contributions one page of a record read carries when the reader gives no limit of its own (an integer, at least 1). The rest is one cursor away. |
+| `XDG_STATE_HOME` | `~/.local/state` | The folder `strata judge-check` saves its report under, in `strata/judge-check`. Read from the environment only, not from `.env`. |
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
 
