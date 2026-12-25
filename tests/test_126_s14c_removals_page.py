@@ -82,6 +82,17 @@ def test_months_bars_and_the_panel_say_the_same(shop: Shop) -> None:
     assert "Replaced by a newer note" not in out["panel"]
 
 
+def test_the_panels_retired_list_says_the_same(shop: Shop) -> None:
+    out = shop.page(
+        """await page.click(page.one('.graph-node[data-scope="g_counter"]')); await idle();
+        await press("Retired");
+        return panel();"""
+    )
+    assert "Replaced by you, the operator" in out
+    assert "Replaced by an agent of Counter" in out
+    assert "Retired" in out
+
+
 def test_the_settings_table_stacks_on_a_phone() -> None:
     """The fake DOM lays nothing out, so the rule is read; the width was measured in Chrome."""
     css = Path(UI, "atlas.css").read_text("utf-8")
