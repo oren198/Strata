@@ -1581,7 +1581,7 @@ A read that delivers a `directive_retired`, `directive_superseded` or `directive
 
 **Commands for the operator:**
 
-- `strata operator publish` and `strata operator supersede` take `--until` or `--when`. On `supersede`, they work only with an `op_` id; a `c_` id with either flag is refused and nothing is written. `supersede` also takes `--reason TEXT` for either id (1.26; `reason` in the body of `POST /scopes/{id}/directives/{id}/supersede`, which the Console requires). It is optional, and `strata history` shows it for both the old and the new id.
+- `strata operator publish` and `strata operator supersede` take `--until` or `--when`. On `supersede`, they work only with an `op_` id; a `c_` id with either flag is refused and nothing is written. `supersede` also takes `--reason TEXT` for either id (1.26; `reason` in the body of `POST /scopes/{id}/directives/{id}/supersede`, which the Console requires). It is optional, and `strata history` shows it for both the old and the new id. When it cannot be written, the replacement stands: the route answers with `reason_kept: false`, and the command says so.
 - `strata operator retire-item` ends an operator item.
 - `strata operator candidates` lists candidates, and `strata operator dismiss-candidate` dismisses one.
 - `strata stats forgetting` counts scope retirements and candidates. It does not count operator items.
