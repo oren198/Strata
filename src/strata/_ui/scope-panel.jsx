@@ -269,6 +269,7 @@
   const STANDS = {
     waiting: "Waiting for the judge", judge_failed: "The judge failed on it", held: "Held for your review",
     rejected: "Turned down in review", lapsed: "Lapsed while it was held", declined: "Declined",
+    dismissed: "Closed unjudged",
     no_longer_held: "Accepted, and no longer in memory", not_known: "Accepted, and the record can't say if it is still in memory",
   };
 

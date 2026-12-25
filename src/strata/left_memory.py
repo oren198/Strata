@@ -31,7 +31,7 @@ STATES = {
     "rejected": "rejected by the operator",
     "lapsed": "lapsed before it was decided",
     "judge_failed": "the judge failed on it",
-    "dismissed": "closed without a verdict",
+    "dismissed": "closed unjudged",
 }
 
 #: How many rows one page has, unless asked for another number up to the most.
@@ -93,7 +93,7 @@ def _notes(
         note = notes[state.contribution_id]
         if is_engine_note(note.subject) or is_refresh_notice(note.subject):
             continue
-        became = "dismissed" if state.state == "dismissed" else outside_memory(state, membership)
+        became = outside_memory(state, membership)
         if became in (None, "waiting", "held") or note.id in removed:
             continue
         judgment, act = judged.get(note.id), acts.get(note.id)
