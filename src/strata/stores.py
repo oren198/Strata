@@ -43,8 +43,10 @@ class EmbeddedStoreError(Exception):
 class FleetFileInvalid(EmbeddedStoreError):
     """The fleet file is there and does not load."""
 
-    def __init__(self, fault: FleetFileFault) -> None:
-        super().__init__(fault.text)
+    def __init__(self, fault: FleetFileFault, message: str) -> None:
+        # *message* is what a command prints in the terminal, the details included; *fault* holds
+        # the short text the attention entry shows and serves, with no text from the file.
+        super().__init__(message)
         self.fault = fault
 
 
@@ -100,7 +102,9 @@ def open_embedded_stores() -> EmbeddedStores:
             f"Fleet config invalid: {load_error_text(exc)}. `strata bootstrap --config "
             f"{fleet_path}` shows the details."
         )
-        raise FleetFileInvalid(FleetFileFault(text, fleet_path, edited_at(fleet_path))) from exc
+        message = f"Fleet config invalid [{getattr(exc, 'kind', 'yaml')}]: {exc}"
+        fault = FleetFileFault(text, fleet_path, edited_at(fleet_path))
+        raise FleetFileInvalid(fault, message) from exc
 
     run_migrations(paths.db_path)
     configure_lock_dir(Path(paths.db_path).parent / ".locks")

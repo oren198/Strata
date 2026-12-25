@@ -477,6 +477,24 @@ def test_no_text_from_the_fleet_file_is_shown_or_served(
         assert "line 4, column" in json.loads(served[0])["items"][0]["what"]
 
 
+def test_an_ordinary_command_still_prints_the_whole_fleet_error(
+    world: World, root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """In the operator's terminal the details stay, as on e0b5556: only the attention entry and
+    what is served are shortened."""
+    (root / "fleet.yaml").write_text(
+        "strata: [{id: s, name: S, ordinal: 0}]\nedges: []\n"
+        "scopes:\n  - {id: g_x, name: X, stratum_id: NOPE}\n",
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    assert main(["scopes"]) == 1
+    assert capsys.readouterr().err == (
+        "Fleet config invalid [unknown_stratum_ref]: Scope 'g_x' references stratum 'NOPE' "
+        "which is not defined in fleet.yaml.\n"
+    )
+
+
 def test_settling_needs_the_token_when_the_server_requires_one(world: World) -> None:
     _missing(world)
     token = "t" * 43
