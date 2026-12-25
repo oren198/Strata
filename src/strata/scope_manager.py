@@ -9563,13 +9563,24 @@ _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 _EED_WORD_RE = re.compile(r"\b\w*eeds?\b", re.IGNORECASE)
 
 
+#: words with which a note permits something now; its "-ed" words are then no report ("can be
+#: done by crew who aren't clipped in")
+_PRESENT_PERMISSION_RE = re.compile(
+    r"\b(?:may|can|could|might|should|shall|must|will|would|is|are|except|unless|normally|"
+    r"usually)\b|\b(?:is|are|do|does|ca|wo|should|must|need)n['’]t\b",
+    re.IGNORECASE,
+)
+
+
 def _past_report_flip(
     text: str, inherited: Sequence[tuple[str, str, str]]
 ) -> frozenset[str] | None:
     """#284, #310: the ids of the rules :func:`inherited_conflict` says *text* reverses, when every
     conflict is a polarity flip in past-tense sentences; else ``None``. Only such a hit may be set
-    aside, and only by a ``follows`` answer. Stated limit: a report in the present tense stays
-    held."""
+    aside, and only by a ``follows`` answer. Stated limit: a report in the present tense, or in a
+    note that permits something now, stays held."""
+    if _PRESENT_PERMISSION_RE.search(text):
+        return None
     context_words = inherited_context_words([d[2] for d in inherited])
     sentences = [s for s in _SENTENCE_RE.split(text) if s.strip()]
     flipped: set[str] = set()
@@ -13106,6 +13117,7 @@ class ScopeManager:
         toward the rule. Contributions from any other position are the
         position gate's.
         """
+        follow = memory_settings.read(self.config_path, memory_settings.FOLLOW_REPORT_ADMIT)
         if judgment.decision == "decline" or mode != "ordinary":
             return judgment
         if new_contribution.contributor.scope_id != scope.id:
@@ -13121,7 +13133,7 @@ class ScopeManager:
                     break
         if hit is None:
             return judgment
-        followed = self._followed_report(judgment, new_contribution, inherited)
+        followed = self._followed_report(judgment, new_contribution, inherited) if follow else None
         if followed is not None:
             return followed
         directive_id, origin, reason = hit
@@ -13155,8 +13167,6 @@ class ScopeManager:
         """#284, #310: *judgment* admitted with its relation answer, when every hit of the word
         comparison is a past-tense polarity flip and the judge says the note follows that rule;
         ``None`` keeps the hold. The call is made only for such a note."""
-        if not memory_settings.read(self.config_path, memory_settings.FOLLOW_REPORT_ADMIT):
-            return None
         texts = [
             op.content or contribution.content
             for op in judgment.directive_ops
