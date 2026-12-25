@@ -2322,6 +2322,23 @@ def _judge_and_record(
         results=[(contribution.id, judgment.decision, None)],
     )
 
+    # #280: the note may have been dismissed since it was queued. The verdict is kept in the
+    # record and nothing is applied from it.
+    if record_store.dismissed_notes([contribution.id]):
+        record_store.record_judgment(
+            contribution_id=contribution.id,
+            decision=judgment.decision,
+            judged_by="scope-manager",
+            notes=judgment.record_notes,
+            lapsed=True,
+        )
+        return ContributionOutcome(
+            contribution_id=contribution.id,
+            decision=judgment.decision,
+            reasoning="The note was dismissed while it was being judged: nothing was stored.",
+            summary_updated=False,
+        )
+
     # The record's decision prefix names the directive an append mints by this
     # contribution's id; a judge that did not set it (a stand-in or out-of-repo
     # judge) still records the right id.

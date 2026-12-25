@@ -756,7 +756,7 @@ def _record_verdict(contribution: Contribution, state: ContributionState | None)
     if state.state == "judge_failed":
         return f"(judge errored — {state.error_class})"
     if state.state == "dismissed":
-        return "(dismissed, never judged)"
+        return "(dismissed, not in memory)"
     return str(state.decision)
 
 

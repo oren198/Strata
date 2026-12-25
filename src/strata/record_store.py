@@ -1684,8 +1684,12 @@ class RecordStore:
         metric_events: Sequence[MetricEvent] = (),
         metrics_retention_days: int = 90,
         pending_notices: Sequence[PendingNoticeInput] = (),
+        lapsed: bool = False,
     ) -> Judgment:
         """Record the scope-manager's verdict on a contribution.
+
+        *lapsed* records a verdict that nothing is applied from: its note was dismissed while it
+        was being judged (#280).
 
         Only one judgment is allowed per contribution; a second call raises an
         ``IntegrityError`` (UNIQUE constraint on ``contribution_id``).
@@ -1750,7 +1754,7 @@ class RecordStore:
                     decision,
                     judged_by,
                     notes,
-                    "held" if held_payload is not None else None,
+                    "lapsed" if lapsed else "held" if held_payload is not None else None,
                 ),
             )
             if held_payload is not None:
@@ -5889,10 +5893,13 @@ def _derive_contribution_state(
     """
     # A verdict always wins: a contribution that failed twice and was then
     # re-judged successfully is judged, not judge_failed.
-    if judgment is not None:
+    # a dismissal stands over a verdict nothing was applied from (#280)
+    if judgment is not None and dismissed_reason is not None and judgment.disposition == "lapsed":
         state: Literal["judged", "judge_failed", "pending", "note", "held", "dismissed"] = (
-            "held" if judgment.disposition == "held" else "judged"
+            "dismissed"
         )
+    elif judgment is not None:
+        state = "held" if judgment.disposition == "held" else "judged"
     elif is_engine_note(subject):
         state = "note"
     elif dismissed_reason is not None:
@@ -5919,7 +5926,9 @@ def _derive_contribution_state(
             and judgment.disposition in (None, "approved")
         ),
         disposition=judgment.disposition if judgment is not None else None,
-        dismissed_reason=dismissed_reason if judgment is None else None,
+        dismissed_reason=(
+            dismissed_reason if judgment is None or judgment.disposition == "lapsed" else None
+        ),
     )
 
 

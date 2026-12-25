@@ -31,7 +31,7 @@ const REFRESH_PENDING_META = { label: "Refresh pending", chipClass: "at-pill", i
 const ENGINE_NOTE_META = { label: "Engine note", chipClass: "at-pill", icon: "info" };
 
 // An unjudged note its scope or the operator closed. It is not waiting for anything.
-const DISMISSED_META = { label: "Dismissed, never judged", chipClass: "at-pill", icon: "info" };
+const DISMISSED_META = { label: "Dismissed, not in memory", chipClass: "at-pill", icon: "info" };
 
 // Pure — decides the plain-language label, chip class, and icon for one
 // contribution's state. The single place these words are decided.
