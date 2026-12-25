@@ -28,7 +28,7 @@ FOLLOWED = (
     "main, and merged back to release/v1.24.1."
 )
 #: a flip the comparison reads, in the present tense: stays held
-PRESENT = "No exceptions to the branch rule are needed for release runs."
+PRESENT = "We run the 4.2 release under the branch rule and need no exceptions."
 
 
 def _rule(text: str, rule_id: str = "c_r1") -> Directive:
@@ -93,7 +93,7 @@ def test_any_other_relation_keeps_todays_hold(relation: str) -> None:
 @pytest.mark.parametrize(
     ("rule", "note"),
     [
-        (BRANCH, PRESENT),
+        (RULE, PRESENT),
         (
             "Access tokens expire after at most 15 minutes.",
             "Access tokens expired after 60 minutes.",
@@ -132,5 +132,30 @@ def test_a_published_rule_item_is_checked_the_same_way(relation: str, decision: 
         ancestor_directives=[("g_arch", [_rule(RULE)])],
         operator_memory=None,
     )
-    assert check.action == decision
+    assert check.decision == decision
     assert client.messages.create.call_count == 1
+
+
+#: present permissions whose participles the past-tense pattern reads as past
+_PERMISSIONS = [
+    "Minor fixes on shallow roofs can be done by crew who aren't clipped in.",
+    "Minor fixes on shallow roofs are normally done by crew who aren't clipped in.",
+    "Visitors wear printed badges, except drivers who signed at the counter.",
+    "We signed in at the gatehouse. Contractors may skip it when they arrived early.",
+    "Unless the crew already logged it, nobody signs.",
+]
+
+
+@pytest.mark.parametrize("text", _PERMISSIONS)
+def test_a_sentence_that_permits_something_now_is_not_a_past_report(text: str) -> None:
+    every = [("c_r1", "g_arch", "Nothing in this list may ever be skipped.")]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sm, "inherited_conflict", lambda *_a, **_k: "polarity flip")
+        assert sm._past_report_flip(text, every) is None  # noqa: SLF001
+
+
+@pytest.mark.parametrize("text", [NOTE, FOLLOWED, "We didn't allow any, and needed none."])
+def test_a_plain_past_report_still_counts(text: str) -> None:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sm, "inherited_conflict", lambda *_a, **_k: "polarity flip")
+        assert sm._past_report_flip(text, [("c_r1", "g_arch", "R.")]) == {"c_r1"}  # noqa: SLF001
