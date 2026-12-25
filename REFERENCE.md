@@ -1057,7 +1057,10 @@ The set is public, which shapes what a pass means:
 `strata fleet pending` lists changes a scope proposed that it does not own.
 `strata fleet apply <id>` and `strata fleet reject <id>` decide them as the
 operator. `strata fleet add-scope`, `remove-scope`, `reparent`, `add-edge`,
-`remove-edge`, and `describe` apply immediately, also as the operator. A
+`remove-edge`, and `describe` apply immediately, also as the operator. Run in
+a terminal without `--description`, `add-scope` asks what the scope's memory is
+for (Enter skips it; Ctrl-C adds nothing). Without a description, the judge
+can't decline off-purpose notes. A script is never asked. A
 scope proposes the same changes with the MCP tools `strata_fleet_propose`,
 `strata_fleet_pending`, `strata_fleet_approve`, and `strata_fleet_reject`;
 the acting scope is the session's binding. The Console's Fleet changes tab
