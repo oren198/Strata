@@ -118,6 +118,13 @@ from strata.condense import missing_notices as _condense_missing_notices
 from strata.condense import notice_lines as _condense_notice_lines
 from strata.condense import parse_answer as parse_condense_answer
 from strata.condense import target_words as _condense_target
+from strata.config_write import (
+    ConfigWriteError,
+    copy_from_environment,
+    normalise_key,
+    set_setting,
+    unset_setting,
+)
 from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.context_ops import PLAN_KEY as _PLAN_KEY
 from strata.context_ops import REMOVED_KEY as _REMOVED_KEY
@@ -227,6 +234,7 @@ from strata.session_state import (
     sessions_dir_for,
 )
 from strata.settings import Settings, get_settings
+from strata.settings_view import view as view_settings
 from strata.single_line import collapse, collapse_noting, note_for
 from strata.summary_scope_check import (
     FLAG_KIND,
@@ -287,6 +295,14 @@ def get_record_store(
 #: change notices together. The batch code stays for #144. Only tests set this, and no setting or
 #: environment variable does.
 BATCHES_ENABLED = False
+
+
+class SettingChange(BaseModel):
+    """The body of ``POST /settings``."""
+
+    action: Literal["set", "unset", "copy"]
+    key: str
+    value: str | None = None
 
 
 def _scope_with_description_fields(
@@ -5319,6 +5335,32 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             "scopes": len(fleet.scopes),
             "edges": len(fleet.edges),
         }
+
+    @application.get("/settings")
+    def get_settings_view() -> dict:
+        """Every setting with its source and default, read fresh (#298)."""
+        path = _memory_settings.project_config_path()
+        return {"config_path": None if path is None else str(path), "settings": view_settings()}
+
+    @application.post("/settings")
+    def post_setting(body: SettingChange) -> dict:
+        """Set, unset or copy from the environment one setting in the project's config file, by
+        the engine functions ``strata config`` uses. Read-only settings are refused."""
+        key = normalise_key(body.key)
+        try:
+            if body.action == "set":
+                if body.value is None:
+                    raise ConfigWriteError("set needs a value.")
+                set_setting(key, body.value)
+            elif body.action == "unset":
+                unset_setting(key)
+            else:
+                copy_from_environment(key)
+        except ConfigWriteError as exc:
+            raise HTTPException(status_code=400, detail=exc.message) from exc
+        get_settings.cache_clear()
+        row = next(r for r in view_settings() if r["key"] == key)
+        return {"setting": row, "restart": row["restart"]}
 
     @application.post("/fleet/validate")
     def validate_fleet(body: FleetYamlBody, request: Request) -> dict:

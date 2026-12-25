@@ -1,0 +1,276 @@
+"""The one writer of ``.strata/config.toml``: ``strata config set|unset`` and the Console (#298).
+
+One key's lines are edited; comments, order and every other line stay. The result is parsed again
+and written only when the one key is the only difference. An API key is never written.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import tempfile
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from strata import file_settings, memory_settings
+from strata.config_report import is_key_like
+from strata.fleet_config import FleetFileLockUnavailable, fleet_file_lock, replace_fleet_bytes
+from strata.settings_view import READ_ONLY
+
+_ABSENT = object()
+
+
+class ConfigWriteError(Exception):
+    """A write that was refused; the file is as it was."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+def normalise_key(key: str) -> str:
+    """``judge.model`` and ``[judge] model`` are the same key."""
+    key = key.strip()
+    match = re.fullmatch(r"([a-z_]+)\.([a-z0-9_]+)", key)
+    return f"[{match[1]}] {match[2]}" if match else key
+
+
+def _writable(key: str) -> tuple[str, str, Any]:
+    """``(section, name, spec)`` of a key that may be written; raises otherwise."""
+    if key in READ_ONLY:
+        raise ConfigWriteError(f"{key} is read-only here: {READ_ONLY[key]}.")
+    if " [scope " in key:
+        scope = key.split(" [scope ", 1)[1].rstrip("]")
+        raise ConfigWriteError(
+            "A scope's budget is in fleet.yaml: "
+            f"strata fleet set {scope} summary_max_words <words>."
+        )
+    for spec in file_settings.FILE_KEYS:
+        if spec.dotted == key:
+            return spec.section, spec.key, spec
+    for name, spec in memory_settings.REGISTRY.items():
+        if f"[{spec.section}] {name}" == key:
+            return spec.section, name, spec
+    if key == "[freshness] strict":
+        return (
+            "freshness",
+            "strict",
+            memory_settings.SettingSpec("strict", "freshness", True, "bool"),
+        )
+    if key == "[launch] default_harness":
+        from strata.install import KNOWN_HARNESSES  # noqa: PLC0415
+
+        spec = memory_settings.SettingSpec(
+            "default_harness", "launch", None, "str", choices=KNOWN_HARNESSES
+        )
+        return "launch", "default_harness", spec
+    raise ConfigWriteError(f"There is no setting {key!r}. `strata config show` lists them.")
+
+
+def _parse(key: str, spec: Any, text: str) -> Any:  # noqa: ANN401
+    """*text* as the TOML value the reader of *spec* uses; raises when it would not."""
+    text = text.strip()
+    if is_key_like(text):
+        raise ConfigWriteError(f"{key}: that looks like an API key, which is never written.")
+    kind = spec.kind
+    value: Any = text
+    try:
+        if kind in ("int", "cap") and text != "none":
+            value = int(text)
+        elif kind in ("float", "seconds"):
+            value = float(text)
+            value = int(value) if value.is_integer() and kind == "seconds" else value
+        elif kind == "bool":
+            value = {"true": True, "on": True, "false": False, "off": False}[text.lower()]
+        elif kind == "strlist":
+            if text.startswith("["):
+                value = tomllib.loads(f"v = {text}")["v"]
+            else:
+                value = [part.strip() for part in text.split(",") if part.strip()]
+    except (ValueError, KeyError) as exc:
+        raise ConfigWriteError(f"{key} cannot be {text!r}.") from exc
+    if isinstance(spec, memory_settings.SettingSpec):
+        ok = memory_settings._valid(spec, value)  # noqa: SLF001
+    elif kind == "str":
+        ok = bool(value)
+    elif kind == "cap":
+        ok = value == "none" or (isinstance(value, int) and value >= 0)
+    elif kind == "seconds":
+        ok = 0 < value < float("inf")
+    else:
+        ok = value >= spec.minimum
+    if not ok:
+        raise ConfigWriteError(f"{key} cannot be {text!r}: the engine would not use it.")
+    return value
+
+
+def _toml(value: Any) -> str:  # noqa: ANN401
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml(v) for v in value) + "]"
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    return repr(value)
+
+
+def _value_end(lines: list[str], start: int) -> int:
+    """The line after the value that begins at *start* (an array or string may span lines)."""
+    for end in range(start + 1, len(lines) + 1):
+        try:
+            tomllib.loads("".join(lines[start:end]))
+        except tomllib.TOMLDecodeError:
+            continue
+        return end
+    return start + 1
+
+
+def _trailing_comment(line: str) -> str:
+    """The `` # ...`` of a one-line assignment, or ``""``."""
+    body = line.rstrip("\r\n")
+    for match in re.finditer(r"[ \t]*#", body):
+        try:
+            if tomllib.loads(body[: match.start()]) == tomllib.loads(body):
+                return body[match.start() :]
+        except tomllib.TOMLDecodeError:
+            continue
+    return ""
+
+
+def _edit(text: str, section: str, name: str, value: Any) -> str:  # noqa: ANN401
+    """*text* with ``[section] name`` set to *value*, or removed when *value* is absent."""
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith(("\n", "\r")):
+        lines[-1] += newline
+    header = next(
+        (
+            i
+            for i, line in enumerate(lines)
+            if re.match(rf"\s*\[\s*{re.escape(section)}\s*\]\s*(#.*)?$", line.rstrip("\r\n"))
+        ),
+        None,
+    )
+    if header is None:
+        if value is _ABSENT:
+            return text
+        gap = [newline] if lines and lines[-1].strip() else []
+        added = [f"[{section}]{newline}", f"{name} = {_toml(value)}{newline}"]
+        return "".join(lines + gap + added)
+    at, last = None, header
+    i = header + 1
+    while i < len(lines) and not re.match(r"\s*\[", lines[i]):
+        stripped = lines[i].strip()
+        if not stripped or stripped.startswith("#"):
+            i += 1
+            continue
+        end = _value_end(lines, i)
+        if re.match(rf"\s*{re.escape(name)}\s*=", lines[i]):
+            at = (i, end)
+        last, i = end - 1, end
+    if at is None:
+        if value is not _ABSENT:
+            lines.insert(last + 1, f"{name} = {_toml(value)}{newline}")
+        return "".join(lines)
+    start, end = at
+    if value is _ABSENT:
+        del lines[start:end]
+    else:
+        indent = lines[start][: len(lines[start]) - len(lines[start].lstrip())]
+        comment = _trailing_comment(lines[start]) if end == start + 1 else ""
+        lines[start:end] = [f"{indent}{name} = {_toml(value)}{comment}{newline}"]
+    return "".join(lines)
+
+
+def _config_path() -> Path:
+    path = memory_settings.project_config_path()
+    if path is None:
+        raise ConfigWriteError("There is no .strata/config.toml here: run strata register first.")
+    return path
+
+
+def _check_together(path: Path, data: dict) -> None:
+    """Refuse a pair of values the engine would set aside together."""
+    memory = data.get("memory", {})
+    warn = memory.get("directive_warn_words", memory_settings.DIRECTIVE_WARN_WORDS.default)
+    alert = memory.get("directive_alert_words", memory_settings.DIRECTIVE_ALERT_WORDS.default)
+    if isinstance(warn, int) and isinstance(alert, int) and alert <= warn:
+        raise ConfigWriteError(
+            f"In {path}, [memory] directive_alert_words ({alert}) must be greater than "
+            f"directive_warn_words ({warn})."
+        )
+
+
+def _write(key: str, value: Any) -> Path:  # noqa: ANN401
+    section, name, _ = _writable(key)
+    path = _config_path()
+    try:
+        with fleet_file_lock(path):  # read, edit and replace as one step
+            before = path.read_bytes()
+            try:
+                text = before.decode("utf-8")
+                data = tomllib.loads(text)
+            except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+                raise ConfigWriteError(f"{path} cannot be read ({exc}); fix it by hand.") from exc
+            wanted = copy.deepcopy(data)
+            table = wanted.get(section)
+            if value is _ABSENT:
+                if not isinstance(table, dict) or name not in table:
+                    return path
+                del table[name]
+            else:
+                if table is None:
+                    table = wanted[section] = {}
+                if isinstance(table, dict):
+                    table[name] = value
+            edited = _edit(text, section, name, value)
+            try:
+                result = tomllib.loads(edited)
+            except tomllib.TOMLDecodeError:
+                result = None
+            if result != wanted:
+                raise ConfigWriteError(
+                    f"{path} is written in a way this command cannot edit safely (an inline "
+                    f"table or a dotted key for [{section}]). Edit it by hand."
+                )
+            if value is not _ABSENT and name.startswith("directive_"):
+                _check_together(path, wanted)
+            _backup(path, before)
+            replace_fleet_bytes(path, edited.encode("utf-8"))
+    except FleetFileLockUnavailable as exc:
+        raise ConfigWriteError(f"{path} cannot be locked here; edit it by hand.") from exc
+    return path
+
+
+def _backup(path: Path, data: bytes) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+    os.replace(tmp, path.with_name(path.name + ".bak"))
+
+
+def set_setting(key: str, text: str) -> Path:
+    """Write ``key = text`` into the project's config file."""
+    key = normalise_key(key)
+    _, _, spec = _writable(key)
+    return _write(key, _parse(key, spec, text))
+
+
+def unset_setting(key: str) -> Path:
+    """Take the key out of the file: the next source applies again."""
+    return _write(normalise_key(key), _ABSENT)
+
+
+def copy_from_environment(key: str) -> Path:
+    """Write the value the environment or ``.env`` gives *key* into the file."""
+    key = normalise_key(key)
+    _, _, spec = _writable(key)
+    if not isinstance(spec, file_settings.FileKey):
+        raise ConfigWriteError(f"{key} has no environment variable to copy.")
+    found = file_settings.environment_value(spec, os.environ, file_settings.read_dotenv(".env"))
+    if found is None:
+        raise ConfigWriteError(f"Neither the environment nor .env sets {key}.")
+    return set_setting(key, found[0])

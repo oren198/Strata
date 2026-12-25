@@ -27,11 +27,24 @@ _PATH_ENV = {
     "summaries_dir": ("summaries_dir", "STRATA_SUMMARIES_DIR"),
 }
 NO_LIMIT = "none (no limit)"
+HIDDEN = "hidden"
+_KEY_SHAPE = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}")
+
+
+def is_key_like(text: str) -> bool:
+    """Whether *text* has the shape of an API key, or holds a key set in the environment or .env."""
+    dotenv = file_settings.read_dotenv(".env")
+    keys = [
+        source.get(name) for source in (os.environ, dotenv) for name in file_settings.KEY_ENV_NAMES
+    ]
+    return bool(_KEY_SHAPE.search(text)) or any(k and len(k) >= 8 and k in text for k in keys)
 
 
 def _shown(value: Any) -> str:  # noqa: ANN401
     if value is None:
         return "not set"
+    if is_key_like(str(value)):
+        return f"{HIDDEN} (it looks like an API key)"
     # an address may carry credentials before the host
     return re.sub(r"(://)[^/@\s]+@", r"\1***@", str(value))
 
