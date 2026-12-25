@@ -79,6 +79,7 @@ from strata.lineage import (
 )
 from strata.operator import OperatorItem
 from strata.record_store import Contribution, ContributorRef, RecentContribution, verdict_admits
+from strata.scope_settings import summary_budget
 from strata.single_line import collapse
 from strata.summary_store import (
     Directive,
@@ -11792,6 +11793,7 @@ class ScopeManager:
                 verdict is still internally inconsistent (e.g. ``decline``
                 carrying an amendment, or an unpaired ``supersede`` op).
         """
+        summary_max_words = summary_budget(scope, summary_max_words)
         # Slice 1m re-runs this very call with the nothing-stored corrective turn.
         _call_kwargs = {
             k: v
@@ -16141,6 +16143,7 @@ class ScopeManager:
             k: v for k, v in locals().items() if k not in ("self", "_extra", "__class__")
         }
         _call_kwargs.update(_extra)
+        summary_max_words = summary_budget(scope, summary_max_words)
         _metrics_before = _duplicate[1] if _duplicate else _metrics.counter_snapshot(self)
         self._check_api_key()
         # Two events of one wave collapse to one id: a derived change row is

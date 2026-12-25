@@ -8,6 +8,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- One scope can have its own word budget: `settings: {summary_max_words: ...}` under the scope in
+  `fleet.yaml`, or `strata fleet set <scope> summary_max_words <words>` as the operator. Up to 5000
+  words; a value that is not accepted is ignored with a warning and a `strata doctor` check (#306).
 - One list of everything that needs you: `strata attention` and `GET /attention`, with a count in
   the digest. Each entry says what happened, why it matters and which command settles it, and
   "Nothing needs you." is the usual answer. Settings: `[alerts] undelivered_notice_hours`,

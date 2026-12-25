@@ -219,6 +219,7 @@ from strata.scope_manager import (
     strip_record_only_notes,
     suggest_description,
 )
+from strata.scope_settings import scope_setting, summary_budget
 from strata.session_state import (
     DEFAULT_STALENESS_WINDOW_DAYS,
     SessionStateStore,
@@ -288,7 +289,9 @@ def get_record_store(
 BATCHES_ENABLED = False
 
 
-def _scope_with_description_fields(scope: Scope, summary_store: SummaryStore) -> dict:
+def _scope_with_description_fields(
+    scope: Scope, summary_store: SummaryStore, settings: Settings
+) -> dict:
     """A scope's Console row plus, only when the scope has no description of its own, a
     report-only suggestion from its own memory."""
     row = scope.model_dump()
@@ -301,6 +304,13 @@ def _scope_with_description_fields(scope: Scope, summary_store: SummaryStore) ->
         except Exception:  # noqa: BLE001 — a hint must never fail the scope list
             suggestion = None
     row["description_suggestion"] = suggestion
+    value, source = scope_setting(
+        scope,
+        "summary_max_words",
+        settings.summary_max_words,
+        fleet_set="summary_max_words" in settings.model_fields_set,
+    )
+    row["effective_settings"] = {"summary_max_words": {"value": value, "source": source}}
     return row
 
 
@@ -1319,6 +1329,7 @@ def _check_context_write(
     hold leaves the contribution pending. Never silent: the hold writes a ``context_loss_hold``
     metric row. Rule B needs stored lineage (or the judgment's own lineage); without it only
     rule A applies."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     new_summary = judgment.new_summary
     if (
         previous_summary is None
@@ -1625,6 +1636,7 @@ def _condense_first(
     budget, ``condense_enabled`` false, or a judge with no ``condense``). Raises
     :class:`CondenseFailed` when a check fails: nothing is written then, and the caller skips the
     verdict, so the contribution stays pending. The caller holds the scope lock."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     config_path = (
         getattr(scope_manager, "config_path", None) or _memory_settings.project_config_path()
     )
@@ -1900,6 +1912,7 @@ def write_condensed_context(
     """Write a condensed context as its own summary write (directives untouched), with its
     lineage, drop rows and a record note. Shared by the engine's condense and the operator's
     approval of a held one. The caller holds the scope lock."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     old = current.context
     old_words = words_of(old)
     new_words = words_of(new_context)
@@ -2073,6 +2086,7 @@ def _judge_and_record(
     serialized unit. On judge failure it records a judgment-attempt-failed
     event and raises :class:`JudgeUnavailable`; no judgment row is written.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     # v1.20: a date end condition that is over retires its directive by mechanism before
     # anything below reads the summary. The lock is already held; no judge call.
     sweep_date_lapses_locked(
@@ -2637,6 +2651,7 @@ def _write_amendment(
     of which ever reaches this function — so these two params are never set from a
     refresh's own drained event here.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     assert judgment.new_summary is not None  # noqa: S101 — caller-checked invariant
     # ADR 0014 D4 — ONE originating act, one change id. An amendment that
     # withdraws published items AND moves the directive set is a single
@@ -3349,6 +3364,7 @@ def _judge_batch_and_record(
 
     The caller MUST hold ``_scope_lock(scope.id)``.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     # v1.20: see _judge_and_record. Idempotent, so a batch of one that takes that path sweeps twice.
     sweep_date_lapses_locked(
         scope.id, fleet=fleet, record_store=record_store, summary_store=summary_store
@@ -5258,7 +5274,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         return {
             "strata": [s.model_dump() for s in fleet.strata],
-            "scopes": [_scope_with_description_fields(s, summary_store) for s in active],
+            "scopes": [_scope_with_description_fields(s, summary_store, settings) for s in active],
             # ``kind`` (ADR 0010) tells a client which edges bind: a chain
             # edge always runs child→parent after load canonicalization, a
             # reference edge always runs referencer→referenced.
