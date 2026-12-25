@@ -821,6 +821,19 @@ def _last_accepted_contribution_at(
     return contribution.created_at, _parse_ts(contribution.created_at)
 
 
+def last_learned_at(scope_id: str, *, record_store: RecordStore) -> str | None:
+    """When *scope_id* last accepted a contribution, as the record has it, or ``None``."""
+    return _last_accepted_contribution_at(scope_id, record_store=record_store)[0]
+
+
+def sessions_reading(scope_id: str, states: Sequence[SessionState], *, since: datetime) -> int:
+    """How many of *states* (one per session) read the perspective of *scope_id* at or after
+    *since*. A session counts once, by its newest read."""
+    receipts = (state.reads_by_scope.get(scope_id) for state in states)
+    stamps = (_parse_ts(receipt.last_read_at) for receipt in receipts if receipt is not None)
+    return sum(1 for stamp in stamps if stamp is not None and stamp >= since)
+
+
 def compute_scope_staleness(
     scope_id: str,
     *,

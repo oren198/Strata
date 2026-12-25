@@ -342,6 +342,11 @@ UNDELIVERED_NOTICE_HOURS = register(
 DECLINE_RUN_COUNT = register(SettingSpec("decline_run_count", "alerts", 3, "int", minimum=1))
 DECLINE_RUN_HOURS = register(SettingSpec("decline_run_hours", "alerts", 24, "int", minimum=1))
 
+# -- 1.26 S6b: the numbers beside each scope ----------------------------------------------------
+
+#: "Read in N sessions" counts the sessions that read the scope in this many days.
+READ_WINDOW_DAYS = register(SettingSpec("read_window_days", "console", 7, "int", minimum=1))
+
 # -- slice 2b: monitoring ----------------------------------------------------------------------
 
 MEMORY_HEALTH_FAILURES = register(

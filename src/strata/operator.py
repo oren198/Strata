@@ -917,7 +917,7 @@ def _parse_sqlite_timestamp(value: str) -> datetime | None:
 # a concurrent contribution and an in-person correction can never interleave.
 # ---------------------------------------------------------------------------
 
-_OPERATOR_PROVENANCE_SCOPE = "operator"
+OPERATOR_PROVENANCE_SCOPE = "operator"
 _OPERATOR_PROVENANCE_SKILL = "operator"
 _OPERATOR_PROVENANCE_SESSION = "operator"
 
@@ -986,7 +986,7 @@ def operator_supersede(
 
         ts = datetime.now(tz=UTC).isoformat()
         contributor = ContributorRef(
-            scope_id=_OPERATOR_PROVENANCE_SCOPE,
+            scope_id=OPERATOR_PROVENANCE_SCOPE,
             skill=_OPERATOR_PROVENANCE_SKILL,
             session_id=_OPERATOR_PROVENANCE_SESSION,
             ts=ts,
@@ -1010,7 +1010,7 @@ def operator_supersede(
             id=contribution.id,
             content=content,
             subject=subject,
-            source_scope_id=_OPERATOR_PROVENANCE_SCOPE,
+            source_scope_id=OPERATOR_PROVENANCE_SCOPE,
             source_skill=_OPERATOR_PROVENANCE_SKILL,
             created_at=contribution.created_at,
         )
@@ -1187,7 +1187,7 @@ def operator_clear_end(
             subject=ENGINE_NOTE_SUBJECT,
             supersedes=None,
             contributor=ContributorRef(
-                scope_id=_OPERATOR_PROVENANCE_SCOPE,
+                scope_id=OPERATOR_PROVENANCE_SCOPE,
                 skill=_OPERATOR_PROVENANCE_SKILL,
                 session_id="operator",
                 ts=ts,

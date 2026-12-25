@@ -53,8 +53,23 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - `strata history <id>` and `GET /history/{id}`: what happened to one note or directive, with
   gaps named where nothing recorded a cause (#291).
 - `strata scope-starts` and `GET /scope-starts`: when each scope started (#291).
+- `strata knowledge <scope>` and `GET /scopes/{id}/knowledge`: what a scope holds, grouped by
+  subject. What has no subject says why, and a line whose source is not recorded never gets a
+  guessed one (#304).
+- `strata search <text>` and `GET /search`: matches in what scopes hold, in what they read from
+  other scopes, and in notes that are only on record, with their state. Each group gives its newest
+  100 results and its full count; `--limit` takes up to 500 (#304).
+- `strata binds <id>` and `GET /directives/{id}/binds`: the scopes that receive a directive (#304).
+- `GET /scopes` and `strata scopes --json` give each scope its counts: own and inherited
+  directives, context words, when it last learned something, and how many sessions read it lately
+  (setting `[console] read_window_days`) (#304).
+- `strata perspective <scope> --sizes`: how many words, bytes and estimated tokens an agent reads,
+  part by part, with the operator's share. `GET /scopes/{id}/perspective` and the metadata of
+  `strata_read_perspective` carry the same numbers; the text an agent reads is unchanged (#136).
 
 ### Fixed
+- `GET /scopes` failed in the Console that `strata start` serves, since scopes got their own word
+  budget earlier in this release (#304).
 - A `fleet.yaml` that isn't valid YAML gives a plain message on the command line instead of a
   Python traceback, and a server notices when a deleted file is put back unchanged (#289).
 - A report of a habit is no longer stored as a one-time departure from an inherited rule. A few

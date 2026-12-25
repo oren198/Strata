@@ -1,0 +1,121 @@
+{
+  "scope_id": "g_site",
+  "layers": [
+    {
+      "scope_id": "g_org",
+      "stratum_id": "L0",
+      "directives": [
+        {
+          "id": "c_root",
+          "content": "Never store card numbers.",
+          "subject": "security",
+          "source_scope_id": "g_org",
+          "source_skill": null,
+          "created_at": "2026-12-01T09:00:00+00:00",
+          "adopted_from": null,
+          "end_condition": null,
+          "set_by": null
+        }
+      ],
+      "relation": "ancestor",
+      "binding": true
+    },
+    {
+      "scope_id": "g_shop",
+      "stratum_id": "operator",
+      "relation": "operator",
+      "binding": true,
+      "operator_memory": {
+        "directives": [
+          {
+            "id": "op_doors",
+            "content": "Lock both doors at night.",
+            "subject": "doors",
+            "created_at": "2026-12-01T09:00:00+00:00"
+          }
+        ]
+      }
+    },
+    {
+      "scope_id": "g_shop",
+      "stratum_id": "L1",
+      "directives": [
+        {
+          "id": "c_hours",
+          "content": "The shop opens at eight.",
+          "subject": "opening hours",
+          "source_scope_id": "g_shop",
+          "source_skill": null,
+          "created_at": "2026-12-01T09:00:00+00:00",
+          "adopted_from": null,
+          "end_condition": null,
+          "set_by": null
+        }
+      ],
+      "relation": "ancestor",
+      "binding": true
+    },
+    {
+      "scope_id": "g_site",
+      "stratum_id": "L2",
+      "summary": {
+        "scope_id": "g_site",
+        "directives": [
+          {
+            "id": "c_photos",
+            "content": "Show a photo of each cake.",
+            "subject": "photos",
+            "source_scope_id": "g_site",
+            "source_skill": null,
+            "created_at": "2026-12-01T09:00:00+00:00",
+            "adopted_from": null,
+            "end_condition": null,
+            "set_by": null
+          }
+        ],
+        "context": "What g_site knows.",
+        "updated_at": "2026-12-01T09:00:00+00:00",
+        "version": 1,
+        "exists": true,
+        "condensed": false
+      },
+      "relation": "self",
+      "binding": true,
+      "condensation": {
+        "condensed": false,
+        "context_contributions_absent": 0
+      },
+      "context_items": []
+    },
+    {
+      "scope_id": "g_shop",
+      "stratum_id": "L1",
+      "relation": "parent_publication",
+      "binding": false,
+      "publication": {
+        "items": []
+      }
+    },
+    {
+      "scope_id": "g_till",
+      "stratum_id": "L2",
+      "relation": "peer_reference",
+      "binding": false,
+      "publication": {
+        "items": [
+          {
+            "id": "pub_card",
+            "kind": "context",
+            "content": "The till takes cards, coins and café vouchers.",
+            "subject": "payments",
+            "anchors": [],
+            "published_at": "2026-12-01T09:00:00+00:00"
+          }
+        ]
+      }
+    }
+  ],
+  "_layers_count": 6,
+  "input_changes": [],
+  "nudge": "this session has read fleet memory 1 time and written nothing back yet; contribute what you learned, or call strata_session_closeout(reason) if nothing is worth keeping. If you acted on something from memory, say which item and how it went."
+}
