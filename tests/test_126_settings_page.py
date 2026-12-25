@@ -61,7 +61,7 @@ def test_every_setting_is_on_the_page_with_its_default(rows: list[dict[str, Any]
     assert len(shown) == len(rows)
     for row in rows:
         assert row["title"] in text, row["key"]
-        assert row["default"] in text, row["key"]
+        assert row.get("page_default", row["default"]) in text, row["key"]
     assert "Takes effect after restart" in text and "Changed." in text
     assert "/p/.strata/config.toml" in text
 
@@ -124,3 +124,24 @@ def test_copy_into_file_and_find(rows: list[dict[str, Any]]) -> None:
 
     assert out["posted"][0]["action"] == "copy"
     assert out["shown"] == 1
+
+
+def test_lists_are_shown_and_saved_as_comma_separated(rows: list[dict[str, Any]]) -> None:
+    key = "[memory] condense_notice_markers"
+    row = next(r for r in rows if r["key"] == key)
+    out = _page(
+        rows,
+        """
+        const input = row("memory.condense_notice_markers").querySelector("input");
+        const shown = input.value;
+        await page.set(input, "alpha, beta");
+        await page.click(save("memory-size"));
+        await page.until(() => posted.length === 1, "one write");
+        return { shown, posted, text: page.root.textContent };
+        """,
+    )
+
+    assert row["value"].startswith("[")  # `config get` keeps the `config show` form
+    assert out["shown"] == row["page_value"] and "[" not in out["shown"] and "'" not in out["shown"]
+    assert row["default"] not in out["text"] and row["page_default"] in out["text"]
+    assert out["posted"][0]["value"] == "alpha, beta"

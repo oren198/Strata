@@ -427,3 +427,12 @@ def test_api_is_behind_the_console_checks(project: Path) -> None:
     assert other.status_code == 403
     assert no_token.status_code in (401, 403) and read.status_code in (401, 403)
     assert project.read_bytes() == before
+
+
+@pytest.mark.parametrize("value", ["None", "NONE"])
+def test_the_cap_refusal_says_how_to_write_no_cap(
+    project: Path, capsys: pytest.CaptureFixture, value: str
+) -> None:
+    code, out = _cli(capsys, "set", "[judge] daily_token_cap", value)
+
+    assert code != 0 and "write none (lower case) for no cap" in out
