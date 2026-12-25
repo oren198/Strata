@@ -4701,6 +4701,12 @@ class RecordStore:
         ).fetchall()
         return [RetirementCandidate(**dict(row)) for row in rows]
 
+    def close_retirement_candidates(self, *, scope_id: str, directive_id: str) -> None:
+        """Mark the open candidates on a directive that has just left memory as acted on."""
+        for candidate in self.list_retirement_candidates(scope_id=scope_id):
+            if candidate.directive_id == directive_id:
+                self.set_retirement_candidate_state(candidate.id, state="acted")
+
     def set_retirement_candidate_state(
         self,
         candidate_id: str,

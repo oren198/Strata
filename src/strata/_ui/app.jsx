@@ -197,6 +197,7 @@ function App() {
         {tab === "needs-you" && (
           <NeedsYouScreen
             attention={attention}
+            scopes={state.scopes}
             onFlash={flash}
             onOpenRecord={(id) => openPage("record", id)}
           />

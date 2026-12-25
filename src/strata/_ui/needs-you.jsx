@@ -82,12 +82,22 @@ async function runAction(body) {
   throw new Error((detail && detail.detail) || detail || `HTTP ${res.status}`);
 }
 
-function NeedsYouEntry({ item, hasKey, onPick, onOpenRecord }) {
+// Scope ids read as their names, as on the graph. Text in quotes is someone's words: it stays.
+function named(text, scopes) {
+  const names = Object.fromEntries((scopes || []).map((s) => [s.id, s.name]));
+  return text.split(/("[^"]*")/).map((part, i) => (
+    i % 2 ? part : part.replace(/[A-Za-z0-9_-]+/g, (word) => (
+      Object.prototype.hasOwnProperty.call(names, word) ? names[word] : word
+    ))
+  )).join("");
+}
+
+function NeedsYouEntry({ item, scopes, hasKey, onPick, onOpenRecord }) {
   const readOnly = item.actions.filter((a) => !a.run);
   return (
     <div className="ds-needs-entry" data-item={item.kind}>
-      <p><b>{item.what}</b></p>
-      <p className="ds-muted">{item.why}</p>
+      <p><b>{named(item.what, scopes)}</b></p>
+      <p className="ds-muted">{named(item.why, scopes)}</p>
       {item.sent_text !== undefined && <DS.TextDiff sent={item.sent_text} stored={item.stored_text} />}
       <div className="ds-actions">
         {item.actions.filter((a) => a.run).map((action) => (
@@ -120,7 +130,7 @@ function NeedsYouEntry({ item, hasKey, onPick, onOpenRecord }) {
   );
 }
 
-function NeedsYouScreen({ attention, onFlash, onOpenRecord }) {
+function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
   const { items, error, reload } = attention;
   const [picked, setPicked] = React.useState(null);
   const [days, setDays] = React.useState(SNOOZE_DAYS);
@@ -158,7 +168,7 @@ function NeedsYouScreen({ attention, onFlash, onOpenRecord }) {
           <DS.Section key={group} title={title} count={inGroup.length}>
             {inGroup.map((item) => (
               <NeedsYouEntry
-                key={item.fingerprint} item={item} hasKey={hasKey}
+                key={item.fingerprint} item={item} scopes={scopes} hasKey={hasKey}
                 onPick={pick} onOpenRecord={onOpenRecord}
               />
             ))}
@@ -168,7 +178,7 @@ function NeedsYouScreen({ attention, onFlash, onOpenRecord }) {
       {picked && (
         <DS.ConfirmDialog
           title={picked.action.label}
-          before={picked.item.what}
+          before={named(picked.item.what, scopes)}
           after={`${AFTER_ACTION[picked.action.run] || ""}${picked.action.spends ? " This calls the judge and spends tokens." : ""}`}
           needsReason={picked.action.needs.includes("reason")}
           days={picked.action.needs.includes("days") ? days : undefined}

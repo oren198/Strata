@@ -140,6 +140,41 @@ def _retire_directive(c: Context, a: dict, reason: str, days: int | None) -> Non
     )
 
 
+def _publish_back(c: Context, a: dict, reason: str, days: int | None) -> None:
+    lost = [
+        item
+        for item in attention.attention_items(
+            c.record_store, c.summary_store, c.fleet, config_path=c.config_path,
+            fleet_fault=c.fleet_fault,
+        )
+        if item["kind"] == "directive_missing" and item["scope_id"] == a["scope_id"]
+        and item["actions"][1]["args"]["content"] == a["content"]
+    ]  # fmt: skip
+    operator_publish(
+        a["scope_id"],
+        a["content"],
+        a.get("subject"),
+        fleet=c.fleet,
+        record_store=c.record_store,
+        summaries_dir=c.summary_store.summaries_dir,
+    )
+    # the lost directive stays lost under its old id: its entry is settled by what replaces it
+    for item in lost:
+        _settle(c, {"id": item["ids"][0]}, "Set again as your own directive.", None)
+
+
+def _retire_item(c: Context, a: dict, reason: str, days: int | None) -> None:
+    operator_retire_item(
+        a["scope_id"],
+        a["id"],
+        fleet=c.fleet,
+        record_store=c.record_store,
+        summaries_dir=c.summary_store.summaries_dir,
+    )
+    if "report" in a:  # retiring the rule answers the report about it
+        _RUN["dismiss_report"](c, {"id": a["report"]}, reason, None)
+
+
 _RUN: dict[str, Callable[[Context, dict, str, int | None], Any]] = {
     "held_approve": _held_approve,
     "held_reject": _held_reject,
@@ -156,21 +191,8 @@ _RUN: dict[str, Callable[[Context, dict, str, int | None], Any]] = {
         record_store=c.record_store,
         summary_store=c.summary_store,
     ),
-    "publish_back": lambda c, a, reason, days: operator_publish(
-        a["scope_id"],
-        a["content"],
-        a.get("subject"),
-        fleet=c.fleet,
-        record_store=c.record_store,
-        summaries_dir=c.summary_store.summaries_dir,
-    ),
-    "retire_item": lambda c, a, reason, days: operator_retire_item(
-        a["scope_id"],
-        a["id"],
-        fleet=c.fleet,
-        record_store=c.record_store,
-        summaries_dir=c.summary_store.summaries_dir,
-    ),
+    "publish_back": _publish_back,
+    "retire_item": _retire_item,
     "snooze_candidate": lambda c, a, reason, days: forgetting.dismiss_operator_candidate(
         a["id"], reason=reason, days=days, record_store=c.record_store
     ),

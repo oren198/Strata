@@ -205,3 +205,20 @@ def test_the_graph_reads_the_list_once_however_many_scopes_there_are() -> None:
     )
 
     assert out == 1
+
+
+def test_scopes_are_named_as_on_the_graph_and_quoted_words_are_left_alone() -> None:
+    items = [_item("held", "held_approve", what='A note in dock: "keep dock dry".')]
+    out = _page(
+        """
+        await open();
+        const shown = page.text("[data-item]");
+        await press("held_approve");
+        const name = world.scopes.find((s) => s.id === "dock").name;
+        return { shown, dialog: page.text("dialog"), name };
+        """,
+        items,
+    )
+
+    said = f'A note in {out["name"]}: "keep dock dry".'
+    assert said in out["shown"] and said in out["dialog"]

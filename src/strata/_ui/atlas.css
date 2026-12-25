@@ -590,6 +590,7 @@ button.ds-life-name { cursor: pointer; }
 .ds-needs-entry { padding: var(--sp-3) 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
 .ds-needs-entry p { margin: 0 0 var(--sp-1); }
 .ds-needs-entry code { margin-right: var(--sp-2); }
+.ds-needs-entry .ds-link { font-size: 14px; font-weight: 400; }
 .graph-needs circle { fill: var(--primary); }
 .graph-needs text { fill: var(--onp); font-size: 11px; text-anchor: middle; }
 

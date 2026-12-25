@@ -383,7 +383,8 @@ def _alert(r: _Reader) -> Iterator[dict[str, Any]]:
             FAULT,
             alert["scope_id"],
             {alert["id"]: alert["trigger"]},
-            what=alert["text"],
+            # the fleet's alerts begin "the fleet:", a scope's with its id, which stays as it is
+            what=re.sub(r"^the fleet", "The fleet", alert["text"]),
             why=_ALERT_WHY.get(alert["trigger"], "The engine raised an alert."),
             actions=[
                 _action(
@@ -516,16 +517,32 @@ def _review_report(r: _Reader) -> Iterator[dict[str, Any]]:
         if mark in seen:  # dismissed before, or listed already from a newer pass
             continue
         seen.add(mark)
+        mine = next(
+            i for i in json.loads(row["item_ids_json"]) if r.texts.operator_scope(i) is not None
+        )
+        rule = canonical(r.texts.of([mine])[mine])
         yield _item(
             "review_report",
             WAITING,
             scope_id,
             r.texts.of(json.loads(row["item_ids_json"])),
-            what=f"The review pass has a question about your directive in {scope_id}: "
+            what=f'The review pass has a question about your directive in {scope_id}, "{rule}": '
             f"{_quote(row['reason'] or row['kind'])}",
             why="Only you can change or retire a directive you set.",
             actions=[
                 _action("Read your directives there", "operator", "show", scope_id),
+                _action(
+                    "Retire it",
+                    "operator",
+                    "retire-item",
+                    scope_id,
+                    mine,
+                    run="retire_item",
+                    needs=("reason",),
+                    scope_id=scope_id,
+                    id=mine,
+                    report=row["id"],
+                ),
                 _action(
                     "Dismiss it",
                     "review-pass",
@@ -551,6 +568,8 @@ def _operator_scope(r: _Reader, item_ids: Iterable[str]) -> str | None:
 def _operator_candidate(r: _Reader) -> Iterator[dict[str, Any]]:
     for candidate in forgetting.operator_candidates(r.store):
         directive_id, scope_id = candidate.directive_id, candidate.scope_id
+        if r.texts.operator_scope(directive_id) is None:  # the directive no longer exists
+            continue
         text = r.texts.of([directive_id])[directive_id]
         yield _item(
             "operator_candidate",
@@ -593,7 +612,13 @@ def _fleet_change(r: _Reader) -> Iterator[dict[str, Any]]:
             actions=[
                 _action("Apply it", "fleet", "apply", change.id, run="fleet_apply", id=change.id),
                 _action(
-                    "Reject it", "fleet", "reject", change.id, run="fleet_reject", id=change.id
+                    "Reject it",
+                    "fleet",
+                    "reject",
+                    change.id,
+                    run="fleet_reject",
+                    needs=("reason",),
+                    id=change.id,
                 ),
             ],
             created_at=change.created_at,
@@ -604,12 +629,14 @@ def _operator_report(r: _Reader) -> Iterator[dict[str, Any]]:
     """An agent's report about one of the operator's directives that has not been seen."""
     for evidence in r.store.list_operator_evidence(unseen_only=True):
         mine = evidence.operator_item_id
+        rule = canonical(r.texts.of([mine])[mine] or "")
+        named = f' "{rule}"' if rule else ""
         yield _item(
             "operator_report",
             WAITING,
             r.texts.operator_scope(mine),
             {evidence.id: evidence.content, mine: r.texts.of([mine])[mine] or ""},
-            what=f"A session in {evidence.reporter_scope_id} reports on your directive: "
+            what=f"A session in {evidence.reporter_scope_id} reports on your directive{named}: "
             f"{_quote(evidence.content)}",
             why="Only you can change or retire a directive you set.",
             actions=[

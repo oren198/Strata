@@ -27,7 +27,6 @@ from tests.test_v124_2c_held import _hold
 from tests.v121_126_support import World, directive_answer
 from tests.v124_2c_support import CondenseWorld, resp, text, verdict
 
-
 pytestmark = pytest.mark.usefixtures("relation_stub")
 
 
