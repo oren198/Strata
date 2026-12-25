@@ -167,6 +167,8 @@ DIRECTIVE_WARN_WORDS = register(
 DIRECTIVE_ALERT_WORDS = register(
     SettingSpec("directive_alert_words", "memory", 400, "int", minimum=1)
 )
+#: Flag a context line naming a scope its source notes do not (#282). 0 is off.
+SUMMARY_SCOPE_CHECK = register(SettingSpec("summary_scope_check", "memory", 1, "int", minimum=0))
 ALERT_OLDEST_LISTED = register(SettingSpec("alert_oldest_listed", "memory", 5, "int", minimum=0))
 METRICS_RETENTION_DAYS = register(
     SettingSpec("metrics_retention_days", "metrics", 90, "int", minimum=0)

@@ -21,6 +21,7 @@ from strata.fleet_changes import Actor, list_approvable
 from strata.integrity import missing_directives
 from strata.record_store import is_engine_note, judge_queue
 from strata.review_pass import dismissed_fingerprints, report_fingerprint
+from strata.summary_scope_check import FLAG_KIND, source_texts, unsourced_scopes
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
@@ -490,6 +491,42 @@ def _decline_run(r: _Reader) -> Iterator[dict[str, Any]]:
         )
 
 
+def _unsourced_scope(r: _Reader) -> Iterator[dict[str, Any]]:
+    """#282: a flagged line, while it still stands and still names what its sources do not."""
+    if not r.setting(memory_settings.SUMMARY_SCOPE_CHECK):
+        return
+    rows = r.store._conn.execute(  # noqa: SLF001
+        "SELECT scope_id, detail, at FROM metrics_events WHERE kind = ? ORDER BY id DESC",
+        (FLAG_KIND,),
+    ).fetchall()
+    scope_ids, seen = r.scope_ids, set()
+    for row in rows:
+        scope_id, line_id = row["scope_id"], json.loads(row["detail"])["line_id"]
+        if (scope_id, line_id) in seen or scope_id not in scope_ids:
+            continue
+        seen.add((scope_id, line_id))
+        line = next(
+            (x for x in r.store.current_context_lines(scope_id) if x.line_id == line_id), None
+        )
+        sources = line and source_texts(line.rests_on, r.texts.of(line.rests_on))
+        if not sources:
+            continue
+        named = unsourced_scopes(line.text, sources, scope_ids, scope_id)
+        if not named:
+            continue
+        yield _item(
+            FLAG_KIND,
+            WAITING,
+            scope_id,
+            {line_id: line.text},
+            what=f"A line in {scope_id}'s memory names {', '.join(named)}, which no note it "
+            f"rests on does: {_quote(line.text)}",
+            why="The summary step may have added it, so sessions may read a wrong attribution.",
+            actions=[_action("Read a note it rests on", "contribution", line.rests_on[0])],
+            created_at=row["at"],
+        )
+
+
 _KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
     _directive_missing,
     _text_differs,
@@ -503,6 +540,7 @@ _KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
     _fleet_change,
     _undelivered_notice,
     _decline_run,
+    _unsourced_scope,
 )
 
 

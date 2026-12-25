@@ -1623,6 +1623,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `directive_warn_words` | `[memory]` | 300 | 1 | A scope's OWN directives crossing this many words write one `directive_size_warn` row. |
 | `directive_alert_words` | `[memory]` | 400 | 1 | Crossing this writes one `directive_size_alert` row listing the oldest own directives. Must be greater than `directive_warn_words`; if it is not, one warning and both fall back to their defaults. |
 | `alert_oldest_listed` | `[memory]` | 5 | 0 | How many of the oldest own directive ids a size alert lists (0 lists none). |
+| `summary_scope_check` | `[memory]` | 1 | 0 | After a summary write, a changed context line that names a fleet scope id none of its source notes names is flagged: the `summary_line_unsourced_scope` metric and an entry in `strata attention`. The scope's own id is exempt. A line whose sources are unknown is not checked and is counted as `summary_line_scope_unchecked`. Nothing is refused or rewritten. `0` turns it off. |
 | `metrics_retention_days` | `[metrics]` | 90 | 0 | Metrics rows older than this are purged at a write, at most once an hour. 0 keeps everything. |
 | `candidate_age_days` | `[forgetting]` | 90 | 1 | A directive older than this opens an `age` retirement candidate. |
 | `candidate_disuse_days` | `[forgetting]` | 60 | 1 | A directive not acted on for this long opens a `disuse` retirement candidate. |
