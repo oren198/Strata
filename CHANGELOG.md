@@ -8,6 +8,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- The applied-changes line for who decides directive changes says the old and the new level
+  (migration 0050 adds `fleet_structure_acts.details_json`).
 - A Console page, "Needs you", lists every fault and every decision that waits, counts them in the
   top bar and on the graph, and settles most of them there, each after a confirmation. It also lists
   agents' unseen reports about your directives, as `strata attention` now does (#289, #290).

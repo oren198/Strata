@@ -44,7 +44,8 @@ def _apply(fleet: Any, store: Any, change_type: str, **payload: Any) -> str:  # 
         ("set_setting", {"scope_id": "g_a", "key": "summary_max_words", "value": None},
          "A: word budget back to the fleet's"),
         ("set_automation", {"level": "supervised"},
-         "Operator changed who decides directive changes"),
+         "Operator changed who decides directive changes: from the judge to the judge, with the "
+         "operator deciding retirements and replacements"),
     ],
 )  # fmt: skip
 def test_each_change_has_its_sentence(

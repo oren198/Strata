@@ -731,6 +731,7 @@ class FleetStructureAct:
     before_topology: dict
     after_topology: dict
     created_at: str
+    details: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -3961,6 +3962,7 @@ class RecordStore:
         before_topology: dict,
         after_topology: dict,
         proposal_id: str | None = None,
+        details: dict | None = None,
     ) -> FleetStructureAct:
         """Append the one operator-act record for an applied fleet change.
 
@@ -3976,8 +3978,8 @@ class RecordStore:
             INSERT INTO fleet_structure_acts (
                 id, proposal_id, change_type, proposer_position, approver_position,
                 widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                before_topology, after_topology
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                before_topology, after_topology, details_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 act_id,
@@ -3990,6 +3992,7 @@ class RecordStore:
                 owner_scope_id,
                 json.dumps(before_topology, sort_keys=True),
                 json.dumps(after_topology, sort_keys=True),
+                None if details is None else json.dumps(details, sort_keys=True),
             ),
         )
         self._conn.commit()
@@ -4005,7 +4008,7 @@ class RecordStore:
             """
             SELECT id, proposal_id, change_type, proposer_position, approver_position,
                    widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                   before_topology, after_topology, created_at
+                   before_topology, after_topology, created_at, details_json
             FROM fleet_structure_acts WHERE id = ?
             """,
             (act_id,),
@@ -4020,7 +4023,7 @@ class RecordStore:
             """
             SELECT id, proposal_id, change_type, proposer_position, approver_position,
                    widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                   before_topology, after_topology, created_at
+                   before_topology, after_topology, created_at, details_json
             FROM fleet_structure_acts
             ORDER BY created_at ASC, rowid ASC
             """
@@ -6317,6 +6320,8 @@ def _fleet_structure_act_from_row(row: sqlite3.Row) -> FleetStructureAct:
     data = dict(row)
     data["before_topology"] = json.loads(data["before_topology"])
     data["after_topology"] = json.loads(data["after_topology"])
+    details = data.pop("details_json", None)
+    data["details"] = None if details is None else json.loads(details)
     data["widens_proposer_reach"] = bool(data["widens_proposer_reach"])
     data["changes_proposer_binding"] = bool(data["changes_proposer_binding"])
     return FleetStructureAct(**data)

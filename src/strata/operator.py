@@ -317,6 +317,7 @@ def record_fleet_structure_act(
     before_topology: dict,
     after_topology: dict,
     proposal_id: str | None = None,
+    details: dict | None = None,
 ) -> FleetStructureAct:
     """Append the one operator-act record for an applied fleet structure change.
 
@@ -340,6 +341,7 @@ def record_fleet_structure_act(
         before_topology=before_topology,
         after_topology=after_topology,
         proposal_id=proposal_id,
+        details=details,
     )
 
 

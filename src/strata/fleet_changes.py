@@ -698,6 +698,9 @@ def _apply(
 ) -> FleetChangeResult:
     touched = _touched_scope_ids(fleet, change)
     before = _topology(fleet, touched, change)
+    details = None
+    if change.change_type == "set_automation":  # no scope holds it, so no snapshot can
+        details = {"automation": {"from": fleet.automation, "to": change.payload["level"]}}
     backup = fleet.mutate(lambda raw: _transform(raw, change))
     after = _topology(fleet, touched, change)
     hook = _apply_lock_hook
@@ -715,6 +718,7 @@ def _apply(
             before_topology=before,
             after_topology=after,
             proposal_id=proposal_id,
+            details=details,
         )
     except Exception:
         _rollback(fleet, backup)
@@ -1471,6 +1475,13 @@ def unemitted_structure_acts(record_store: RecordStore) -> list[tuple[str, str]]
     return missing
 
 
+_DECIDES = {
+    "auto": "the judge",
+    "supervised": "the judge, with the operator deciding retirements and replacements",
+    "manual": "the operator",
+}
+
+
 def _capitalised(words: str) -> str:
     return words[:1].upper() + words[1:]
 
@@ -1491,8 +1502,12 @@ def act_sentence(act: Any, fleet: FleetConfig | None) -> str:  # noqa: ANN401
     """What an applied act changed, with scopes by name."""
     unknown = _capitalised(f"{act.change_type} by {act.proposer_position}, details not recorded")
     before, after = act.before_topology, act.after_topology
-    if act.change_type == "set_automation":  # no scope is touched, so the level is not held
-        return _capitalised(f"{act.proposer_position} changed who decides directive changes")
+    if act.change_type == "set_automation":
+        said = _capitalised(f"{act.proposer_position} changed who decides directive changes")
+        level = (act.details or {}).get("automation")
+        if not level:
+            return f"{said}, details not recorded"
+        return f"{said}: from {_DECIDES[level['from']]} to {_DECIDES[level['to']]}"
     found = next(
         (
             scope_id
