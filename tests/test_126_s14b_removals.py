@@ -101,7 +101,7 @@ def test_use_sent_text_names_the_replacement_it_made(world: World) -> None:
     }
     item = {"fingerprint": "f", "kind": "text_differs", "scope_id": "g_org", "ids": ["c_x"],
             "actions": [action]}  # fmt: skip
-    context = Context(world.fleet, world.store, world.summaries, None, 500, lambda: None, 5)
+    context = Context(world.fleet, world.store, world.summaries, None, 500, lambda: None, 5, 10)
 
     attention_actions.perform(
         [item], "f", "use_sent_text", reason="my own words", days=None, context=context
@@ -127,7 +127,9 @@ def test_the_reason_of_an_older_replacement_stays_with_it(world: World) -> None:
 
 
 def test_the_removals_of_a_large_store_answer_quickly(world: World) -> None:
-    """300 replaced directives among 9,000 notes. Alone on this machine: NOTED s."""
+    """300 replaced directives among 9,000 notes. 
+
+    Alone on this machine: 0.15 s (25 s with one read per row)."""
     conn = world.store._conn
     for n in range(9000):
         replaces = f"c_{n - 1}" if n % 30 == 1 else None
