@@ -212,7 +212,7 @@ def test_the_migration_leaves_existing_lines_as_they_are(tmp_path: Path) -> None
     before = tmp_path / "before"
     before.mkdir()
     for script in MIGRATIONS.glob("*.sql"):
-        if script.name < "0048":
+        if script.name < "0047":
             shutil.copy(script, before)
     db = str(tmp_path / "strata.db")
     run_migrations(db, migrations_dir=before)
