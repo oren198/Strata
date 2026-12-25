@@ -94,11 +94,24 @@ def _quote(text: str) -> str:
     return f'"{flat if len(flat) <= _QUOTE_CHARS else flat[: _QUOTE_CHARS - 1].rstrip() + "…"}"'
 
 
-def _action(label: str, *command: str) -> dict[str, str]:
-    return {"label": label, "cli": shlex.join(("strata", *command))}
+def _action(
+    label: str,
+    *command: str,
+    run: str | None = None,
+    needs: tuple[str, ...] = (),
+    spends: bool = False,
+    **args: str | None,
+) -> dict[str, Any]:
+    """A command that resolves or explains an entry. With *run*, the Console can do it too
+    (:mod:`strata.attention_actions`): *args* is what it works on, *needs* what the operator
+    gives (``reason``, ``days``), *spends* that it calls the judge."""
+    action: dict[str, Any] = {"label": label, "cli": shlex.join(("strata", *command))}
+    if run is not None:
+        action.update(run=run, needs=list(needs), spends=spends, args=args)
+    return action
 
 
-def _history(item_id: str) -> dict[str, str]:
+def _history(item_id: str) -> dict[str, Any]:
     return _action("See its history", "history", item_id)
 
 
@@ -114,7 +127,7 @@ def _item(  # noqa: PLR0913
     *,
     what: str,
     why: str,
-    actions: list[dict[str, str]],
+    actions: list[dict[str, Any]],
     created_at: str,
     mark: str | None = None,
     **extra: str,
@@ -248,6 +261,8 @@ def _directive_missing(r: _Reader) -> Iterator[dict[str, Any]]:
                 _action(
                     "Set it again as your own directive",
                     "operator", "publish", gone.scope_id, "--content", note.content,
+                    run="publish_back", scope_id=gone.scope_id, content=note.content,
+                    subject=note.subject,
                 ),
                 _settle(gone.directive_id),
             ],
@@ -277,8 +292,13 @@ def _text_differs(r: _Reader) -> Iterator[dict[str, Any]]:
                 _action(
                     "Store the text that was sent",
                     "operator", "supersede", row.scope_id, row.directive.id, "--content", sent,
+                    run="use_sent_text", scope_id=row.scope_id, directive_id=row.directive.id,
+                    content=sent, subject=row.directive.subject,
                 ),
-                _action("Retire it", "operator", "retire", row.scope_id, row.directive.id),
+                _action(
+                    "Retire it", "operator", "retire", row.scope_id, row.directive.id,
+                    run="retire_directive", scope_id=row.scope_id, directive_id=row.directive.id,
+                ),
             ],
             created_at=judgment.created_at if judgment else row.note.created_at,
             sent_text=sent,
@@ -327,6 +347,17 @@ def _judge_failed(r: _Reader) -> Iterator[dict[str, Any]]:
             actions=[
                 _action("Read the note and the error", "contribution", note.id),
                 _action("Have it judged again", "operator", "rejudge", note.id),
+                _action(
+                    "Dismiss it",
+                    "operator",
+                    "dismiss-note",
+                    note.id,
+                    "--reason",
+                    "TEXT",
+                    run="dismiss_note",
+                    needs=("reason",),
+                    id=note.id,
+                ),
             ],
             created_at=row["created_at"],
         )
@@ -343,7 +374,16 @@ def _alert(r: _Reader) -> Iterator[dict[str, Any]]:
             why=_ALERT_WHY.get(alert["trigger"], "The engine raised an alert."),
             actions=[
                 _action(
-                    "Acknowledge it", "operator", "alerts", "ack", alert["id"], "--reason", "TEXT"
+                    "Acknowledge it",
+                    "operator",
+                    "alerts",
+                    "ack",
+                    alert["id"],
+                    "--reason",
+                    "TEXT",
+                    run="ack_alert",
+                    needs=("reason",),
+                    id=alert["id"],
                 )
             ],
             created_at=alert["first_seen"],
@@ -356,8 +396,29 @@ def _alert(r: _Reader) -> Iterator[dict[str, Any]]:
 def _held(r: _Reader) -> Iterator[dict[str, Any]]:
     for held in review.list_held(record_store=r.store, now=r.now).items:
         actions = [
-            _action("Approve it", "operator", "review", "approve", held.id),
-            _action("Reject it", "operator", "review", "reject", held.id, "--reason", "TEXT"),
+            _action(
+                "Approve it",
+                "operator",
+                "review",
+                "approve",
+                held.id,
+                run="held_approve",
+                spends=held.kind == "condense",
+                id=held.id,
+            ),
+            _action(
+                "Reject it",
+                "operator",
+                "review",
+                "reject",
+                held.id,
+                "--reason",
+                "TEXT",
+                run="held_reject",
+                needs=("reason",),
+                spends=held.kind == "condense",
+                id=held.id,
+            ),
         ]
         if held.kind == "condense":
             actions.insert(0, _action("Read it", "operator", "review", "show", held.id))
@@ -391,7 +452,16 @@ def _correction_withdrawal(r: _Reader) -> Iterator[dict[str, Any]]:
                 "check.",
                 actions=[
                     _action("Compare it with the correction", "record", scope_id, "--swept"),
-                    _action("Restore it", "operator", "restore", scope_id, item_id),
+                    _action(
+                        "Restore it",
+                        "operator",
+                        "restore",
+                        scope_id,
+                        item_id,
+                        run="restore_publication",
+                        scope_id=scope_id,
+                        id=item_id,
+                    ),
                     _settle(item_id, "Keep it withdrawn"),
                 ],
                 created_at=row.act.created_at,
@@ -429,7 +499,16 @@ def _review_report(r: _Reader) -> Iterator[dict[str, Any]]:
             actions=[
                 _action("Read your directives there", "operator", "show", scope_id),
                 _action(
-                    "Dismiss it", "review-pass", "reports", "dismiss", row["id"], "--reason", "TEXT"
+                    "Dismiss it",
+                    "review-pass",
+                    "reports",
+                    "dismiss",
+                    row["id"],
+                    "--reason",
+                    "TEXT",
+                    run="dismiss_report",
+                    needs=("reason",),
+                    id=row["id"],
                 ),
             ],
             created_at=row["created_at"],
@@ -453,11 +532,15 @@ def _operator_candidate(r: _Reader) -> Iterator[dict[str, Any]]:
             what=f"Your directive in {scope_id} may no longer be needed: {_quote(text)}",
             why=_CANDIDATE_WHY.get(candidate.ground, "Strata found a reason to ask."),
             actions=[
-                _action("Retire it", "operator", "retire-item", scope_id, directive_id),
+                _action(
+                    "Retire it", "operator", "retire-item", scope_id, directive_id,
+                    run="retire_item", scope_id=scope_id, id=directive_id,
+                ),
                 _action(
                     "Keep it, and ask again later",
                     "operator", "dismiss-candidate", candidate.id,
                     "--reason", "TEXT", "--days", "90",
+                    run="snooze_candidate", needs=("reason", "days"), id=candidate.id,
                 ),
             ],
             created_at=candidate.opened_at,
@@ -479,10 +562,39 @@ def _fleet_change(r: _Reader) -> Iterator[dict[str, Any]]:
             f"{change.change_type.replace('_', ' ')}, {_quote(details)}",
             why="It changes which scopes read each other's memory, and it waits for approval.",
             actions=[
-                _action("Apply it", "fleet", "apply", change.id),
-                _action("Reject it", "fleet", "reject", change.id),
+                _action("Apply it", "fleet", "apply", change.id, run="fleet_apply", id=change.id),
+                _action(
+                    "Reject it", "fleet", "reject", change.id, run="fleet_reject", id=change.id
+                ),
             ],
             created_at=change.created_at,
+        )
+
+
+def _operator_report(r: _Reader) -> Iterator[dict[str, Any]]:
+    """An agent's report about one of the operator's directives that has not been seen."""
+    for evidence in r.store.list_operator_evidence(unseen_only=True):
+        mine = evidence.operator_item_id
+        yield _item(
+            "operator_report",
+            WAITING,
+            r.texts.operator_scope(mine),
+            {evidence.id: evidence.content, mine: r.texts.of([mine])[mine] or ""},
+            what=f"A session in {evidence.reporter_scope_id} reports on your directive: "
+            f"{_quote(evidence.content)}",
+            why="Only you can change or retire a directive you set.",
+            actions=[
+                _action(
+                    "Mark it seen",
+                    "operator",
+                    "evidence",
+                    "seen",
+                    evidence.id,
+                    run="mark_seen",
+                    id=evidence.id,
+                )
+            ],
+            created_at=evidence.created_at,
         )
 
 
@@ -505,7 +617,14 @@ def _undelivered_notice(r: _Reader) -> Iterator[dict[str, Any]]:
             f"{_NOTICE_WHAT[event.kind]}: {_quote(text)}",
             why="Work in that scope may still go by the old rule.",
             actions=[
-                _action("Judge the scope's pending changes now", "refresh", event.scope_id),
+                _action(
+                    "Judge the scope's pending changes now",
+                    "refresh",
+                    event.scope_id,
+                    run="refresh",
+                    spends=True,
+                    scope_id=event.scope_id,
+                ),
                 _history(event.item_id),
                 _settle(event.id),
             ],
@@ -595,6 +714,7 @@ _KINDS: tuple[Callable[[_Reader], Iterable[dict[str, Any]]], ...] = (
     _held,
     _correction_withdrawal,
     _review_report,
+    _operator_report,
     _operator_candidate,
     _fleet_change,
     _undelivered_notice,
