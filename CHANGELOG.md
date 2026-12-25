@@ -74,7 +74,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   guessed one (#304).
 - `strata search <text>` and `GET /search`: matches in what scopes hold, in what they read from
   other scopes, and in notes that are only on record, with their state. Each group gives its newest
-  100 results and its full count; `--limit` takes up to 500 (#304).
+  100 results and its full count; `--limit` takes up to 500. The engine's own notices and notes are
+  left out (#304).
+- Replacing a directive takes a reason, which `strata history` shows for the old and the new one:
+  `strata operator supersede --reason`, and `reason` in the body of the supersede route. The Console
+  asks for it. If the reason cannot be written, the replacement stands and the answer says
+  `reason_kept: false` (#304).
 - `strata binds <id>` and `GET /directives/{id}/binds`: the scopes that receive a directive (#304).
 - `GET /scopes` and `strata scopes --json` give each scope its counts: own and inherited
   directives, context words, when it last learned something, and how many sessions read it lately
@@ -82,6 +87,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - `strata perspective <scope> --sizes`: how many words, bytes and estimated tokens an agent reads,
   part by part, with the operator's share. `GET /scopes/{id}/perspective` and the metadata of
   `strata_read_perspective` carry the same numbers; the text an agent reads is unchanged (#136).
+- A click on a scope in the Console opens everything about it beside the graph, in five tabs: what it
+  holds, exactly what its agents see, what it publishes, its record, and its details. A directive's
+  details show the text as sent beside the text as stored, and light the scopes it binds on the
+  graph. The older Record, View as and Publications pages leave the menu (#304, #288, #210).
+- A search box in the Console's top bar looks through every scope at once (#288).
 
 ### Fixed
 - `GET /scopes` failed in the Console that `strata start` serves, since scopes got their own word

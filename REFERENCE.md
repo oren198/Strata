@@ -1545,7 +1545,7 @@ A directive the judge was allowed to write in its own words is not a fault: one 
 
 - `strata knowledge <scope> [--json]` (`GET /scopes/{id}/knowledge`) shows a scope's own directives and context lines, grouped by subject. A directive has the subject it was given. A context line has the subject of the newest note it rests on that has one; the subjects of its other notes are in `also_about`. What has no subject is in a last group, `no_subject`, and each entry has its `reason`: `not_given` (the note had no subject), `source_not_recorded` (nothing says which note the line rests on, as for lines from before 1.25) or `operator` (set by the operator). A line whose source is not recorded never gets a guessed subject. `line_id` is null for a line the engine has not given an id yet.
 - `strata binds <id> [--json]` (`GET /directives/{id}/binds`) lists the scopes whose agents receive a directive, your own directives (`op_...`) included. It composes each scope's perspective and looks for the id. A directive that no longer stands has `standing: false` and no scopes.
-- `strata search <text> [--scope S] [--limit N] [--json]` (`GET /search?q=&scope=&limit=`) looks for a text in three groups. `held`: a scope's own directives and context lines. `received`: what a scope reads from others (inherited directives, your directives, publications), each with its `source_scope_id`; something several scopes read is a result for each of them. `record`: notes that are not in memory, each with its `state` (`waiting`, `judge_failed`, `held`, `rejected`, `lapsed`, `declined`, `no_longer_held`, or `not_known` when the record can't say). Case is ignored. A text matches when it holds the whole query, or every word of it, also inside longer words; subjects are searched too. There is no ranking: each group gives its newest 100 results (`--limit`, 1 to 500), and `counts` says how many it has in all. `created_at` is what a result is ordered by; a context line has the date of the newest note it rests on, and comes last without one. `marks` gives the position of each match in `snippet`. A query of fewer than 2 or more than 200 characters, or a limit outside 1 to 500, is refused (HTTP 422).
+- `strata search <text> [--scope S] [--limit N] [--json]` (`GET /search?q=&scope=&limit=`) looks for a text in three groups. `held`: a scope's own directives and context lines. `received`: what a scope reads from others (inherited directives, your directives, publications), each with its `source_scope_id`; something several scopes read is a result for each of them. `record`: notes that are not in memory, each with its `state` (`waiting`, `judge_failed`, `held`, `rejected`, `lapsed`, `declined`, `no_longer_held`, or `not_known` when the record can't say). The engine's own entries in the record (its change notices and its notes) are not searched. Case is ignored. A text matches when it holds the whole query, or every word of it, also inside longer words; subjects are searched too. There is no ranking: each group gives its newest 100 results (`--limit`, 1 to 500), and `counts` says how many it has in all. `created_at` is what a result is ordered by; a context line has the date of the newest note it rests on, and comes last without one. `marks` gives the position of each match in `snippet`. A query of fewer than 2 or more than 200 characters, or a limit outside 1 to 500, is refused (HTTP 422).
 
 **The numbers beside each scope (1.26).** `GET /scopes` and `strata scopes --json` give each scope its `counts`: `own_directives`, `inherited_directives` (`total`, and of them `operator` and `parent`, which counts every ancestor), `context_words`, `last_learned` (when a note was last accepted, or null) and `read` (how many sessions read the scope in the last `read_window_days` days).
 
@@ -1597,7 +1597,7 @@ A read that delivers a `directive_retired`, `directive_superseded` or `directive
 
 **Commands for the operator:**
 
-- `strata operator publish` and `strata operator supersede` take `--until` or `--when`. On `supersede`, they work only with an `op_` id; a `c_` id with either flag is refused and nothing is written.
+- `strata operator publish` and `strata operator supersede` take `--until` or `--when`. On `supersede`, they work only with an `op_` id; a `c_` id with either flag is refused and nothing is written. `supersede` also takes `--reason TEXT` for either id (1.26; `reason` in the body of `POST /scopes/{id}/directives/{id}/supersede`, which the Console requires). It is optional, and `strata history` shows it for both the old and the new id. When it cannot be written, the replacement stands: the route answers with `reason_kept: false`, and the command says so.
 - `strata operator retire-item` ends an operator item.
 - `strata operator candidates` lists candidates, and `strata operator dismiss-candidate` dismisses one.
 - `strata stats forgetting` counts scope retirements and candidates. It does not count operator items.
@@ -2030,11 +2030,16 @@ src/strata/              # Python backend package
     reference.html       # Every ds.jsx component in every state; served at /ui/reference.html
     graph.jsx            # The main screen: scope graph, list view and side panel
     graph-layout.js      # Where the graph puts each scope and how it cuts long names
-    scope-detail.jsx     # Scope drill-in: backend summary + scope info
+    scope-panel.jsx      # A scope's panel beside the graph: its tabs, About, and the search results
+    scope-parts.jsx      # What the panel's tabs share: reads, long lists, rows
+    scope-holds.jsx      # The Holds tab, and a directive's details with Replace and Retire
+    scope-reads.jsx      # The Agents see and Publishes tabs
+    scope-record.jsx     # The Record tab
+    scope-detail.jsx     # The scope page of 1.25; 1.26 no longer links to it
     settings.jsx         # Settings screen (display prefs + fleet read-only view)
-    tweaks-panel.jsx     # Floating tweaks panel
     store.js             # API client (fetch /scopes, /scopes/{id}/summary)
     atlas.css            # Atlas design system tokens + component classes
+    favicon.svg          # The page's icon in the browser tab
     vendor/              # React, Babel and Lucide as published, with their licences
   project_config.py      # .strata/config.toml walk-up loader (ADR 0005 Decision 2)
 .claude/

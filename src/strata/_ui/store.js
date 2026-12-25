@@ -161,6 +161,27 @@
     return resp.json(); // { scope_id, directives, context, updated_at, retirements }
   }
 
+  // The server's own words about why it did not do something: `detail`, one level deeper when a
+  // request was refused (401, 403).
+  function reasonOf(data) {
+    const detail = data && data.detail;
+    const said = detail && typeof detail === "object" ? detail.detail : detail;
+    return typeof said === "string" && said ? said : null;
+  }
+
+  // What the scope panel and the search read from 1.26 on.
+  async function _read(path) {
+    const resp = await fetch(`${getApiBase()}${path}`);
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) throw new Error(reasonOf(data) || `GET ${path} returned ${resp.status}`);
+    return data;
+  }
+  const fetchScopeKnowledge = (scope_id) => _read(`/scopes/${encodeURIComponent(scope_id)}/knowledge`);
+  const fetchRemovals = (scope_id) => _read(`/removals?scope=${encodeURIComponent(scope_id)}`);
+  const fetchDirectiveBinds = (directive_id) => _read(`/directives/${encodeURIComponent(directive_id)}/binds`);
+  const fetchItemHistory = (item_id) => _read(`/history/${encodeURIComponent(item_id)}`);
+  const searchMemory = (query) => _read(`/search?q=${encodeURIComponent(query)}`);
+
   // Fetch one page of a scope's declined contributions (UI-only endpoint).
   async function fetchScopeDeclines(scope_id, { limit, before_id } = {}) {
     const base = getApiBase();
@@ -238,21 +259,16 @@
       body: JSON.stringify(payload),
     });
     const data = await resp.json().catch(() => null);
-    if (!resp.ok) {
-      // A refused request (401, 403) carries its reason one level deeper, as in refusalText.
-      const detail = data && data.detail;
-      const said = detail && typeof detail === "object" ? detail.detail : detail;
-      throw new Error(typeof said === "string" && said ? said : `Request failed (${resp.status})`);
-    }
+    if (!resp.ok) throw new Error(reasonOf(data) || `Request failed (${resp.status})`);
     return data;
   }
 
   // Operator correction, in person: replace a directive in a scope's summary.
-  async function supersedeDirective(scope_id, directive_id, { content, subject }) {
+  async function supersedeDirective(scope_id, directive_id, { content, subject, reason }) {
     const base = getApiBase();
     return _post(
       `${base}/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/supersede`,
-      { content, subject: subject || null },
+      { content, subject: subject || null, reason: reason || undefined },
     );
   }
 
@@ -422,6 +438,11 @@
     makeEmpty,
     fetchFleet,
     fetchScopeSummary,
+    fetchScopeKnowledge,
+    fetchRemovals,
+    fetchDirectiveBinds,
+    fetchItemHistory,
+    searchMemory,
     fetchScopeDeclines,
     fetchStaleness,
     fetchScopeRecord,

@@ -14,7 +14,7 @@ from strata.note_status import SummaryMembership, summary_membership
 from strata.operator import read_operator_layer
 from strata.perspective import compose_perspective
 from strata.publication import read_publication
-from strata.record_store import is_engine_note
+from strata.record_store import is_engine_note, is_refresh_notice
 from strata.scope_reads import CachedSummaries, UnknownScope, knowledge, newest_note_at
 
 if TYPE_CHECKING:
@@ -292,7 +292,8 @@ def search(
         matching = [
             c
             for c in record_store.list_contributions(scope_id=scope.id)
-            if not is_engine_note(c.subject) and query.matches(c.content, c.subject)
+            if not (is_engine_note(c.subject) or is_refresh_notice(c.subject))
+            and query.matches(c.content, c.subject)
         ]
         if not matching:
             continue

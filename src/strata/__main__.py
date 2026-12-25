@@ -3199,7 +3199,11 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
             "An end condition on supersede applies only to an operator item (an op_ id)."
         )
 
-    from strata.operator import operator_supersede, operator_supersede_item
+    from strata.operator import (
+        keep_replace_reason,
+        operator_supersede,
+        operator_supersede_item,
+    )
     from strata.stores import EmbeddedStoreError, open_embedded_stores
 
     try:
@@ -3234,6 +3238,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 f"Superseded operator item {item_id} -> [{item.id}] attached at {args.scope_id!r}."
             )
             _print_label_note(args.subject)
+            new_id = item.id
         elif item_id.startswith("c_"):
             try:
                 new_directive = operator_supersede(
@@ -3253,6 +3258,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 f"in scope {args.scope_id!r} (operator correction)."
             )
             _print_label_note(args.subject)
+            new_id = new_directive.id
         else:
             print(
                 f"Unrecognized id {item_id!r} — expected an 'op_' operator item id "
@@ -3260,6 +3266,10 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
+        if not keep_replace_reason(
+            stores.record_store, args.scope_id, item_id, new_id, args.reason
+        ):
+            print("It is replaced, but the reason could not be kept.", file=sys.stderr)
     return 0
 
 
@@ -7580,6 +7590,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     supersede_ends.add_argument(
         "--when", default=None, metavar="TEXT", help="Judged end condition, only for an op_ id."
+    )
+    p_op_supersede.add_argument(
+        "--reason", default=None, metavar="TEXT", help="Optional; kept in the history of both ids."
     )
     p_op_supersede.set_defaults(func=cmd_operator_supersede)
 
