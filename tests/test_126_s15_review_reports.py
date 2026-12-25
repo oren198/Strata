@@ -242,8 +242,11 @@ def test_the_page_shows_the_line_and_the_panel_section(world: World) -> None:
         await page.until(() => page.all(part + " li").length > 0, "the section");
         const first = page.all(part + " li").length;
         await page.click(button(part, "Show all 7"));
-        return { line: said, first, all: page.all(part + " li").length, text: page.text(part),
-          asked };
+        const shown = { line: said, first, all: page.all(part + " li").length,
+          text: page.text(part) };
+        await page.click(button(part, "c_3"));
+        await page.until(() => asked.some(([path]) => path === "/history/c_3"), "its history");
+        return { ...shown, asked };
         """,
         base=f"http://127.0.0.1:{port}",
     )
@@ -253,7 +256,7 @@ def test_the_page_shows_the_line_and_the_panel_section(world: World) -> None:
     assert "7 rules were accepted" in out["line"]
     assert (out["first"], out["all"]) == (5, 7)
     for words in (
-        "all review-pass findings",
+        "The review pass found",
         "This scope's agents handle these reports.",
         "Accepted but in no summary and never retired",
         "Rule c_3.",
@@ -261,3 +264,16 @@ def test_the_page_shows_the_line_and_the_panel_section(world: World) -> None:
         assert words in out["text"]
     assert "undefined" not in out["text"] and "Invalid Date" not in out["text"]
     assert [a for a in out["asked"] if a[1] != 200] == []
+
+
+@pytest.mark.parametrize(("found", "words"), [(1, "1 thing"), (2, "2 things")], ids=["one", "more"])
+def test_the_alert_says_how_many_things_to_check(
+    world: World, http: TestClient, found: int, words: str
+) -> None:
+    for n in range(found):
+        _accept(world, f"c_{n}")
+    _pass(world)
+
+    said = [i["what"] for i in http.get("/attention").json()["items"] if i["kind"] == "alert"]
+
+    assert said == [f"The last review pass found {words} to check in the fleet's memory."]
