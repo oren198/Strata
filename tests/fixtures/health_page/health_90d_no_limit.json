@@ -1,0 +1,2985 @@
+{
+  "since": "2026-09-27",
+  "until": "2026-12-25",
+  "scope_id": null,
+  "timezone": "UTC",
+  "coverage": {
+    "record": "2026-09-27",
+    "judge_usage": "2026-11-10",
+    "sessions": "2026-10-15",
+    "removals": "2026-10-20",
+    "engine_versions": "2026-12-20"
+  },
+  "token_limit": null,
+  "price_note": "No price set for local/unpriced-judge in STRATA_JUDGE_PRICE_TABLE; those calls are tokens only.",
+  "days": [
+    {
+      "day": "2026-09-27",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 1,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_berth",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-09-28",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-09-29",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-09-30",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 4,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-01",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": []
+    },
+    {
+      "day": "2026-10-02",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_harbour",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-03",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 3,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-04",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-05",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-06",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 2,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-07",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_crane",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-08",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-09",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 1,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-10",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": []
+    },
+    {
+      "day": "2026-10-11",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-12",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 4,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_berth",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-13",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-14",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "sessions",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-15",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 3,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-16",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 2,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-17",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_harbour",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-10-18",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "removals"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 2,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-19",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage",
+        "removals"
+      ],
+      "notes": [],
+      "sessions": []
+    },
+    {
+      "day": "2026-10-20",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-21",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 1,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-22",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_crane",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 2,
+          "closed_out": 0,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-10-23",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-24",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 4,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-25",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 2,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-26",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-27",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 3,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_berth",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-10-28",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [],
+      "sessions": []
+    },
+    {
+      "day": "2026-10-29",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-30",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 2,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-10-31",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 2,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-01",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_harbour",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-11-02",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 1,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-03",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 2,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-04",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-05",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 4,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-06",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [],
+      "sessions": []
+    },
+    {
+      "day": "2026-11-07",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-08",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 3,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-09",
+      "engine_versions": [],
+      "not_kept": [
+        "judge_usage"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 2,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-10",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-11",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 2,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_berth",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-11-12",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": 0.00369
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 2,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-13",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-14",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 1,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-15",
+      "engine_versions": [],
+      "notes": [],
+      "judge": [],
+      "sessions": []
+    },
+    {
+      "day": "2026-11-16",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_harbour",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-11-17",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 4,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-18",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 2,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-19",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-20",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 3,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-21",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_crane",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": 0.00369
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 2,
+          "closed_out": 0,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-11-22",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": null
+        },
+        {
+          "scope_id": null,
+          "call_kind": "review_pass",
+          "calls": 1,
+          "input_tokens": 2400,
+          "output_tokens": 300,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-23",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 2,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-24",
+      "engine_versions": [],
+      "notes": [],
+      "judge": [],
+      "sessions": []
+    },
+    {
+      "day": "2026-11-25",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-26",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 1,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        },
+        {
+          "scope_id": "g_berth",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-11-27",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": 0.00369
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 2,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-28",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-29",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 4,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        },
+        {
+          "scope_id": null,
+          "call_kind": "review_pass",
+          "calls": 1,
+          "input_tokens": 2400,
+          "output_tokens": 300,
+          "cost_usd": 0.00165
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-11-30",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 2,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-01",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_harbour",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-12-02",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 3,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-03",
+      "engine_versions": [],
+      "notes": [],
+      "judge": [],
+      "sessions": []
+    },
+    {
+      "day": "2026-12-04",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-05",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 2,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-06",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_crane",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": 0.00369
+        },
+        {
+          "scope_id": null,
+          "call_kind": "review_pass",
+          "calls": 1,
+          "input_tokens": 2400,
+          "output_tokens": 300,
+          "cost_usd": 0.00165
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 2,
+          "closed_out": 1,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-12-07",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-08",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 1,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-09",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": 0.00369
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 2,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-10",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-11",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 4,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        },
+        {
+          "scope_id": "g_berth",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-12-12",
+      "engine_versions": [],
+      "notes": [],
+      "judge": [],
+      "sessions": []
+    },
+    {
+      "day": "2026-12-13",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        },
+        {
+          "scope_id": null,
+          "call_kind": "review_pass",
+          "calls": 1,
+          "input_tokens": 2400,
+          "output_tokens": 300,
+          "cost_usd": 0.00165
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-14",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 3,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-15",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": 0.00369
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 2,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-16",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        },
+        {
+          "scope_id": "g_harbour",
+          "kind": "directive",
+          "sent": 1,
+          "accepted": 1,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": null
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 1
+        }
+      ]
+    },
+    {
+      "day": "2026-12-17",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 2,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-18",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": 0.00369
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 2,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-19",
+      "engine_versions": [],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 5,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-20",
+      "engine_versions": [
+        "1.26.0"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 1,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        },
+        {
+          "scope_id": null,
+          "call_kind": "review_pass",
+          "calls": 1,
+          "input_tokens": 2400,
+          "output_tokens": 300,
+          "cost_usd": 0.00165
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 1,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-21",
+      "engine_versions": [
+        "1.26.0"
+      ],
+      "notes": [],
+      "judge": [],
+      "sessions": []
+    },
+    {
+      "day": "2026-12-22",
+      "engine_versions": [
+        "1.26.0"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 4,
+          "accepted": 4,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_crane",
+          "contributed": 3,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-23",
+      "engine_versions": [
+        "1.26.0"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_harbour",
+          "kind": "context",
+          "sent": 5,
+          "accepted": 4,
+          "declined": 1,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_harbour",
+          "call_kind": "judgment",
+          "calls": 2,
+          "input_tokens": 3600,
+          "output_tokens": 440,
+          "cost_usd": 0.00246
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_customs",
+          "contributed": 1,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-24",
+      "engine_versions": [
+        "1.26.0"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_berth",
+          "kind": "context",
+          "sent": 2,
+          "accepted": 2,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 1
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_berth",
+          "call_kind": "judgment",
+          "calls": 3,
+          "input_tokens": 5400,
+          "output_tokens": 660,
+          "cost_usd": 0.00369
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_harbour",
+          "contributed": 2,
+          "closed_out": 1,
+          "silent": 0
+        }
+      ]
+    },
+    {
+      "day": "2026-12-25",
+      "engine_versions": [
+        "1.26.0"
+      ],
+      "notes": [
+        {
+          "scope_id": "g_crane",
+          "kind": "context",
+          "sent": 3,
+          "accepted": 3,
+          "declined": 0,
+          "held": 0,
+          "rejected": 0,
+          "lapsed": 0,
+          "judge_failed": 0,
+          "waiting": 0,
+          "removed": 0
+        }
+      ],
+      "judge": [
+        {
+          "scope_id": "g_crane",
+          "call_kind": "judgment",
+          "calls": 4,
+          "input_tokens": 7200,
+          "output_tokens": 880,
+          "cost_usd": 0.00492
+        }
+      ],
+      "sessions": [
+        {
+          "scope_id": "g_berth",
+          "contributed": 3,
+          "closed_out": 0,
+          "silent": 0
+        }
+      ]
+    }
+  ],
+  "freshness": [
+    {
+      "scope_id": "g_berth",
+      "name": "Berth Control",
+      "last_learned_at": "2026-11-02T10:00:00+00:00",
+      "days_since": 53,
+      "sessions_read_since": 14
+    },
+    {
+      "scope_id": "g_crane",
+      "name": "Crane Crew",
+      "last_learned_at": "2026-12-10T08:30:00+00:00",
+      "days_since": 15,
+      "sessions_read_since": 6
+    },
+    {
+      "scope_id": "g_customs",
+      "name": "Customs Office",
+      "last_learned_at": null,
+      "days_since": null,
+      "sessions_read_since": 3
+    },
+    {
+      "scope_id": "g_harbour",
+      "name": "Harbour Ops",
+      "last_learned_at": "2026-12-24T16:00:00+00:00",
+      "days_since": 1,
+      "sessions_read_since": 0
+    }
+  ]
+}

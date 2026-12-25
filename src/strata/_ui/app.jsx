@@ -199,6 +199,10 @@ function App() {
           <SettingsScreen state={state} dispatch={dispatch} onFlash={flash} />
         )}
 
+        {tab === "health" && (
+          <HealthScreen state={state} />
+        )}
+
         {tab === "judge-usage" && (
           <JudgeUsageView />
         )}
@@ -262,7 +266,7 @@ function EarlierPages({ tab, onTab }) {
     <span className="shell-menu" ref={ref} onKeyDown={onKeyDown} onBlur={onBlur}>
       <button
         type="button" ref={button} aria-expanded={open} aria-controls="earlier-pages"
-        className={["graph", "history", "settings", "needs-you", "fleet"].includes(tab) ? undefined : "shell-here"}
+        className={["graph", "history", "settings", "health", "needs-you", "fleet"].includes(tab) ? undefined : "shell-here"}
         onClick={() => setOpen(!open)}
       >
         Earlier pages <span aria-hidden="true">▾</span>
@@ -288,6 +292,7 @@ function TopBar({ tab, onTab, query, onQuery, needCount, dark, onToggleDark }) {
         <button type="button" aria-current={tab === "history" ? "page" : undefined} onClick={() => onTab("history")}>History</button>
         <button type="button" aria-current={tab === "fleet" ? "page" : undefined} onClick={() => onTab("fleet")}>Fleet</button>
         <button type="button" aria-current={tab === "settings" ? "page" : undefined} onClick={() => onTab("settings")}>Settings</button>
+        <button type="button" aria-current={tab === "health" ? "page" : undefined} onClick={() => onTab("health")}>Health</button>
         <EarlierPages tab={tab} onTab={onTab} />
       </nav>
       <DS.NeedsYouBadge count={needCount} onClick={() => onTab("needs-you")} />
