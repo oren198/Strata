@@ -91,9 +91,8 @@ def open_embedded_stores() -> EmbeddedStores:
     if not fleet_path.exists():
         raise EmbeddedStoreError(
             f"No fleet config found at {fleet_path}.\n"
-            "  In a registered project: run `strata register` from the project root.\n"
-            "  In the Strata repo: run `strata register` from the repo root, "
-            "or set STRATA_FLEET_CONFIG."
+            "  Run `strata register` from your project root (or set STRATA_FLEET_CONFIG "
+            "to point at a fleet.yaml)."
         )
     try:
         fleet_config = FleetConfig.load(fleet_path)

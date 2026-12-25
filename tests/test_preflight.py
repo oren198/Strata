@@ -371,7 +371,7 @@ class TestRunStartPreflight:
         assert any("git" in n for n in names)
         assert any("write" in n for n in names)
         assert any("port" in n for n in names)
-        assert any("ANTHROPIC_API_KEY" in n for n in names)
+        assert any("JUDGE_API_KEY" in n for n in names)
 
     def test_no_claude_check(self, tmp_path: Path) -> None:
         """run_start_preflight does NOT include a claude CLI check."""
