@@ -5694,7 +5694,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         change = _parse_fleet_body(body)
         fleet: FleetConfig = request.app.state.fleet_reloader.get()
         try:
-            result = apply_as_operator(fleet, record_store, change)
+            # off the event loop, as is every route that waits for the fleet file lock
+            result = await run_in_threadpool(apply_as_operator, fleet, record_store, change)
         except FleetChangeError as exc:
             _raise_fleet_change(exc)
         except FleetConfigError as exc:
@@ -5706,14 +5707,21 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         """What applying the change would answer, without writing anything."""
         await _refuse_scoped_fleet_actor(request)
         change = _parse_fleet_body(body)
-        return preview_as_operator(request.app.state.fleet_reloader.get(), change)
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        return await run_in_threadpool(preview_as_operator, fleet, change)
 
     @application.post("/fleet/reload")
     async def reload_fleet(request: Request) -> dict:
         """Read the fleet file again, as every read does, and say what it gave."""
         await _refuse_scoped_fleet_actor(request)
-        fleet, warning = request.app.state.fleet_reloader.get_with_warning()
-        return {"scopes": len(fleet.scopes), "edges": len(fleet.edges), "warning": warning}
+        reloader: FleetReloader = request.app.state.fleet_reloader
+        fleet, warning = await run_in_threadpool(reloader.get_with_warning)
+        return {
+            "scopes": len(fleet.scopes),
+            "edges": len(fleet.edges),
+            "scope_ids": sorted(scope.id for scope in fleet.scopes),
+            "warning": warning,
+        }
 
     @application.get("/skills")
     def get_skills(request: Request) -> dict:

@@ -30,18 +30,21 @@ def _description(folder: Path) -> str | None:
     return None
 
 
+def skills_on_disk(root: Path | None = None) -> dict[str, str]:
+    """``{name: description}`` for each folder under ``.claude/skills`` that holds a skill."""
+    skills_dir = (root or _project_root()) / ".claude" / "skills"
+    if not skills_dir.is_dir():
+        return {}
+    described = {f.name: _description(f) for f in skills_dir.iterdir() if f.is_dir()}
+    return {name: text for name, text in described.items() if text is not None}
+
+
 def skill_list(fleet: FleetConfig, root: Path | None = None) -> dict[str, Any]:
     """``{skills: [{name, description, on_disk, scopes, default_in}], any_skill}``, by name.
 
     ``scopes`` are those that permit the skill by name, ``default_in`` those that start with it,
     and ``any_skill`` the scopes that name no skills and so allow every one."""
-    skills_dir = (root or _project_root()) / ".claude" / "skills"
-    found: dict[str, str] = {}
-    if skills_dir.is_dir():
-        for folder in skills_dir.iterdir():
-            description = _description(folder) if folder.is_dir() else None
-            if description is not None:
-                found[folder.name] = description
+    found = skills_on_disk(root)
     scopes = fleet.active_scopes()
     named = {s for scope in scopes for s in (scope.permitted_skills or [])}
     named |= {scope.default_skill for scope in scopes if scope.default_skill}

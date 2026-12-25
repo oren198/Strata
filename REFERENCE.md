@@ -1065,7 +1065,9 @@ can't decline off-purpose notes. A script is never asked.
 Three changes are the operator's alone, and `strata_fleet_propose` refuses them.
 `strata fleet rename <scope> --name NAME` renames a scope. `strata fleet set-skills
 <scope> [--permitted a,b] [--default a]` replaces its skills: left out, any skill
-is allowed and there is no default. `strata fleet set-layer <scope> <layer>
+is allowed and there is no default. Each name must have a folder under
+`.claude/skills`, the default must be among the permitted ones, and an empty list
+is refused. `strata fleet set-layer <scope> <layer>
 [--name NAME --ordinal N]` moves it to another layer; a new layer takes a name and
 a free ordinal in the same change. A move that would change what an edge means is
 refused.

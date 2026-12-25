@@ -44,7 +44,7 @@ from strata.record_store import FleetChangeProposal, RecordStore
 from strata.scope_settings import OVERRIDABLE, caution, refusal, scope_setting
 from strata.settings import get_settings
 from strata.single_line import collapse, collapse_noting
-from strata.skill_folders import format_skills, skill_list
+from strata.skill_folders import format_skills, skill_list, skills_on_disk
 
 _logger = logging.getLogger("strata.fleet_changes")
 
@@ -641,7 +641,24 @@ def _preview(fleet: FleetConfig, change: FleetChange, proposer: Actor) -> _Previ
         raise FleetChangeError("invalid_id", " ".join(report.refusals))
     owner = owner_scope(fleet, change)
     widens, binds = change_flags(fleet, change, proposer.scope_id)
-    return _Preview(owner=owner, widens=widens, binds=binds, warnings=report.warnings)
+    warnings = (*report.warnings, *_same_name(updated, change))
+    return _Preview(owner=owner, widens=widens, binds=binds, warnings=warnings)
+
+
+def _same_name(updated: dict, change: FleetChange) -> tuple[str, ...]:
+    """A warning when a rename gives a scope a name another one has: the Console shows names."""
+    if change.change_type != "rename":
+        return ()
+    name = collapse(change.payload["name"]).casefold()
+    others = [
+        str(entry.get("id"))
+        for entry in updated["scopes"]
+        if entry.get("id") != change.payload["scope_id"]
+        and str(entry.get("name", "")).casefold() == name
+    ]
+    if not others:
+        return ()
+    return (f"{', '.join(others)} already has that name; the two will look alike.",)
 
 
 # Tests set this to pause inside an apply while the fleet file lock is held,
@@ -995,6 +1012,20 @@ def _transform_set_skills(
     raw: dict, scope_id: str, permitted_skills: list[str] | None, default_skill: str | None
 ) -> dict:
     entry = _scope_entry(raw, scope_id)
+    if permitted_skills == []:
+        raise FleetChangeError(
+            "invalid_change",
+            "An empty list of skills permits none. To allow any skill, leave the list out.",
+        )
+    named = [*(permitted_skills or []), *([default_skill] if default_skill else [])]
+    on_disk = set(skills_on_disk())
+    unknown = sorted(set(named) - on_disk)
+    if unknown:
+        raise FleetChangeError(
+            "unknown_skill",
+            f"No skill folder for {', '.join(unknown)} under .claude/skills "
+            f"(found: {', '.join(sorted(on_disk)) or 'none'}).",
+        )
     for key, value in (("permitted_skills", permitted_skills), ("default_skill", default_skill)):
         if value is None:
             entry.pop(key, None)
