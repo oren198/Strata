@@ -9,8 +9,9 @@ async function fetchSkills() {
   return res.json();
 }
 
-function SkillList({ scopes, version }) {
+function SkillList({ scopes, version, onChanged, onFlash }) {
   const [state, setState] = React.useState({ report: null, error: null });
+  const [editing, setEditing] = React.useState(undefined); // a skill's name, null for a new one
   React.useEffect(() => {
     fetchSkills().then(
       (report) => setState({ report, error: null }),
@@ -23,6 +24,9 @@ function SkillList({ scopes, version }) {
   if (!report) return <DS.Loading />;
   return (
     <DS.Section title="Skills" count={report.skills.length}>
+      <div className="ds-actions">
+        <button type="button" className="ds-btn" data-new-skill="" onClick={() => setEditing(null)}>New skill</button>
+      </div>
       {report.any_skill.length > 0 && (
         <p>{`${andList(report.any_skill.map(name))} ${report.any_skill.length === 1 ? "allows" : "allow"} any skill`}</p>
       )}
@@ -32,8 +36,21 @@ function SkillList({ scopes, version }) {
           {skill.description && <p className="ds-muted">{skill.description}</p>}
           {skill.default_in.length > 0 && <p>{`default in ${skill.default_in.map(name).join(", ")}`}</p>}
           {skill.scopes.length > 0 && <p className="ds-muted">{`permitted in ${skill.scopes.map(name).join(", ")}`}</p>}
+          {skill.on_disk && (
+            <button type="button" className="ds-btn" data-edit={skill.name} onClick={() => setEditing(skill.name)}>Edit</button>
+          )}
         </div>
       ))}
+      {editing !== undefined && (
+        <SkillEditor
+          name={editing} onClose={() => setEditing(undefined)}
+          onDone={(said) => {
+            setEditing(undefined);
+            if (onFlash) onFlash(said);
+            if (onChanged) onChanged();
+          }}
+        />
+      )}
     </DS.Section>
   );
 }
@@ -86,7 +103,7 @@ function FleetScreen({ scopes, onFlash, onFleetSaved, onDirtyChange }) {
     <div className="ds-needs-page">
       <DS.PageHeader title="Fleet" />
       <FleetForms version={version} onChanged={changed} onFlash={onFlash} />
-      <SkillList scopes={scopes} version={version} />
+      <SkillList scopes={scopes} version={version} onChanged={changed} onFlash={onFlash} />
       <AppliedChanges version={version} />
       <DS.Section title="Fleet file">
         <FleetEditView embedded version={version} onFleetSaved={changed} onDirtyChange={onDirtyChange} onFlash={onFlash} />

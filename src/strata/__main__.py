@@ -1567,6 +1567,51 @@ def cmd_digest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_skills(args: argparse.Namespace) -> int:
+    """``strata skills show|edit``: a skill's text, as the operator (#300)."""
+    from strata import skill_edit as se  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        fleet = stores.fleet_config
+        try:
+            if args.skills_command == "show":
+                shown = se.read_skill(fleet, args.name)
+                if not shown["editable"]:
+                    print(shown["why"], file=sys.stderr)
+                    return 1
+                sys.stdout.write(shown["text"])
+                return 0
+            try:
+                text = Path(args.from_file).read_bytes().decode("utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                print(f"{args.from_file} could not be read as text: {exc}", file=sys.stderr)
+                return 1
+            seen = se.preview(fleet, stores.record_store, args.name, is_new=args.new, text=text)
+            result = se.save(
+                fleet,
+                stores.record_store,
+                args.name,
+                reason=args.reason,
+                base_hash=seen["base_hash"],
+                is_new=args.new,
+                text=text,
+            )
+        except se.SkillRefused as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"Saved skill {args.name}." + ("" if result["recorded"] else " It was not recorded."))
+    if result["backup"]:
+        print(f"The old text is in {result['backup']}")
+    print("\n".join(seen["notes"]))
+    return 0
+
+
 def cmd_health(args: argparse.Namespace) -> int:
     """``strata health``: notes, judge use and sessions per day, and comparisons."""
     import json
@@ -7441,6 +7486,20 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_rp_status.add_argument("--json", action="store_true")
     p_rp_status.set_defaults(func=cmd_review_pass)
+
+    p_skills = sub.add_parser("skills", help="Show or edit a skill's text (operator).")
+    skills_sub = p_skills.add_subparsers(dest="skills_command", required=True)
+    p_skills_show = skills_sub.add_parser("show", help="Print a skill file.")
+    p_skills_show.add_argument("name")
+    p_skills_show.set_defaults(func=cmd_skills)
+    p_skills_edit = skills_sub.add_parser(
+        "edit", help="Replace a skill file, or make one with --new. The old text is backed up."
+    )
+    p_skills_edit.add_argument("name")
+    p_skills_edit.add_argument("--new", action="store_true", help="Make a new skill.")
+    p_skills_edit.add_argument("--from-file", required=True, help="The whole new SKILL.md.")
+    p_skills_edit.add_argument("--reason", required=True, help="Why; it is recorded.")
+    p_skills_edit.set_defaults(func=cmd_skills)
 
     p_health = sub.add_parser(
         "health",

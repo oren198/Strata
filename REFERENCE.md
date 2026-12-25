@@ -2271,6 +2271,18 @@ Current ADRs:
 
 See [`LICENSE`](https://github.com/oren198/Strata/blob/main/LICENSE).
 
+### Skills (`strata skills`)
+
+`strata skills show <name>` prints `.claude/skills/<name>/SKILL.md`. `strata skills edit <name>
+--from-file F --reason R` replaces it; with `--new` it makes a new skill (lower-case letters,
+digits and hyphens). Neither does the other's job, and a save that changes nothing is refused.
+The Fleet page does the same, with a before and after. Both are the operator's only.
+
+The old text is first copied to `.strata/backups/skills/<name>/`; with no backup nothing is
+saved. A file that changed since the preview is refused, as are one over 200 KB, one whose header
+cannot be read, and a link out of the skills folder. A save that cannot be recorded is answered
+as saved, not recorded. Agents already running may keep the old text until they restart.
+
 ### Health over time (`strata health`)
 
 `strata health [--since D] [--until D] [--scope S] [--json]` shows, per UTC day, what the engine
