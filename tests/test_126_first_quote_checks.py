@@ -164,3 +164,19 @@ def test_a_departure_beside_a_followed_rule_is_still_checked(path: str) -> None:
     rows = [_row("c_log01", "follows", HABIT), _row("c_cold01", "departed", HABIT)]
     run = Run(path, HABIT, [rows, rows])
     assert run.outcome["verdict"] == "decline_unspecific"
+
+
+@pytest.mark.parametrize(
+    ("relation", "second"),
+    [("departed", ALLOWED_THEN), ("follows", NOW)],
+    ids=["normative-departure", "present-tense-follows"],
+)
+def test_zero_reasks_with_the_earlier_predicate(
+    path: str, relation: str, second: str, tmp_path: Path
+) -> None:
+    missing = [_row("c_cold01", relation, "not in the note")]
+    again = [_row("c_cold01", relation, second)]
+    off = Run(path, second, [missing, again], config=_config(tmp_path, "first_quote_checks = 0"))
+    assert off.outcome["verdict"] == "decline_unspecific"
+    on = Run(path, second, [missing, again])
+    assert on.decision == "accept_as_context"
