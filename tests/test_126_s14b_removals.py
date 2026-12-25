@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -9,9 +10,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from strata import history
+from strata import attention_actions, history
 from strata.__main__ import main
 from strata.app import create_app
+from strata.attention_actions import Context
 from strata.console_guard import protect_console
 from strata.settings import get_settings
 from tests.test_126_s8_actions import _env
@@ -89,3 +91,68 @@ def test_a_retirement_is_as_it_was(world: World) -> None:
 
     assert "replaced_by" not in row and row["reason"] == "The dock is shut."
     assert "replaced by" not in history.format_removal(row)
+
+
+def test_use_sent_text_names_the_replacement_it_made(world: World) -> None:
+    action = {
+        "run": "use_sent_text",
+        "needs": ("reason",),
+        "args": {"scope_id": "g_org", "directive_id": "c_x", "content": "Work at the dock."},
+    }
+    item = {"fingerprint": "f", "kind": "text_differs", "scope_id": "g_org", "ids": ["c_x"],
+            "actions": [action]}  # fmt: skip
+    context = Context(world.fleet, world.store, world.summaries, None, 500, lambda: None, 5)
+
+    attention_actions.perform(
+        [item], "f", "use_sent_text", reason="my own words", days=None, context=context
+    )
+
+    (row,) = [r for r in history.removals(world.store) if r["id"] == "c_x"]
+    assert row["reason"] == "my own words"
+    assert row["replaced_by"] in world.store.list_attention_acts("c_x")[-1]["ids"]
+
+
+def test_the_reason_of_an_older_replacement_stays_with_it(world: World) -> None:
+    world.store.record_attention_act(
+        action="use_sent_text", kind="text_differs", scope_id="g_org",
+        ids=["c_x", "c_older"], actor="operator", reason="an older one",
+    )  # fmt: skip
+    world.propose(
+        directive_answer([{"op": "supersede", "id": "c_x"}, {"op": "append"}]), supersedes="c_x"
+    )
+
+    (row,) = [r for r in history.removals(world.store) if r["id"] == "c_x"]
+
+    assert row["reason"] is None
+
+
+def test_the_removals_of_a_large_store_answer_quickly(world: World) -> None:
+    """300 replaced directives among 9,000 notes. Alone on this machine: NOTED s."""
+    conn = world.store._conn
+    for n in range(9000):
+        replaces = f"c_{n - 1}" if n % 30 == 1 else None
+        conn.execute(
+            "INSERT INTO contributions (id, scope_id, content, proposed_classification, "
+            "supersedes, contributor_scope_id, contributor_session_id, contributor_ts) "
+            "VALUES (?, 'g_org', 'A rule.', 'directive', ?, 'g_org', 's_1', 't')",
+            (f"c_{n}", replaces),
+        )
+        conn.execute(
+            "INSERT INTO judgments (id, contribution_id, decision, judged_by, notes) "
+            "VALUES (?, ?, 'accept_as_directive', 'm', 'ok')",
+            (f"j_{n}", f"c_{n}"),
+        )
+    conn.commit()
+    world.store.append_directive_drops(
+        scope_id="g_org",
+        summary_version=1,
+        drops=[(f"c_{n}", "supersede", f"c_{n + 1}") for n in range(0, 9000, 30)],
+    )
+
+    started = time.monotonic()
+    rows = _served("/removals")["removals"]
+    took = time.monotonic() - started
+
+    named = [r for r in rows if r.get("replaced_by") and r["id"] != "c_x"]
+    assert len(named) == 300 and named[0]["replaced_by"].startswith("c_")
+    assert took < 3.0, took
