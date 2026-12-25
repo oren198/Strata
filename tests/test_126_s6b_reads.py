@@ -389,6 +389,14 @@ def test_each_part_is_measured_on_its_own_memory(world: Any) -> None:
     assert "estimate" in report["method"]
 
 
+def test_a_letter_outside_english_counts_as_one_character(world: Any) -> None:
+    composed = perspective_view.composed_for_viewer("g_site", **_kw(world))
+    (own,) = [layer for layer in composed["layers"] if layer["relation"] == "self"]
+    own["summary"]["context"] = "é" * 38
+    context = perspective_view.sizes(composed)["parts"]["context"]
+    assert (context["tokens"], context["bytes"]) == ((38 + 2) // 4, 38 * 2 + 2)
+
+
 def test_a_notice_of_a_change_is_its_own_part(world: Any) -> None:
     composed = perspective_view.composed_for_viewer("g_site", **_kw(world))
     before = perspective_view.sizes(composed)

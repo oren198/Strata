@@ -82,10 +82,12 @@ def composed_for_viewer(
 
 
 def _size(payload: Any, words: int) -> dict[str, int]:
+    # An agent reads "é", not "\u00e9": escaping would count one character as six.
+    text = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return {
         "words": words,
-        "bytes": len(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")),
-        "tokens": estimate_tokens(json.dumps(payload, sort_keys=True)),
+        "bytes": len(text.encode("utf-8")),
+        "tokens": estimate_tokens(text),
     }
 
 
