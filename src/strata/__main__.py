@@ -368,6 +368,7 @@ _GLYPHS: dict[str, tuple[str, str]] = {
     "pass": ("✓", "OK"),
     "warn": ("⚠", "!"),
     "fail": ("✗", "x"),
+    "skip": ("-", "-"),
 }
 
 
@@ -409,7 +410,9 @@ def _run_preflight(checks: list[Check]) -> int:
     """
     has_hard_failure = False
     for check in checks:
-        if check.passed:
+        if check.skipped:
+            print(f"  {_glyph('skip')} {check.name}: {check.message}")
+        elif check.passed:
             print(f"  {_glyph('pass')} {check.name}: {check.message}")
         elif check.kind == "soft":
             print(f"  {_glyph('warn')} {check.name}: {check.message}", file=sys.stderr)
@@ -494,14 +497,21 @@ def cmd_start(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
-    elif args.db:
-        # The served app resolves its own paths via Settings; export the
-        # override so migrations, the upgrade guard, and the app all use the
-        # SAME database (previously --db was migrated but ./strata.db served).
-        os.environ["STRATA_DB_PATH"] = args.db
-        from strata.settings import get_settings
+    else:
+        if args.db:
+            # The served app resolves its own paths via Settings; export the
+            # override so migrations, the upgrade guard, and the app all use the
+            # SAME database (previously --db was migrated but ./strata.db served).
+            os.environ["STRATA_DB_PATH"] = args.db
+            from strata.settings import get_settings
 
-        get_settings.cache_clear()
+            get_settings.cache_clear()
+        print(
+            f"Note: {Path.cwd()} is not a registered Strata project — using "
+            f"{db_path}, {fleet_yaml_path}, and {paths.summaries_dir} "
+            "(run `strata register` in a project root to keep them under .strata/).",
+            file=sys.stderr,
+        )
 
     # [console] in config.toml: a flag can turn a setting on; nothing but editing the file turns
     # require_token off. A value that is not a boolean stops `strata start`, and only it.
@@ -2009,6 +2019,30 @@ def _check_strata_on_path(project_root: Path) -> Check:
     )
 
 
+def _traces_of_use(db_file: Path, summaries_dir: Path) -> list[str]:
+    """Real signs that a project with no database was used before: scope summaries, session
+    records, or what is left of a database (its WAL files or a copy). Editing the config or the
+    fleet file, registering again, or a stray file is not a sign of use. Empty for a fresh
+    project."""
+    from strata.session_state import sessions_dir_for  # noqa: PLC0415
+
+    found: list[str] = []
+    if summaries_dir.is_dir() and any(f.is_file() for f in summaries_dir.rglob("*.md")):
+        found.append(f"summaries in {summaries_dir}")
+    sessions = sessions_dir_for(summaries_dir)
+    if sessions.is_dir() and any(f.is_file() for f in sessions.iterdir()):
+        found.append(f"session records in {sessions}")
+    if db_file.parent.is_dir():
+        left = sorted(
+            e.name
+            for e in db_file.parent.iterdir()
+            if e.is_file() and e.name.startswith(db_file.name) and e.name != db_file.name
+        )
+        if left:
+            found.append(f"{', '.join(left)} in {db_file.parent}")
+    return found
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     """Diagnose a project's Strata wiring: config, DB, fleet, install, binding.
 
@@ -2063,6 +2097,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # 1. Project config resolvable.
     # -----------------------------------------------------------------------
     paths = None
+    unregistered = False
     try:
         paths = resolve_storage_paths()
     except ProjectConfigError as exc:
@@ -2078,14 +2113,39 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             )
         )
     else:
-        checks.append(
-            Check(
-                name="Project config",
-                kind="hard",
-                passed=True,
-                message=f"resolved via {paths.source} ({paths.fleet_yaml_path})",
+        if (
+            paths.source == "env"
+            and not Path(paths.fleet_yaml_path).exists()
+            and not Path(paths.db_path).exists()
+        ):
+            unregistered = True
+            paths = None
+            checks.append(
+                Check(
+                    name="Project config",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "this folder is not registered — run `strata register` "
+                        "from your project root."
+                    ),
+                )
             )
-        )
+        else:
+            checks.append(
+                Check(
+                    name="Project config",
+                    kind="hard",
+                    passed=True,
+                    message=f"resolved via {paths.source} ({paths.fleet_yaml_path})",
+                )
+            )
+
+    skip_reason = (
+        "skipped — run `strata register` first."
+        if unregistered
+        else "skipped — fix the project config check above first."
+    )
 
     # -----------------------------------------------------------------------
     # 2. DB reachable and migrated. Read-only and diagnostic only — this must
@@ -2104,20 +2164,36 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 name="Database",
                 kind="hard",
                 passed=False,
-                message="skipped — fix the project config check above first.",
+                message=skip_reason,
+                skipped=True,
             )
         )
     else:
         db_file = Path(paths.db_path)
-        if not db_file.exists():
+        used = _traces_of_use(db_file, Path(paths.summaries_dir)) if not db_file.exists() else []
+        if not db_file.exists() and used:
             checks.append(
                 Check(
                     name="Database",
                     kind="hard",
                     passed=False,
                     message=(
-                        f"no database at {db_file} — run 'strata start' or 'strata register' "
-                        "to create and migrate it (doctor never creates it)."
+                        f"no database at {db_file}, but this project has been used "
+                        f"({', '.join(used)}): its memory may be lost. Restore the database "
+                        "from a backup before you start an agent or `strata start`: either "
+                        "would create an empty one."
+                    ),
+                )
+            )
+        elif not db_file.exists():
+            checks.append(
+                Check(
+                    name="Database",
+                    kind="hard",
+                    passed=True,
+                    message=(
+                        "not created yet: it is created the first time `strata start` "
+                        f"(or a memory command) runs ({db_file})."
                     ),
                 )
             )
@@ -2185,7 +2261,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 name="Fleet config",
                 kind="hard",
                 passed=False,
-                message="skipped — fix the project config check above first.",
+                message=skip_reason,
+                skipped=True,
             )
         )
     else:
@@ -2230,540 +2307,571 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     project_root = (
         paths.project_root if (paths is not None and paths.project_root is not None) else Path.cwd()
     )
-    settings_json = project_root / ".claude" / "settings.json"
-    settings_data: dict = {}
-    settings_error: str | None = None
-    if settings_json.exists():
-        try:
-            loaded_settings_json = json.loads(settings_json.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            settings_error = f"not valid JSON ({exc})"
-        else:
-            # Valid JSON but not an object (e.g. `[]`, `null`, a bare string)
-            # — .get()/settings lookups below assume a dict; route this
-            # through the same "fix the file" message rather than crashing.
-            if isinstance(loaded_settings_json, dict):
-                settings_data = loaded_settings_json
-            else:
-                settings_error = f"not a JSON object (got {type(loaded_settings_json).__name__})"
-
-    # -----------------------------------------------------------------------
-    # 4. MCP server entry present — checked in `.mcp.json`, the file Claude
-    # Code actually reads for project-scoped MCP servers (not
-    # `.claude/settings.json`, which has no `mcpServers` key in its schema).
-    # -----------------------------------------------------------------------
-    mcp_json = project_root / ".mcp.json"
-    mcp_json_data: dict = {}
-    mcp_json_error: str | None = None
-    if mcp_json.exists():
-        try:
-            loaded_mcp_json = json.loads(mcp_json.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            mcp_json_error = f"not valid JSON ({exc})"
-        else:
-            # Valid JSON but not an object (e.g. `[]`, `null`, a bare string)
-            # — .get()/mcpServers lookups below assume a dict; route this
-            # through the same "fix the file" message rather than crashing.
-            if isinstance(loaded_mcp_json, dict):
-                mcp_json_data = loaded_mcp_json
-            else:
-                mcp_json_error = f"not a JSON object (got {type(loaded_mcp_json).__name__})"
-
-    legacy_mcp_servers = settings_data.get("mcpServers") if settings_error is None else None
-    legacy_mcp_entry = (
-        legacy_mcp_servers.get("strata") if isinstance(legacy_mcp_servers, dict) else None
-    )
-    legacy_mcp_entry_present = legacy_mcp_entry is not None
-    # Only entries `strata register` would actually move automatically get
-    # told "run register to migrate/clean it up" — a hand-edited legacy
-    # entry is register's business to leave alone (see
-    # `_mcp_entry_is_migratable`'s docstring), so doctor must not promise a
-    # move that will never happen (MEDIUM 4, live incident: doctor's advice
-    # was a dead end for exactly this case).
-    legacy_mcp_entry_migratable = _mcp_entry_is_migratable(legacy_mcp_entry, project_root)
-
-    if mcp_json_error is not None:
-        checks.append(
-            Check(
-                name="MCP server entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    f".mcp.json is {mcp_json_error} — fix the file, then "
-                    "run 'strata register' to add the strata entry."
-                ),
-            )
-        )
-    elif _mcp_server_present(mcp_json_data):
-        message = "present in .mcp.json"
-        if legacy_mcp_entry_present:
-            # Both present — a half-migrated or re-registered-with-an-old-
-            # release project (register itself sweeps this up as "stale
-            # duplicate"; doctor surfaces it too rather than reporting a
-            # silent clean pass).
-            if legacy_mcp_entry_migratable:
-                message += (
-                    "; a stale duplicate is also in .claude/settings.json mcpServers — run "
-                    "'strata register' to clean it up"
-                )
-            else:
-                message += (
-                    "; an edited mcpServers.strata entry is also in .claude/settings.json — "
-                    "harmless (Claude Code doesn't read it), but left in place — remove it "
-                    "by hand if you want it gone"
-                )
-        checks.append(
-            Check(
-                name="MCP server entry",
-                kind="hard",
-                passed=True,
-                message=message,
-            )
-        )
-    elif legacy_mcp_entry_present:
-        if legacy_mcp_entry_migratable:
-            message = (
-                "found only in .claude/settings.json mcpServers — that file is not read "
-                "by Claude Code for MCP servers; run 'strata register' to migrate it "
-                "into .mcp.json."
-            )
-        else:
-            message = (
-                "found only in .claude/settings.json mcpServers, but it's been edited so "
-                "'strata register' will not move it automatically — left in place; remove "
-                "it by hand, then run 'strata register' to add the working entry to "
-                ".mcp.json."
-            )
-        checks.append(
-            Check(
-                name="MCP server entry",
-                kind="hard",
-                passed=False,
-                message=message,
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="MCP server entry",
-                kind="hard",
-                passed=False,
-                message="missing from .mcp.json mcpServers — run 'strata register' to add it.",
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 5. Stop hook script present and matching shipped.
-    # -----------------------------------------------------------------------
-    hook_script = project_root / ".claude" / "hooks" / _HOOK_SCRIPT_NAME
-    if not hook_script.exists():
-        checks.append(
-            Check(
-                name="Stop hook",
-                kind="hard",
-                passed=False,
-                message="script missing — run 'strata register' to restore it.",
-            )
-        )
-    else:
-        # Three-state drift, not just matches/doesn't: a "stale" script (an
-        # older shipped version the user never touched) gets pointed at
-        # `strata register` to self-update it; a genuinely "edited" one
-        # keeps the "restore or keep" wording, since overwriting it is a
-        # real, deliberate choice for the operator to make.
-        hook_status = _classify_hook_drift(hook_script)
-        if hook_status == "stale":
-            checks.append(
-                Check(
-                    name="Stop hook",
-                    kind="hard",
-                    passed=False,
-                    message=(
-                        "script present but does not match the shipped version (an older "
-                        "shipped version) — run 'strata register' to refresh it."
-                    ),
-                )
-            )
-        elif hook_status == "edited":
-            checks.append(
-                Check(
-                    name="Stop hook",
-                    kind="hard",
-                    passed=False,
-                    message=(
-                        "script present but does not match the shipped version — run "
-                        "'strata register' to restore it (or keep it if you edited it "
-                        "intentionally)."
-                    ),
-                )
-            )
-        else:
-            note = "" if hook_status == "match" else " (shipped version unavailable to compare)"
-            checks.append(
-                Check(
-                    name="Stop hook",
-                    kind="hard",
-                    passed=True,
-                    message=f"script present{note}",
-                )
-            )
-
-    # -----------------------------------------------------------------------
-    # 6. hooks.Stop entry present.
-    # -----------------------------------------------------------------------
-    if settings_error is not None:
-        checks.append(
-            Check(
-                name="Stop hook entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    f".claude/settings.json is {settings_error} — fix the "
-                    "file, then run 'strata register' to add the Stop hook entry."
-                ),
-            )
-        )
-    elif _stop_hook_present(settings_data):
-        checks.append(
-            Check(
-                name="Stop hook entry",
-                kind="hard",
-                passed=True,
-                message="present in .claude/settings.json hooks.Stop",
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="Stop hook entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    "missing from .claude/settings.json hooks.Stop — run 'strata register' "
-                    "to add it."
-                ),
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 6b. SessionStart hook script present and matching shipped — the
-    # READ-side trigger, symmetric with check 5 above.
-    # -----------------------------------------------------------------------
-    session_start_hook_script = project_root / ".claude" / "hooks" / _HOOK_SCRIPT_NAME_SESSION_START
-    if not session_start_hook_script.exists():
-        checks.append(
-            Check(
-                name="SessionStart hook",
-                kind="hard",
-                passed=False,
-                message="script missing — run 'strata register' to restore it.",
-            )
-        )
-    else:
-        session_start_hook_status = _classify_hook_drift(
-            session_start_hook_script, _HOOK_SCRIPT_NAME_SESSION_START
-        )
-        if session_start_hook_status == "stale":
-            checks.append(
-                Check(
-                    name="SessionStart hook",
-                    kind="hard",
-                    passed=False,
-                    message=(
-                        "script present but does not match the shipped version (an older "
-                        "shipped version) — run 'strata register' to refresh it."
-                    ),
-                )
-            )
-        elif session_start_hook_status == "edited":
-            checks.append(
-                Check(
-                    name="SessionStart hook",
-                    kind="hard",
-                    passed=False,
-                    message=(
-                        "script present but does not match the shipped version — run "
-                        "'strata register' to restore it (or keep it if you edited it "
-                        "intentionally)."
-                    ),
-                )
-            )
-        else:
-            note = (
-                ""
-                if session_start_hook_status == "match"
-                else " (shipped version unavailable to compare)"
-            )
-            checks.append(
-                Check(
-                    name="SessionStart hook",
-                    kind="hard",
-                    passed=True,
-                    message=f"script present{note}",
-                )
-            )
-
-    # -----------------------------------------------------------------------
-    # 6c. hooks.SessionStart entry present — symmetric with check 6 above.
-    # -----------------------------------------------------------------------
-    if settings_error is not None:
-        checks.append(
-            Check(
-                name="SessionStart hook entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    f".claude/settings.json is {settings_error} — fix the "
-                    "file, then run 'strata register' to add the SessionStart hook entry."
-                ),
-            )
-        )
-    elif _session_start_hook_present(settings_data):
-        checks.append(
-            Check(
-                name="SessionStart hook entry",
-                kind="hard",
-                passed=True,
-                message="present in .claude/settings.json hooks.SessionStart",
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="SessionStart hook entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    "missing from .claude/settings.json hooks.SessionStart — run "
-                    "'strata register' to add it."
-                ),
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 6d. Claude Code deny rules for the resolved store (ADR 0013 D6, #173).
-    # The rules name whatever db / fleet / summaries config.toml resolves,
-    # not a hardcoded `.strata/` when the store lives elsewhere. The Strata
-    # server is a process: these rules bind the harness's tools, not the
-    # server. Codex cannot express the same deny — reported here, not seeded.
-    # -----------------------------------------------------------------------
-    store_deny = install.claude_store_deny_plan(project_root)
-    store_deny_rules = store_deny.rules
-    store_deny_text = ", ".join(store_deny_rules)
-    store_deny_skipped = (
-        " Not denied: " + "; ".join(store_deny.skipped) + "." if store_deny.skipped else ""
-    )
-    if settings_error is not None:
-        checks.append(
-            Check(
-                name="Store deny rules",
-                kind="hard",
-                passed=False,
-                message=(
-                    f".claude/settings.json is {settings_error} — fix the file, then "
-                    f"run 'strata register' to add the store deny rules ({store_deny_text}). "
-                    f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
-                ),
-            )
-        )
-    elif install.strata_deny_rules_present(settings_data, store_deny_rules):
-        checks.append(
-            Check(
-                name="Store deny rules",
-                kind="hard",
-                passed=True,
-                message=(
-                    f"present in .claude/settings.json permissions.deny ({store_deny_text}). "
-                    f"{install.CLAUDE_STRATA_DENY_COVERAGE}. "
-                    f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
-                ),
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="Store deny rules",
-                kind="hard",
-                passed=False,
-                message=(
-                    "missing from .claude/settings.json permissions.deny — run "
-                    f"'strata register' to add {store_deny_text}. "
-                    f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
-                ),
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 7. Skills present AND matching the shipped version (drift detection,
-    # same three-state semantics as the Stop-hook check above: a
-    # stale-but-never-edited skill (an older shipped version) points at
-    # `strata register` to self-update it; a genuinely edited one keeps the
-    # "compare with --diff before deciding" wording, since register never
-    # overwrites it on its own. classify_skill_drift returning "unknown"
-    # means the shipped reference couldn't be read, so — same conservative
-    # "leave it" rule as before — that skill counts as a pass.
-    # -----------------------------------------------------------------------
-    claude_skills_dir = project_root / ".claude" / "skills"
-    missing_skills: list[str] = []
-    stale_skills: list[str] = []
-    mismatched_skills: list[str] = []
-    for name in SKILL_NAMES:
-        skill_md = claude_skills_dir / name / "Skill.md"
-        if not skill_md.exists():
-            missing_skills.append(name)
-            continue
-        skill_status = _classify_skill_drift(skill_md, name)
-        if skill_status == "stale":
-            stale_skills.append(name)
-        elif skill_status == "edited":
-            mismatched_skills.append(name)
-
-    if missing_skills or stale_skills or mismatched_skills:
-        problems = []
-        if missing_skills:
-            problems.append(f"missing: {', '.join(missing_skills)}")
-        if stale_skills:
-            problems.append(
-                f"stale (an older shipped version): {', '.join(stale_skills)} — run "
-                "'strata register' to refresh"
-            )
-        if mismatched_skills:
-            problems.append(
-                f"stale (does not match the shipped version): {', '.join(mismatched_skills)}"
-            )
-        checks.append(
-            Check(
-                name="Skills",
-                kind="hard",
-                passed=False,
-                message=(
-                    "; ".join(problems) + " — run 'strata register' to copy missing skills into "
-                    ".claude/skills/, or 'strata register --diff' to see what changed in "
-                    "the stale ones before deciding whether to restore them."
-                ),
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="Skills",
-                kind="hard",
-                passed=True,
-                message=f"all {len(SKILL_NAMES)} present and match the shipped version",
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 8. Binding env vars set and valid against the fleet.
-    #
-    # Single-scope auto-bind (mirrors strata.mcp.server._validate_binding):
-    # an unset/empty STRATA_AGENT_SCOPE against a fleet with exactly one
-    # active scope is not a failure here — it auto-binds, and the check
-    # passes with a note saying so. Unset/empty against 2+ scopes (or no
-    # fleet) keeps today's failure, naming the available scope IDs.
-    # -----------------------------------------------------------------------
-    scope = os.environ.get("STRATA_AGENT_SCOPE", "")
-    skill = os.environ.get("STRATA_AGENT_SKILL", "")
     session_id = os.environ.get("STRATA_AGENT_SESSION_ID", "")
-    binding_problems: list[str] = []
-    auto_bind_note = ""
 
-    if not scope and fleet_config is not None:
-        sole = fleet_config.auto_bind_scope()
-        if sole is not None:
-            scope = sole.id
-            auto_bind_note = f" (will auto-bind to {scope!r} — the fleet's only scope)"
-            if not skill and sole.default_skill:
-                skill = sole.default_skill
-
-    if not scope:
-        available = ""
-        if fleet_config is not None:
-            ids = ", ".join(s.id for s in fleet_config.active_scopes())
-            if ids:
-                available = f" (available: {ids})"
-        binding_problems.append(f"STRATA_AGENT_SCOPE is not set{available}")
-
-    scope_obj = None
-    if fleet_config is not None and scope:
-        from strata.mcp.server import _check_scope_exists
-
-        scope_obj, exists_error = _check_scope_exists(fleet_config, scope, require_active=True)
-        if exists_error is not None:
-            binding_problems.append(exists_error)
-
-    # A scope that declares no skills (no default_skill, no permitted_skills)
-    # may bind skill-less — mirrors strata.mcp.server._validate_binding.
-    scope_waives_skill = scope_obj is not None and not (
-        scope_obj.default_skill or scope_obj.permitted_skills
-    )
-    if not skill and not scope_waives_skill:
-        binding_problems.append("STRATA_AGENT_SKILL is not set")
-
-    if scope_obj is not None and skill:
-        permitted = scope_obj.permitted_skills or []
-        if permitted and skill not in permitted:
-            binding_problems.append(
-                f"skill {skill!r} is not permitted for scope {scope!r} "
-                f"(permitted: {', '.join(permitted)})"
+    if unregistered:
+        for check_name in (
+            "MCP server entry",
+            "Stop hook",
+            "Stop hook entry",
+            "SessionStart hook",
+            "SessionStart hook entry",
+            "Store deny rules",
+            "Skills",
+            "Agent binding",
+        ):
+            checks.append(
+                Check(
+                    name=check_name,
+                    kind="hard",
+                    passed=False,
+                    message=skip_reason,
+                    skipped=True,
+                )
             )
-
-    if binding_problems:
-        checks.append(
-            Check(
-                name="Agent binding",
-                kind="hard",
-                passed=False,
-                message=(
-                    "; ".join(binding_problems)
-                    + " — export STRATA_AGENT_SCOPE / STRATA_AGENT_SKILL before launching, "
-                    "matching fleet.yaml."
-                ),
-            )
-        )
     else:
-        skill_note = f", STRATA_AGENT_SKILL={skill!r}" if skill else ""
-        checks.append(
-            Check(
-                name="Agent binding",
-                kind="hard",
-                passed=True,
-                message=f"STRATA_AGENT_SCOPE={scope!r} valid{skill_note}{auto_bind_note}",
-            )
+        settings_json = project_root / ".claude" / "settings.json"
+        settings_data: dict = {}
+        settings_error: str | None = None
+        if settings_json.exists():
+            try:
+                loaded_settings_json = json.loads(settings_json.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                settings_error = f"not valid JSON ({exc})"
+            else:
+                # Valid JSON but not an object (e.g. `[]`, `null`, a bare string)
+                # — .get()/settings lookups below assume a dict; route this
+                # through the same "fix the file" message rather than crashing.
+                if isinstance(loaded_settings_json, dict):
+                    settings_data = loaded_settings_json
+                else:
+                    settings_error = (
+                        f"not a JSON object (got {type(loaded_settings_json).__name__})"
+                    )
+
+        # -------------------------------------------------------------------
+        # 4. MCP server entry present — checked in `.mcp.json`, the file
+        # Claude Code actually reads for project-scoped MCP servers (not
+        # `.claude/settings.json`, which has no `mcpServers` key in its schema).
+        # -------------------------------------------------------------------
+        mcp_json = project_root / ".mcp.json"
+        mcp_json_data: dict = {}
+        mcp_json_error: str | None = None
+        if mcp_json.exists():
+            try:
+                loaded_mcp_json = json.loads(mcp_json.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                mcp_json_error = f"not valid JSON ({exc})"
+            else:
+                # Valid JSON but not an object (e.g. `[]`, `null`, a bare string)
+                # — .get()/mcpServers lookups below assume a dict; route this
+                # through the same "fix the file" message rather than crashing.
+                if isinstance(loaded_mcp_json, dict):
+                    mcp_json_data = loaded_mcp_json
+                else:
+                    mcp_json_error = f"not a JSON object (got {type(loaded_mcp_json).__name__})"
+
+        legacy_mcp_servers = settings_data.get("mcpServers") if settings_error is None else None
+        legacy_mcp_entry = (
+            legacy_mcp_servers.get("strata") if isinstance(legacy_mcp_servers, dict) else None
         )
+        legacy_mcp_entry_present = legacy_mcp_entry is not None
+        # Only entries `strata register` would actually move automatically get
+        # told "run register to migrate/clean it up" — a hand-edited legacy
+        # entry is register's business to leave alone (see
+        # `_mcp_entry_is_migratable`'s docstring), so doctor must not promise a
+        # move that will never happen (MEDIUM 4, live incident: doctor's advice
+        # was a dead end for exactly this case).
+        legacy_mcp_entry_migratable = _mcp_entry_is_migratable(legacy_mcp_entry, project_root)
 
-    # A skill name the engine uses for its own writes binds, but is worth a warning (spec 03a).
-    from strata.single_line import reserved_skill_warning  # noqa: PLC0415
-
-    declared = [skill] if skill else []
-    if fleet_config is not None:
-        for declared_scope in fleet_config.active_scopes():
-            declared += [declared_scope.default_skill] if declared_scope.default_skill else []
-            declared += list(declared_scope.permitted_skills or [])
-    reserved_warnings = sorted(
-        {w for name in declared if (w := reserved_skill_warning(name)) is not None}
-    )
-    if reserved_warnings:
-        checks.append(
-            Check(
-                name="Reserved skill name",
-                kind="soft",
-                passed=False,
-                message=" ".join(reserved_warnings),
+        if mcp_json_error is not None:
+            checks.append(
+                Check(
+                    name="MCP server entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        f".mcp.json is {mcp_json_error} — fix the file, then "
+                        "run 'strata register' to add the strata entry."
+                    ),
+                )
             )
-        )
+        elif _mcp_server_present(mcp_json_data):
+            message = "present in .mcp.json"
+            if legacy_mcp_entry_present:
+                # Both present — a half-migrated or re-registered-with-an-old-
+                # release project (register itself sweeps this up as "stale
+                # duplicate"; doctor surfaces it too rather than reporting a
+                # silent clean pass).
+                if legacy_mcp_entry_migratable:
+                    message += (
+                        "; a stale duplicate is also in .claude/settings.json mcpServers — run "
+                        "'strata register' to clean it up"
+                    )
+                else:
+                    message += (
+                        "; an edited mcpServers.strata entry is also in .claude/settings.json — "
+                        "harmless (Claude Code doesn't read it), but left in place — remove it "
+                        "by hand if you want it gone"
+                    )
+            checks.append(
+                Check(
+                    name="MCP server entry",
+                    kind="hard",
+                    passed=True,
+                    message=message,
+                )
+            )
+        elif legacy_mcp_entry_present:
+            if legacy_mcp_entry_migratable:
+                message = (
+                    "found only in .claude/settings.json mcpServers — that file is not read "
+                    "by Claude Code for MCP servers; run 'strata register' to migrate it "
+                    "into .mcp.json."
+                )
+            else:
+                message = (
+                    "found only in .claude/settings.json mcpServers, but it's been edited so "
+                    "'strata register' will not move it automatically — left in place; remove "
+                    "it by hand, then run 'strata register' to add the working entry to "
+                    ".mcp.json."
+                )
+            checks.append(
+                Check(
+                    name="MCP server entry",
+                    kind="hard",
+                    passed=False,
+                    message=message,
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="MCP server entry",
+                    kind="hard",
+                    passed=False,
+                    message="missing from .mcp.json mcpServers — run 'strata register' to add it.",
+                )
+            )
 
-    # STRATA_AGENT_SESSION_ID is auto-generated when absent (mirrors
-    # strata.mcp.server: `os.environ.get("STRATA_AGENT_SESSION_ID", f"sess_{uuid4()...}")`)
-    # — an operator's shell will almost never have it exported, so its absence is
-    # informational, not a setup problem. Soft check: warns, never fails the run.
+        # -------------------------------------------------------------------
+        # 5. Stop hook script present and matching shipped.
+        # -------------------------------------------------------------------
+        hook_script = project_root / ".claude" / "hooks" / _HOOK_SCRIPT_NAME
+        if not hook_script.exists():
+            checks.append(
+                Check(
+                    name="Stop hook",
+                    kind="hard",
+                    passed=False,
+                    message="script missing — run 'strata register' to restore it.",
+                )
+            )
+        else:
+            # Three-state drift, not just matches/doesn't: a "stale" script (an
+            # older shipped version the user never touched) gets pointed at
+            # `strata register` to self-update it; a genuinely "edited" one
+            # keeps the "restore or keep" wording, since overwriting it is a
+            # real, deliberate choice for the operator to make.
+            hook_status = _classify_hook_drift(hook_script)
+            if hook_status == "stale":
+                checks.append(
+                    Check(
+                        name="Stop hook",
+                        kind="hard",
+                        passed=False,
+                        message=(
+                            "script present but does not match the shipped version (an older "
+                            "shipped version) — run 'strata register' to refresh it."
+                        ),
+                    )
+                )
+            elif hook_status == "edited":
+                checks.append(
+                    Check(
+                        name="Stop hook",
+                        kind="hard",
+                        passed=False,
+                        message=(
+                            "script present but does not match the shipped version — run "
+                            "'strata register' to restore it (or keep it if you edited it "
+                            "intentionally)."
+                        ),
+                    )
+                )
+            else:
+                note = "" if hook_status == "match" else " (shipped version unavailable to compare)"
+                checks.append(
+                    Check(
+                        name="Stop hook",
+                        kind="hard",
+                        passed=True,
+                        message=f"script present{note}",
+                    )
+                )
+
+        # -------------------------------------------------------------------
+        # 6. hooks.Stop entry present.
+        # -------------------------------------------------------------------
+        if settings_error is not None:
+            checks.append(
+                Check(
+                    name="Stop hook entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        f".claude/settings.json is {settings_error} — fix the "
+                        "file, then run 'strata register' to add the Stop hook entry."
+                    ),
+                )
+            )
+        elif _stop_hook_present(settings_data):
+            checks.append(
+                Check(
+                    name="Stop hook entry",
+                    kind="hard",
+                    passed=True,
+                    message="present in .claude/settings.json hooks.Stop",
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="Stop hook entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "missing from .claude/settings.json hooks.Stop — run 'strata register' "
+                        "to add it."
+                    ),
+                )
+            )
+
+        # -------------------------------------------------------------------
+        # 6b. SessionStart hook script present and matching shipped — the
+        # READ-side trigger, symmetric with check 5 above.
+        # -------------------------------------------------------------------
+        session_start_hook_script = (
+            project_root / ".claude" / "hooks" / _HOOK_SCRIPT_NAME_SESSION_START
+        )
+        if not session_start_hook_script.exists():
+            checks.append(
+                Check(
+                    name="SessionStart hook",
+                    kind="hard",
+                    passed=False,
+                    message="script missing — run 'strata register' to restore it.",
+                )
+            )
+        else:
+            session_start_hook_status = _classify_hook_drift(
+                session_start_hook_script, _HOOK_SCRIPT_NAME_SESSION_START
+            )
+            if session_start_hook_status == "stale":
+                checks.append(
+                    Check(
+                        name="SessionStart hook",
+                        kind="hard",
+                        passed=False,
+                        message=(
+                            "script present but does not match the shipped version (an older "
+                            "shipped version) — run 'strata register' to refresh it."
+                        ),
+                    )
+                )
+            elif session_start_hook_status == "edited":
+                checks.append(
+                    Check(
+                        name="SessionStart hook",
+                        kind="hard",
+                        passed=False,
+                        message=(
+                            "script present but does not match the shipped version — run "
+                            "'strata register' to restore it (or keep it if you edited it "
+                            "intentionally)."
+                        ),
+                    )
+                )
+            else:
+                note = (
+                    ""
+                    if session_start_hook_status == "match"
+                    else " (shipped version unavailable to compare)"
+                )
+                checks.append(
+                    Check(
+                        name="SessionStart hook",
+                        kind="hard",
+                        passed=True,
+                        message=f"script present{note}",
+                    )
+                )
+
+        # -------------------------------------------------------------------
+        # 6c. hooks.SessionStart entry present — symmetric with check 6 above.
+        # -------------------------------------------------------------------
+        if settings_error is not None:
+            checks.append(
+                Check(
+                    name="SessionStart hook entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        f".claude/settings.json is {settings_error} — fix the "
+                        "file, then run 'strata register' to add the SessionStart hook entry."
+                    ),
+                )
+            )
+        elif _session_start_hook_present(settings_data):
+            checks.append(
+                Check(
+                    name="SessionStart hook entry",
+                    kind="hard",
+                    passed=True,
+                    message="present in .claude/settings.json hooks.SessionStart",
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="SessionStart hook entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "missing from .claude/settings.json hooks.SessionStart — run "
+                        "'strata register' to add it."
+                    ),
+                )
+            )
+
+        # -------------------------------------------------------------------
+        # 6d. Claude Code deny rules for the resolved store (ADR 0013 D6, #173).
+        # The rules name whatever db / fleet / summaries config.toml resolves,
+        # not a hardcoded `.strata/` when the store lives elsewhere. The Strata
+        # server is a process: these rules bind the harness's tools, not the
+        # server. Codex cannot express the same deny — reported here, not seeded.
+        # -------------------------------------------------------------------
+        store_deny = install.claude_store_deny_plan(project_root)
+        store_deny_rules = store_deny.rules
+        store_deny_text = ", ".join(store_deny_rules)
+        store_deny_skipped = (
+            " Not denied: " + "; ".join(store_deny.skipped) + "." if store_deny.skipped else ""
+        )
+        if settings_error is not None:
+            checks.append(
+                Check(
+                    name="Store deny rules",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        f".claude/settings.json is {settings_error} — fix the file, then "
+                        f"run 'strata register' to add the store deny rules ({store_deny_text}). "
+                        f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
+                    ),
+                )
+            )
+        elif install.strata_deny_rules_present(settings_data, store_deny_rules):
+            checks.append(
+                Check(
+                    name="Store deny rules",
+                    kind="hard",
+                    passed=True,
+                    message=(
+                        f"present in .claude/settings.json permissions.deny ({store_deny_text}). "
+                        f"{install.CLAUDE_STRATA_DENY_COVERAGE}. "
+                        f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
+                    ),
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="Store deny rules",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "missing from .claude/settings.json permissions.deny — run "
+                        f"'strata register' to add {store_deny_text}. "
+                        f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
+                    ),
+                )
+            )
+
+        # -------------------------------------------------------------------
+        # 7. Skills present AND matching the shipped version (drift detection,
+        # same three-state semantics as the Stop-hook check above: a
+        # stale-but-never-edited skill (an older shipped version) points at
+        # `strata register` to self-update it; a genuinely edited one keeps the
+        # "compare with --diff before deciding" wording, since register never
+        # overwrites it on its own. classify_skill_drift returning "unknown"
+        # means the shipped reference couldn't be read, so — same conservative
+        # "leave it" rule as before — that skill counts as a pass.
+        # -------------------------------------------------------------------
+        claude_skills_dir = project_root / ".claude" / "skills"
+        missing_skills: list[str] = []
+        stale_skills: list[str] = []
+        mismatched_skills: list[str] = []
+        for name in SKILL_NAMES:
+            skill_md = claude_skills_dir / name / "Skill.md"
+            if not skill_md.exists():
+                missing_skills.append(name)
+                continue
+            skill_status = _classify_skill_drift(skill_md, name)
+            if skill_status == "stale":
+                stale_skills.append(name)
+            elif skill_status == "edited":
+                mismatched_skills.append(name)
+
+        if missing_skills or stale_skills or mismatched_skills:
+            problems = []
+            if missing_skills:
+                problems.append(f"missing: {', '.join(missing_skills)}")
+            if stale_skills:
+                problems.append(
+                    f"stale (an older shipped version): {', '.join(stale_skills)} — run "
+                    "'strata register' to refresh"
+                )
+            if mismatched_skills:
+                problems.append(
+                    f"stale (does not match the shipped version): {', '.join(mismatched_skills)}"
+                )
+            checks.append(
+                Check(
+                    name="Skills",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "; ".join(problems)
+                        + " — run 'strata register' to copy missing skills into "
+                        ".claude/skills/, or 'strata register --diff' to see what changed in "
+                        "the stale ones before deciding whether to restore them."
+                    ),
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="Skills",
+                    kind="hard",
+                    passed=True,
+                    message=f"all {len(SKILL_NAMES)} present and match the shipped version",
+                )
+            )
+
+        # -------------------------------------------------------------------
+        # 8. Binding env vars set and valid against the fleet.
+        #
+        # Single-scope auto-bind (mirrors strata.mcp.server._validate_binding):
+        # an unset/empty STRATA_AGENT_SCOPE against a fleet with exactly one
+        # active scope is not a failure here — it auto-binds, and the check
+        # passes with a note saying so. Unset/empty against 2+ scopes (or no
+        # fleet) keeps today's failure, naming the available scope IDs.
+        # -------------------------------------------------------------------
+        scope = os.environ.get("STRATA_AGENT_SCOPE", "")
+        skill = os.environ.get("STRATA_AGENT_SKILL", "")
+        binding_problems: list[str] = []
+        auto_bind_note = ""
+
+        if not scope and fleet_config is not None:
+            sole = fleet_config.auto_bind_scope()
+            if sole is not None:
+                scope = sole.id
+                auto_bind_note = f" (will auto-bind to {scope!r} — the fleet's only scope)"
+                if not skill and sole.default_skill:
+                    skill = sole.default_skill
+
+        if not scope:
+            available = ""
+            if fleet_config is not None:
+                ids = ", ".join(s.id for s in fleet_config.active_scopes())
+                if ids:
+                    available = f" (available: {ids})"
+            binding_problems.append(f"STRATA_AGENT_SCOPE is not set{available}")
+
+        scope_obj = None
+        if fleet_config is not None and scope:
+            from strata.mcp.server import _check_scope_exists
+
+            scope_obj, exists_error = _check_scope_exists(fleet_config, scope, require_active=True)
+            if exists_error is not None:
+                binding_problems.append(exists_error)
+
+        # A scope that declares no skills (no default_skill, no permitted_skills)
+        # may bind skill-less — mirrors strata.mcp.server._validate_binding.
+        scope_waives_skill = scope_obj is not None and not (
+            scope_obj.default_skill or scope_obj.permitted_skills
+        )
+        if not skill and not scope_waives_skill:
+            binding_problems.append("STRATA_AGENT_SKILL is not set")
+
+        if scope_obj is not None and skill:
+            permitted = scope_obj.permitted_skills or []
+            if permitted and skill not in permitted:
+                binding_problems.append(
+                    f"skill {skill!r} is not permitted for scope {scope!r} "
+                    f"(permitted: {', '.join(permitted)})"
+                )
+
+        if binding_problems:
+            checks.append(
+                Check(
+                    name="Agent binding",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "; ".join(binding_problems)
+                        + " — export STRATA_AGENT_SCOPE / STRATA_AGENT_SKILL before launching, "
+                        "matching fleet.yaml."
+                    ),
+                )
+            )
+        else:
+            skill_note = f", STRATA_AGENT_SKILL={skill!r}" if skill else ""
+            checks.append(
+                Check(
+                    name="Agent binding",
+                    kind="hard",
+                    passed=True,
+                    message=f"STRATA_AGENT_SCOPE={scope!r} valid{skill_note}{auto_bind_note}",
+                )
+            )
+
+        # A skill name the engine uses for its own writes binds, but is worth a warning (spec 03a).
+        from strata.single_line import reserved_skill_warning  # noqa: PLC0415
+
+        declared = [skill] if skill else []
+        if fleet_config is not None:
+            for declared_scope in fleet_config.active_scopes():
+                declared += [declared_scope.default_skill] if declared_scope.default_skill else []
+                declared += list(declared_scope.permitted_skills or [])
+        reserved_warnings = sorted(
+            {w for name in declared if (w := reserved_skill_warning(name)) is not None}
+        )
+        if reserved_warnings:
+            checks.append(
+                Check(
+                    name="Reserved skill name",
+                    kind="soft",
+                    passed=False,
+                    message=" ".join(reserved_warnings),
+                )
+            )
+
+    # STRATA_AGENT_SESSION_ID should be left blank — the server and hooks derive
+    # one per session automatically. Exporting it in the shell reaches the Stop
+    # hook but not an MCP server that doesn't inherit shell env, splitting one
+    # session in two, so warn ONLY when it IS set in the shell.
     if session_id:
         checks.append(
             Check(
                 name="Agent session ID",
                 kind="soft",
-                passed=True,
-                message=f"STRATA_AGENT_SESSION_ID={session_id!r}",
+                passed=False,
+                message=(
+                    f"STRATA_AGENT_SESSION_ID={session_id!r} is set in the shell — leave it "
+                    "blank; an exported id reaches the Stop hook but not the MCP server and "
+                    "splits one session in two."
+                ),
             )
         )
     else:
@@ -2771,12 +2879,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             Check(
                 name="Agent session ID",
                 kind="soft",
-                passed=False,
-                message=(
-                    "STRATA_AGENT_SESSION_ID is not set — fine for `strata doctor` itself "
-                    "(one is auto-generated per session); set it explicitly only if you "
-                    "want stable session tracking across restarts."
-                ),
+                passed=True,
+                message="STRATA_AGENT_SESSION_ID is unset (derived automatically per session)",
             )
         )
 
@@ -2793,7 +2897,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # resolved executable is not the registering one; soft when register predates
     # the record (nothing to compare).
     # -----------------------------------------------------------------------
-    checks.append(_check_strata_on_path(project_root))
+    if unregistered:
+        checks.append(
+            Check(
+                name="strata on PATH",
+                kind="hard",
+                passed=False,
+                message=skip_reason,
+                skipped=True,
+            )
+        )
+    else:
+        checks.append(_check_strata_on_path(project_root))
 
     # -----------------------------------------------------------------------
     # 8b2. Ids that work but are outside the recommended form (ADR 0002 addendum D1). Soft.
@@ -2922,8 +3037,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             Check(
                 name="Refresh queue",
                 kind="soft",
-                passed=True,
-                message="skipped — fix the project config check above first.",
+                passed=False,
+                message=skip_reason,
+                skipped=True,
             )
         )
     else:
@@ -2959,8 +3075,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 Check(
                     name="Refresh queue",
                     kind="soft",
-                    passed=True,
+                    passed=False,
                     message="skipped — see the Database check above.",
+                    skipped=True,
                 )
             )
         else:
@@ -3031,7 +3148,13 @@ def _check_suspect_intents(paths: object) -> Check:
     passing soft check; it reports only and never changes doctor's exit status."""
     name = "Suspect intents"
     if paths is None or not Path(paths.db_path).exists():
-        return Check(name=name, kind="soft", passed=True, message="skipped — see the checks above.")
+        return Check(
+            name=name,
+            kind="soft",
+            passed=False,
+            message="skipped — see the checks above.",
+            skipped=True,
+        )
     from strata.record_store import RecordStore  # noqa: PLC0415
 
     store: RecordStore | None = None
@@ -3067,7 +3190,13 @@ def _check_directive_integrity(paths: object) -> Check:
     """One informational line. Always a passing soft check; it never repairs anything."""
     name = "Directive integrity"
     if paths is None or not Path(paths.db_path).exists():
-        return Check(name=name, kind="soft", passed=True, message="skipped — see the checks above.")
+        return Check(
+            name=name,
+            kind="soft",
+            passed=False,
+            message="skipped — see the checks above.",
+            skipped=True,
+        )
     from strata.fleet_config import FleetConfig  # noqa: PLC0415
     from strata.integrity import missing_directives  # noqa: PLC0415
     from strata.record_store import RecordStore  # noqa: PLC0415
@@ -5180,7 +5309,7 @@ def cmd_register(args: argparse.Namespace) -> int:
     harness_flags: list[str] | None = getattr(args, "harness", None)
     no_harness_notice = False
     if harness_flags:
-        resolved_harnesses: list[str] = list(harness_flags)
+        resolved_harnesses: list[str] = list(dict.fromkeys(harness_flags))
     else:
         resolved_harnesses = install.detect_harnesses()
         if not resolved_harnesses:
@@ -5271,8 +5400,17 @@ def cmd_register(args: argparse.Namespace) -> int:
             # crashing on relative_to.
             return p
 
+    seen_action_lines: set[str] = set()
+
+    def _emit_action_line(line: str) -> None:
+        if line not in seen_action_lines:
+            seen_action_lines.add(line)
+            print(line)
+
     def _act(action: str, path: str | Path, *, skipped: bool = False) -> None:
-        print(render_action_line(action, _rel(path), diff_mode=diff_mode, skipped=skipped))
+        _emit_action_line(
+            render_action_line(action, _rel(path), diff_mode=diff_mode, skipped=skipped)
+        )
 
     def _report_self_update(path: str | Path, status: str) -> None:
         """Print the register line for a managed artifact's self-update status.
@@ -5868,7 +6006,6 @@ def cmd_register(args: argparse.Namespace) -> int:
             print(
                 f"    store deny rules: {', '.join(store_deny_rules)}. "
                 f"{install.CLAUDE_STRATA_DENY_COVERAGE}. "
-                f"{install.CODEX_WORKSPACE_DENY_GAP}. "
                 "Outside a harness that enforces the deny, scoping is discipline, "
                 "not security."
             )
@@ -5911,7 +6048,9 @@ def cmd_register(args: argparse.Namespace) -> int:
         )
 
         def _act_codex(action: str, *, skipped: bool) -> None:
-            print(render_action_line(action, codex_config, diff_mode=diff_mode, skipped=skipped))
+            _emit_action_line(
+                render_action_line(action, codex_config, diff_mode=diff_mode, skipped=skipped)
+            )
 
         mcp_already = _codex_mcp_present(existing_codex_text)
         merged_text, mcp_added = _merge_codex_mcp_server(existing_codex_text)
@@ -6372,7 +6511,7 @@ def cmd_unregister(args: argparse.Namespace) -> int:
     # -----------------------------------------------------------------------
     harness_flags: list[str] | None = getattr(args, "harness", None)
     if harness_flags:
-        resolved_harnesses: list[str] = list(harness_flags)
+        resolved_harnesses: list[str] = list(dict.fromkeys(harness_flags))
     else:
         resolved_harnesses = _wired_harnesses(project_root)
 
@@ -6960,16 +7099,18 @@ def _check_structure_emission(paths: object) -> Check:
         return Check(
             name="Structure emission",
             kind="soft",
-            passed=True,
+            passed=False,
             message="skipped — fix the project config check above first.",
+            skipped=True,
         )
     db_file = Path(paths.db_path)
     if not db_file.exists():
         return Check(
             name="Structure emission",
             kind="soft",
-            passed=True,
+            passed=False,
             message="skipped — see the Database check above.",
+            skipped=True,
         )
     from strata.fleet_changes import unemitted_structure_acts  # noqa: PLC0415
     from strata.record_store import RecordStore  # noqa: PLC0415
@@ -6988,8 +7129,9 @@ def _check_structure_emission(paths: object) -> Check:
         return Check(
             name="Structure emission",
             kind="soft",
-            passed=True,
+            passed=False,
             message="skipped — see the Database check above.",
+            skipped=True,
         )
     if not missing:
         return Check(

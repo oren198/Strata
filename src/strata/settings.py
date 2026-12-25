@@ -45,6 +45,13 @@ DEFAULT_JUDGE_BASE_URL = "https://openrouter.ai/api"
 #: What an install that only ever had an Anthropic key keeps judging with.
 KEPT_JUDGE_MODEL = "claude-haiku-4-5"
 
+#: Env-var names consulted for the judge API key (single source of truth for
+#: settings resolution and preflight / doctor messages).
+JUDGE_API_KEY_ENV = "JUDGE_API_KEY"
+STRATA_JUDGE_API_KEY_ENV = "STRATA_JUDGE_API_KEY"
+ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
+STRATA_ANTHROPIC_API_KEY_ENV = "STRATA_ANTHROPIC_API_KEY"
+
 #: Why the judge resolved the way it did (:attr:`ResolvedJudge.reason`).
 JUDGE_REASON_DEFAULT = "default"
 JUDGE_REASON_KEPT = "kept_anthropic"
@@ -70,6 +77,16 @@ def _looks_anthropic(key: str | None) -> bool:
 def _is_openrouter_host(host: str) -> bool:
     """Whether *host* is ``openrouter.ai`` or a subdomain of it (a parsed host, not a substring)."""
     return host == "openrouter.ai" or host.endswith(".openrouter.ai")
+
+
+def judge_provider_label(base_url: str | None) -> str:
+    """Human-readable provider name derived from a judge endpoint URL."""
+    host = _base_url_host(base_url)
+    if host is None or host == "api.anthropic.com":
+        return "Anthropic"
+    if _is_openrouter_host(host):
+        return "OpenRouter"
+    return host
 
 
 def _base_url_host(base_url: str | None) -> str | None:
@@ -217,9 +234,9 @@ def resolve_judge_from_env(env: Mapping[str, str]) -> ResolvedJudge:
     return resolve_judge(
         model=env.get("STRATA_MANAGER_MODEL") or env.get("JUDGE_MODEL") or None,
         base_url=env.get("STRATA_JUDGE_BASE_URL") or env.get("JUDGE_BASE_URL") or None,
-        judge_api_key=env.get("STRATA_JUDGE_API_KEY") or env.get("JUDGE_API_KEY") or None,
-        anthropic_api_key=env.get("STRATA_ANTHROPIC_API_KEY")
-        or env.get("ANTHROPIC_API_KEY")
+        judge_api_key=env.get(STRATA_JUDGE_API_KEY_ENV) or env.get(JUDGE_API_KEY_ENV) or None,
+        anthropic_api_key=env.get(STRATA_ANTHROPIC_API_KEY_ENV)
+        or env.get(ANTHROPIC_API_KEY_ENV)
         or None,
         judge_provider=env.get("STRATA_JUDGE_PROVIDER") or env.get("JUDGE_PROVIDER") or None,
     )
@@ -342,7 +359,7 @@ class Settings(BaseSettings):
     # ever read live process env, never .env.
     anthropic_api_key: str | None = Field(
         default=None,
-        validation_alias=AliasChoices("STRATA_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
+        validation_alias=AliasChoices(STRATA_ANTHROPIC_API_KEY_ENV, ANTHROPIC_API_KEY_ENV),
     )
     # Provider-generic judge configuration. JUDGE_API_KEY / JUDGE_BASE_URL
     # let the judge point at any endpoint that speaks the Anthropic Messages
@@ -351,7 +368,7 @@ class Settings(BaseSettings):
     # set; see build_judge_client() below for the precedence.
     judge_api_key: str | None = Field(
         default=None,
-        validation_alias=AliasChoices("STRATA_JUDGE_API_KEY", "JUDGE_API_KEY"),
+        validation_alias=AliasChoices(STRATA_JUDGE_API_KEY_ENV, JUDGE_API_KEY_ENV),
     )
     # Defaults to OpenRouter; resolve_judge() keeps an Anthropic-key-only install on
     # the Anthropic endpoint (None) — see there. Read the *resolved* value here.
@@ -402,9 +419,9 @@ class Settings(BaseSettings):
         settings-construction path (e.g. explicit kwargs) bypassed that.
         """
         if self.anthropic_api_key is None:
-            self.anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY")
+            self.anthropic_api_key = os.environ.get(ANTHROPIC_API_KEY_ENV)
         if self.judge_api_key is None:
-            self.judge_api_key = os.environ.get("JUDGE_API_KEY")
+            self.judge_api_key = os.environ.get(JUDGE_API_KEY_ENV)
         # Resolve the judge from what was *explicitly* set, then write the result back
         # so every reader of manager_model / judge_base_url sees the resolved judge.
         given = self.model_fields_set

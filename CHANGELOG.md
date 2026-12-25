@@ -5,10 +5,6 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
-### Fixed
-- A directive the operator replaces is no longer asked about: its retirement candidates close, and
-  one left open by an earlier version is not listed anywhere.
-
 ## Unreleased
 
 ### Added
@@ -113,6 +109,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A search box in the Console's top bar looks through every scope at once (#288).
 
 ### Fixed
+- A directive the operator replaces is no longer asked about: its retirement candidates close, and
+  one left open by an earlier version is not listed anywhere.
+- `strata doctor` right after `strata register` passes: the database is made on first use. A
+  database that is missing from a project that was used (summaries, session files or backups left)
+  still fails, and says memory may be lost. `strata start` in a folder that isn't registered says
+  so; `strata register` prints each line once (#307).
 - A directive that was replaced now says in `strata removals` and `GET /removals` what replaced
   it (`replaced_by`), and the reason when you gave one (#291).
 - History: opening a row writes nothing to the store; dates read one way; a judge that did not
@@ -143,6 +145,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   1 without writing to the store, instead of ending in a Python traceback (#297).
 
 ### Changed
+- The start check for the judge's key is now named `JUDGE_API_KEY`, the name the docs use, in place of
+  `ANTHROPIC_API_KEY`; a script that reads the check names needs the new one (#307).
 - Batches are off, because they made more mistakes: every contribution is judged alone. The
   catch-up after an input changes still judges a scope's pending change notices together; its
   accuracy hasn't been measured yet (#144). If you set `batch_cap` above 1, it now has no effect

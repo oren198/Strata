@@ -50,7 +50,10 @@ Hermes Agent.
 pipx install strata-mem
 ```
 
+No `pipx` yet? Its own page says how to install it on each system: <https://pipx.pypa.io/stable/installation/>.
 If `strata` clashes with another tool on your PATH, the same command is also installed as `strata-cli`.
+If you install into a virtual environment instead of with `pipx`, keep that environment's `bin/` on
+your `PATH` so registered hooks and MCP entries can find `strata`.
 
 ## Quick start: two agents, one memory
 

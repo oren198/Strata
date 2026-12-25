@@ -115,7 +115,7 @@ exists for one reason, the **Console** (step 7); agents never depend on it.
 pipx install strata-mem      # strata + strata-mcp on PATH, in an isolated env
 ```
 
-`pipx` is the supported install. `pip install strata-mem` inside a Python 3.11+
+`pipx` is the supported install; if you don't have it, [pipx's installation page](https://pipx.pypa.io/stable/installation/) says how to get it on each system. `pip install strata-mem` inside a Python 3.11+
 virtualenv also gives you working `strata` and `strata-mcp` commands (checked with
 `python3.11 -m venv` + `pip install`); then run `strata` from that environment, or
 put its `bin/` on `PATH`, because the registered hooks call bare `strata`. `uv` was
