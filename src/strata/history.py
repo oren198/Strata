@@ -168,6 +168,41 @@ def removal_rows(
     return sorted(rows, key=lambda r: (r["created_at"], r["scope_id"], r["version"]))
 
 
+def _superseding(record_store: RecordStore, scope_id: str, item_id: str) -> list[tuple[Any, Any]]:
+    """``(contribution, judgment)`` of every admitted note that replaced *item_id*, oldest
+    first: the ``superseded`` steps of its history."""
+    found = []
+    for other in record_store.list_contributions(scope_id=scope_id):
+        if item_id not in supersedes_ids(other.supersedes):
+            continue
+        verdict = record_store.get_judgment(other.id)
+        if verdict is not None and verdict_admits(verdict.decision):
+            found.append((other, verdict))
+    return found
+
+
+def _replacement(record_store: RecordStore, row: dict[str, Any]) -> dict[str, Any] | None:
+    """``{replaced_by, reason}`` of a directive row that left by being replaced, else ``None``.
+    The reason is the one its history shows: the operator's, kept with the act. A note that
+    replaced it gives none."""
+    if row["removed_by"] in ("retire", "lapse"):
+        return None
+    new_ids = [c.id for c, _ in _superseding(record_store, row["scope_id"], row["id"])]
+    if not new_ids:
+        return None
+    new_id = row["ref"] if row["ref"] in new_ids else new_ids[-1]
+    reason = next(
+        (
+            act["reason"]
+            for act in reversed(record_store.list_attention_acts(row["id"]))
+            if act["action"] == "use_sent_text"
+            or (act["action"] == "replace_directive" and new_id in act["ids"])
+        ),
+        None,
+    )
+    return {"replaced_by": new_id, "reason": reason}
+
+
 def with_text(row: dict[str, Any], record_store: RecordStore, minimum: float) -> dict[str, Any]:
     """One of :func:`removal_rows` with the stored text and the reason of a directive, and with
     the closest new sentences of a context line: *minimum* is ``closest_sentence_min``."""
@@ -177,6 +212,7 @@ def with_text(row: dict[str, Any], record_store: RecordStore, minimum: float) ->
             **row,
             "text": _stored_directive(record_store, row["scope_id"], row["id"], row["version"]),
             "reason": None if retirement is None else retirement.reason,
+            **(_replacement(record_store, row) or {}),
         }
     text, more = row["text"], {}
     if row["before_125"]:
@@ -214,7 +250,11 @@ def format_removal(row: dict[str, Any]) -> str:
     return (
         f"{row['created_at']} {row['scope_id']} v{row['version']} {row['kind']} {row['id']} "
         f"removed by {row['removed_by']}"
-        + (f" ({row['ref']})" if row["ref"] else "")
+        + (
+            f", replaced by {row['replaced_by']}"
+            if row.get("replaced_by")
+            else (f" ({row['ref']})" if row["ref"] else "")
+        )
         + (f": {row['reason']}" if row["reason"] else "")
         + f"\n    rests on: {sources}\n    {text}"
         + "".join(
@@ -292,12 +332,8 @@ def history_of(
         if text.strip() != sent.content.strip():
             add("stored", judgment.created_at, text=text)  # type: ignore[union-attr]
 
-    for other in record_store.list_contributions(scope_id=scope_id):
-        if item_id not in supersedes_ids(other.supersedes):
-            continue
-        verdict = record_store.get_judgment(other.id)
-        if verdict is not None and verdict_admits(verdict.decision):
-            add("superseded", verdict.created_at, by=other.contributor.scope_id, ref=other.id)
+    for other, verdict in _superseding(record_store, scope_id, item_id):
+        add("superseded", verdict.created_at, by=other.contributor.scope_id, ref=other.id)
 
     retirement = record_store.retirement_for_directive(item_id, scope_id=scope_id)
     if retirement is not None:
