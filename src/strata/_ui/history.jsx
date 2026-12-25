@@ -7,7 +7,7 @@
 
 (function () {
   const { useRead, Safe, safeRow, Part, plural, nameOf, QuietSessions } = window.SCOPE_PARTS;
-  const { BECAME, KIND, Day, causeOf, unexplained, inFleet, whoIs, HistoryPanel } = window.HISTORY_PARTS;
+  const { BECAME, KIND, Day, causeOf, unexplained, inFleet, HistoryPanel } = window.HISTORY_PARTS;
   const PAGE = 50; // rows of the list
   const LIFE_PAGE = 200; // rows of a scope's life, which has two lists behind it
   const DAY_MS = 86400000;
@@ -152,7 +152,7 @@
       <React.Fragment>
         {row.replaced_by ? (
           <React.Fragment>
-            <span>Replaced by {whoIs(state, row.replaced_by_scope)}</span>
+            <span>{why}</span>
             <span className="history-more">
               <button type="button" className="ds-link" onClick={() => onId(row.replaced_by)}><code>{row.replaced_by}</code></button>
             </span>
@@ -200,6 +200,7 @@
     return { back, moments: all.sort((a, b) => time(b) - time(a)) };
   }
   function goneLabel(row) {
+    if (row.replaced_by) return "Replaced";
     return { supersede: "Replaced", retire: "Retired", lapse: "Lapsed" }[row.removed_by] || "Removed";
   }
 

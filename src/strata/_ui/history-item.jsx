@@ -35,12 +35,16 @@
     return row.state === "removed" && [null, "rewrite", "unexplained"].includes(row.removed_by);
   }
 
+  // The one wording of a replacement: the table, the months, the bars and a row's history.
+  const replacedBy = (state, by) => `Replaced by ${whoIs(state, by)}`;
+
   // { why, more }: the cause in plain words, and what the record adds to it.
   function causeOf(state, row) {
     const kept = row.kind === "context_line" && row.reason === "replaced"; // the engine's word for it
     const by = row.state === "dismissed" && row.by ? whoIs(state, row.by) : null;
     return {
-      why: row.state === "removed" ? leftText(row.removed_by, row.kind) : BECAME[row.state].why + (by ? `, by ${by}` : ""),
+      why: row.replaced_by ? replacedBy(state, row.replaced_by_scope)
+        : row.state === "removed" ? leftText(row.removed_by, row.kind) : BECAME[row.state].why + (by ? `, by ${by}` : ""),
       more: kept ? "The line itself stayed, but no longer rests on all of its notes." 
         : row.state === "judge_failed" && /Timeout/.test(row.reason || "") ? TOO_LATE : row.reason,
     };
@@ -77,7 +81,7 @@
       case "stored":
         return { title: "Stored in other words than it was sent", facts: [], text: step.text };
       case "superseded":
-        return { title: "Replaced by a newer note", facts: [<code key="ref">{step.ref}</code>] };
+        return { title: replacedBy(state, step.by), facts: [<code key="ref">{step.ref}</code>] };
       case "retired":
       case "lapsed":
         return { title: step.step === "lapsed" ? "Lapsed on its end date" : "Retired", facts: [by, step.reason] };
@@ -300,5 +304,5 @@
     );
   }
 
-  window.HISTORY_PARTS = { BECAME, KIND, Day, causeOf, unexplained, inFleet, whoIs, HistoryPanel };
+  window.HISTORY_PARTS = { BECAME, KIND, Day, causeOf, unexplained, inFleet, HistoryPanel };
 })();
