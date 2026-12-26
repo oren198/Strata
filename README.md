@@ -152,12 +152,11 @@ Strata governs what agents are told, not what they do. It is not a security boun
 - **An agent with a shell can open the files directly, and can act as you, the operator.** `strata
   register` adds deny rules for Claude Code's own tools, but they do not stop another program.
   [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#core-concepts).
-- **A scope without its own description is not checked for relevance.** Most irrelevant notes then get
-  in. A description on a scope above it doesn't help, so give each scope one line.
-  [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
 - **Measured on 1.26.0** with `qwen/qwen3-235b-a22b-2507` on Parasail (December 2026); other judges give other numbers:
-  - **In a scope with no description, off-topic notes get in:** 30 of 30 in our test. With a description, the
-    judge declined 25 of 28. Add one with `strata fleet describe <scope> --description "..."`.
+  - **In a scope with no description, off-topic notes get in:** 30 of 30 in our test on 1.26.0. With a
+    description, the judge declined 25 of 28. A description on a scope above it doesn't help. Add one with
+    `strata fleet describe <scope> --description "..."`.
+    [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
   - **If one scope repeats what another published, the judge often counts them as two independent sources.**
     In our test it accepted 14 of 18 such notes as directives. Check any directive whose reason names two
     sources.

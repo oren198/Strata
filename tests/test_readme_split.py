@@ -74,7 +74,7 @@ def test_the_readme_states_the_limits_itself() -> None:
         "A session can bind itself to another scope, including a higher one",
         "Anyone who can reach the Console's port acts as the operator",
         "An agent with a shell can open the files directly, and can act as you, the operator.",
-        "A scope without its own description is not checked for relevance.",
+        "In a scope with no description, off-topic notes get in:",
         "Your memory goes to the judge's provider.",
     ):
         assert text in limits
