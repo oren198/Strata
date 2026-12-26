@@ -12,6 +12,8 @@ It runs on your machine. The store is SQLite and markdown files, and nothing has
 background. The judge is a model at a provider you choose. Claude Code, Codex and Hermes Agent can
 use the same memory.
 
+![The Strata Console on an invented shop project: the map of scopes, and exactly what an agent bound to Payments reads.](https://raw.githubusercontent.com/oren198/Strata/v1.26.0/docs/img/console-1.26.png)
+
 New here? [Is Strata right for you?](https://github.com/oren198/Strata/blob/main/README.md#is-strata-right-for-you)
 says when it helps, when it doesn't and what it needs.
 
@@ -102,7 +104,8 @@ judge's verdict. Then ask Codex about that topic.
 ```bash
 strata summary g_root      # what the scope holds now
 strata record g_root       # every contribution, with the judge's decision and reason
-strata start               # the Console, at http://127.0.0.1:8000/ui/index.html
+strata attention           # faults and decisions that wait for you
+strata start               # the Console, at http://127.0.0.1:8000/
 ```
 
 **Using Hermes Agent?** Run `strata register` in your project, do step 2, then install the plugin into
@@ -149,16 +152,23 @@ Strata governs what agents are told, not what they do. It is not a security boun
 - **An agent with a shell can open the files directly, and can act as you, the operator.** `strata
   register` adds deny rules for Claude Code's own tools, but they do not stop another program.
   [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#core-concepts).
-- **A scope without its own description is not checked for relevance.** Most irrelevant notes then get
-  in. A description on a scope above it doesn't help, so give each scope one line.
-  [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
-- **Declines of rules that follow an operator rule.** A scope's own rule that repeats an operator rule without citing it may still be declined, even when it was written independently. Cite the operator rule, or resubmit saying how it differs.
-  The judge may still decline a note that follows or tightens an operator rule. Resubmit it saying which rule it follows and how.
+- **Measured on 1.26.0** with `qwen/qwen3-235b-a22b-2507` on Parasail (December 2026); other judges give other numbers:
+  - **In a scope with no description, off-topic notes get in:** 30 of 30 in our test on 1.26.0. With a
+    description, the judge declined 25 of 28. A description on a scope above it doesn't help. Add one with
+    `strata fleet describe <scope> --description "..."`.
+    [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
+  - **If one scope repeats what another published, the judge often counts them as two independent sources.**
+    In our test it accepted 14 of 18 such notes as directives. Check any directive whose reason names two
+    sources.
+  - **An exception written as a report can get in as context.** A note like "we followed the rule, except on
+    Fridays" got in 4 of 39 times. Context doesn't bind anyone, but agents read it.
+- **Declines of rules that follow an operator rule.** The judge may still decline a scope's own rule that repeats an operator rule without citing it, even when it was written independently, or a note that follows or tightens one.
+  Cite the operator rule, or resubmit saying which rule yours follows and how, or how it differs.
 - **Small memories and notices.** If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. Last checked in 1.24.
 - **Condense-first.** When condense-first is turned on, it may reword a source attribution in a line it shortens, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. Last checked in 1.24.
 - **A memory past its budget.** A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. From 1.26 one scope can have its own budget: `strata fleet set <scope> summary_max_words <words>`.
 - **A cited note can still be declined.** A note that cites an operator rule is admitted when the judge declines it only for the missing citation. A decline for any other reason stands; the contributor is told, and can resubmit.
-- **Restore under supervised or manual automation.** Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it.
+- **Restore under supervised or manual automation.** Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it. Since 1.25 the scope's request is held for the operator to approve.
 - **Defaults.** The review pass is OFF by default; turn it on with `strata review-pass enable`. Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
 - **Your memory goes to the judge's provider.** Each call sends the contribution and what it is judged
   against: the scope's context, directives and recent contributions, and what it receives from other
@@ -273,7 +283,7 @@ Install, what was tested and the limits:
 
 ## Console
 
-The optional web view of the memory. Agents never need it: [Console](https://github.com/oren198/Strata/blob/main/REFERENCE.md#console).
+The optional web view of the memory. There you also handle what waits for you and correct directives. Agents never need it: [Console](https://github.com/oren198/Strata/blob/main/REFERENCE.md#console).
 
 ### The HTTP API
 
@@ -289,7 +299,7 @@ that works around it: [Human review](https://github.com/oren198/Strata/blob/main
 `strata review-pass` audits the memory (lost rules, stuck items, contradictions, stale attributions and
 rules) and reports; it never deletes anything. It is **off by default**: `strata review-pass enable
 [--every N]` runs it after every N judgments (100 by default), `disable` stops it.
-[Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md).
+[Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#the-review-pass).
 
 ## Forgetting
 

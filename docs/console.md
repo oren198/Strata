@@ -6,24 +6,17 @@ against your own machine — no external service, no account, nothing hosted.
 It opens on the graph. The top bar links to the graph, to History, to Fleet, to Settings and to
 Health, and counts what waits for you in "Needs you". A click on a scope opens its panel beside the
 graph.
-**Operator corrections** (the "Replace" / "Retire" actions) are in the
-details of a directive there. The pages are described below: what each
-shows, where the number comes from, and what it proves.
+The pages are described below: what
+each shows, where the number comes from, and what it proves.
 
-The Console's endpoints (`GET /scopes/{id}/declines`, `GET /staleness`,
-`GET /scopes/{id}/knowledge`, `GET /directives/{id}/binds`,
-`GET /removals`, `GET /left-memory`, `GET /history/{id}`,
-`GET /scope-starts`, `GET /search`,
-`GET /scopes/{id}/record`, `GET /scopes/{id}/record/{contribution_id}`,
-`GET /scopes/{id}/perspective`, `POST /scopes/{id}/directives/{id}/supersede`,
-`POST /scopes/{id}/directives/{id}/retire`, `GET /fleet`,
-`POST /fleet/validate`, `PUT /fleet`) exist to serve the Console.
-Nothing in the engine — the contribute/judge path, the MCP server, the CLI —
-depends on any of them. They are additive reads (and, for the last four, an
-explicit in-person write) layered on top of the same stores the engine
-already uses.
+The Console uses the local API of `strata start`. Every write it makes is an operator's act, and
+nothing in the engine (the judge, the MCP server, the CLI) depends on it.
 
-`strata start` checks every request to these endpoints: a request that another web page caused
+Each page and each open panel has its own address after `#`, such as `#graph/<scope>`,
+`#history/<id>` or `#needs-you`, so you can reload it or bookmark it. Back and Forward move between
+them.
+
+`strata start` checks every request to that API: a request that another web page caused
 your browser to send is refused, and so is a `Host` that is not this machine's own network. With
 `--require-token` every endpoint also needs a token, which the link `strata start` prints carries
 after `#`; the page keeps it in the tab's session storage. [Who can reach the
@@ -52,6 +45,10 @@ name, its purpose and its first directives. A click opens the scope's panel
 beside the graph. A long name is cut in the middle, and two scopes never get
 the same cut name.
 
+**Add a scope**, above the graph, opens that form on the Fleet page. **List** also shows what waits
+for you in each scope. When the graph is taller than the window, it says that there are more scopes
+below.
+
 When the backend refuses a request, the page shows the reason the backend
 gave. "Can't reach the Strata backend" appears only when there is no usable
 answer.
@@ -66,7 +63,9 @@ first rows and a "Show all" button with the full count.
   one is set; its context by subject; what may no longer be needed, and why;
   and what was retired, by whom, when and why. Context with no subject is
   grouped by the reason it has none. On a fleet from before 1.25, older
-  context shows as "source not recorded" until it is rewritten.
+  context shows as "source not recorded" until it is rewritten. **The review pass found**, with a
+  count, lists what the review pass reported about the scope's own items: the first five, then
+  **Show all**, each with a link to its history. It is read only: the scope's agents handle these.
 - **Agents see**: exactly what an agent of this scope reads, in the same order
   and words that the MCP server gives it. Each part says whether it binds and
   about how large it is. Changes the scope's judge has not looked at yet, and
@@ -97,10 +96,23 @@ group with its count, and the scopes that hold a match are filled on the
 graph. A query has 2 to 200 characters. A word that matches a great deal
 shows the newest results of each kind, and says how many there are.
 
+## Needs you
+
+Every fault and every decision that waits for you: **Faults** first, then **Waiting for you**, each
+ten at a time with **Load more**. **Waiting for you N** at the top jumps past the faults. You can
+filter by scope and by kind. Each button does what its command does, as you, after a confirmation.
+The buttons that call the judge are off when the server has no judge key.
+
+A scope with rules that are accepted, in no summary and never retired has one line in **Waiting
+for you**, with the kind filter **Rules in no summary**. **See them** opens the scope's panel, and **Seen** takes the line off until the review
+pass reports a rule that was not in it.
+
 ## History
 
-What left memory, or never got in, and why. The page only reads. The chips at
-the top pick one scope, for everything on the page.
+What left memory, or never got in, and why. The only thing you can change here is to bring back a
+retired directive. The scope filter at the top applies to everything on the page. With more than
+eight scopes it is one button, **Filter by scope (N)**, with a search box. Needs you and Health
+filter scopes the same way.
 
 - **Life of each scope**: a bar from the day a scope started until now. The
   whole time fits in the width, and the dates above it follow its length:
@@ -146,8 +158,9 @@ to record, or read and gave nothing back), judge use, notes, and how fresh each 
 when you open it or change the period.
 
 **Freshness, worst first** ranks every active scope by how many sessions have read it since anything
-new was accepted into it, and says when it last learned. Its state is "No memory yet" (no summary),
-"Stale" (read since it last learned) or "Fresh". A big number means agents keep leaning on memory
+new was accepted into it, and says when it last learned. Its state is "Fresh", "Stale" (read since
+it last learned), "No summary yet" (it has learned, but has no summary) or "No memory yet" (it never
+learned anything). A big number means agents keep leaning on memory
 nobody has updated. These counts look back 30 days, whatever period is picked.
 
 **Judge use** shows today's tokens against the daily limit, and calls, tokens and cost by day,
@@ -177,12 +190,11 @@ total, and **Load older entries** gets the rest.
 
 ## Operator corrections
 
-Two actions — **Replace directive** and **Retire directive** — let the
-operator correct a scope's own directive in person, going around the
-automatic scope-manager judgment for that one directive. Both are always
-available in the details of a directive in the scope's panel; there is no separate "operator
-mode" to switch on first, because a local Console has exactly one user, and
-that user is the operator.
+**Replace directive** and **Retire directive** let the operator correct a
+scope's own directive in person, going around the automatic scope-manager
+judgment for that one directive. Both are in the details of a directive in the
+scope's panel; there is no separate "operator mode" to switch on first,
+because a local Console has exactly one user, and that user is the operator.
 
 Each action opens a dialog before anything is written, and the dialog **is**
 the confirmation: it shows the directive as it is now and what it becomes (a
@@ -193,42 +205,40 @@ directive**. Nothing fires from a single click on the row itself. Both actions c
 cross-process per-scope lock, so a correction made from the Console and one
 made from the CLI go through the identical path.
 
-Because the Console can now write, the badge in the top-right corner reads
+Because the Console can now write, the badge beside the name **Strata** reads
 `operator`, not `read-only` — that badge is the standing signal that this is
 a local, single-operator surface that can make changes, not a warning that
 something is misconfigured.
 
-Retired directives stay visible in the scope's **Holds** tab, but that list
-is capped at the 50 most recent retirements for the scope — older ones stay
-in the record and are still retired, they just drop off this list.
+Retired directives are listed in the scope's **Holds** tab. All those recorded since version 1.25
+are there; of older ones, only the newest.
 
 A retired directive has **Bring it back…** beside it, there and in History: it asks for a reason
 and does what `strata operator restore-directive` does. Where the engine would refuse, the page says
 why.
 
-## Fleet changes
+## Fleet
 
-"Needs you" lists structure changes that are waiting for the operator: a new scope, a re-parent, a
-reference edge, a removal, a description. Apply and Reject act as the operator. A request cannot
-name a scope to apply as. A change a scope already owned was applied when it was proposed and does
-not appear there.
+The Fleet page changes the fleet without editing YAML: **Scopes** (**Add a scope**, **Who decides**,
+**Reload now**, and each scope's **Change** menu), **Skills** (read, edit and add skill files),
+**Applied changes**, and **Fleet file**. A form shows what will change before you apply it.
 
-On the Fleet page, "Applied changes" shows each applied act, read-only. Its events and conflict
+Changes that sessions proposed wait in "Needs you". Apply and Reject act as the operator, and a
+request cannot name a scope to apply as. A change a scope already owned was applied when it was
+proposed and does not appear there.
+
+"Applied changes" shows each applied act, read-only. Its events and conflict
 lines are the ones `events_for_act` and `structure_conflict_lines` report. Nothing there is judged,
 and nothing there emits a change event. The operator re-runs emission with `strata fleet reemit`.
 
 **Agents see** shows the `annotation` the engine put on an own directive in the self layer. The
 Console does not derive that line.
 
-## Editing the fleet
+### Editing the fleet file
 
-**Edit the file directly**, the last section of the Fleet page, is a text editor over the
-raw `fleet.yaml` — comments, blank lines, and all. This is deliberately
-not a form: the file stays the source of truth, and what you type is exactly
-what gets written back, byte for byte. Structured add-a-scope forms may come
-later, layered on the same endpoints; today, editing the fleet in the
-Console and hand-editing `.strata/fleet.yaml` in a text editor produce the
-identical file.
+**Fleet file**, the last section of the Fleet page, is a text editor over the
+raw `fleet.yaml`, comments and blank lines and all. The file stays the source
+of truth, and what you type is exactly what gets written back, byte for byte.
 
 **Validate** is a free dry run: it sends the text to `POST
 /fleet/validate`, which loads it through the exact same code path `strata
@@ -257,3 +267,10 @@ does **not** update automatically is any agent session already running:
 each one loaded the fleet at startup (ADR 0002) and keeps that copy until
 you restart it — the Console repeats this after every save so it's never a
 surprise.
+
+## Settings
+
+Every setting in effect, grouped, with **Find a setting** and a count of those changed from the
+default. **Save** writes `.strata/config.toml` and keeps the old file as `config.toml.bak`. Some
+settings take effect after a restart, and the page says which. Keys, addresses, commands and file
+paths are read only here. **This browser** holds dark mode and the graph's spacing.
