@@ -841,7 +841,7 @@ def test_item10_four_polish_items_on_real_engine_output(
               items: [{ id: "all", label: "All", count: 8473 }],
               active: "all",
             }));
-            await page.wait(30);
+            await page.until(() => slot.textContent !== "", "chip rendered");
             const chipText = slot.textContent;
 
             // 2. Description once in About + 3. No "about 1 token (0%)" on empty inherited layer
