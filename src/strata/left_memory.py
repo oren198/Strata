@@ -294,7 +294,8 @@ def left_memory(
 def format_left_memory(report: dict[str, Any]) -> str:
     """*report* (what :func:`left_memory` gives) as the text ``strata left-memory`` prints."""
     counts = report["counts"]
-    lines = [", ".join(f"{STATES[s]}: {counts[s]}" for s in report["states"] if s in counts)]
+    named = (f"{STATES[s].rstrip('.')}: {counts[s]}" for s in report["states"] if s in counts)
+    lines = [", ".join(named)]
     for row in report["rows"]:
         why = STATES[row["state"]]
         if row["state"] == "removed":

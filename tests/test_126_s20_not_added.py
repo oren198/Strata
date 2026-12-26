@@ -102,6 +102,7 @@ def _is_not_added(w: World, note_id: str, query: str, note: str) -> None:
     assert (counts["removed"], counts["not_added"]) == (0, 1)
     printed = format_left_memory(left_memory(**w.kw()))
     assert LABEL in printed and "no removal is on record" not in printed
+    assert f"{LABEL[:-1]}: 1" in printed.splitlines()[0] and ".:" not in printed
     assert LABEL in format_history(history) and "Incomplete" not in format_history(history)
     assert LABEL in format_search(search(query, **w.kw()))
 
