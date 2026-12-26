@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from strata import memory_settings
+from strata.memory_search import NOT_ADDED, NotAdded
 from strata.note_status import summary_membership
 from strata.record_store import UNKNOWN_SOURCE, verdict_admits
 from strata.summary_store import Directive, parse_rendered
@@ -442,7 +443,12 @@ def history_of(
 
     left = {"superseded", "retired", "lapsed", "dropped", "gap"}
     if in_summary is False and not left & {s["step"] for s in steps}:
-        add("gap", None, reason="not in the summary; nothing records when it left or why")
+        never = NotAdded(scope_id, record_store=record_store, summary_store=summary_store)
+        said = never.of(sent, judgment, membership)
+        if said is None:
+            add("gap", None, reason="not in the summary; nothing records when it left or why")
+        else:  # it never got in: the closing line, and nothing is missing from the record
+            add("not_added", judgment.created_at, reason=f"{NOT_ADDED} {said}".strip(), note=said)
 
     for outcome in record_store.list_acting_on(item_id):
         add("outcome", outcome.created_at, by=outcome.contributor.scope_id, ref=outcome.id,

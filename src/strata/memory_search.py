@@ -6,7 +6,7 @@ and says how many there are in all."""
 from __future__ import annotations
 
 import re
-from functools import partial
+from functools import cached_property, partial
 from typing import TYPE_CHECKING, Any
 
 from strata.health import parse_at
@@ -15,13 +15,14 @@ from strata.operator import read_operator_layer
 from strata.perspective import compose_perspective
 from strata.publication import read_publication
 from strata.record_store import is_engine_note, is_refresh_notice
+from strata.scope_manager import ADMIT_ALREADY_HELD_NOTE
 from strata.scope_reads import CachedSummaries, UnknownScope, knowledge, newest_note_at
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from strata.fleet_config import FleetConfig, Scope
-    from strata.record_store import ContributionState, RecordStore
+    from strata.record_store import Contribution, ContributionState, Judgment, RecordStore
     from strata.summary_store import SummaryStore
 
 #: A shorter query would match nearly everything, and a longer one is a pasted text.
@@ -219,6 +220,94 @@ def outside_memory(state: ContributionState | None, membership: SummaryMembershi
     return None if in_summary else "no_longer_held"
 
 
+#: The label of an accepted note that was allowed to store nothing, and so never got in (1.26).
+NOT_ADDED = "Accepted; nothing was added to memory."
+#: The first version that records what leaves a summary.
+_WRITES_DROPS = (1, 25, 0)
+#: The engine's note on an admit whose text memory already had, and where it had it.
+_ALREADY_HELD = re.compile(
+    r"\[" + re.escape(ADMIT_ALREADY_HELD_NOTE.split("{")[0]) + r"(directive [^\]\s]+|\".*?\")\.\]",
+    re.DOTALL,
+)
+_NOTICE_STATES = ("open", "dismissed", "resubmitted", "acted")
+
+
+class NotAdded:
+    """Which accepted notes of one scope never got into memory, as against left it. Only three
+    kinds of admit may store nothing: a report on an item (``acted_on``), a text memory already
+    had, and one filed as ``not_stored``. Any other missing note keeps the words of a removal, as
+    does one the record can't vouch for. Reads only."""
+
+    def __init__(
+        self, scope_id: str, *, record_store: RecordStore, summary_store: SummaryStore
+    ) -> None:
+        self._scope_id = scope_id
+        self._store = record_store
+        self._summaries = summary_store
+
+    def of(
+        self, note: Contribution, judgment: Judgment | None, membership: SummaryMembership
+    ) -> str | None:
+        """What to say beside :data:`NOT_ADDED` (empty when the label says it all), or ``None``
+        when *note* is not such a note."""
+        if judgment is None or judgment.decision != "accept_as_context":
+            return None
+        if judgment.disposition not in (None, "approved"):
+            return None
+        if membership.in_summary(note.id, judgment.decision) is not False:
+            return None
+        said = self._kind(note, judgment)
+        if said is None or note.id in self._dropped or not self._recorded(judgment):
+            return None
+        return said if self._in_step else None
+
+    def _kind(self, note: Contribution, judgment: Judgment) -> str | None:
+        target = note.acted_on or note.acted_on_operator_item
+        if target:
+            return f"It reports on {target}."
+        held = _ALREADY_HELD.search(judgment.notes or "")
+        if held:
+            return f"Already held: {held.group(1)}."
+        filed = self._store.list_pending_notices(
+            scope_id=note.contributor.scope_id, states=_NOTICE_STATES
+        )
+        return (
+            ""
+            if any(n.kind == "not_stored" and n.contribution_id == note.id for n in filed)
+            else None
+        )
+
+    @cached_property
+    def _dropped(self) -> set[str]:
+        lines = self._store.list_context_line_drops(scope_id=self._scope_id)
+        out = {i for line in lines for i in (*line["dropped_ids"], *line["rests_on"])}
+        return out | {
+            d.contribution_id for d in self._store.list_condensation_drops(scope_id=self._scope_id)
+        }
+
+    def _recorded(self, judgment: Judgment) -> bool:
+        """Judged by an engine that writes drop rows: after the first such version opened this
+        store."""
+        since = [
+            seen
+            for version, seen in self._store.engine_versions_seen()
+            if tuple(int(n) for n in re.findall(r"\d+", version)[:3]) >= _WRITES_DROPS
+        ]
+        return bool(since) and parse_at(judgment.created_at) >= min(parse_at(s) for s in since)
+
+    @cached_property
+    def _in_step(self) -> bool:
+        """The stored lines of the current summary are the file's lines. They are not after a
+        hand edit or a write whose lines were lost, and then nothing vouches for a removal row."""
+        summary = self._summaries.read(self._scope_id)
+        if summary is None:
+            return not self._store.current_context_lines(self._scope_id)
+        rows = [r.text for r in self._store.context_lines_at(self._scope_id, summary.version)]
+        if summary.context:
+            return rows == summary.context.split("\n")
+        return rows == [""] or not self._store.current_context_lines(self._scope_id)
+
+
 #: What each state of a result in ``record`` means, as the command prints it.
 STATES = {
     "waiting": "waiting for the judge",
@@ -229,6 +318,7 @@ STATES = {
     "declined": "declined",
     "dismissed": "closed unjudged",
     "no_longer_held": "accepted, no longer in memory",
+    "not_added": NOT_ADDED,
     "not_known": "accepted, the record can't say whether it is still in memory",
 }
 
@@ -304,10 +394,15 @@ def search(
             s.contribution_id: s for s in record_store.list_contribution_states(scope_id=scope.id)
         }
         membership = summary_membership(scope.id, seed=False, **stores)
+        judged = {j.contribution_id: j for j in record_store.list_judgments(scope_id=scope.id)}
+        never = NotAdded(scope.id, **stores)
         for note in reversed(matching):  # of one second, the note that came last is first
             state = outside_memory(states.get(note.id), membership)
             if state is None:
                 continue
+            said = None
+            if state == "no_longer_held":
+                said = never.of(note, judged.get(note.id), membership)
             item = {
                 "id": note.id,
                 "kind": note.proposed_classification,
@@ -315,7 +410,10 @@ def search(
                 "text": note.content,
                 "created_at": note.created_at,
             }
-            add("record", scope, item, state=state)
+            if said is None:
+                add("record", scope, item, state=state)
+            else:
+                add("record", scope, item, state="not_added", state_note=said)
     return {
         "query": query.text,
         "scope_id": scope_id,
@@ -356,6 +454,7 @@ def format_search(report: dict[str, Any]) -> str:
             if "source_scope_id" in r:
                 where += f"  from {r['source_scope_id']}"
             if "state" in r:
-                where += f"  ({STATES[r['state']]})"
+                said = " ".join(filter(None, (STATES[r["state"]], r.get("state_note"))))
+                where += f"  ({said})"
             lines += [where, f"    {r['subject'] + ': ' if r['subject'] else ''}{_marked(r)}"]
     return "\n".join(lines)

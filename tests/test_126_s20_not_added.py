@@ -211,6 +211,7 @@ def test_the_pages_say_it(
         )
         found = shop.page(
             """await page.set(page.one(".shell-search"), "it worked");
+            await page.until(() => !page.text(".ds-panel").includes("Loading"), "the results");
             await idle();
             return page.text(".ds-panel");"""
         )

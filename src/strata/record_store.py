@@ -2527,6 +2527,11 @@ class RecordStore:
             out.append(item)
         return out
 
+    def engine_versions_seen(self) -> list[tuple[str, str]]:
+        """``(version, first_seen_at)`` for every engine version that opened this store."""
+        rows = self._conn.execute("SELECT version, first_seen_at FROM engine_versions")
+        return [(r[0], r[1]) for r in rows]
+
     def admitted_versions(self, scope_id: str) -> dict[str, int | None]:
         """``{contribution_id: summary version its verdict produced}`` for the scope."""
         return dict(

@@ -28,6 +28,7 @@
     lapsed: { label: "Lapsed", tone: "info", why: "Lapsed while it was held for your review" },
     judge_failed: { label: "Judge failed", tone: "bad", why: "The judge failed on it, so there is no verdict" },
     dismissed: { label: "Closed unjudged", tone: "info", why: "Closed before the judge looked at it" },
+    not_added: { label: "Accepted; nothing was added to memory.", tone: "info", why: "" },
   };
   const KIND = { directive: "Directive", context: "Context", context_line: "Context line" };
 
@@ -41,6 +42,7 @@
     const by = row.state === "dismissed" && row.by ? whoIs(state, row.by) : null;
     return {
       why: row.replaced_by ? replacedBy(state, row.replaced_by_scope)
+        : row.state === "not_added" ? row.state_note
         : row.state === "removed" ? leftText(row.removed_by, row.kind) : BECAME[row.state].why + (by ? `, by ${by}` : ""),
       more: kept ? "The line itself stayed, but no longer rests on all of its notes." 
         : row.state === "judge_failed" && /Timeout/.test(row.reason || "") ? TOO_LATE : row.reason,
@@ -82,6 +84,8 @@
         return { title: "Restored", facts: [by] };
       case "dropped":
         return { title: "Left memory", facts: [leftText(step.by), step.reason === "replaced" ? null : step.reason] };
+      case "not_added":
+        return { title: BECAME.not_added.label, facts: [step.note] };
       case "gap":
         return { type: "gap", title: leftText("unexplained"), facts: [] };
       case "operator_action":
