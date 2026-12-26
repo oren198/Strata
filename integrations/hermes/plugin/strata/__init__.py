@@ -6,7 +6,7 @@ Hermes loads this directory under a synthetic module name, so every import here 
 
 from __future__ import annotations
 
-__version__ = "0.3.3"
+__version__ = "0.3.4"
 
 from . import client, engine, tools
 from . import provider as provider_module
