@@ -1700,7 +1700,13 @@ version = "1.12.0"
 - Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it. Since 1.25 the scope's request is held for the operator to approve.
 - A note that cites an operator rule is admitted when the judge declines it only for the missing citation. A decline for any other reason stands; the contributor is told, and can resubmit.
 - The review pass is OFF by default; turn it on with `strata review-pass enable`.
-- Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
+- Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`. In the 1.26.0 release test it never met its quality goal (0 of 42 runs) and fitted the budget in 19 of 42, but it never lost a notice, an attribution or a directive.
+
+Measured on 1.26.0 with `qwen/qwen3-235b-a22b-2507` on Parasail (December 2026); other judges give other numbers:
+
+- In a scope with no description, off-topic notes get in: 30 of 30 in the test. With a description, the judge declined 25 of 28 off-purpose notes and 0 of 19 notes about adjacent work. Add one with `strata fleet describe <scope> --description "..."`.
+- If one scope repeats what another published, the judge often counts them as two independent sources: it accepted 14 of 18 such notes as directives (1.25.1: 16 of 18). Check any directive whose reason names two sources.
+- An exception written as a report ("we followed the rule, except on Fridays") can get in as context: 4 of 39 in the test.
 
 <a id="memory-settings"></a>
 #### Settings the config file can set (1.26)
@@ -1760,7 +1766,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `judge_retry_max_tokens` | `[judge]` | 8192 | 0 | A judge answer cut off at its output limit is repeated ONCE with this limit (a batch adds its usual per-extra increment). Cut off again, or already at this limit, the call fails as `JudgeOutputTruncated` and the contribution stays pending. 0 never retries. |
 | `context_loss_floor` | `[memory]` | 0.5 | 0 | A rewrite whose new context is below this fraction of the smaller of the old context and the word budget (and lost at least `context_loss_min_words` words) is held, not applied. Between 0 and 1. |
 | `context_loss_min_words` | `[memory]` | 100 | 0 | A rewrite is only held for shrinking when it lost at least this many words. |
-| `condense_enabled` | `[memory]` | false | | **Opt-in in 1.24.** When true, a context over its budget is condensed in its own call before the contribution is judged (see "Condense first"). Condensing an over-budget memory before judging is off by default in 1.24. When enabled, it keeps notices and rules; see the known limits for what it can still get wrong. |
+| `condense_enabled` | `[memory]` | false | | **Opt-in in 1.24.** When true, a context over its budget is condensed in its own call before the contribution is judged (see "Condense first"). Condensing an over-budget memory before judging is off by default in 1.24. When enabled, it keeps notices and rules. In the 1.26.0 release test it never met its quality goal (0 of 42 runs) and was never unsafe; see the known limits. |
 | `condense_max_tokens` | `[judge]` | 8192 | 1 | Output limit of the condense call. A cut-off answer is repeated once with the retry limit, then fails as `JudgeOutputTruncated` (call kind `condense`). |
 | `condense_loss_floor` | `[memory]` | 0.05 | 0 | A condensed context below this fraction of the word budget (and lost at least `context_loss_min_words` words) is held, not written. Between 0 and 1. It sits far below `context_loss_floor` because a condense may legitimately go far below the budget when superseded status goes (the labelled-correct condenses of the c2c set are 43–68 words, 9–14% of a 500-word budget); a verdict rewrite of a within-budget context should not. Every condense that drops notes lists them on its `context_shrink` row and in `strata stats memory`. |
 | `condense_partial_min_shrink` | `[memory]` | 0.25 | — | A condense that is still over budget after its retry is WRITTEN as progress (a `condense_partial` row, shown in `strata stats memory`) when it passes every safety check and shrank the context by at least this fraction; the verdict then runs, and the next attempt condenses again from the smaller base. A smaller shrink stays a `CondenseOverBudget` failure and nothing is written. `memory_health` opens when a scope is still over budget after `memory_health_failures` consecutive partial condenses. Between 0 and 1. |

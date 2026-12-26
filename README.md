@@ -155,6 +155,14 @@ Strata governs what agents are told, not what they do. It is not a security boun
 - **A scope without its own description is not checked for relevance.** Most irrelevant notes then get
   in. A description on a scope above it doesn't help, so give each scope one line.
   [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
+- **Measured on 1.26.0** with `qwen/qwen3-235b-a22b-2507` on Parasail (December 2026); other judges give other numbers:
+  - **In a scope with no description, off-topic notes get in:** 30 of 30 in our test. With a description, the
+    judge declined 25 of 28. Add one with `strata fleet describe <scope> --description "..."`.
+  - **If one scope repeats what another published, the judge often counts them as two independent sources.**
+    In our test it accepted 14 of 18 such notes as directives. Check any directive whose reason names two
+    sources.
+  - **An exception written as a report can get in as context.** A note like "we followed the rule, except on
+    Fridays" got in 4 of 39 times. Context doesn't bind anyone, but agents read it.
 - **Declines of rules that follow an operator rule.** The judge may still decline a scope's own rule that repeats an operator rule without citing it, even when it was written independently, or a note that follows or tightens one.
   Cite the operator rule, or resubmit saying which rule yours follows and how, or how it differs.
 - **Small memories and notices.** If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. Last checked in 1.24.
