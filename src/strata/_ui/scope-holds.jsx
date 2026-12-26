@@ -57,12 +57,15 @@
   // Removals are recorded since 1.25, so an older retirement is here only while it is among the
   // newest that the summary carries.
   function retiredRows(state, removals, retirements, standing) {
-    const said = new Map(retirements.map((r) => [r.directive_id, r]));
+    const said = new Map(retirements.map((r) => [r.id, r]));
     const gone = removals.filter((row) => row.kind === "directive").reverse();
-    const listed = new Set(gone.map((row) => row.id));
+    // each removal names the retirement it was, if it was one
+    const its = (row) => (row.retirement_id === undefined
+      ? retirements.find((r) => r.directive_id === row.id) : said.get(row.retirement_id));
+    const used = new Set(gone.map((row) => (its(row) || {}).id).filter(Boolean));
     return [
-      ...gone.map((row) => ({ ...said.get(row.id), row })),
-      ...retirements.filter((r) => !listed.has(r.directive_id)),
+      ...gone.map((row) => ({ ...its(row), row })),
+      ...retirements.filter((r) => !used.has(r.id)),
     ].map((r) => {
       const id = r.row ? r.row.id : r.directive_id;
       return {

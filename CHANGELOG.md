@@ -115,6 +115,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A search box in the Console's top bar looks through every scope at once (#288).
 
 ### Fixed
+- A directive retired, brought back and retired again shows each retirement's own person and reason
+  in History, `/removals` and the scope's Retired list, not one retirement's on both (#290).
 - A directive the operator replaces is no longer asked about: its retirement candidates close, and
   one left open by an earlier version is not listed anywhere.
 - `strata doctor` right after `strata register` passes: the database is made on first use. A
