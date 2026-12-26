@@ -83,6 +83,13 @@ _RAW_ANCHOR = re.compile(r'^<a id="([^"]+)"></a>\s*$')
 _TARGET = re.compile(r"^\(([^()\s]+)\)=$")
 _DESCRIPTION = re.compile(r"^<!-- description: (.+?) -->\s*$")
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
+#: A picture the README loads from the repository on GitHub. The site serves its own copy: it
+#: loads nothing from another host.
+_REPO_IMAGE = re.compile(
+    r"https://raw\.githubusercontent\.com/oren198/Strata/[^/\s)]+/docs/img/([^/\s)]+)"
+)
+#: Where a page names its own copy (``img/<file>``, under the site's source folder).
+_SITE_IMAGE = re.compile(r"\]\((?:\.\./)*img/([^/\s)]+)\)")
 _VERSION_HEADING = re.compile(r"^(\d+)\.(\d+)\.(\d+)\b")
 
 
@@ -281,6 +288,8 @@ def link_rewriter(reference: Reference, here: str, readme: dict[str, str] | None
         return f"{target}#{local}" if local else target
 
     def rewrite(target: str) -> str:
+        if image := _REPO_IMAGE.fullmatch(target):
+            return f"{up}img/{image.group(1)}"
         if target.startswith(BLOB):
             target = target[len(BLOB) :]
         elif re.match(r"^[a-z][a-z0-9+.-]*:", target):
@@ -482,6 +491,12 @@ def generate(dest: Path = SRC) -> dict[str, str]:
         target = dest / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
+    for name in sorted({n for text in pages.values() for n in _SITE_IMAGE.findall(text)}):
+        source = ROOT / "docs" / "img" / name
+        if not source.is_file():
+            raise SystemExit(f"a page shows docs/img/{name}, which the repository lacks")
+        (dest / "img").mkdir(exist_ok=True)
+        shutil.copyfile(source, dest / "img" / name)
     return pages
 
 
@@ -513,7 +528,10 @@ def plain_text(path: str, pages: dict[str, str], descriptions: dict[str, str], s
         if re.match(r"^[a-z][a-z0-9+.-]*:", target):
             return target
         file, _, anchor = target.partition("#")
-        full = f"{site}/{normpath(join(here, file)) if file else path}"
+        file = normpath(join(here, file)) if file else path
+        if file.startswith("img/"):  # Sphinx serves a page's pictures from _images/
+            file = "_images/" + file.removeprefix("img/")
+        full = f"{site}/{file}"
         return f"{full}#{anchor}" if anchor else full
 
     lines = rewrite_links(pages[path].splitlines(), absolute)
