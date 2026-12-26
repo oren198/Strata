@@ -7,6 +7,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+## 1.26.0 (2026-12-26)
+
 ### Added
 - A note that was accepted and allowed to store nothing (a report on an item, a text memory already
   had, or one filed as not stored) now reads "Accepted; nothing was added to memory." in History,
