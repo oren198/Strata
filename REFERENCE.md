@@ -69,7 +69,7 @@ strata register               # wires memory into this project
 
 `strata` is a local-first Python service: SQLite + markdown storage, an
 embedded MCP mode that needs no backend running, file-canonical
-`fleet.yaml`, and an optional read-only browser Console. The
+`fleet.yaml`, and an optional local browser Console for the operator. The
 [Quick start](#quick-start-two-agents-one-memory) below is the one supported
 first run; everything deeper — architecture decisions, the Console UI, upgrade
 notes — lives under `docs/` and is linked from the relevant section.
@@ -279,7 +279,7 @@ From the project directory:
 strata stats writeback     # write-back rate by harness: who contributed, who closed out, who stayed silent
 strata summary g_root      # what the scope currently holds
 strata record g_root       # every contribution and its judgment, with reasons
-strata start               # serve the Console at http://127.0.0.1:8000/ui/index.html
+strata start               # serve the Console at http://127.0.0.1:8000/
 ```
 
 `strata stats writeback` counts ended sessions by default (`--include-open`
@@ -1005,12 +1005,56 @@ strata stats writeback     # write-back rate by harness (sessions that contribut
 strata stats judge         # judge calls, tokens, and cost by scope, call kind, and day
 ```
 
+```bash
+strata attention           # faults and decisions waiting for you (see Human review)
+strata health              # notes, judge use and sessions per day
+strata digest              # one report of what changed and what waits
+strata knowledge <scope>   # a scope's directives and context, by subject
+strata binds <id>          # which scopes' agents receive a directive
+strata search <text>       # search every scope and the record
+strata history <id>        # one note's or directive's steps
+strata removals            # what left a summary, and why
+strata left-memory         # what left memory or never got in
+strata scope-starts        # when each scope started
+strata perspective <scope> --sizes  # how big what an agent reads is
+strata status              # the project this directory belongs to and its counts
+strata config show         # every setting and where it comes from
+```
+
 `strata stats judge` accepts `--since` (an ISO date or time) and `--scope`.
 Cost is filled only from `STRATA_JUDGE_PRICE_TABLE`. With no price for a
 call, that row shows tokens and says so. `STRATA_JUDGE_DAILY_TOKEN_CAP`
 (unset means off) refuses a new judgment once today's tokens reach it; a
 judgment already in progress still finishes. The Console's Health page
 shows the same numbers.
+
+### Skills (`strata skills`)
+
+`strata skills show <name>` prints `.claude/skills/<name>/SKILL.md`. `strata skills edit <name>
+--from-file F --reason R` replaces it; with `--new` it makes a new skill (lower-case letters,
+digits and hyphens). Neither does the other's job, and a save that changes nothing is refused.
+The Fleet page does the same, with a before and after. Both are the operator's only.
+
+The old text is first copied to `.strata/backups/skills/<name>/`; with no backup nothing is
+saved. A file that changed since the preview is refused, as are one over 200 KB, one whose header
+cannot be read, and a link out of the skills folder. A save that cannot be recorded is answered
+as saved, not recorded. Agents already running may keep the old text until they restart.
+
+### Health over time (`strata health`)
+
+`strata health [--since D] [--until D] [--scope S] [--compare-version X | --compare-date D] [--days N]
+[--json]` shows, per UTC day, what the engine
+recorded: notes sent and what became of them, judge calls and tokens, sessions by outcome, and
+removals, then how long since each scope learned. The default is the last 30 days; one series
+covers at most 366. `--json` prints what `GET /health?since=&until=&scope=` answers. It reads only.
+
+A source with no rows yet on a day is left out of that day and named in `not_kept`, never shown
+as 0. A session counts on its last activity day, under the scope it contributed from, else the one
+it read most. `cost_usd` needs a price table (`STRATA_JUDGE_PRICE_TABLE`).
+
+`--compare-version X` puts the `--days` (default 14) before version X was first seen beside the
+same number from it; `--compare-date D` does the same around a day you name, for upgrades older
+than the versions the store records. Versions are recorded from 1.26.
 
 ### Advanced subcommands
 
@@ -1073,6 +1117,10 @@ operator. `strata fleet add-scope`, `remove-scope`, `reparent`, `add-edge`,
 a terminal without `--description`, `add-scope` asks what the scope's memory is
 for (Enter skips it; Ctrl-C adds nothing). Without a description, the judge
 can't decline off-purpose notes. A script is never asked.
+
+`strata fleet show` prints the fleet and each scope's settings, `strata fleet set-automation` says who
+decides directive changes, `strata fleet set <scope> summary_max_words <words>` sets a scope's word
+budget, and `strata fleet reemit <act_id>` re-runs an applied act's change events.
 
 Three changes are the operator's alone, and `strata_fleet_propose` refuses them.
 `strata fleet rename <scope> --name NAME` renames a scope. `strata fleet set-skills
@@ -1230,14 +1278,9 @@ After step 3, edit `fleet.yaml` by hand to add per-scope skill declarations
 
 ### Strata Console UI
 
-Open <http://127.0.0.1:8000/> while the backend is running — a graph and list
-view of the current fleet state, polling every 5 s, plus the History, Fleet, Settings and Health
-pages and the in-place operator corrections described in
-[`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) and the [Console](#console) section
-below. Automatic memory writes (accept/decline)
-still flow only through `strata.contribute`; the Console's own write path is
-limited to the two in-person operator corrections (Replace / Retire a
-directive), each behind a confirm dialog. To point the UI at a non-default
+Open <http://127.0.0.1:8000/> while the backend is running: the [Console](#console) below. Automatic
+memory writes (accept/decline) still flow only through `strata.contribute`. Every write from the
+Console is an operator's act in person. To point the UI at a non-default
 backend, edit the `<meta name="strata-api-base" content="...">` tag in
 `src/strata/_ui/index.html`.
 
@@ -1266,10 +1309,13 @@ using project config: /path/to/your/project/.strata/config.toml
   ✓ git on PATH: git found
   ✓ write perms on data directory: /path/to/your/project/.strata is writable
   ✓ port 8000 available: port 8000 is free
-  ✓ ANTHROPIC_API_KEY: JUDGE_API_KEY is set
+  ✓ JUDGE_API_KEY: JUDGE_API_KEY is set
 
 Strata backend → http://127.0.0.1:8000
 Strata Console → http://127.0.0.1:8000/
+Judge model: qwen/qwen3-235b-a22b-2507 (default)
+Judge provider: not set (default)
+Judge daily token cap: none (no limit) (default)
 
 INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
 ```
@@ -1287,7 +1333,7 @@ judge key check is a **warning**, not a hard failure — if no key is set, or
 it's only set in a `.env` file Strata can't find, you'll see:
 
 ```
-  ⚠ ANTHROPIC_API_KEY: JUDGE_API_KEY is not set. The scope-manager will not be able to judge contributions without it. Set the variable (or the deprecated ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY) before running strata start.
+  ⚠ JUDGE_API_KEY: JUDGE_API_KEY is not set. The default judge runs on OpenRouter (https://openrouter.ai/api); the scope-manager will not be able to judge contributions without a key. Set JUDGE_API_KEY in .env or your environment (or the deprecated ANTHROPIC_API_KEY / STRATA_ANTHROPIC_API_KEY) before running strata start.
 ```
 
 `strata start` still starts in that case — memory *reads* work fine, only
@@ -1297,24 +1343,21 @@ adding it to a `.env` file in the current directory (the older
 [Environment variables](#environment-variables)); no restart needed beyond
 running `strata start` again.
 
-...then open <http://127.0.0.1:8000/ui/index.html> in a browser. By default the
+...then open <http://127.0.0.1:8000/> in a browser. By default the
 Console is local-only — it talks to the backend `strata start` just launched on your
 own machine, nothing external. [Who can reach the Console](#who-can-reach-the-console)
 says what changes if you serve it on a network. Stop it with `Ctrl+C` whenever — state
 persists in `.strata/strata.db` and `.strata/summaries/` (or `./strata.db` /
 `./summaries/` outside a registered project) and nothing else depends on the
 Console being up. It opens on the memory graph, with a Knowledge and
-an Activity lens and a list view. A click on a scope opens its panel, where the Replace/Retire
-actions are;
-see [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) for the full description of each:
+an Activity lens and a list view. A click on a scope opens its panel.
+[`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md) describes each page:
 
-- **Scope panel** — what a scope holds, what an agent bound to it receives (with a rough
-  token-weight estimate per layer), what it publishes and its append-only record.
-- **History** — what left memory or never got in, and why, including every declined note, plus a
-  separate count of sessions that read a scope and recorded nothing.
-- **Health** — sessions, judge use and notes by day, and how fresh each scope is.
-- **Operator corrections** — replace or retire one of a scope's own
-  directives in person, each action behind a confirm dialog.
+- **Graph and scope panel**: what a scope holds, what its agents read, what it publishes, its record.
+- **Needs you**: faults, and decisions that wait for you.
+- **History**: what left memory or never got in, and why.
+- **Fleet**: scopes, skills, applied changes and the fleet file.
+- **Settings** and **Health**.
 
 ---
 
@@ -1508,7 +1551,7 @@ scopes:
       summary_max_words: 1200
 ```
 
-Without it the scope uses the fleet-wide value (`[memory] summary_max_words` or `STRATA_SUMMARY_MAX_WORDS`), and that uses the default, 500. A scope's own value is a whole number of at least 1, with no maximum, like the fleet-wide one. Above 5000 it is saved with a warning (from `strata fleet set`, the log and `strata doctor`): every session in the scope reads up to that many words each time it starts, and a condensed memory above about 5000 words may not fit the judge's answer limit (`[judge] condense_max_tokens`, 8192 tokens by default), so condensing can fail. Set or remove it as the operator: `strata fleet set <scope> summary_max_words <words>`, `strata fleet set <scope> summary_max_words --unset` (or propose `set_setting` with `{"scope_id": ..., "key": "summary_max_words", "value": ...}`; only the operator applies it, because a larger budget makes each judgment cost more). `strata fleet show`, `strata config show` and `GET /scopes` give each scope's value and where it comes from: `scope`, `fleet` or `default`. Seeing and changing it in the Console comes later in 1.26. A value in `fleet.yaml` that is not accepted, or `summary_max_words:` written on the scope outside `settings:`, is ignored: the fleet still loads, the fleet-wide value is used, a warning is logged and `strata doctor` reports it. The summary budget is the only setting a scope can override. An engine older than 1.26 ignores `settings:`.
+Without it the scope uses the fleet-wide value (`[memory] summary_max_words` or `STRATA_SUMMARY_MAX_WORDS`), and that uses the default, 500. A scope's own value is a whole number of at least 1, with no maximum, like the fleet-wide one. Above 5000 it is saved with a warning (from `strata fleet set`, the log and `strata doctor`): every session in the scope reads up to that many words each time it starts, and a condensed memory above about 5000 words may not fit the judge's answer limit (`[judge] condense_max_tokens`, 8192 tokens by default), so condensing can fail. Set or remove it as the operator: `strata fleet set <scope> summary_max_words <words>`, `strata fleet set <scope> summary_max_words --unset` (or propose `set_setting` with `{"scope_id": ..., "key": "summary_max_words", "value": ...}`; only the operator applies it, because a larger budget makes each judgment cost more). `strata fleet show`, `strata config show` and `GET /scopes` give each scope's value and where it comes from: `scope`, `fleet` or `default`. In the Console, a scope's **About** tab shows it, and **Change**, then **Word budget**, on the Fleet page sets it. A value in `fleet.yaml` that is not accepted, or `summary_max_words:` written on the scope outside `settings:`, is ignored: the fleet still loads, the fleet-wide value is used, a warning is logged and `strata doctor` reports it. The summary budget is the only setting a scope can override. An engine older than 1.26 ignores `settings:`.
 
 Approving a held item writes one `rule_change` metrics row per op it applies, naming the scope that asked (`requester`) and who approved (`approved_by`). A lapse, a refused approval and a reject write none.
 
@@ -1518,11 +1561,11 @@ Approving a held item writes one `rule_change` metrics row per op it applies, na
 `POST /attention/act` with the entry's `fingerprint`, the action, and a reason or a number of days
 where the action needs one. Each does what its command does, as the operator, behind the Console's
 request checks. An action the list no longer offers is answered 409 and nothing is written. The
-actions that judge (a held condensation, a pending structure change) need the judge key in the
-server process. Removing or replacing a rule needs a reason. Every action taken there is recorded
+actions that call the judge (approving or rejecting a held condensation, judging a note again, refreshing an undelivered notice) need the judge key in the server process. Removing or replacing a rule needs a reason. Every action taken there is recorded
 with its reason, and `strata history <id>` shows it for a note or a directive that came from one.
+The page itself is described in [`docs/console.md`](https://github.com/oren198/Strata/blob/main/docs/console.md).
 
-**What needs you (1.26).** `strata attention [--scope S] [--json]` lists every fault and every decision that waits for you, faults first, then newest first. Each entry says what happened, why it matters and which command settles it. "Nothing needs you." is the usual answer. `GET /attention?scope=` returns the same body as `--json`. Listing only reads, and it never calls the judge. With `--scope`, entries about the whole fleet are left out.
+**What needs you (1.26).** `strata attention [--scope S] [--settled] [--json]` lists every fault and every decision that waits for you, faults first, then newest first. Each entry says what happened, why it matters and which command settles it. "Nothing needs you." is the usual answer. `GET /attention?scope=` returns the same body as `--json`. Listing only reads, and it never calls the judge. With `--scope`, entries about the whole fleet are left out.
 
 | Kind | What it is |
 |---|---|
@@ -1562,7 +1605,9 @@ A directive the judge was allowed to write in its own words is not a fault: one 
 
 **How big what an agent reads is (1.26).** `strata perspective <scope> --sizes [--json]` gives the words, bytes and estimated tokens of each part of a scope's perspective (`own_directives`, `inherited`, `operator`, `context`, `publications`, `notices`), their `total`, the same measures for each layer, and `operator_share`, the operator's part of the tokens. Words are the words of the memory; bytes and tokens also cover the ids, subjects and dates around it. Tokens are characters divided by 4, an estimate and not a tokenizer's count. The same numbers are in `sizes` of `GET /scopes/{id}/perspective`, and in the metadata of an agent's `strata_read_perspective` (`_meta`, key `strata/sizes`), beside the text and never in it: the text an agent reads is unchanged. A read with `since_version` carries the sizes of the full perspective. What a read adds for one session, like its pending list, is not counted. The route also keeps its older `token_estimate_total`, and the two totals differ: `sizes` measures each piece of memory an agent reads, pending notices included, while `token_estimate_total` counts each layer as it is stored, so it includes the dates and version of the scope's own summary and leaves the notices out.
 
-**The review pass (1.24.0).** `strata review-pass [--scope S ...] [--no-judge] [--json]` runs one pass whether or not the counter is enabled. It checks lost rules (an admitted directive in no summary and with no retirement, supersede, lapse or restore row), stuck items (a contribution waiting with no attempt past `stuck_after_minutes`, a held condense or pending item older than `pending_escalate_days`), passed `until` end dates still standing, and, with one judge call per scope (`--no-judge` skips them), contradictions, stale attributions and stale directives. It writes no directive and no summary; findings go through the existing acts (a `judge_proposal` candidate on the issuer's own directive) plus one `review_reports` row per report. The operator gets all findings, with the judge's full reason; a scope gets only findings about its own memory and sees only what its own perspective holds: a finding that cited a sibling's rule, or whose reason shares a 6-word run (case and punctuation ignored) with a sibling's rule, reaches the scope (its report and the candidate note) as a fixed text, `review pass: <kind> on <own ids>`. A sibling clash goes to the closest common parent as a report whose ONLY content is the two rules (id, scope, text), the shared ancestor rule(s) (id, scope, text) and the publications each side relied on (id, scope, text, from `acted_on`); it appears as an open `review_reports` block in that scope's perspective (absent when none; the first delivery is recorded in `delivered_at`) until `strata review-pass reports dismiss <id> --reason TEXT`. A finding you dismissed is not raised again while the text of every item it is about stays the same, even when the judge words it differently (1.26): the pass records it as `suppressed`, and it opens no alert, candidate or entry in `strata attention`. When any of those texts changes, it is raised again. `strata review-pass status` counts the suppressed findings, in all and in the last pass. Switch: `strata review-pass enable [--every N] | disable | status [--json]` edits only `[review_pass]` in `.strata/config.toml` (it refuses when that file does not exist), atomically, and records an operator act (`review_pass_acts`). The counter starts the pass as a detached process after the Nth completed judgment; one pass runs at a time (a second trigger is skipped and counted, `review_pass_trigger_skipped`), and a lock older than `lock_stale_minutes` or whose process is gone is recovered. The cost is `judge_usage` kind `review_pass`, shown in `strata digest` and never capped.
+### The review pass
+
+**Since 1.24.0.** `strata review-pass [--scope S ...] [--no-judge] [--json]` runs one pass whether or not the counter is enabled. It checks lost rules (an admitted directive in no summary and with no retirement, supersede, lapse or restore row), stuck items (a contribution waiting with no attempt past `stuck_after_minutes`, a held condense or pending item older than `pending_escalate_days`), passed `until` end dates still standing, and, with one judge call per scope (`--no-judge` skips them), contradictions, stale attributions and stale directives. It writes no directive and no summary; findings go through the existing acts (a `judge_proposal` candidate on the issuer's own directive) plus one `review_reports` row per report. The operator gets all findings, with the judge's full reason; a scope gets only findings about its own memory and sees only what its own perspective holds: a finding that cited a sibling's rule, or whose reason shares a 6-word run (case and punctuation ignored) with a sibling's rule, reaches the scope (its report and the candidate note) as a fixed text, `review pass: <kind> on <own ids>`. A sibling clash goes to the closest common parent as a report whose ONLY content is the two rules (id, scope, text), the shared ancestor rule(s) (id, scope, text) and the publications each side relied on (id, scope, text, from `acted_on`); it appears as an open `review_reports` block in that scope's perspective (absent when none; the first delivery is recorded in `delivered_at`) until `strata review-pass reports dismiss <id> --reason TEXT`. A finding you dismissed is not raised again while the text of every item it is about stays the same, even when the judge words it differently (1.26): the pass records it as `suppressed`, and it opens no alert, candidate or entry in `strata attention`. When any of those texts changes, it is raised again. `strata review-pass status` counts the suppressed findings, in all and in the last pass. Switch: `strata review-pass enable [--every N] | disable | status [--json]` edits only `[review_pass]` in `.strata/config.toml` (it refuses when that file does not exist), atomically, and records an operator act (`review_pass_acts`). The counter starts the pass as a detached process after the Nth completed judgment; one pass runs at a time (a second trigger is skipped and counted, `review_pass_trigger_skipped`), and a lock older than `lock_stale_minutes` or whose process is gone is recovered. The cost is `judge_usage` kind `review_pass`, shown in `strata digest` and never capped.
 
 **Alerts (1.24.0).** Six conditions open an alert, each a documented `[alerts]` setting above: failures in a row, no success while contributions wait, a context-loss or notice hold, a context still over budget after the re-ask, the daily token cap (fleet-wide), and a partial-condense streak. There is at most ONE open alert per (scope, trigger): a repeat updates its count and `last_seen`. An alert closes when its condition clears, or when you acknowledge it: `strata operator alerts ack <id> --reason TEXT`. Pull: `strata operator alerts [--all] [--json]`, newest first (it evaluates the time-based alerts first, as does `strata digest`). Banner: an `alerts` block FIRST in the perspective (before `pending`) for sessions bound to the scopes in `alert_banner_scopes` (default: the top stratum); with nothing open the key is absent and the perspective is unchanged.
 
@@ -1572,13 +1617,14 @@ The time-based alert (`no_success_hours`) is about the ABSENCE of rows, so it is
 
 ```
 strata operator review list                 # how many are held, and how old the oldest is
+strata operator review show <id>            # a held condense: its proposed text and dropped notes
 strata operator review approve <id>         # enact it (a contribution id, or an rr_ request id)
 strata operator review reject <id> --reason "..."
 ```
 
-An approval applies the judge's ops unchanged, as the scope's own directive, after a mechanical re-check against the scope as it is now: the targets must still exist, the contribution must have been made in this scope (the position gate; the session that made it need not still be live), and the directive must not contradict what the scope inherits. No judge is called, so approvals work while the judge is down. A request whose directive was changed in the meantime lapses instead. If the scope's context changed after the hold, the approval applies the directive ops only and keeps the current context, so nothing admitted meanwhile is overwritten; the review act records which happened. Approving the same item twice (for example after a crash) never applies it twice. The contributing scope's perspective shows the item as "held for the operator", then "approved" or "rejected: <reason>". The Console's Held tab shows the same list read-only: the held count, the age of the oldest, and for each item its id, scope, content, status, and (for a session retirement request) who asked. It is backed by `GET /review/held`.
+An approval applies the judge's ops unchanged, as the scope's own directive, after a mechanical re-check against the scope as it is now: the targets must still exist, the contribution must have been made in this scope (the position gate; the session that made it need not still be live), and the directive must not contradict what the scope inherits. No judge is called, so approvals work while the judge is down. A request whose directive was changed in the meantime lapses instead. If the scope's context changed after the hold, the approval applies the directive ops only and keeps the current context, so nothing admitted meanwhile is overwritten; the review act records which happened. Approving the same item twice (for example after a crash) never applies it twice. The contributing scope's perspective shows the item as "held for the operator", then "approved" or "rejected: <reason>". In the Console, held items are in "Needs you", where you can read a held condense and approve or reject any held item. `GET /review/held` returns the list.
 
-Limits: Console review is read-only, and approve and reject are CLI only. There is no amend: change a held proposal by contributing a new one. A hold nobody gets to stalls the scope, so check `review list` regularly; this level suits scopes with few, weighty directives. If the process dies in the middle of an approval, the next approve (or the next drain, or a server start) finishes the interrupted amendment from its recorded intent and records the approval; nothing is applied twice. A held session retirement request is finished the same way (ADR 0018, Known limits).
+Limits: there is no amend: change a held proposal by contributing a new one. A hold nobody gets to stalls the scope, so check `review list` regularly; this level suits scopes with few, weighty directives. If the process dies in the middle of an approval, the next approve (or the next drain, or a server start) finishes the interrupted amendment from its recorded intent and records the approval; nothing is applied twice. A held session retirement request is finished the same way (ADR 0018, Known limits).
 
 ## Forgetting
 
@@ -1613,6 +1659,8 @@ A read that delivers a `directive_retired`, `directive_superseded` or `directive
 - `strata operator publish` and `strata operator supersede` take `--until` or `--when`. On `supersede`, they work only with an `op_` id; a `c_` id with either flag is refused and nothing is written. `supersede` also takes `--reason TEXT` for either id (1.26; `reason` in the body of `POST /scopes/{id}/directives/{id}/supersede`, which the Console requires). It is optional, and `strata history` shows it for both the old and the new id. When it cannot be written, the replacement stands: the route answers with `reason_kept: false`, and the command says so.
 - `strata operator retire-item` ends an operator item.
 - `strata operator candidates` lists candidates, and `strata operator dismiss-candidate` dismisses one.
+- `strata operator restore-directive <scope> <directive_id> --reason TEXT` brings a retired directive back.
+- `strata operator clear-end <scope> <directive_id>` removes a directive's end date or condition. The directive stays.
 - `strata stats forgetting` counts scope retirements and candidates. It does not count operator items.
 
 ## Configuration
@@ -1648,8 +1696,7 @@ version = "1.12.0"
 
 ### Known limits and defaults
 
-- A scope's own rule that repeats an operator rule without citing it may still be declined, even when it was written independently. Cite the operator rule, or resubmit saying how it differs.
-- The judge may still decline a note that follows or tightens an operator rule. Resubmit it saying which rule it follows and how.
+- The judge may still decline a scope's own rule that repeats an operator rule without citing it, even when it was written independently, or a note that follows or tightens one. Cite the operator rule, or resubmit saying which rule yours follows and how, or how it differs.
 - If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. Last checked in 1.24.
 - When condense-first is turned on, it may reword a source attribution in a line it shortens, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. Last checked in 1.24.
 - A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. From 1.26 one scope can have its own budget: `strata fleet set <scope> summary_max_words <words>`.
@@ -2045,7 +2092,7 @@ src/strata/              # Python backend package
   _templates/            # Starter fleet.yaml templates (package data)
   _ui/                   # Strata Console (package data; no build step — Babel-standalone)
     index.html           # Entry point; served at /ui/index.html
-    app.jsx              # Root app, backend polling, read-only state
+    app.jsx              # Root app: pages, addresses, backend polling
     atoms.jsx            # Shared UI atoms (Icon, Field, Toast, Modal …)
     ds.jsx               # Design system components, on window.DS
     ds-words.json        # The label and explanation of each state and kind
@@ -2058,7 +2105,7 @@ src/strata/              # Python backend package
     scope-reads.jsx      # The Agents see and Publishes tabs
     scope-record.jsx     # The Record tab
     scope-detail.jsx     # The scope page of 1.25; 1.26 no longer links to it
-    settings.jsx         # Settings screen (display prefs + fleet read-only view)
+    settings.jsx         # Settings screen (every setting, and this browser's display)
     store.js             # API client (fetch /scopes, /scopes/{id}/summary)
     atlas.css            # Atlas design system tokens + component classes
     favicon.svg          # The page's icon in the browser tab
@@ -2300,31 +2347,3 @@ Current ADRs:
 <!-- description: The license Strata is published under. -->
 
 See [`LICENSE`](https://github.com/oren198/Strata/blob/main/LICENSE).
-
-### Skills (`strata skills`)
-
-`strata skills show <name>` prints `.claude/skills/<name>/SKILL.md`. `strata skills edit <name>
---from-file F --reason R` replaces it; with `--new` it makes a new skill (lower-case letters,
-digits and hyphens). Neither does the other's job, and a save that changes nothing is refused.
-The Fleet page does the same, with a before and after. Both are the operator's only.
-
-The old text is first copied to `.strata/backups/skills/<name>/`; with no backup nothing is
-saved. A file that changed since the preview is refused, as are one over 200 KB, one whose header
-cannot be read, and a link out of the skills folder. A save that cannot be recorded is answered
-as saved, not recorded. Agents already running may keep the old text until they restart.
-
-### Health over time (`strata health`)
-
-`strata health [--since D] [--until D] [--scope S] [--json]` shows, per UTC day, what the engine
-recorded: notes sent and what became of them, judge calls and tokens, sessions by outcome, and
-removals, then how long since each scope learned. The default is the last 30 days; one series
-covers at most 366. `--json` prints what `GET /health?since=&until=&scope=` answers. It reads only.
-
-A source with no rows yet on a day is left out of that day and named in `not_kept`, never shown
-as 0. A session counts on its last activity day, under the scope it contributed from, else the one
-it read most. `cost_usd` needs a price table (`STRATA_JUDGE_PRICE_TABLE`).
-
-`--compare-version X` puts the `--days` (default 14) before version X was first seen beside the
-same number from it; `--compare-date D` does the same around a day you name, for upgrades older
-than the versions the store records. Versions are recorded from 1.26.
-

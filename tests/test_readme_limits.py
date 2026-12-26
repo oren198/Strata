@@ -241,8 +241,8 @@ _OFF_CONDENSE = (
 
 
 # The 1.24.0 CHANGELOG keeps the words it shipped with; README and REFERENCE say what holds now.
-_LIMIT_RESTATEMENT = "A scope's own rule that repeats an operator rule without citing it may still be declined, even when it was written independently. Cite the operator rule, or resubmit saying how it differs."  # noqa: E501 - verbatim text
-_LIMIT_EXCEPTION_WORDS = "The judge may still decline a note that follows or tightens an operator rule. Resubmit it saying which rule it follows and how."  # noqa: E501 - verbatim text
+_LIMIT_RESTATEMENT = "The judge may still decline a scope's own rule that repeats an operator rule without citing it, even when it was written independently, or a note that follows or tightens one."  # noqa: E501 - verbatim text
+_LIMIT_EXCEPTION_WORDS = "Cite the operator rule, or resubmit saying which rule yours follows and how, or how it differs."  # noqa: E501 - verbatim text
 _LIMIT_SMALL_MEMORY_NOTICE = "If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. Last checked in 1.24."  # noqa: E501 - verbatim text
 _LIMIT_CONDENSE = "When condense-first is turned on, it may reword a source attribution in a line it shortens, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. Last checked in 1.24."  # noqa: E501 - verbatim text
 _LIMIT_COPY_DECLINE = "A note that cites an operator rule is admitted when the judge declines it only for the missing citation. A decline for any other reason stands; the contributor is told, and can resubmit."  # noqa: E501 - verbatim text

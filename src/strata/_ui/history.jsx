@@ -402,7 +402,7 @@
     }
     return (
       <React.Fragment>
-        <DS.PageHeader title="History" lede="What left memory, or never got in, and why. Nothing here can be changed.">
+        <DS.PageHeader title="History" lede="What left memory, or never got in, and why. A retired directive can be brought back.">
           <form className="history-find" onSubmit={find}>
             <input type="text" aria-label="Id of a directive or a note" placeholder="Id, such as c_1a2b3c" value={asked} onChange={(ev) => setAsked(ev.target.value)} />
             <button type="submit" className="ds-btn">Full history</button>
