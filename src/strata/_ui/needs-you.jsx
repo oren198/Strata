@@ -218,7 +218,7 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord, onO
 const KIND_WORDS = {
   fleet_file: "Fleet file", directive_missing: "Missing directives", text_differs: "Reworded directives",
   not_stored: "Not stored", judge_failed: "Judge failed", alert: "Alerts", held: "Held for review",
-  correction_withdrawal: "Withdrawn publications", review_report: "Review findings", lost_rule: "Lost rules",
+  correction_withdrawal: "Withdrawn publications", review_report: "Review findings", lost_rule: "Rules in no summary",
   operator_report: "Reports about your directives", operator_candidate: "Retirement questions",
   fleet_change: "Fleet changes", undelivered_notice: "Undelivered notices", decline_run: "Declines in a row",
   unsourced_scope: "Scopes with no source",

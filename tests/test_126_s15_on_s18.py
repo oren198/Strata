@@ -49,10 +49,12 @@ def test_the_line_filters_by_kind_and_leads_to_an_address(world: World) -> None:
         await page.until(() => page.all(line).length > 0, "the line");
         const chips = page.all('.ds-needs-page [aria-label="Kind"] button');
         const words = chips.map((b) => b.textContent);
-        await page.click(chips.find((b) => b.textContent.startsWith("Rules in no summary")) || chips[0]);
+        await page.click(
+          chips.find((b) => b.textContent.startsWith("Rules in no summary")) || chips[0]);
         const left = page.all(".ds-needs-page [data-item]").map((n) => n.getAttribute("data-item"));
         await page.click(page.all(line + " button").find((b) => b.textContent === "See them"));
-        await page.until(() => page.all('[data-part="review-reports"] li').length > 0, "the section");
+        const rows = () => page.all('[data-part="review-reports"] li');
+        await page.until(() => rows().length > 0, "the section");
         return { words, left, hash: location.hash };
         """,
         base=f"http://127.0.0.1:{port}",
