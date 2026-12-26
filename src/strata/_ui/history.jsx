@@ -315,16 +315,22 @@
               name: nameOf(state, s.scope_id), color: state.scopes.find((one) => one.id === s.scope_id).color,
             }));
             const from = [...rows, ...lives].map((r) => r.start).sort()[0];
+            const allEmpty = !scope && rows.length === 0 && unknown.length === shown.length && shown.length > 0;
             return (
               <React.Fragment>
                 {scope && shown.map((s) => (
                   <p key={s.scope_id}>
                     {s.started_at
                       ? <React.Fragment>It started on <Day at={s.started_at} />, {STARTED[s.source] || s.source}.</React.Fragment>
-                      : "When it started is not on record: no change of the fleet added it, and it has no note yet."}
+                      : "This scope has no recorded memory yet. Once sessions contribute notes or you change the fleet, its timeline will appear here."}
                   </p>
                 ))}
-                {!scope && unknown.length > 0 && (
+                {allEmpty && (
+                  <p className="ds-muted">
+                    This project has no recorded memory yet. Once agent sessions contribute notes or you change the fleet, each scope's timeline and any removed or declined items will appear here.
+                  </p>
+                )}
+                {!scope && !allEmpty && unknown.length > 0 && (
                   <p className="ds-muted">Not on record is when {unknown.map((s) => nameOf(state, s.scope_id)).join(", ")} started: no change of the fleet added {unknown.length === 1 ? "it, and it has no note" : "them, and they have no notes"} yet.</p>
                 )}
                 {rows.length > 0 && (

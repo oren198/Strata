@@ -54,15 +54,63 @@ function makeInitialState() {
   };
 }
 
+const CONSOLE_PAGES = ["graph", "history", "fleet", "settings", "health", "needs-you"];
+
+function parseConsoleHash(raw) {
+  const text = (raw || "").replace(/^#/, "");
+  if (!text || text.startsWith("token=")) return { tab: "graph", scopeId: null, part: undefined };
+  const segs = text.split("/").map((part) => {
+    try { return decodeURIComponent(part); } catch (err) { return part; }
+  });
+  const tab = CONSOLE_PAGES.includes(segs[0]) ? segs[0] : "graph";
+  if (tab === "graph" && segs[1]) {
+    const part = segs[2] ? { tab: segs[2], ...(segs[3] ? { entry: segs[3] } : {}) } : undefined;
+    return { tab, scopeId: segs[1], part };
+  }
+  if (tab === "history" && segs[1]) {
+    return { tab, scopeId: null, part: { id: segs[1] } };
+  }
+  return { tab, scopeId: null, part: undefined };
+}
+
+function formatConsoleHash(tab, scopeId, part) {
+  if (tab === "graph") {
+    if (!scopeId) return "#graph";
+    const base = `#graph/${encodeURIComponent(scopeId)}`;
+    if (part && part.tab) {
+      return `${base}/${encodeURIComponent(part.tab)}${part.entry ? `/${encodeURIComponent(part.entry)}` : ""}`;
+    }
+    return base;
+  }
+  if (tab === "history" && part && part.id) return `#history/${encodeURIComponent(part.id)}`;
+  return `#${tab}`;
+}
+
 function App() {
+  const initial = React.useMemo(() => parseConsoleHash(window.location.hash), []);
   const [state, dispatch] = React.useReducer(reducer, undefined, makeInitialState);
-  const [tab, setTab] = React.useState("graph"); // graph | history | fleet | settings | needs-you | an earlier page
+  const [tab, setTab] = React.useState(initial.tab); // graph | history | fleet | settings | health | needs-you
   const [visit, setVisit] = React.useState(0); // counts page openings, so that each starts fresh
-  const [openScopeId, setOpenScopeId] = React.useState(null);
-  const [openPart, setOpenPart] = React.useState(undefined); // what of that scope the graph page opens first
+  const [openScopeId, setOpenScopeId] = React.useState(initial.scopeId);
+  const [openPart, setOpenPart] = React.useState(initial.part); // what of that scope the graph page opens first
   const [toast, setToast] = React.useState(null);
   const [fleetEditDirty, setFleetEditDirty] = React.useState(false);
+  const [missingScope, setMissingScope] = React.useState(null);
   const [query, setQuery] = React.useState(""); // what the search box holds; its results are on the graph page
+  const tabRef = React.useRef(tab);
+  const dirtyRef = React.useRef(fleetEditDirty);
+  const ownHashRef = React.useRef(null);
+  const currentHashRef = React.useRef(window.location.hash || formatConsoleHash(initial.tab, initial.scopeId, initial.part));
+  tabRef.current = tab;
+  dirtyRef.current = fleetEditDirty;
+
+  function pushHash(nextHash) {
+    currentHashRef.current = nextHash;
+    if ((window.location.hash || "") !== nextHash) {
+      ownHashRef.current = nextHash;
+      window.location.hash = nextHash;
+    }
+  }
 
   // Every way to another page comes through here, so nothing picked on one page is carried to the
   // next. In-app navigation guard for the fleet editor (D1): leaving "fleet"
@@ -73,17 +121,69 @@ function App() {
       const proceed = window.confirm("You have unsaved fleet edits. Leave without saving?");
       if (!proceed) return;
     }
+    if (tab === "fleet" && nextTab !== "fleet") setFleetEditDirty(false);
+    setMissingScope(null);
     setTab(nextTab);
     setOpenScopeId(scopeId);
     setOpenPart(part);
     setQuery(nextQuery);
     setVisit((n) => n + 1);
+    pushHash(formatConsoleHash(nextTab, scopeId, part));
+  }
+  function syncGraphScope(scopeId, part) {
+    setMissingScope(null);
+    setOpenScopeId(scopeId);
+    setOpenPart(part);
+    pushHash(formatConsoleHash("graph", scopeId, part));
   }
   const openScope = (id) => openPage("graph", id); // beside the graph
   function search(text) {
     if (tab === "graph") setQuery(text);
     else openPage("graph", null, { query: text });
   }
+
+  // Browser Back / Forward via hash-only addresses, closing an open dialog first and keeping the
+  // unsaved fleet-edit guard.
+  React.useEffect(() => {
+    function onHashChange() {
+      const raw = window.location.hash || "";
+      if (ownHashRef.current !== null && raw === ownHashRef.current) {
+        ownHashRef.current = null;
+        return;
+      }
+      ownHashRef.current = null;
+      const openDialog = [...document.querySelectorAll("dialog")].find((d) => d.open);
+      if (openDialog) {
+        if (openDialog.close) openDialog.close();
+        const stay = currentHashRef.current || formatConsoleHash(tabRef.current, null);
+        ownHashRef.current = stay;
+        window.location.hash = stay;
+        return;
+      }
+      const next = parseConsoleHash(raw);
+      if (tabRef.current === "fleet" && next.tab !== "fleet" && dirtyRef.current) {
+        const proceed = window.confirm("You have unsaved fleet edits. Leave without saving?");
+        if (!proceed) {
+          const stay = currentHashRef.current || "#fleet";
+          ownHashRef.current = stay;
+          window.location.hash = stay;
+          return;
+        }
+        setFleetEditDirty(false);
+      }
+      currentHashRef.current = raw;
+      setMissingScope(null);
+      if (next.tab !== tabRef.current) {
+        setTab(next.tab);
+        setQuery("");
+        setVisit((n) => n + 1);
+      }
+      setOpenScopeId(next.scopeId);
+      setOpenPart(next.part);
+    }
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   // Dark mode.
   React.useEffect(() => {
@@ -117,12 +217,13 @@ function App() {
     };
   }, []);
 
-  // If we drilled in but the scope got removed by a backend refresh, bounce back.
+  // If a link named a scope that is not in the fleet (or it was removed), close the panel and say so.
   React.useEffect(() => {
-    if (openScopeId && !state.scopes.find((g) => g.id === openScopeId)) {
+    if (state.loaded && openScopeId && !state.scopes.find((g) => g.id === openScopeId)) {
+      setMissingScope(openScopeId);
       setOpenScopeId(null);
     }
-  }, [state.scopes, openScopeId]);
+  }, [state.loaded, state.scopes, openScopeId]);
 
   function flash(text) { setToast(text ? { text, id: Date.now() } : null); }
   const attention = useAttention();
@@ -155,6 +256,11 @@ function App() {
 
       {!state.loaded && !state.error && <main className="shell-main"><DS.Loading /></main>}
       {state.loaded && <main className="shell-main">
+        {tab === "graph" && (missingScope || (openScopeId && !state.scopes.find((g) => g.id === openScopeId) && openScopeId)) && (
+          <DS.MessageBar title="Scope not found">
+            No scope named “{missingScope || openScopeId}” is in this fleet.
+          </DS.MessageBar>
+        )}
         {tab === "graph" && (
           <GraphPage
             key={visit}
@@ -165,6 +271,8 @@ function App() {
             startPart={openPart}
             query={query}
             onQuery={setQuery}
+            onScopeChange={syncGraphScope}
+            onAddScope={() => openPage("fleet", null, { part: { form: "add" } })}
             onEditFleet={() => openPage("fleet")}
             onFlash={flash}
             onHistory={(id) => openPage("history", null, { part: { id } })}
@@ -204,7 +312,9 @@ function App() {
 
         {tab === "fleet" && (
           <FleetScreen
+            key={visit}
             scopes={state.scopes}
+            startForm={openPart && openPart.form}
             onDirtyChange={setFleetEditDirty}
             onFleetSaved={async () => {
               // Best-effort refresh of the graph state a save just changed —

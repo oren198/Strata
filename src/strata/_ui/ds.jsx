@@ -218,9 +218,140 @@
           >
             {c.color && <Dot color={c.color} />}
             {c.label}
-            {typeof c.count === "number" && ` ${c.count}`}
+            {typeof c.count === "number" && ` ${formatNumber(c.count)}`}
           </button>
         ))}
+      </div>
+    );
+  }
+
+  // Shared single- or multi-choice picker: chips for up to `limit` (8) options; above that, a
+  // searchable list (behind a "Filter by scope (N)" button when `collapsible` is true, or inline
+  // inside dialogs when `collapsible` is false).
+  // options: [{ id, label, count?, color? }].
+  // selected: one id (single choice) or array of ids (multi-choice).
+  // onChange: receives next id (single) or next array of ids (multi).
+  function SearchablePicker({
+    options = [],
+    selected,
+    onChange,
+    multiple,
+    label = "Filter by scope",
+    buttonLabel = "Filter by scope",
+    placeholder = "Filter…",
+    limit = 8,
+    collapsible = true,
+  }) {
+    const isMulti = multiple !== undefined ? !!multiple : Array.isArray(selected);
+    const picked = isMulti ? (Array.isArray(selected) ? selected : []) : selected;
+    const isChosen = (id) => (isMulti ? picked.includes(id) : picked === id);
+    const [open, setOpen] = React.useState(!collapsible);
+    const [find, setFind] = React.useState("");
+    const toggleRef = React.useRef(null);
+
+    function pick(id) {
+      if (!onChange) return;
+      if (isMulti) {
+        onChange(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+      } else {
+        onChange(id);
+        if (collapsible) setOpen(false);
+      }
+    }
+
+    if (options.length <= limit) {
+      return (
+        <div className="ds-chips" role="group" aria-label={label}>
+          {options.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={isChosen(c.id)}
+              onClick={() => pick(c.id)}
+            >
+              {c.color && <Dot color={c.color} />}
+              {c.label}
+              {typeof c.count === "number" && ` ${formatNumber(c.count)}`}
+            </button>
+          ))}
+        </div>
+      );
+    }
+
+    const needle = find.trim().toLowerCase();
+    const shown = needle
+      ? options.filter((c) => `${c.label} ${c.id}`.toLowerCase().includes(needle))
+      : options;
+    const chosenOption = !isMulti ? options.find((c) => c.id === picked) : null;
+
+    function close() {
+      setOpen(false);
+      if (toggleRef.current && toggleRef.current.focus) toggleRef.current.focus();
+    }
+    function onKeyDown(ev) {
+      if (collapsible && open && ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        close();
+      }
+    }
+
+    const list = (
+      <div className={collapsible ? "ds-pick ds-pick-panel" : "ds-pick"} onKeyDown={onKeyDown}>
+        <input
+          type="search"
+          aria-label={`Search ${label}`}
+          placeholder={placeholder}
+          value={find}
+          onChange={(ev) => setFind(ev.target.value)}
+        />
+        <div className="ds-pick-list" role="group" aria-label={label}>
+          {shown.length > 0 ? shown.map((c) => (
+            <button key={c.id} type="button" aria-pressed={isChosen(c.id)} onClick={() => pick(c.id)}>
+              <span className="ds-pick-label">
+                {c.color && <Dot color={c.color} />}
+                {c.label}
+              </span>
+              {typeof c.count === "number" && <span className="ds-pick-count">{formatNumber(c.count)}</span>}
+            </button>
+          )) : <p className="ds-muted">No match.</p>}
+        </div>
+        {collapsible && (
+          <div className="ds-pick-foot">
+            {isMulti && picked.length > 0 && (
+              <button type="button" className="ds-link" onClick={() => onChange && onChange([])}>Clear ({formatNumber(picked.length)})</button>
+            )}
+            <button type="button" className="ds-btn" onClick={close}>Done</button>
+          </div>
+        )}
+      </div>
+    );
+
+    if (!collapsible) return list;
+
+    return (
+      <div className="ds-pick-wrap">
+        <div className="ds-pick-bar">
+          <button
+            ref={toggleRef}
+            type="button"
+            className="ds-btn ds-pick-toggle"
+            aria-expanded={open}
+            onClick={() => setOpen((was) => !was)}
+          >
+            {`${buttonLabel} (${formatNumber(options.length)})`}
+          </button>
+          {isMulti && picked.length > 0 && (
+            <React.Fragment>
+              <span className="ds-muted">{`${formatNumber(picked.length)} chosen`}</span>
+              <button type="button" className="ds-link" onClick={() => onChange && onChange([])}>Clear</button>
+            </React.Fragment>
+          )}
+          {!isMulti && chosenOption && chosenOption.id !== "" && (
+            <span className="ds-muted">{chosenOption.label}</span>
+          )}
+        </div>
+        {open && list}
       </div>
     );
   }
@@ -569,6 +700,7 @@
     StateLabel,
     KindTag,
     FilterChips,
+    SearchablePicker,
     LifeTimeline,
     Timeline,
     TextDiff,

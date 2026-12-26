@@ -50,7 +50,9 @@ const answer = async (path, options) => {
       { name: "ops", description: "", on_disk: true, scopes: [], default_in: [] }] } };
   }
   if (path === "/fleet/dry-run") {
-    posted.push(["check", JSON.parse(options.body)]);
+    const sent = JSON.parse(options.body);
+    // S18 (CEO-approved): picking a layer probes the parents the engine accepts; not a Check.
+    if (!String((sent.payload || {}).id || "").startsWith("probe_check_")) posted.push(["check", sent]);
     const body = { refused: world.refused || null, notices: world.notices || [] };
     return { status: 200, body };
   }
