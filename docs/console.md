@@ -103,8 +103,8 @@ ten at a time with **Load more**. **Waiting for you N** at the top jumps past th
 filter by scope and by kind. Each button does what its command does, as you, after a confirmation.
 The buttons that call the judge are off when the server has no judge key.
 
-A scope with rules that are accepted, in no summary and never retired has one line, under **Rules in
-no summary**. **See them** opens the scope's panel, and **Seen** takes the line off until the review
+A scope with rules that are accepted, in no summary and never retired has one line in **Waiting
+for you**, with the kind filter **Rules in no summary**. **See them** opens the scope's panel, and **Seen** takes the line off until the review
 pass reports a rule that was not in it.
 
 ## History
@@ -236,7 +236,7 @@ Console does not derive that line.
 
 ### Editing the fleet file
 
-**Edit the file directly**, the last section of the Fleet page, is a text editor over the
+**Fleet file**, the last section of the Fleet page, is a text editor over the
 raw `fleet.yaml`, comments and blank lines and all. The file stays the source
 of truth, and what you type is exactly what gets written back, byte for byte.
 

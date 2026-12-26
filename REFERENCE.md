@@ -1003,9 +1003,6 @@ strata record  <scope_id> --admitted-not-in-summary  # only admitted notes no lo
 strata contribution <id>   # one contribution by id: state, verdict, note status (--json for the MCP read's keys)
 strata stats writeback     # write-back rate by harness (sessions that contributed, closed out, or stayed silent)
 strata stats judge         # judge calls, tokens, and cost by scope, call kind, and day
-```
-
-```bash
 strata attention           # faults and decisions waiting for you (see Human review)
 strata health              # notes, judge use and sessions per day
 strata digest              # one report of what changed and what waits
@@ -1017,7 +1014,7 @@ strata removals            # what left a summary, and why
 strata left-memory         # what left memory or never got in
 strata scope-starts        # when each scope started
 strata perspective <scope> --sizes  # how big what an agent reads is
-strata status              # the project this directory belongs to and its counts
+strata status              # how fresh each scope's memory is
 strata config show         # every setting and where it comes from
 ```
 
