@@ -515,6 +515,38 @@ button.ds-life-name { cursor: pointer; }
 .ds-dialog dl { margin: var(--sp-3) 0; }
 .ds-dialog-actions { justify-content: flex-end; margin-top: var(--sp-4); }
 .ds-dialog-failure { margin: var(--sp-3) 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.ds-pick-wrap { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
+.ds-pick-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ds-pick { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
+.ds-pick input[type="search"] {
+  display: block; width: 100%; padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink);
+  font: inherit; font-size: 14px; font-weight: 400;
+}
+.ds-pick-panel {
+  max-width: 420px; padding: var(--sp-2); border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--surface); box-shadow: var(--at-shadow-pop);
+}
+.ds-pick-list {
+  display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto;
+  padding: 4px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg);
+}
+.ds-pick-list button {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
+  width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: none;
+  color: var(--ink); font: inherit; font-size: 14px; font-weight: 400; text-align: left; cursor: pointer;
+}
+.ds-pick-list button:hover { background: var(--hi); }
+.ds-pick-list button[aria-pressed="true"] { background: var(--primary); color: var(--onp); font-weight: 600; }
+.ds-pick-list button[aria-pressed="true"] .ds-pick-count { color: var(--onp); opacity: .85; }
+.ds-pick-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ds-pick-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.ds-pick-count { flex: none; color: var(--muted); font-size: 13px; }
+.ds-pick-list .ds-muted { margin: 4px 8px; font-weight: 400; }
+.ds-pick-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3); }
+@media (max-width: 600px) {
+  .ds-pick-panel { max-width: 100%; }
+}
 .ds-field { display: block; font-size: 14px; font-weight: 600; }
 .ds-field > span { display: block; margin-bottom: var(--sp-1); }
 .ds-field { margin-top: var(--sp-2); }

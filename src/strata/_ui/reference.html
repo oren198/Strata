@@ -174,6 +174,20 @@
           </Picked>
         )],
       ]],
+      ["SearchablePicker", "Up to 8 choices render as chips; above 8, a button opens a searchable list (or renders inline in a dialog). Supports single-choice and multi-choice filters.", [
+        ["more than 8 choices, multi-choice filter", () => (
+          <Picked first={[]}>
+            {(selected, setSelected) => (
+              <DS.SearchablePicker
+                multiple
+                selected={selected}
+                onChange={setSelected}
+                options={Array.from({ length: 12 }, (_, i) => ({ id: `g_s${i}`, label: `Scope ${i + 1}`, count: i + 1 }))}
+              />
+            )}
+          </Picked>
+        )],
+      ]],
       ["LifeTimeline", "How long scopes and their directives lived. A bar runs to the edge while alive and is faded once gone.", [
         ["alive, gone, open, closed, no colour set", () => <DS.LifeTimeline rows={lives} from="2026-09-01" to="2026-12-24" />],
       ]],
