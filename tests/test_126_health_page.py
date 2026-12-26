@@ -1057,7 +1057,8 @@ def test_health_page_renders_real_served_health_route(
                         row["name"],
                         f"{reads} {'session' if reads == 1 else 'sessions'}",
                         days_ago,
-                        words[row["state"]],
+                        # a scope that learned and has no summary file has lost it
+                        "No summary yet" if row["state"] == "no_memory" else words[row["state"]],
                     ]
                 )
         assert out["freshness"] == with_memory + without_memory
