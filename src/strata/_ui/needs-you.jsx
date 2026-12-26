@@ -81,14 +81,15 @@ async function runAction(body) {
   throw new Error((detail && detail.detail) || detail || `HTTP ${res.status}`);
 }
 
-// Scope ids read as their names, as on the graph. Text in quotes is someone's words: it stays.
-function named(text, scopes) {
+// Scope ids read as their names, as on the graph. Text in quotes is someone's words: it stays,
+// except for fleet-change summaries whose quoted clause is the engine's own key/value payload.
+function named(text, scopes, { includeQuotes = false } = {}) {
   const names = Object.fromEntries((scopes || []).map((s) => [s.id, s.name]));
-  return text.split(/("[^"]*")/).map((part, i) => (
-    i % 2 ? part : part.replace(/[A-Za-z0-9_-]+/g, (word) => (
-      Object.prototype.hasOwnProperty.call(names, word) ? names[word] : word
-    ))
-  )).join("");
+  const swap = (part) => part.replace(/[A-Za-z0-9_-]+/g, (word) => (
+    Object.prototype.hasOwnProperty.call(names, word) ? names[word] : word
+  ));
+  if (includeQuotes) return swap(text);
+  return text.split(/("[^"]*")/).map((part, i) => (i % 2 ? part : swap(part))).join("");
 }
 
 // The engine's short form of a shrink, in plain words.
@@ -135,6 +136,9 @@ function HeldView({ item, id, hasKey, onPick, onClose }) {
           </div>
         </React.Fragment>
       )}
+      {held && hasKey === false && item.actions.some((a) => a.spends) && (
+        <p className="ds-muted">Approving or rejecting this shortening resumes judging the waiting note, which needs a judge API key.</p>
+      )}
       <div className="ds-actions">
         {held && item.actions.filter((a) => a.run).map((action) => (
           <button
@@ -152,12 +156,13 @@ function HeldView({ item, id, hasKey, onPick, onClose }) {
 
 function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
   const condense = item.kind === "held" && item.ids.find((id) => id.startsWith("hc_"));
+  const includeQuotes = item.kind === "fleet_change";
   // "Read it" is a button here, so its command is not repeated below
   const readOnly = item.actions.filter((a) => !a.run && !(condense && a.label === "Read it"));
   return (
     <div className="ds-needs-entry" data-item={item.kind}>
-      <p><b>{named(plain(item.what), scopes)}</b></p>
-      <p className="ds-muted">{named(item.why, scopes)}</p>
+      <p><b>{named(plain(item.what), scopes, { includeQuotes })}</b></p>
+      <p className="ds-muted">{named(item.why, scopes, { includeQuotes })}</p>
       {item.sent_text !== undefined && <DS.TextDiff sent={item.sent_text} stored={item.stored_text} />}
       <div className="ds-actions">
         {condense && (
@@ -184,7 +189,11 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
         )}
       </div>
       {hasKey === false && item.actions.some((a) => a.spends) && (
-        <p className="ds-muted">The server has no judge API key, so it cannot judge from here.</p>
+        <p className="ds-muted">
+          {condense
+            ? "Approving or rejecting this shortening resumes judging the waiting note, which needs a judge API key."
+            : "The server has no judge API key, so it cannot judge from here."}
+        </p>
       )}
       {readOnly.length > 0 && (
         <p className="ds-muted">
@@ -229,7 +238,12 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
       <DS.PageHeader title="Needs you" />
       {error && <DS.MessageBar title="The list could not be read.">{error}</DS.MessageBar>}
       {!items && !error && <DS.Loading />}
-      {items && items.length === 0 && <DS.EmptyState title="Nothing needs you" />}
+      {items && items.length === 0 && (
+        <DS.EmptyState
+          title="Nothing needs you"
+          text="No faults, and nothing is waiting for your decision. This is the usual state; items appear here only when the judge fails or a change needs your review."
+        />
+      )}
       {items && groups.map(([title, group]) => {
         const inGroup = items.filter((i) => i.group === group);
         return inGroup.length > 0 && (
@@ -253,7 +267,7 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
       {picked && (
         <DS.ConfirmDialog
           title={picked.action.label}
-          before={named(plain(picked.item.what), scopes)}
+          before={named(plain(picked.item.what), scopes, { includeQuotes: picked.item.kind === "fleet_change" })}
           after={`${AFTER_ACTION[picked.action.run] || ""}${picked.action.spends ? " This calls the judge and spends tokens." : ""}`}
           needsReason={picked.action.needs.includes("reason")}
           days={picked.action.needs.includes("days") ? days : undefined}

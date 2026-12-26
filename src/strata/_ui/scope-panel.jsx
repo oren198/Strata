@@ -121,11 +121,15 @@
       <DS.Panel title={scope.name} tabs={{ items: TABS, active: tab, onPick: pick }} onClose={onClose}>
         <div className="scope-panel" ref={body}>
           <p className="ds-muted scope-lede">
-            {lane && `${lane.name} · `}
-            {scope.description || (
+            {tab === "about" && scope.description ? (lane && lane.name) : (
               <React.Fragment>
-                <DS.StateLabel state="warn">No description</DS.StateLabel>{" "}
-                {tab !== "about" && <button type="button" className="ds-link" onClick={() => pick("about")}>Why it matters, and how to add one</button>}
+                {lane && `${lane.name} · `}
+                {scope.description || (
+                  <React.Fragment>
+                    <DS.StateLabel state="warn">No description</DS.StateLabel>{" "}
+                    {tab !== "about" && <button type="button" className="ds-link" onClick={() => pick("about")}>Why it matters, and how to add one</button>}
+                  </React.Fragment>
+                )}
               </React.Fragment>
             )}
           </p>

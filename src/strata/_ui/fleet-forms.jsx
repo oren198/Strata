@@ -21,6 +21,30 @@ async function fleetCall(path, body) {
 const chips = (rows) => rows.map((r) => ({ id: r.id, label: r.name }));
 const value = (text) => text.trim() || null;
 
+// A valid scope id that is not in the fleet, so dry-run checks the layer and parent without colliding.
+function probeIdFor(fleet) {
+  const taken = new Set((fleet.scopes || []).map((s) => s.id));
+  for (let i = 0; ; i += 1) {
+    const id = `probe_check_${i}`;
+    if (!taken.has(id)) return id;
+  }
+}
+
+// Run async probes with bounded concurrency so large fleets stay quick without flooding sockets.
+async function mapPool(items, limit, run) {
+  const out = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next;
+      next += 1;
+      out[i] = await run(items[i], i);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 // What each level does, as REFERENCE.md says it.
 const LEVELS = [
   ["auto", "Auto", "Nothing is held."],
@@ -39,6 +63,7 @@ function formFor(kind, scope, fleet, skills) {
   const others = scope ? scopes.filter((s) => s.id !== scope.id) : scopes;
   const reads = scope ? edges.filter((e) => e.kind === "reference" && e.from_scope_id === scope.id).map((e) => e.to_scope_id) : [];
   const id = scope && scope.id;
+  const probeId = probeIdFor(fleet);
   switch (kind) {
     case "add":
       return {
@@ -47,7 +72,17 @@ function formFor(kind, scope, fleet, skills) {
         fields: [
           { key: "id", label: "ID" }, { key: "name", label: "Name" },
           { key: "stratum_id", label: "Layer", pick: chips(strata) },
-          { key: "parent_id", label: "Sits below", pick: [{ id: "", label: "Nothing" }, ...chips(scopes)] },
+          {
+            key: "parent_id",
+            label: "Sits below",
+            pick: [{ id: "", label: "Nothing" }, ...chips(scopes)],
+            probeKey: (v) => v.stratum_id || "",
+            waitFor: "Pick a layer first.",
+            probe: (v, item) => ["add_scope", {
+              id: probeId, name: "Check", stratum_id: v.stratum_id,
+              ...(item.id && { parent_id: item.id }),
+            }],
+          },
           { key: "description", label: "What its memory is for" },
         ],
         build: (v) => ["add_scope", {
@@ -165,24 +200,56 @@ function formFor(kind, scope, fleet, skills) {
   }
 }
 
-function FleetField({ field, values, onSet }) {
-  const current = values[field.key];
-  const body = field.pick ? (
-    <DS.FilterChips label={field.label} items={field.pick} active={current} onPick={(x) => onSet(field.key, x)} />
-  ) : field.many ? (
-    <div className="ds-chips" role="group" aria-label={field.label}>
-      {field.many.map((c) => (
-        <button
-          key={c.id} type="button" aria-pressed={current.includes(c.id)}
-          onClick={() => onSet(field.key, current.includes(c.id) ? current.filter((x) => x !== c.id) : [...current, c.id])}
-        >
-          {c.label}
-        </button>
-      ))}
-    </div>
-  ) : (
-    <input type={field.type || "text"} value={current} aria-label={field.label} onChange={(ev) => onSet(field.key, ev.target.value)} />
+function PickField({ field, current, items, busy, waiting, onPick }) {
+  if (waiting) return <p className="ds-muted">{waiting}</p>;
+  if (busy) return <p className="ds-muted">Checking…</p>;
+  if (!items.length) return <p className="ds-muted">{field.emptyNote || "None available."}</p>;
+  return (
+    <DS.SearchablePicker
+      options={items}
+      selected={current}
+      onChange={onPick}
+      label={field.label}
+      collapsible={false}
+    />
   );
+}
+
+function FleetField({ field, values, probed, probing, onSet }) {
+  const current = values[field.key];
+  let body;
+  if (field.pick) {
+    const key = field.probeKey ? field.probeKey(values) : null;
+    const waiting = field.probe && !key ? (field.waitFor || "Pick an earlier field first.") : null;
+    const items = field.probe ? (probed[field.key] || []) : field.pick;
+    body = (
+      <PickField
+        field={field}
+        current={current}
+        items={items}
+        busy={!!probing[field.key]}
+        waiting={waiting}
+        onPick={(x) => onSet(field.key, x)}
+      />
+    );
+  } else if (field.many) {
+    body = (
+      <div className="ds-chips" role="group" aria-label={field.label}>
+        {field.many.map((c) => (
+          <button
+            key={c.id} type="button" aria-pressed={current.includes(c.id)}
+            onClick={() => onSet(field.key, current.includes(c.id) ? current.filter((x) => x !== c.id) : [...current, c.id])}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+    );
+  } else {
+    body = (
+      <input type={field.type || "text"} value={current} aria-label={field.label} onChange={(ev) => onSet(field.key, ev.target.value)} />
+    );
+  }
   return (
     <div className="ds-field" data-field={field.key}>
       <span>{field.label}</span>
@@ -197,10 +264,57 @@ function FleetForm({ form, onDone, onClose }) {
   const [checked, setChecked] = React.useState(null); // the dry run's answer for these values
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState(null);
+  const [probed, setProbed] = React.useState({}); // field key -> accepted items
+  const [probing, setProbing] = React.useState({}); // field key -> boolean
+  const probeCache = React.useRef({});
+
   React.useEffect(() => {
     if (ref.current && !ref.current.open && ref.current.showModal) ref.current.showModal();
   }, []);
+
+  // Ask the engine (POST /fleet/dry-run) which choices it accepts for any layer-dependent field.
+  const probeFields = form.fields.filter((f) => f.probe);
+  const probeSignature = probeFields.map((f) => `${f.key}=${f.probeKey(values)}`).join("|");
+  React.useEffect(() => {
+    let cancelled = false;
+    probeFields.forEach((field) => {
+      const key = field.probeKey(values);
+      if (!key) {
+        setProbed((prev) => ({ ...prev, [field.key]: [] }));
+        setProbing((prev) => ({ ...prev, [field.key]: false }));
+        return;
+      }
+      const cacheKey = `${field.key}:${key}`;
+      const cached = probeCache.current[cacheKey];
+      if (cached) {
+        setProbed((prev) => ({ ...prev, [field.key]: cached }));
+        setProbing((prev) => ({ ...prev, [field.key]: false }));
+        setValues((v) => (v[field.key] && !cached.some((c) => c.id === v[field.key]) ? { ...v, [field.key]: "" } : v));
+        return;
+      }
+      setProbing((prev) => ({ ...prev, [field.key]: true }));
+      mapPool(field.pick, 6, async (item) => {
+        const [change_type, payload] = field.probe(values, item);
+        try {
+          const ans = await fleetCall("/fleet/dry-run", { change_type, payload });
+          return ans.refused === null ? item : null;
+        } catch (err) {
+          return null;
+        }
+      }).then((results) => {
+        if (cancelled) return;
+        const allowed = results.filter(Boolean);
+        probeCache.current[cacheKey] = allowed;
+        setProbed((prev) => ({ ...prev, [field.key]: allowed }));
+        setProbing((prev) => ({ ...prev, [field.key]: false }));
+        setValues((v) => (v[field.key] && !allowed.some((c) => c.id === v[field.key]) ? { ...v, [field.key]: "" } : v));
+      });
+    });
+    return () => { cancelled = true; };
+  }, [probeSignature]);
+
   const ready = checked !== null && checked.refused === null;
+  const stuck = !!form.stuck || (form.stuckWhenEmpty && !probing[form.stuckWhenEmpty] && (probed[form.stuckWhenEmpty] || []).length === 0);
 
   function set(key, next) {
     setValues((v) => {
@@ -213,7 +327,7 @@ function FleetForm({ form, onDone, onClose }) {
 
   async function submit(ev) {
     ev.preventDefault();
-    if (busy) return;
+    if (busy || stuck) return;
     setBusy(true);
     setFailure(null);
     const [change_type, payload] = form.build(values);
@@ -228,22 +342,24 @@ function FleetForm({ form, onDone, onClose }) {
   }
 
   return (
-    <dialog ref={ref} className="ds-dialog" onClose={onClose}>
-      <form onSubmit={submit}>
+    <dialog ref={ref} className="ds-dialog ds-fleet-dialog" onClose={onClose}>
+      <form onSubmit={submit} className="ds-dialog-form">
         <h2 className="ds-title">{form.title}</h2>
-        {form.note && <p className="ds-muted">{form.note}</p>}
-        {form.fields.filter((f) => !f.when || f.when(values)).map((f) => (
-          <FleetField key={f.key} field={f} values={values} onSet={set} />
-        ))}
-        {(form.lines || []).map((line) => <p key={line} className="ds-muted">{line}</p>)}
-        {checked && checked.refused && <p className="ds-tone-bad" role="alert"><b>Not possible.</b> {checked.refused}</p>}
-        {ready && (checked.notices.length
-          ? checked.notices.map((n) => <p key={n}>{n}</p>)
-          : <p className="ds-muted">Checked: it can be applied.</p>)}
-        {failure && <p className="ds-tone-bad" role="alert"><b>Not done.</b> {failure}</p>}
+        <div className="ds-dialog-body">
+          {form.note && <p className="ds-muted">{form.note}</p>}
+          {form.fields.filter((f) => !f.when || f.when(values)).map((f) => (
+            <FleetField key={f.key} field={f} values={values} probed={probed} probing={probing} onSet={set} />
+          ))}
+          {(form.lines || []).map((line) => <p key={line} className="ds-muted">{line}</p>)}
+          {checked && checked.refused && <p className="ds-tone-bad" role="alert"><b>Not possible.</b> {checked.refused}</p>}
+          {ready && (checked.notices.length
+            ? checked.notices.map((n) => <p key={n}>{n}</p>)
+            : <p className="ds-muted">Checked: it can be applied.</p>)}
+          {failure && <p className="ds-tone-bad" role="alert"><b>Not done.</b> {failure}</p>}
+        </div>
         <div className="ds-actions ds-dialog-actions">
           <button type="button" className="ds-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="ds-btn ds-btn-primary" disabled={busy || form.stuck}>{ready ? "Apply" : "Check"}</button>
+          <button type="submit" className="ds-btn ds-btn-primary" disabled={busy || stuck}>{ready ? "Apply" : "Check"}</button>
         </div>
       </form>
     </dialog>
@@ -286,12 +402,15 @@ function ScopeRow({ scope, layer, parent, onPick }) {
   );
 }
 
-function FleetForms({ onChanged, onFlash, version }) {
+function FleetForms({ onChanged, onFlash, version, startForm }) {
   const [fleet, setFleet] = React.useState(null);
   const [skills, setSkills] = React.useState([]);
-  const [open, setOpen] = React.useState(null); // { kind, scopeId }
+  const [open, setOpen] = React.useState(startForm ? { kind: startForm } : null); // { kind, scopeId }
   const [reload, setReload] = React.useState(null);
   const [error, setError] = React.useState(null);
+  React.useEffect(() => {
+    if (startForm) setOpen({ kind: startForm });
+  }, [startForm]);
 
   const read = React.useCallback(async () => {
     try {

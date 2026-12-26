@@ -515,6 +515,15 @@ button.ds-life-name { cursor: pointer; }
 .ds-dialog dl { margin: var(--sp-3) 0; }
 .ds-dialog-actions { justify-content: flex-end; margin-top: var(--sp-4); }
 .ds-dialog-failure { margin: var(--sp-3) 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.ds-fleet-dialog { max-height: 90vh; padding: 0; overflow: hidden; }
+.ds-fleet-dialog[open] { display: flex; flex-direction: column; }
+.ds-dialog-form { display: flex; flex-direction: column; max-height: 90vh; min-height: 0; }
+.ds-dialog-form > .ds-title { flex: none; margin: 0; padding: 20px 20px var(--sp-2); }
+.ds-dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 20px var(--sp-3); }
+.ds-dialog-form > .ds-dialog-actions {
+  flex: none; margin-top: 0; padding: var(--sp-3) 20px; border-top: 1px solid var(--rule); background: var(--surface);
+}
+.ds-fleet-dialog .ds-pick-list { max-height: 180px; }
 .ds-pick-wrap { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
 .ds-pick-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .ds-pick { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
@@ -555,7 +564,7 @@ button.ds-life-name { cursor: pointer; }
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400;
 }
 
-.ds-settings { max-width: 960px; margin: 0 auto; padding-bottom: var(--sp-4); overflow-wrap: anywhere; }
+.ds-settings { max-width: 960px; width: 100%; margin: 0 auto; padding-bottom: var(--sp-4); overflow-wrap: anywhere; }
 .ds-settings .ds-table td { vertical-align: top; overflow-wrap: anywhere; }
 .ds-settings .ds-link { margin-right: var(--sp-3); }
 .ds-setting-input { display: flex; align-items: center; gap: var(--sp-2); }
@@ -571,7 +580,7 @@ button.ds-life-name { cursor: pointer; }
   .ds-settings .ds-table td:last-child::before { content: "Default: "; color: var(--muted); }
 }
 
-.ds-needs-page { max-width: 960px; margin: 0 auto; padding-bottom: var(--sp-4); }
+.ds-needs-page { max-width: 960px; width: 100%; margin: 0 auto; padding-bottom: var(--sp-4); }
 .ds-needs-entry { padding: var(--sp-3) 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
 .ds-needs-entry p { margin: 0 0 var(--sp-1); }
 .ds-needs-entry code { margin-right: var(--sp-2); }
@@ -699,6 +708,17 @@ button.ds-life-name { cursor: pointer; }
   position: relative; height: calc(100vh - 235px); min-height: 460px;
   overflow: hidden auto;
 }
+.graph-intro {
+  margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--rule);
+  background: var(--lane); color: var(--soft); font-size: 14px; line-height: 1.45;
+}
+.graph-more {
+  position: sticky; bottom: 0; z-index: 4; display: flex; justify-content: center;
+  padding: 18px 12px 10px;
+  background: linear-gradient(to bottom, transparent, var(--surface) 55%);
+  pointer-events: none;
+}
+.graph-more .ds-btn { pointer-events: auto; box-shadow: var(--at-shadow-pop); }
 /* The drawing is planned a scrollbar narrower than its frame; its lanes reach the edge. */
 .graph { display: block; width: 100%; touch-action: pan-y; }
 .graph text { user-select: none; -webkit-user-select: none; pointer-events: none; }

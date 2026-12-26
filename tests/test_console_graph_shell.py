@@ -472,7 +472,7 @@ def test_the_list_is_nested_under_the_parent(harbour: dict[str, Any]) -> None:
         out.panel = page.text(".ds-panel .ds-title");
         return out;""",
     )
-    assert out["head"] == ["Scope", "Layer", "Directives", "Notes", "Last learned"]
+    assert out["head"] == ["Scope", "Layer", "Directives", "Notes", "Last learned", "Needs you"]
     assert [row[:4] for row in out["rows"]] == [
         ["Harbour Freight", "Company", "4", "2"],
         ["Dock", "Teams", "1", "0"],
@@ -584,8 +584,8 @@ def test_a_failed_staleness_read_is_named_and_invents_no_time(harbour: dict[str,
         harbour,
         """await settled(4);
         await page.click(page.button("List"));
-        const last = (r) => r.querySelectorAll("td").pop().textContent;
-        return { bar: page.text('[role="alert"]'), learned: page.all("tbody tr").map(last) };""",
+        const cell = (r) => r.querySelectorAll("td")[4].textContent;
+        return { bar: page.text('[role="alert"]'), learned: page.all("tbody tr").map(cell) };""",
     )
     assert out["bar"].startswith("Could not read when each scope last learned.")
     assert out["learned"] == ["not known yet"] * 4

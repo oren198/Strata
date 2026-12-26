@@ -18,15 +18,32 @@
     return layer.binding ? name : `Published by ${name}`;
   }
 
+  function layerEmpty(layer) {
+    if (layer.relation === "operator") return !(layer.operator_memory && (layer.operator_memory.directives || []).length);
+    if (layer.relation === "self") {
+      const s = layer.summary || {};
+      return !(s.directives && s.directives.length) && !(s.context && s.context.trim());
+    }
+    if (layer.binding) return !(layer.directives || (layer.summary && layer.summary.directives) || []).length;
+    return !(layer.publication && (layer.publication.items || []).length);
+  }
+
+  function emptyWeight(layer) {
+    if (layer.relation === "self") return "no memory yet";
+    return layer.binding ? "no directives" : "publishes nothing";
+  }
+
   // How much of what an agent reads each layer is, drawn in the colours of the scopes. A publication
   // is lighter than a layer that binds; what the operator set has the text's own colour.
   function ShareBar({ state, layers, total, name }) {
-    if (!total) return null;
+    const shown = layers.filter((layer) => !layerEmpty(layer));
+    const sum = shown.reduce((n, layer) => n + layer.token_estimate, 0);
+    if (!total || !sum) return null;
     let x = 0;
     return (
       <svg className="scope-share" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label="Share of each part">
-        {layers.map((layer, i) => {
-          const width = (layer.token_estimate / total) * 100, at = x;
+        {shown.map((layer, i) => {
+          const width = (layer.token_estimate / sum) * 100, at = x;
           x += width;
           const from = state.scopes.find((s) => s.id === layer.scope_id);
           return (
@@ -97,7 +114,10 @@
             return (
               <li key={change.contribution_id || `${change.change_id} ${change.item_id}`}>
                 <b>{CHANGES[change.kind] || change.kind}</b>{" "}
-                <span className="ds-muted">by {nameOf(state, change.source_scope_id)} · <When at={change.created_at} /> · <code>{change.item_id}</code></span>
+                <span className="ds-muted">
+                  by {nameOf(state, change.source_scope_id)} · <When at={change.created_at} />
+                  {change.item_id && !String(change.item_id).startsWith("op_") && <React.Fragment> · <code>{change.item_id}</code></React.Fragment>}
+                </span>
                 {change.before && <p className="scope-was"><span className="ds-muted">Before:</span> <span className="scope-before">{change.before}</span></p>}
                 {after && <p className="scope-was"><span className="ds-muted">{change.before ? "After:" : "Now:"}</span> <span className="scope-after">{after}</span></p>}
                 {!after && <p className="ds-muted">Nothing takes its place.</p>}
@@ -130,7 +150,7 @@
         {item.reason && <p className="scope-text">{item.reason}</p>}
         {text && <blockquote className="scope-quote">{text}</blockquote>}
         <p className="ds-muted">
-          {id && <React.Fragment><code>{id}</code> · </React.Fragment>}<When at={item.since} />
+          {id && !String(id).startsWith("op_") && <React.Fragment><code>{id}</code> · </React.Fragment>}<When at={item.since} />
           {item.escalated_at && <React.Fragment> · passed on to you <When at={item.escalated_at} /></React.Fragment>}
         </p>
         {item.how_to_handle && <p className="ds-muted">{item.how_to_handle}</p>}
@@ -274,8 +294,13 @@
                       <React.Fragment>
                         {name(layer)}{" "}
                         <span className="scope-weight">
-                          {layer.binding ? "binds" : "does not bind"} · about {plural(layer.token_estimate, "token")}
-                          {total > 0 && ` (${Math.round((layer.token_estimate / total) * 100)}%)`}
+                          {layer.binding ? "binds" : "does not bind"} ·{" "}
+                          {layerEmpty(layer) ? emptyWeight(layer) : (
+                            <React.Fragment>
+                              about {plural(layer.token_estimate, "token")}
+                              {total > 0 && ` (${Math.round((layer.token_estimate / total) * 100)}%)`}
+                            </React.Fragment>
+                          )}
                         </span>
                       </React.Fragment>
                     )}

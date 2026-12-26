@@ -74,7 +74,6 @@
         who: r.retired_by ? whoText(r.retired_by) : null,
         at: r.row ? r.row.created_at : r.created_at,
         why: r.notice || r.reason || (r.row && r.row.reason),
-        cause: r.cause,
         changed: r.changed_circumstance,
         back: standing.has(id),
       };
@@ -169,7 +168,6 @@
                           <p className="ds-muted">
                             {row.how}{row.who && ` by ${row.who}`} · <When at={row.at} />
                             {row.why && ` · ${row.why}`}
-                            {row.cause && ` · ${row.cause}`}
                             {row.changed && ` · What changed: ${row.changed}`}
                           </p>
                           {row.back && <p className="ds-muted">It is back since, and binds again.</p>}
@@ -292,7 +290,8 @@
               <p>{body.standing ? boundText(body.scopes, body.set_in) : "It does not stand now, so it binds no scope."}</p>
               <p className="ds-muted">
                 Set in <button type="button" className="ds-link" onClick={() => onScope(body.set_in)}>{nameOf(state, body.set_in)}</button>
-                {body.by_operator && " by you, the operator"} · <EntryId id={id} onEntry={body.set_in === directive.scopeId ? onEntry : undefined} />
+                {body.by_operator && " by you, the operator"}
+                {!operators && <React.Fragment> · <EntryId id={id} onEntry={body.set_in === directive.scopeId ? onEntry : undefined} /></React.Fragment>}
               </p>
             </React.Fragment>
           )}

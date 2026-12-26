@@ -30,17 +30,22 @@ function SkillList({ scopes, version, onChanged, onFlash }) {
       {report.any_skill.length > 0 && (
         <p>{`${andList(report.any_skill.map(name))} ${report.any_skill.length === 1 ? "allows" : "allow"} any skill`}</p>
       )}
-      {report.skills.map((skill) => (
-        <div className="ds-needs-entry" key={skill.name} data-skill={skill.name}>
-          <p><b>{skill.name}</b>{!skill.on_disk && <span className="ds-muted"> · not on disk</span>}</p>
-          {skill.description && <p className="ds-muted">{skill.description}</p>}
-          {skill.default_in.length > 0 && <p>{`default in ${skill.default_in.map(name).join(", ")}`}</p>}
-          {skill.scopes.length > 0 && <p className="ds-muted">{`permitted in ${skill.scopes.map(name).join(", ")}`}</p>}
-          {skill.on_disk && (
-            <button type="button" className="ds-btn" data-edit={skill.name} onClick={() => setEditing(skill.name)}>Edit</button>
-          )}
-        </div>
-      ))}
+      {report.skills.map((skill) => {
+        const extra = skill.scopes.filter((id) => !skill.default_in.includes(id));
+        return (
+          <div className="ds-needs-entry" key={skill.name} data-skill={skill.name}>
+            <p><b>{skill.name}</b>{!skill.on_disk && <span className="ds-muted"> · not on disk</span>}</p>
+            {skill.description && <p className="ds-muted">{skill.description}</p>}
+            {skill.default_in.length > 0 && <p>{`default in ${skill.default_in.map(name).join(", ")}`}</p>}
+            {extra.length > 0 && (
+              <p className="ds-muted">{`${skill.default_in.length > 0 ? "also permitted in" : "permitted in"} ${extra.map(name).join(", ")}`}</p>
+            )}
+            {skill.on_disk && (
+              <button type="button" className="ds-btn" data-edit={skill.name} onClick={() => setEditing(skill.name)}>Edit</button>
+            )}
+          </div>
+        );
+      })}
       {editing !== undefined && (
         <SkillEditor
           name={editing} onClose={() => setEditing(undefined)}
@@ -55,14 +60,22 @@ function SkillList({ scopes, version, onChanged, onFlash }) {
   );
 }
 
-function ChangeRow({ act }) {
+function ChangeRow({ act, scopes }) {
+  const labelOf = (pos) => {
+    if (!pos || pos === "operator") return "operator";
+    const found = (scopes || []).find((s) => s.id === pos);
+    return found ? found.name : pos;
+  };
   const who = act.approver_position && act.approver_position !== act.proposer_position
-    ? `proposed by ${act.proposer_position}, applied by ${act.approver_position}`
-    : `by ${act.proposer_position || "operator"}`;
+    ? `proposed by ${labelOf(act.proposer_position)}, applied by ${labelOf(act.approver_position)}`
+    : `by ${labelOf(act.proposer_position)}`;
   return (
     <div className="ds-needs-entry" data-act={act.id} title={act.id}>
       <p><b>{act.summary || act.change_type}</b></p>
-      <p className="ds-muted">{`${who} · ${act.created_at ? absoluteTime(act.created_at) : ""}`} <small>{act.id}</small></p>
+      <p className="ds-muted">
+        {`${who} · ${act.created_at ? absoluteTime(act.created_at) : ""}`}
+        {act.id && !String(act.id).startsWith("op_") && <React.Fragment> <small>{act.id}</small></React.Fragment>}
+      </p>
       {(act.events || []).length > 0 && (
         <ul className="ds-muted">
           {act.events.map((e) => <li key={e.id}>{e.summary}</li>)}
@@ -73,7 +86,7 @@ function ChangeRow({ act }) {
   );
 }
 
-function AppliedChanges({ version }) {
+function AppliedChanges({ version, scopes }) {
   const [state, setState] = React.useState({ acts: null, error: null });
   React.useEffect(() => {
     STRATA_STORE.fetchFleetActs().then(
@@ -85,14 +98,14 @@ function AppliedChanges({ version }) {
   if (!state.acts) return <DS.Loading />;
   return (
     <DS.Section title="Applied changes" count={state.acts.length}>
-      {state.acts.map((act) => <ChangeRow key={act.id} act={act} />)}
+      {state.acts.map((act) => <ChangeRow key={act.id} act={act} scopes={scopes} />)}
     </DS.Section>
   );
 }
 
 const andList = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
-function FleetScreen({ scopes, onFlash, onFleetSaved, onDirtyChange }) {
+function FleetScreen({ scopes, startForm, onFlash, onFleetSaved, onDirtyChange }) {
   // bumped after anything changes the fleet, so that every list here is read again
   const [version, setVersion] = React.useState(0);
   const changed = React.useCallback(async () => {
@@ -102,9 +115,9 @@ function FleetScreen({ scopes, onFlash, onFleetSaved, onDirtyChange }) {
   return (
     <div className="ds-needs-page">
       <DS.PageHeader title="Fleet" />
-      <FleetForms version={version} onChanged={changed} onFlash={onFlash} />
+      <FleetForms version={version} startForm={startForm} onChanged={changed} onFlash={onFlash} />
       <SkillList scopes={scopes} version={version} onChanged={changed} onFlash={onFlash} />
-      <AppliedChanges version={version} />
+      <AppliedChanges version={version} scopes={scopes} />
       <DS.Section title="Fleet file">
         <FleetEditView embedded version={version} onFleetSaved={changed} onDirtyChange={onDirtyChange} onFlash={onFlash} />
       </DS.Section>

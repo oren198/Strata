@@ -110,7 +110,8 @@
     return state;
   }
 
-  function learnedText(row) {
+  function learnedText(row, loading) {
+    if (loading) return "Loading…";
     if (!row) return "not known yet";
     return row.last_accepted_contribution_at ? humanAgo(row.last_accepted_contribution_at) : "never";
   }
@@ -416,8 +417,18 @@
       : [edge.from, edge.to].some((id) => id === shown || id === selectedId));
     const light = (id) => (lights ? (lights.here.has(id) ? "here" : lights.near.has(id) ? "near" : "dim") : null);
     const node = shown && !dragging && plan && plan.nodes.find((n) => n.id === shown);
+    const [moreBelow, setMoreBelow] = React.useState(false);
+    const checkMore = React.useCallback(() => {
+      const el = frame.current;
+      if (!el || !plan) { setMoreBelow(false); return; }
+      const total = Math.max(plan.height || 0, el.scrollHeight || 0);
+      const visible = el.clientHeight || (size && size.h) || 0;
+      const scrolled = el.scrollTop || 0;
+      setMoreBelow(total - visible > 12 && scrolled < total - visible - 12);
+    }, [plan, size]);
+    React.useEffect(() => { checkMore(); }, [checkMore]);
     return (
-      <div className="graph-frame" ref={frame}>
+      <div className="graph-frame" ref={frame} onScroll={checkMore}>
         {plan && (
           <svg
             ref={svg} className={plan.compact ? "graph graph-compact" : "graph"}
@@ -456,6 +467,21 @@
             id={tip} scope={byId[shown]} held={holdings[shown]} node={node} place={places[shown]} width={plan.width}
           />
         )}
+        {moreBelow && (
+          <div className="graph-more">
+            <button
+              type="button"
+              className="ds-btn"
+              onClick={() => {
+                if (frame.current && frame.current.scrollBy) {
+                  frame.current.scrollBy({ top: Math.max(240, frame.current.clientHeight * 0.7), behavior: "smooth" });
+                }
+              }}
+            >
+              More scopes below — scroll to see all {plural(state.strata.length, "layer")}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -491,7 +517,7 @@
   }
 
   // ── The list ───────────────────────────────────────────────────────
-  function ScopeList({ state, holdings, learned, onSelect }) {
+  function ScopeList({ state, needs = {}, holdings, learned, learnedLoading, onSelect }) {
     const lane = Object.fromEntries(state.strata.map((s) => [s.id, s.name]));
     const count = (id, what) => {
       const held = holdings[id];
@@ -507,13 +533,15 @@
       { key: "directives", label: "Directives" },
       { key: "notes", label: "Notes" },
       { key: "learned", label: "Last learned" },
+      { key: "needs", label: "Needs you" },
     ];
     const rows = tree(state.scopes, state.edges).map(({ scope, depth }) => ({
       id: scope.id, name: scope.name, color: scope.color, depth,
       layer: lane[scope.stratum_id],
       directives: count(scope.id, "directives"),
       notes: count(scope.id, "notes"),
-      learned: learnedText(learned && learned[scope.id]),
+      learned: learnedText(learned && learned[scope.id], learnedLoading),
+      needs: needs[scope.id] ? formatNumber(needs[scope.id]) : "",
     }));
     return <DS.Table columns={columns} rows={rows} onRow={(row) => onSelect(row.id)} />;
   }
@@ -544,7 +572,7 @@
   // leads here always starts from the plain graph, or from the scope the link names (`start`),
   // at the part it names (`startPart`, as `part` below).
   // query: what is typed in the top bar's search box. needs: how many entries wait for you, by scope.
-  function GraphPage({ state, needs = {}, start, startPart, query, onQuery, onOption, onEditFleet, onFlash, onHistory }) {
+  function GraphPage({ state, needs = {}, start, startPart, query, onQuery, onOption, onScopeChange, onAddScope, onEditFleet, onFlash, onHistory }) {
     const [view, setView] = React.useState("graph");
     const [lens, setLens] = React.useState("knowledge");
     const [layout, setLayout] = React.useState(false);
@@ -558,10 +586,22 @@
     const selectedId = opened && opened.id;
     const selected = state.scopes.find((s) => s.id === selectedId);
 
+    // Keep open scope in sync when browser Back/Forward updates the hash while staying on Graph.
+    const startPartKey = startPart ? `${startPart.tab || ""}|${startPart.entry || ""}` : "";
+    React.useEffect(() => {
+      setOpened((was) => {
+        const wasId = was ? was.id : null;
+        const wasKey = was && was.part ? `${was.part.tab || ""}|${was.part.entry || ""}` : "";
+        if (wasId === (start || null) && wasKey === startPartKey) return was;
+        return start ? { id: start, part: startPart, turn: was ? was.turn + 1 : 0 } : null;
+      });
+    }, [start, startPartKey]);
+
     // part: what of the scope to show first; ScopePanel says which there are. Each opening is a new
     // one, so nothing picked in the last one is carried to it.
     function openScope(id, part) {
       setOpened((was) => ({ id, part, turn: was ? was.turn + 1 : 0 }));
+      if (onScopeChange) onScopeChange(id, part);
     }
     function choose(id) {
       if (id !== selectedId) openScope(id);
@@ -569,6 +609,7 @@
     function closeScope() {
       const node = card.current && [...card.current.querySelectorAll("[data-scope]")].find((el) => el.getAttribute("data-scope") === selectedId);
       setOpened(null);
+      if (onScopeChange) onScopeChange(null, undefined);
       if (node) node.focus({ preventScroll: true });
     }
 
@@ -592,6 +633,8 @@
         />
       );
     }
+    const allRead = state.scopes.every((s) => holdings[s.id] && holdings[s.id].summary);
+    const emptyProject = allRead && state.scopes.every((s) => holdings[s.id].directives === 0 && holdings[s.id].notes === 0);
     const lights = bound ? { here: new Set(bound), near: new Set(), chain: true } : searchLights(found);
     const open = !!selected || !!found;
     return (
@@ -607,8 +650,11 @@
               {view === "graph" && (
                 <button type="button" className="ds-btn" aria-expanded={layout} onClick={() => setLayout(!layout)}>Layout</button>
               )}
+              {onAddScope && (
+                <button type="button" className="ds-btn" onClick={onAddScope}>Add a scope</button>
+              )}
               {open && (
-                <button type="button" className="ds-btn" onClick={() => { setOpened(null); onQuery(""); }}>Clear</button>
+                <button type="button" className="ds-btn" onClick={() => { setOpened(null); onQuery(""); if (onScopeChange) onScopeChange(null, undefined); }}>Clear</button>
               )}
               <span className="graph-counts">
                 {plural(state.strata.length, "layer")} · {plural(state.scopes.length, "scope")} · {plural(state.edges.length, "connection")}
@@ -620,12 +666,17 @@
                 <Slider label="Edge length" value={state.options.graph_link_distance} min={60} max={240} step={5} onChange={(v) => onOption("graph_link_distance", v)} />
               </div>
             )}
+            {emptyProject && (
+              <p className="graph-intro">
+                This map shows each scope in your fleet and how memory flows between them. No scope holds any memory yet — start an agent session in this project to read and write memory, or add more scopes on the Fleet page.
+              </p>
+            )}
             {view === "graph" ? (
               <React.Fragment>
                 <Graph state={state} needs={needs} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} lights={lights} onSelect={choose} />
                 <Key lens={lens} bound={bound} found={found} />
               </React.Fragment>
-            ) : <ScopeList state={state} holdings={holdings} learned={learned} onSelect={choose} />}
+            ) : <ScopeList state={state} needs={needs} holdings={holdings} learned={learned} learnedLoading={learned === null && !error} onSelect={choose} />}
           </section>
           {selected ? (
             <div className="graph-side" ref={side}>

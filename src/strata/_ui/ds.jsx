@@ -218,7 +218,7 @@
           >
             {c.color && <Dot color={c.color} />}
             {c.label}
-            {typeof c.count === "number" && ` ${c.count}`}
+            {typeof c.count === "number" && ` ${formatNumber(c.count)}`}
           </button>
         ))}
       </div>
