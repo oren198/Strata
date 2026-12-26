@@ -7,11 +7,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from strata.contribution import ContributorRef
 
 from strata.fleet_config import FleetConfig
 from strata.forgetting import retire_directive
-from strata.record_store import RecordStore
+from strata.record_store import ContributorRef, RecordStore
 from strata.settings import get_settings
 from strata.summary_store import SummaryStore
 from tests import v126_s9_support as bakery
