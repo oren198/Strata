@@ -18,6 +18,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - The "Earlier pages" menu is gone. Freshness and judge usage are on Health, which now writes each
   scope's state (Fresh, Stale or No memory yet) and reads when you open it or change the period;
   `strata stats judge` has the days before it (#288).
+- The open review-pass reports about a scope's own items are on its panel in the Console, and
+  Needs you has one line per scope for rules found accepted but in no summary and never retired.
 - The Console's "Fleet changes", "Held" and "Edit fleet" menu entries are gone: proposals and held
   items are in "Needs you", and applied changes and the fleet file are on the Fleet page. A proposal
   there says who decides it and its warnings. Putting a retirement candidate off takes 1 to 365

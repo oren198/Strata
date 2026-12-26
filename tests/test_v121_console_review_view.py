@@ -86,12 +86,17 @@ def test_the_route_can_be_narrowed_to_a_scope(world: World) -> None:
 def test_no_review_route_accepts_anything_but_a_read(world: World) -> None:
     app = _client(world).app
     review_routes = [r for r in app.routes if "review" in getattr(r, "path", "")]
-    assert [r.path for r in review_routes] == ["/review/held"]
+    assert [r.path for r in review_routes] == ["/review/held", "/scopes/{scope_id}/review-reports"]
     for route in review_routes:
         assert route.methods <= {"GET", "HEAD"}, route.methods
     with _client(world) as client:
         for method in ("post", "put", "patch", "delete"):
-            for path in ("/review/held", "/review/approve", "/review/reject"):
+            for path in (
+                "/review/held",
+                "/review/approve",
+                "/review/reject",
+                "/scopes/g_org/review-reports",
+            ):
                 assert getattr(client, method)(path).status_code in (404, 405), (method, path)
 
 
@@ -101,7 +106,10 @@ def test_the_store_reaches_review_only_through_one_get() -> None:
     body = store[store.index("async function fetchReviewHeld") :].split("}\n", 2)
     assert "method" not in body[0] + body[1] and "POST" not in body[0] + body[1]
     functions = re.findall(r"async function (\w+)", store)
-    assert [name for name in functions if "review" in name.lower()] == ["fetchReviewHeld"]
+    assert [name for name in functions if "review" in name.lower()] == [
+        "fetchReviewReports",
+        "fetchReviewHeld",
+    ]
 
 
 # -- the same offline Babel checks the other Console files get ------------------------------------

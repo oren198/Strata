@@ -160,7 +160,7 @@ function HeldView({ item, id, hasKey, onPick, onClose }) {
   );
 }
 
-function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
+function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord, onOpenReports }) {
   const condense = item.kind === "held" && item.ids.find((id) => id.startsWith("hc_"));
   const includeQuotes = item.kind === "fleet_change";
   // "Read it" is a button here, so its command is not repeated below
@@ -188,7 +188,11 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
             {action.label}
           </button>
         ))}
-        {item.scope_id && (
+        {item.kind === "lost_rule" ? (
+          <button type="button" className="ds-link" onClick={() => onOpenReports(item.scope_id)}>
+            See them
+          </button>
+        ) : item.scope_id && (
           <button type="button" className="ds-link" onClick={() => onOpenRecord(item.scope_id)}>
             Open the record
           </button>
@@ -214,7 +218,7 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
 const KIND_WORDS = {
   fleet_file: "Fleet file", directive_missing: "Missing directives", text_differs: "Reworded directives",
   not_stored: "Not stored", judge_failed: "Judge failed", alert: "Alerts", held: "Held for review",
-  correction_withdrawal: "Withdrawn publications", review_report: "Review findings", lost_rule: "Lost rules",
+  correction_withdrawal: "Withdrawn publications", review_report: "Review findings", lost_rule: "Rules in no summary",
   operator_report: "Reports about your directives", operator_candidate: "Retirement questions",
   fleet_change: "Fleet changes", undelivered_notice: "Undelivered notices", decline_run: "Declines in a row",
   unsourced_scope: "Scopes with no source",
@@ -230,7 +234,7 @@ function choices(items, of, label, all) {
   return [{ id: "all", label: all }, ...[...counts].map(([id, count]) => ({ id, label: label(id), count }))];
 }
 
-function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
+function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord, onOpenReports }) {
   const { items, error, reload } = attention;
   const [picked, setPicked] = React.useState(null);
   const [days, setDays] = React.useState(0);
@@ -302,7 +306,7 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
               {inGroup.slice(0, more[group]).map((item) => (
                 <NeedsYouEntry
                   key={item.fingerprint} item={item} scopes={scopes} hasKey={hasKey}
-                  onPick={pick} onOpenRecord={onOpenRecord}
+                  onPick={pick} onOpenRecord={onOpenRecord} onOpenReports={onOpenReports}
                   onRead={(entry, id) => setReading({ item: entry, id })}
                 />
               ))}

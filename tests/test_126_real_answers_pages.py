@@ -92,6 +92,15 @@ def _seed(w: World) -> str:
         SimpleNamespace(db_path=w.store.db_path, summaries_dir=w.summaries.summaries_dir)
     )  # correction_withdrawal
     _report(w, "rr_1", [rule("No deploys on Fridays.")])  # review_report
+    _note(w, "c_lost_rule", "Tag every build.")  # lost_rule
+    w.store.record_judgment(
+        contribution_id="c_lost_rule", decision="accept_as_directive", judged_by="judge",
+        notes="seeded",
+    )  # fmt: skip
+    w.store._conn.execute(
+        "INSERT INTO review_reports (id, pass_id, recipient_scope, kind, item_ids_json, reason) "
+        "VALUES ('rr_lost', 'rp_1', 'g_web', 'lost_rule', '[\"c_lost_rule\"]', 'found')"
+    )
     w.store.open_retirement_candidate(
         directive_id=rule("Keep the old host."), scope_id="g_org", ground="age"
     )
@@ -182,7 +191,7 @@ def test_needs_you_shows_one_entry_of_every_kind(served: SimpleNamespace) -> Non
     httpx.get(f"{served.base}/scopes")  # the server has the good file before it breaks
     served.fleet_file.write_text("scopes: [unclosed", encoding="utf-8")  # fleet_file
     items = httpx.get(f"{served.base}/attention").json()["items"]
-    assert {i["kind"] for i in items} == kinds and len(kinds) == 14
+    assert {i["kind"] for i in items} == kinds and len(kinds) == 15
 
     out = _node(
         OPEN

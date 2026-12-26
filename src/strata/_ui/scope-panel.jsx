@@ -145,6 +145,7 @@
                 <Holds
                   state={state} scope={scope} summary={held.summary} summaryFailed={held.failed} news={news}
                   onDirective={setDirective} onEntry={openEntry} onTab={pick}
+                  show={start.entry === "review"} onHistory={onHistory}
                   onChanged={() => setActs((n) => n + 1)}
                 />
               )}

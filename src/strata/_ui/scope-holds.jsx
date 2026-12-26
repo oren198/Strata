@@ -88,7 +88,56 @@
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  function Holds({ state, scope, summary, summaryFailed, news, onDirective, onEntry, onTab, onChanged }) {
+  // What the review pass found, in plain words. A kind not listed here shows the pass's own reason.
+  const FOUND = {
+    lost_rule: "Accepted but in no summary and never retired",
+    stuck_item: "Waiting with no decision",
+    contradiction: "Two entries may contradict each other",
+    sibling_clash: "Rules of two scopes under this one may clash",
+    stale_attribution: "A statement about who said something may be out of date",
+    expiry_passed: "Its end date appears to have passed",
+    stale_directive: "A directive may be out of date",
+  };
+
+  // Each pass files what is still open again: each finding once, newest first.
+  function onceEach(reports) {
+    const seen = new Set();
+    return [...reports].reverse().filter((r) => !seen.has(r.fingerprint) && seen.add(r.fingerprint));
+  }
+
+  function Found({ scope, news, show, onHistory }) {
+    const reports = useRead(() => STRATA_STORE.fetchReviewReports(scope.id), [scope.id, news]);
+    const rows = reports.body ? onceEach(reports.body.reports) : [];
+    const at = React.useRef(null);
+    React.useEffect(() => {
+      if (show && rows.length && at.current && at.current.scrollIntoView) at.current.scrollIntoView();
+    }, [show, rows.length > 0]);
+    return (
+      <React.Fragment>
+        {reports.error && <p className="ds-tone-warn">What the review pass found could not be read.</p>}
+        {rows.length > 0 && (
+          <div ref={at} data-part="review-reports">
+            <DS.Section title="The review pass found" count={rows.length}>
+              <p className="ds-muted">This scope's agents handle these reports.</p>
+              <Long items={rows} first={5}>
+                {(r) => (
+                  <li key={r.id}>
+                    <p>{FOUND[r.kind] || r.reason}</p>
+                    {r.items.map((item) => (
+                      <p key={item.id}>{item.text && `“${item.text}” `}<EntryId id={item.id} onEntry={onHistory} /></p>
+                    ))}
+                    <p className="ds-muted"><When at={r.created_at} /></p>
+                  </li>
+                )}
+              </Long>
+            </DS.Section>
+          </div>
+        )}
+      </React.Fragment>
+    );
+  }
+
+  function Holds({ state, scope, summary, summaryFailed, news, onDirective, onEntry, onTab, onChanged, show, onHistory }) {
     const knowledge = useRead(() => STRATA_STORE.fetchScopeKnowledge(scope.id), [scope.id, news]);
     const removals = useRead(() => STRATA_STORE.fetchRemovals(scope.id), [scope.id, news]);
     const candidates = useRead(() => STRATA_STORE.fetchScopeCandidates(scope.id), [scope.id, news]);
@@ -128,6 +177,7 @@
             );
           }}
         </Part>
+        <Found scope={scope} news={news} show={show} onHistory={onHistory} />
         {above > 0 && (
           <p className="ds-muted">
             {plural(above, "directive")} from above {above === 1 ? "binds" : "bind"} it too.{" "}

@@ -428,7 +428,7 @@ p.ds-muted { margin: var(--sp-1) 0; }
   padding: 0 0 var(--sp-1); border: 0; border-bottom: 1px solid var(--rule); background: none;
   color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer;
 }
-.ds-count { color: var(--muted); font-size: 14px; font-weight: 400; }
+.ds-count { color: var(--muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
 .ds-section-mark { margin-left: auto; color: var(--muted); font-weight: 400; }
 
 .ds-table-wrap { overflow-x: auto; }
