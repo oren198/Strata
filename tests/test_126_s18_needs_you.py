@@ -86,7 +86,8 @@ def test_the_chips_filter_by_scope_and_by_kind(shop: Shop) -> None:
         + """const scopes = chips("Scope").map((b) => b.textContent);
         const kinds = chips("Kind").map((b) => b.textContent);
         await pick("Scope", "Api");
-        const api = [page.all(".ds-section-head").map((b) => b.textContent), shown(0).length];
+        const api = [page.all(".ds-section-head").map((b) => b.textContent.replace(/[^\w]+$/, "")),
+          shown(0).length];
         await pick("Scope", "All"); await pick("Kind", "Held for review");
         const held = page.all("[data-item]").map((n) => n.getAttribute("data-item"));
         return { scopes, kinds, api, held };"""
