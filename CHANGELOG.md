@@ -8,6 +8,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- "Bring it back…" on a retired directive, in the scope's panel and in History: it asks for a reason
+  and does what `strata operator restore` does. Where the engine would refuse, the page says why
+  (`GET /operator/restorable`, `POST /operator/scopes/{id}/directives/{id}/restore`) (#290).
 - The "Earlier pages" menu is gone. Freshness and judge usage are on Health, which now writes each
   scope's state (Fresh, Stale or No memory yet) and reads when you open it or change the period;
   `strata stats judge` has the days before it (#288).

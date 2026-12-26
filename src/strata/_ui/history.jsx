@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, Safe, safeRow, Part, plural, nameOf, QuietSessions } = window.SCOPE_PARTS;
+  const { useRead, Safe, safeRow, Part, plural, nameOf, QuietSessions, useRestores, BringBack } = window.SCOPE_PARTS;
   const { BECAME, KIND, Day, causeOf, unexplained, inFleet, HistoryPanel } = window.HISTORY_PARTS;
   const PAGE = 50; // rows of the list
   const LIFE_PAGE = 200; // rows of a scope's life, which has two lists behind it
@@ -61,7 +61,8 @@
   }
 
   // ── What left memory, or never got in ──────────────────────────────
-  function Left({ state, scopeId, onRow, onId }) {
+  function Left({ state, scopeId, onRow, onId, acts, onRestored }) {
+    const restores = useRestores(scopeId, [acts]);
     const [became, setBecame] = React.useState("all");
     const [since, setSince] = React.useState("");
     const [until, setUntil] = React.useState("");
@@ -70,7 +71,7 @@
         scope: scopeId, since: instant(since, "00:00:00"), until: instant(until, "23:59:59"), states: became === "all" ? "" : became, limit: PAGE, before,
       }),
       (page) => page.next_before,
-      [scopeId, since, until, became],
+      [scopeId, since, until, became, acts],
     );
     const quiet = useRead(() => (scopeId ? STRATA_STORE.fetchScopeDeclines(scopeId, { limit: 1 }) : Promise.resolve(null)), [scopeId]);
     const counted = scopeId && quiet.body && quiet.body.mechanical_declines;
@@ -118,7 +119,7 @@
                       </React.Fragment>
                     ) },
                     { key: "text", label: "Text", render: ({ row }) => <Brief row={row} /> },
-                    { key: "why", label: "Why", render: ({ row }) => <Why state={state} row={row} onId={onId} /> },
+                    { key: "why", label: "Why", render: ({ row }) => <Why state={state} row={row} onId={onId} offered={row === rows.find((one) => one.id === row.id && gone(one))} restores={restores} onRestored={onRestored} /> },
                   ]}
                 />
                 {rows.length < total && <p className="ds-muted">The newest {formatNumber(rows.length)} of {formatNumber(total)} are shown.</p>}
@@ -146,7 +147,10 @@
     );
   }
 
-  function Why({ state, row, onId }) {
+  // A directive that left and has not come back, which "Bring it back…" is about.
+  const gone = (row) => row.kind === "directive" && row.state === "removed" && !row.stands;
+
+  function Why({ state, row, onId, offered, restores, onRestored }) {
     const { why, more } = causeOf(state, row);
     return (
       <React.Fragment>
@@ -160,6 +164,9 @@
         ) : <span className={unexplained(row) ? "ds-tone-warn" : undefined}>{why}</span>}
         {more && <span className="history-more">{more}</span>}
         {row.stands && <span className="history-more">It is back since, and binds again.</span>}
+        {offered && gone(row) && (
+          <span className="history-more"><BringBack entry={restores.of(row.scope_id, row.id)} byOperator={row.removed_by === "operator" || row.replaced_by_scope === "operator"} onDone={onRestored} /></span>
+        )}
       </React.Fragment>
     );
   }
@@ -335,15 +342,15 @@
   }
 
   // What the two parts about the picked scope read, once for both. Without a scope they read nothing.
-  function useLife(id) {
+  function useLife(id, acts) {
     const page = (ask) => (cursor) => (id ? ask(cursor) : Promise.resolve(null));
     const record = usePages(
-      page((before_id) => STRATA_STORE.fetchScopeRecord(id, { limit: LIFE_PAGE, before_id })), (body) => body.page.next_before_id, [id],
+      page((before_id) => STRATA_STORE.fetchScopeRecord(id, { limit: LIFE_PAGE, before_id })), (body) => body.page.next_before_id, [id, acts],
     );
     const left = usePages(
-      page((before) => STRATA_STORE.fetchLeftMemory({ scope: id, states: "removed", limit: LIFE_PAGE, before })), (body) => body.next_before, [id],
+      page((before) => STRATA_STORE.fetchLeftMemory({ scope: id, states: "removed", limit: LIFE_PAGE, before })), (body) => body.next_before, [id, acts],
     );
-    const holds = useRead(() => (id ? STRATA_STORE.fetchScopeKnowledge(id).then((body) => ({ id, ...body })) : Promise.resolve(null)), [id]);
+    const holds = useRead(() => (id ? STRATA_STORE.fetchScopeKnowledge(id).then((body) => ({ id, ...body })) : Promise.resolve(null)), [id, acts]);
     return { record, left, knowledge: { error: holds.error, body: holds.body && holds.body.id === id ? holds.body : null } };
   }
 
@@ -356,7 +363,9 @@
     const from = React.useRef(null); // the row, or the field, that the details were opened from
     const side = React.useRef(null);
     const scope = state.scopes.find((s) => s.id === scopeId);
-    const { record, left, knowledge } = useLife(scope ? scope.id : null);
+    const [acts, setActs] = React.useState(0); // a restore here, after which the lists are read again
+    const restored = () => setActs((n) => n + 1);
+    const { record, left, knowledge } = useLife(scope ? scope.id : null, acts);
     const key = opened && (opened.row ? rowKey(opened.row) : opened.id);
 
     // A click does not give a button the focus in every browser, so the row is taken from the click.
@@ -400,7 +409,7 @@
         <div className={opened ? "history-page graph-page graph-page-open" : "history-page graph-page"}>
           <div className="history-lists" onClickCapture={pressed}>
             <Life state={state} scope={scope} left={left} knowledge={knowledge} />
-            <Left state={state} scopeId={scope ? scope.id : null} onRow={onRow} onId={onId} />
+            <Left state={state} scopeId={scope ? scope.id : null} onRow={onRow} onId={onId} acts={acts} onRestored={restored} />
             {scope && !(record.fresh && left.fresh) && !record.read.error && !left.read.error && <DS.Loading />}
             {scope && record.read.error && <DS.MessageBar title="Could not read the scope's record.">{record.read.error}</DS.MessageBar>}
             {scope && left.read.error && <DS.MessageBar title="Could not read what left the scope.">{left.read.error}</DS.MessageBar>}

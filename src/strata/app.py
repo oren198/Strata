@@ -6146,6 +6146,58 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         rows = operator_candidates(record_store, scope_id=scope_id)
         return {"candidates": [present_candidate(row) for row in rows]}
 
+    @application.get("/operator/restorable")
+    def get_restorable(
+        request: Request,
+        scope_id: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """Which retired or removed directives the engine would bring back now, and why not."""
+        from strata.forgetting import restorables  # noqa: PLC0415
+
+        return {
+            "directives": restorables(
+                scope_id,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        }
+
+    @application.post("/operator/scopes/{scope_id}/directives/{directive_id}/restore")
+    def restore_retired_directive(
+        scope_id: str,
+        directive_id: str,
+        body: RetireDirectiveRequest,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """Operator restore, in person: the Console's door of ``strata operator restore``.
+        :func:`strata.forgetting.restore_locked` takes the scope lock and checks everything."""
+        from strata.forgetting import RestoreRefused  # noqa: PLC0415
+        from strata.operator import operator_restore_directive  # noqa: PLC0415
+
+        _reject_operator_stratum_id(directive_id)
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        if fleet.get_scope(scope_id) is None:
+            raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
+        try:
+            operator_restore_directive(
+                scope_id,
+                directive_id,
+                body.reason or "",
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        except RestoreRefused as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"scope_id": scope_id, "directive_id": directive_id}
+
     @application.post("/operator/retirement-candidates/{candidate_id}/dismiss")
     def post_dismiss_operator_candidate(
         candidate_id: str,

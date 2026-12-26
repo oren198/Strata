@@ -15,7 +15,7 @@ import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from strata.change_events import emit as emit_change_event
 from strata.change_events import new_change_id
@@ -27,7 +27,7 @@ from strata.record_store import (
     RetirementRequest,
 )
 from strata.single_line import collapse
-from strata.summary_store import Directive, EndCondition
+from strata.summary_store import Directive, EndCondition, ScopeSummary
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
@@ -464,6 +464,104 @@ def restore_directive(
     )
 
 
+def _restorable(
+    scope_id: str,
+    directive_id: str,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> tuple[Retirement, ScopeSummary, Directive]:
+    """What a restore of *directive_id* would write from, or :class:`RestoreRefused` with the
+    reason. Writes nothing."""
+    retirement = record_store.retirement_for_directive(directive_id, scope_id=scope_id)
+    if retirement is None:
+        raise RestoreRefused(f"No retirement on record for {directive_id!r} in {scope_id!r}.")
+    summary = summary_store.read(scope_id)
+    if summary is None:
+        raise RestoreRefused(f"Scope {scope_id!r} has no summary to restore into.")
+    if any(d.id == directive_id for d in summary.directives):
+        raise RestoreRefused(f"{directive_id} is not retired: it is in the scope's summary.")
+    if record_store.restoration_of(retirement.id) is not None:
+        raise RestoreRefused(f"{directive_id} was already restored.")
+    saved = record_store.retired_directive_json(retirement.id)
+    directive = (
+        Directive.model_validate_json(saved)
+        if saved
+        else _rebuild_directive(record_store, retirement)
+    )
+    if directive is None:
+        raise RestoreRefused(
+            f"The text of {directive_id} was not kept when it was retired (before 1.24.0): "
+            "it cannot be restored; contribute it again."
+        )
+    conflict = _inherited_conflict_for(directive, scope_id, fleet, summary_store)
+    if conflict is not None:
+        raise RestoreRefused(conflict)
+    return retirement, summary, directive
+
+
+def restore_refusal(
+    scope_id: str,
+    directive_id: str,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> str | None:
+    """Why the engine would refuse to restore *directive_id* now, or ``None`` when it would
+    accept it. Writes nothing."""
+    if fleet.get_scope(scope_id) is None:
+        return f"Scope not found: {scope_id!r}"
+    try:
+        _restorable(
+            scope_id,
+            directive_id,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+        )
+    except RestoreRefused as exc:
+        return str(exc)
+    return None
+
+
+def restorables(
+    scope_id: str | None = None,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> list[dict[str, Any]]:
+    """For every directive on record as retired or removed: whether it was retired, and whether a
+    restore would be accepted now. Writes nothing."""
+    from strata.history import removal_rows  # noqa: PLC0415
+
+    retired = {
+        (r.scope_id, r.directive_id) for r in record_store.list_retirements(scope_id=scope_id)
+    }
+    removed = {
+        (row["scope_id"], row["id"])
+        for row in removal_rows(record_store, scope_id, None, None)
+        if row["kind"] == "directive"
+    }
+    rows = []
+    for key in sorted(retired | removed):
+        why_not = restore_refusal(
+            *key, fleet=fleet, record_store=record_store, summary_store=summary_store
+        )
+        rows.append(
+            {
+                "scope_id": key[0],
+                "directive_id": key[1],
+                "retired": key in retired,
+                "restorable": why_not is None,
+                "why_not": why_not,
+            }
+        )
+    return rows
+
+
 def restore_locked(
     scope_id: str,
     directive_id: str,
@@ -482,30 +580,13 @@ def restore_locked(
     if fleet.get_scope(scope_id) is None:
         raise ValueError(f"Scope not found: {scope_id!r}")
     with scope_lock(scope_id):
-        retirement = record_store.retirement_for_directive(directive_id, scope_id=scope_id)
-        if retirement is None:
-            raise RestoreRefused(f"No retirement on record for {directive_id!r} in {scope_id!r}.")
-        summary = summary_store.read(scope_id)
-        if summary is None:
-            raise RestoreRefused(f"Scope {scope_id!r} has no summary to restore into.")
-        if any(d.id == directive_id for d in summary.directives):
-            raise RestoreRefused(f"{directive_id} is not retired: it is in the scope's summary.")
-        if record_store.restoration_of(retirement.id) is not None:
-            raise RestoreRefused(f"{directive_id} was already restored.")
-        saved = record_store.retired_directive_json(retirement.id)
-        directive = (
-            Directive.model_validate_json(saved)
-            if saved
-            else _rebuild_directive(record_store, retirement)
+        retirement, summary, directive = _restorable(
+            scope_id,
+            directive_id,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
         )
-        if directive is None:
-            raise RestoreRefused(
-                f"The text of {directive_id} was not kept when it was retired (before 1.24.0): "
-                "it cannot be restored; contribute it again."
-            )
-        conflict = _inherited_conflict_for(directive, scope_id, fleet, summary_store)
-        if conflict is not None:
-            raise RestoreRefused(conflict)
         written = summary_store.write(
             scope_id,
             summary.model_copy(

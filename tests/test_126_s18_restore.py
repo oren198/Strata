@@ -36,9 +36,8 @@ def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Shop]:
 
 def _entry(shop: Shop, directive_id: str) -> dict[str, Any]:
     rows = shop.http.get(ALL).json()["directives"]
-    return next(
-        r for r in rows if (r["scope_id"], r["directive_id"]) == ("g_counter", directive_id)
-    )
+    mine = {r["directive_id"]: r for r in rows if r["scope_id"] == "g_counter"}
+    return mine[directive_id]
 
 
 def _held(shop: Shop) -> list[str]:
@@ -158,19 +157,34 @@ def _asked_and_sent(shop: Shop, out: dict[str, Any]) -> None:
 
 def test_the_panel_offers_it_only_where_the_engine_would(shop: Shop) -> None:
     said = _page(shop, PANEL + "return lines();")
-    offered = [line for line in said if "Bring it back…" in line]
-    assert any("Wear the blue apron." in line for line in offered)
+    apron = [line for line in said if "Wear the blue apron." in line]
+    # one button for one directive, however often it left
+    assert ["Bring it back…" in line for line in apron] == [True, False]
+    # an agent's replacement was never retired: there is nothing to say
     rye = next(line for line in said if "Rye bread costs four." in line)
-    assert "Bring it back…" not in rye
-    assert f"No retirement on record for 'c_rye2' in 'g_counter'. {AGAIN}" in rye
+    assert "Bring it back…" not in rye and AGAIN not in rye
+
+
+def test_the_operators_replacement_says_to_write_the_rule_again(shop: Shop) -> None:
+    reply = shop.http.post(
+        "/scopes/g_counter/directives/c_rye3/supersede",
+        json={"content": "Rye bread costs seven.", "reason": "Flour is dearer."},
+    )
+    assert reply.status_code == 200, reply.text
+
+    said = _page(shop, PANEL + "return lines();")
+
+    line = next(line for line in said if "Rye bread costs six." in line)
+    assert "Bring it back…" not in line
+    assert f"No retirement on record for 'c_rye3' in 'g_counter'. {AGAIN}" in line
 
 
 def test_the_panel_asks_for_a_reason_and_sends_it(shop: Shop) -> None:
     out = _page(
         shop,
         PANEL
-        + """const line = page.all(".ds-panel li").find((li) =>
-          li.textContent.includes("No aprons left."));
+        + """const line = page.all(".ds-panel li")
+          .find((li) => li.textContent.includes("Wear the blue apron."));
         await page.click(line.querySelectorAll("button")
           .find((b) => b.textContent === "Bring it back…"));
         """
@@ -184,8 +198,6 @@ def test_history_offers_it_on_the_row(shop: Shop) -> None:
         shop,
         """await press("History"); await chip("Counter");
         const line = lines().find((tr) => tr.textContent.includes("No aprons left."));
-        const rye = lines().find((tr) => tr.textContent.includes("Rye bread costs four."));
-        if (!rye.textContent.includes("write it again")) throw new Error("no sentence");
         await page.click(line.querySelectorAll("button")
           .find((b) => b.textContent === "Bring it back…"));
         """

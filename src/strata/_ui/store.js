@@ -287,6 +287,23 @@
     );
   }
 
+  // Which retired or removed directives the engine would bring back now; scope_id null reads all.
+  async function fetchRestorable(scope_id) {
+    const base = getApiBase();
+    const qs = scope_id ? `?scope_id=${encodeURIComponent(scope_id)}` : "";
+    const resp = await fetch(`${base}/operator/restorable${qs}`);
+    if (!resp.ok) throw new Error(`GET /operator/restorable returned ${resp.status}`);
+    return resp.json(); // { directives: [...] }
+  }
+
+  async function restoreDirective(scope_id, directive_id, { reason }) {
+    const base = getApiBase();
+    return _post(
+      `${base}/operator/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/restore`,
+      { reason },
+    );
+  }
+
   // ADR 0017 P5: operator_evidence rows attached at a scope's own operator
   // directives — unseen only by default, `all` includes already-seen rows.
   async function fetchOperatorEvidence(scope_id, { all } = {}) {
@@ -452,6 +469,8 @@
     fetchScopePublicationRecord,
     supersedeDirective,
     retireDirective,
+    fetchRestorable,
+    restoreDirective,
     fetchOperatorEvidence,
     markOperatorEvidenceSeen,
     fetchCorrectionWithdrawals,
