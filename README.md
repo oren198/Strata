@@ -14,6 +14,8 @@ use the same memory.
 
 ![The Strata Console on an invented shop project: the map of scopes, and exactly what an agent bound to Payments reads.](https://raw.githubusercontent.com/oren198/Strata/v1.26.0/docs/img/console-1.26.png)
 
+![A 29-second demo on an invented project: Claude Code contributes a rule, the judge accepts it, and Codex reads the rule and follows it. Then the Console shows what the agents are told, and why the rule was accepted.](https://raw.githubusercontent.com/oren198/Strata/v1.26.0/docs/img/demo-1.26.gif)
+
 New here? [Is Strata right for you?](https://github.com/oren198/Strata/blob/main/README.md#is-strata-right-for-you)
 says when it helps, when it doesn't and what it needs.
 
