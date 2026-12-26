@@ -29,7 +29,19 @@ POST /contribute
     - Scope ``status == "archived"`` → 409 ``scope_not_active``.
 
 GET /scopes
-    Return active scopes and strata from FleetConfig.
+    Return active scopes and strata from FleetConfig, each scope with its counts.
+
+GET /scopes/{scope_id}/knowledge
+    What a scope holds, grouped by subject. Read-only.
+
+GET /left-memory
+    What left memory or never got in, newest first, with the cause. Read-only.
+
+GET /search
+    What matches a text, in memory and on record. Read-only.
+
+GET /directives/{directive_id}/binds
+    The scopes that receive a directive. Read-only.
 
 GET /fleet
     Return the raw fleet.yaml text plus a content etag (Console fleet editing).
@@ -99,8 +111,22 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
+from starlette.concurrency import run_in_threadpool
 
-from strata import __version__, list_hit, relations
+from strata import (
+    __version__,
+    attention,
+    attention_actions,
+    health_series,
+    history,
+    left_memory,
+    list_hit,
+    memory_search,
+    perspective_view,
+    relations,
+    scope_reads,
+    skill_edit,
+)
 from strata import alerts as _alerts
 from strata import context_guard as _context_guard
 from strata import memory_settings as _memory_settings
@@ -118,21 +144,34 @@ from strata.condense import missing_notices as _condense_missing_notices
 from strata.condense import notice_lines as _condense_notice_lines
 from strata.condense import parse_answer as parse_condense_answer
 from strata.condense import target_words as _condense_target
+from strata.config_write import (
+    ConfigWriteError,
+    copy_from_environment,
+    normalise_key,
+    set_setting,
+    unset_setting,
+)
 from strata.console_marks import TOKEN_VERIFIED_KEY
 from strata.context_ops import PLAN_KEY as _PLAN_KEY
 from strata.context_ops import REMOVED_KEY as _REMOVED_KEY
 from strata.context_ops import lines_for
+from strata.fingerprints import ItemTexts
 from strata.fleet_changes import (
     Actor,
     FleetChangeError,
+    apply_as_operator,
     list_approvable,
     names_an_actor,
+    preview_as_operator,
     structure_act_views,
 )
 from strata.fleet_changes import (
     approve as approve_fleet_change,
 )
 from strata.fleet_changes import flag_phrases as fleet_flag_phrases
+from strata.fleet_changes import (
+    parse_change as parse_fleet_change,
+)
 from strata.fleet_changes import reject as reject_fleet_change
 from strata.fleet_config import (
     FleetConfig,
@@ -146,7 +185,6 @@ from strata.fleet_config import (
 from strata.fleet_reload import FleetReloader
 from strata.forgetting import (
     sweep_date_lapses_locked,
-    sweep_for_read,
     validate_ends,
     validate_fulfils,
 )
@@ -201,9 +239,8 @@ from strata.record_store import (
     verdict_admits,
 )
 from strata.review import _HELD_OPS as _REVIEW_HELD_OPS
-from strata.review import _SUPERVISED_HELD_OPS, encode_held, perspective_notes, review_holds
+from strata.review import _SUPERVISED_HELD_OPS, encode_held, review_holds
 from strata.scope_manager import (
-    IMPLIED_PURPOSE_MIN_WORDS,
     WINDOW_VERBATIM_TAIL,
     ActedOnTarget,
     BatchVerdict,
@@ -216,16 +253,27 @@ from strata.scope_manager import (
     append_member_line,
     is_held_note,
     strip_record_only_notes,
-    suggest_description,
 )
+from strata.scope_settings import summary_budget
 from strata.session_state import (
     DEFAULT_STALENESS_WINDOW_DAYS,
     SessionStateStore,
     compute_fleet_staleness,
+    freshness_state,
     sessions_dir_for,
 )
 from strata.settings import Settings, get_settings
+from strata.settings_view import view as view_settings
 from strata.single_line import collapse, collapse_noting, note_for
+from strata.skill_folders import skill_list
+from strata.summary_scope_check import (
+    FLAG_KIND,
+    UNCHECKED_KIND,
+    named_scopes,
+    source_scopes,
+    source_texts,
+    unsourced_scopes,
+)
 from strata.summary_store import Directive, ScopeSummary, SummaryStore, derive_condensed
 from strata.supersedes import supersedes_ids
 
@@ -272,20 +320,45 @@ def get_record_store(
         store.close()
 
 
-def _scope_with_description_fields(scope: Scope, summary_store: SummaryStore) -> dict:
-    """A scope's Console row plus, only when the scope has no description of its own, a
-    report-only suggestion from its own memory."""
-    row = scope.model_dump()
-    suggestion = None
-    if not scope.description:
-        try:
-            suggestion = suggest_description(
-                summary_store.read(scope.id), IMPLIED_PURPOSE_MIN_WORDS
-            )
-        except Exception:  # noqa: BLE001 — a hint must never fail the scope list
-            suggestion = None
-    row["description_suggestion"] = suggestion
-    return row
+#: #317: batches are off in 1.26, because they made more mistakes than single calls. Every
+#: contribution is judged alone whatever ``[judge] batch_cap`` says; a refresh still judges its
+#: change notices together. The batch code stays for #144. Only tests set this, and no setting or
+#: environment variable does.
+BATCHES_ENABLED = False
+
+
+class AttentionAction(BaseModel):
+    """The body of ``POST /attention/act``."""
+
+    fingerprint: str
+    action: str
+    reason: str | None = None
+    days: int | None = None
+
+
+class SkillText(BaseModel):
+    """The body of ``POST /skills/diff``: the whole file, or its description and body."""
+
+    name: str
+    is_new: bool
+    text: str | None = None
+    description: str | None = None
+    body: str | None = None
+
+
+class SkillSave(SkillText):
+    """The body of ``POST /skills/save``."""
+
+    reason: str
+    base_hash: str
+
+
+class SettingChange(BaseModel):
+    """The body of ``POST /settings``."""
+
+    action: Literal["set", "unset", "copy"]
+    key: str
+    value: str | None = None
 
 
 def get_summary_store(
@@ -320,18 +393,6 @@ def _parse_iso(value: str) -> datetime | None:
         return datetime.fromisoformat(value)
     except (TypeError, ValueError):
         return None
-
-
-#: Characters per token in the Console's rough weight estimate. Deliberately a
-#: constant, not a tokenizer: the Console must work offline with no model call and
-#: no extra dependency, and the number's job is comparing layers to each other, not
-#: predicting a bill. Every surface that shows it says "est.".
-_CHARS_PER_TOKEN = 4
-
-
-def _estimate_tokens(text: str) -> int:
-    """Return a rough token estimate for *text* (UI-only, never used to judge)."""
-    return (len(text) + _CHARS_PER_TOKEN - 1) // _CHARS_PER_TOKEN
 
 
 def get_anthropic_client(
@@ -514,6 +575,13 @@ class FleetYamlBody(BaseModel):
     yaml: str
 
 
+class FleetChangeBody(BaseModel):
+    """Request body for ``POST /fleet/changes`` and ``/fleet/dry-run``."""
+
+    change_type: str
+    payload: dict
+
+
 class FleetSaveBody(BaseModel):
     """Request body for ``PUT /fleet``.
 
@@ -531,6 +599,7 @@ class SupersedeDirectiveRequest(BaseModel):
 
     content: str = Field(min_length=1)
     subject: str | None = None
+    reason: str | None = None
 
     @field_validator("content")
     @classmethod
@@ -558,6 +627,12 @@ class DismissCandidateRequest(BaseModel):
         if not value.strip():
             raise ValueError("A dismissal needs a reason.")
         return value
+
+
+class SettleAttentionRequest(BaseModel):
+    """Mark an entry of ``GET /attention`` as handled."""
+
+    reason: str
 
 
 class RestoreCorrectionWithdrawalRequest(BaseModel):
@@ -863,6 +938,55 @@ def _resolve_lineage_view(
     return view
 
 
+def _check_line_scopes(
+    scope: Scope,
+    written: ScopeSummary,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> None:
+    """#282: after a summary write, flag each changed line that names a scope its sources do not.
+    Records metric events only, and never fails the write."""
+    try:
+        config_path = _memory_settings.project_config_path()
+        if not _memory_settings.read(config_path, _memory_settings.SUMMARY_SCOPE_CHECK):
+            return
+        texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+        scope_ids = [s.id for s in fleet.scopes]
+        events, unchecked = [], 0
+        for line in record_store.context_lines_at(scope.id, written.version):
+            if line.since_version != written.version:
+                continue
+            others = named_scopes(line.text, scope_ids, scope.id)
+            if not others:
+                continue
+            sources = source_texts(line.rests_on, texts.of(line.rests_on))
+            if sources is None:
+                unchecked += 1
+                continue
+            present = source_scopes(
+                line.rests_on,
+                record_store=record_store,
+                fleet=fleet,
+                summaries_dir=str(summary_store.summaries_dir),
+            )
+            named = unsourced_scopes(others, sources, present)
+            if named:
+                record_store.add_summary_scope_flag(scope.id, written.version, line, named)
+                detail = {
+                    "version": written.version,
+                    "line": line.position,
+                    "line_id": line.line_id,
+                    "scope_ids": named,
+                }
+                events.append(_MetricEvent(FLAG_KIND, scope_id=scope.id, detail=detail))
+        if unchecked:
+            events.append(_MetricEvent(UNCHECKED_KIND, scope_id=scope.id, value=unchecked))
+        record_store.record_metric_events(events)
+    except Exception:  # noqa: BLE001
+        _logger.warning("summary scope check failed for scope %r", scope.id, exc_info=True)
+
+
 def _record_lineage(
     *,
     scope: Scope,
@@ -934,6 +1058,7 @@ def _record_lineage(
     record_store.sync_context_lines(scope.id, written.version, written.context)
     if plan:
         record_store.apply_context_plan(scope.id, written.version, plan)
+    _check_line_scopes(scope, written, fleet, record_store, summary_store)
     if events:
         record_store.record_metric_events(events, retention_days=_retention_days())
     return record_store.settle_line_drops(
@@ -1253,6 +1378,7 @@ def _check_context_write(
     hold leaves the contribution pending. Never silent: the hold writes a ``context_loss_hold``
     metric row. Rule B needs stored lineage (or the judgment's own lineage); without it only
     rule A applies."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     new_summary = judgment.new_summary
     if (
         previous_summary is None
@@ -1559,6 +1685,7 @@ def _condense_first(
     budget, ``condense_enabled`` false, or a judge with no ``condense``). Raises
     :class:`CondenseFailed` when a check fails: nothing is written then, and the caller skips the
     verdict, so the contribution stays pending. The caller holds the scope lock."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     config_path = (
         getattr(scope_manager, "config_path", None) or _memory_settings.project_config_path()
     )
@@ -1834,6 +1961,7 @@ def write_condensed_context(
     """Write a condensed context as its own summary write (directives untouched), with its
     lineage, drop rows and a record note. Shared by the engine's condense and the operator's
     approval of a held one. The caller holds the scope lock."""
+    summary_max_words = summary_budget(scope, summary_max_words)
     old = current.context
     old_words = words_of(old)
     new_words = words_of(new_context)
@@ -2007,6 +2135,7 @@ def _judge_and_record(
     serialized unit. On judge failure it records a judgment-attempt-failed
     event and raises :class:`JudgeUnavailable`; no judgment row is written.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     # v1.20: a date end condition that is over retires its directive by mechanism before
     # anything below reads the summary. The lock is already held; no judge call.
     sweep_date_lapses_locked(
@@ -2219,6 +2348,23 @@ def _judge_and_record(
         record_store=record_store,
         results=[(contribution.id, judgment.decision, None)],
     )
+
+    # #280: the note may have been dismissed since it was queued. The verdict is kept in the
+    # record and nothing is applied from it.
+    if record_store.dismissed_notes([contribution.id]):
+        record_store.record_judgment(
+            contribution_id=contribution.id,
+            decision=judgment.decision,
+            judged_by="scope-manager",
+            notes=judgment.record_notes,
+            lapsed=True,
+        )
+        return ContributionOutcome(
+            contribution_id=contribution.id,
+            decision=judgment.decision,
+            reasoning="The note was dismissed while it was being judged: nothing was stored.",
+            summary_updated=False,
+        )
 
     # The record's decision prefix names the directive an append mints by this
     # contribution's id; a judge that did not set it (a stand-in or out-of-repo
@@ -2571,6 +2717,7 @@ def _write_amendment(
     of which ever reaches this function — so these two params are never set from a
     refresh's own drained event here.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     assert judgment.new_summary is not None  # noqa: S101 — caller-checked invariant
     # ADR 0014 D4 — ONE originating act, one change id. An amendment that
     # withdraws published items AND moves the directive set is a single
@@ -3283,6 +3430,7 @@ def _judge_batch_and_record(
 
     The caller MUST hold ``_scope_lock(scope.id)``.
     """
+    summary_max_words = summary_budget(scope, summary_max_words)
     # v1.20: see _judge_and_record. Idempotent, so a batch of one that takes that path sweeps twice.
     sweep_date_lapses_locked(
         scope.id, fleet=fleet, record_store=record_store, summary_store=summary_store
@@ -4187,7 +4335,7 @@ def run_contribution(
         # it, in which case the batch it takes may be empty and it goes back
         # to waiting.
         try:
-            batch = queue.take_batch(batch_cap)
+            batch = queue.take_batch(batch_cap if BATCHES_ENABLED else 1)
             if batch:
                 _drain_batch(
                     batch,
@@ -4349,6 +4497,11 @@ def rejudge_contribution(
     ensure_scope_files_free(fleet, scope.id, summary_store.summaries_dir, ("summary",))  # D5
     with _scope_lock(scope.id):
         existing = record_store.get_judgment(contribution_id)
+        if existing is None and record_store.dismissed_notes([contribution_id]):
+            raise RuntimeError(
+                f"Contribution {contribution_id} was dismissed unjudged; it is not judged. "
+                "Contribute it again if it still holds."
+            )
         if existing is not None:
             # Idempotent: a verdict already exists — return it, touch nothing.
             return ContributionOutcome(
@@ -5166,9 +5319,14 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
     @application.get("/scopes")
     def list_scopes_endpoint(
-        request: Request, summary_store: SummaryStore = Depends(get_summary_store)
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+        session_store: SessionStateStore = Depends(get_session_store),
+        request_settings: Settings = Depends(get_settings),
     ) -> dict:
-        """Return active scopes and strata from the in-memory FleetConfig.
+        """Return active scopes and strata from the in-memory FleetConfig, each scope with its
+        counts (:func:`strata.scope_reads.scopes_report`), as ``strata scopes --json`` prints them.
 
         ``fleet_file_warning`` (Feature A, lazy reload — ADR 0002 addendum)
         is present and non-null only when the most recent fleet.yaml reload
@@ -5185,23 +5343,82 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         # single lock acquisition.
         fleet, warning = reloader.get_with_warning()
 
-        active = fleet.active_scopes()
-        # Edges involving only active scopes.
-        active_ids = {s.id for s in active}
-        active_edges = [e for e in fleet.edges if e.from_ in active_ids and e.to in active_ids]
+        return scope_reads.scopes_report(
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            session_store=session_store,
+            settings=request_settings,
+            config_path=_memory_settings.project_config_path(),
+            fleet_file_warning=warning,
+        )
 
-        return {
-            "strata": [s.model_dump() for s in fleet.strata],
-            "scopes": [_scope_with_description_fields(s, summary_store) for s in active],
-            # ``kind`` (ADR 0010) tells a client which edges bind: a chain
-            # edge always runs child→parent after load canonicalization, a
-            # reference edge always runs referencer→referenced.
-            "edges": [
-                {"from_scope_id": e.from_, "to_scope_id": e.to, "kind": e.kind}
-                for e in active_edges
-            ],
-            "fleet_file_warning": warning,
-        }
+    # -----------------------------------------------------------------------
+    # The reads behind the scope panel and the search (1.26 S6b). Each gives what its command
+    # prints with --json.
+    # -----------------------------------------------------------------------
+
+    @application.get("/scopes/{scope_id}/knowledge")
+    def get_scope_knowledge(
+        scope_id: str,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What the scope holds, grouped by subject, as ``strata knowledge --json`` prints it."""
+        try:
+            return scope_reads.knowledge(
+                scope_id,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        except scope_reads.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
+
+    @application.get("/search")
+    def get_search(
+        request: Request,
+        q: str = "",
+        scope: str | None = None,
+        limit: int = memory_search.DEFAULT_LIMIT,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What matches ``q``, as ``strata search --json`` prints it: the newest ``limit`` results
+        of each group, and each group's full count. A query that is too short or too long, or a
+        limit over 500, is refused with 422."""
+        try:
+            return memory_search.search(
+                q,
+                scope_id=scope,
+                limit=limit,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        except memory_search.SearchRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except scope_reads.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
+
+    @application.get("/directives/{directive_id}/binds")
+    def get_directive_binds(
+        directive_id: str,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """The scopes that receive a directive, as ``strata binds --json`` prints them."""
+        try:
+            return scope_reads.binds(
+                directive_id,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        except scope_reads.UnknownDirective as exc:
+            raise HTTPException(status_code=404, detail="Directive not found") from exc
 
     # -----------------------------------------------------------------------
     # GET /fleet, POST /fleet/validate, PUT /fleet — Console fleet editing.
@@ -5237,6 +5454,35 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             "scopes": len(fleet.scopes),
             "edges": len(fleet.edges),
         }
+
+    @application.get("/settings")
+    def get_settings_view() -> dict:
+        """Every setting with its source and default, read fresh (#298)."""
+        path = _memory_settings.project_config_path()
+        return {"config_path": None if path is None else str(path), "settings": view_settings()}
+
+    @application.post("/settings")
+    def post_setting(body: SettingChange) -> dict:
+        """Set, unset or copy from the environment one setting in the project's config file, by
+        the engine functions ``strata config`` uses. Read-only settings are refused."""
+        key = normalise_key(body.key)
+        # looked up before writing, so a refusal leaves the file as it was
+        if all(r["key"] != key for r in view_settings()):
+            raise HTTPException(status_code=400, detail=f"There is no setting {key!r}.")
+        try:
+            if body.action == "set":
+                if body.value is None:
+                    raise ConfigWriteError("set needs a value.")
+                set_setting(key, body.value)
+            elif body.action == "unset":
+                unset_setting(key)
+            else:
+                copy_from_environment(key)
+        except ConfigWriteError as exc:
+            raise HTTPException(status_code=400, detail=exc.message) from exc
+        get_settings.cache_clear()
+        row = next(r for r in view_settings() if r["key"] == key)
+        return {"setting": row, "restart": row["restart"]}
 
     @application.post("/fleet/validate")
     def validate_fleet(body: FleetYamlBody, request: Request) -> dict:
@@ -5456,8 +5702,60 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             _raise_fleet_change(exc)
         return _fleet_change_body(result)
 
+    def _parse_fleet_body(body: FleetChangeBody) -> Any:  # noqa: ANN401
+        try:
+            return parse_fleet_change(body.change_type, body.payload)
+        except FleetChangeError as exc:
+            _raise_fleet_change(exc)
+
+    @application.post("/fleet/apply")
+    async def post_fleet_change(
+        body: FleetChangeBody,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """Apply a change as the operator, as the ``strata fleet`` commands do (#299)."""
+        await _refuse_scoped_fleet_actor(request)
+        change = _parse_fleet_body(body)
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        try:
+            # off the event loop, as is every route that waits for the fleet file lock
+            result = await run_in_threadpool(apply_as_operator, fleet, record_store, change)
+        except FleetChangeError as exc:
+            _raise_fleet_change(exc)
+        except FleetConfigError as exc:
+            raise HTTPException(status_code=422, detail=exc.message) from exc
+        return _fleet_change_body(result)
+
+    @application.post("/fleet/dry-run")
+    async def preview_fleet_change(body: FleetChangeBody, request: Request) -> dict:
+        """What applying the change would answer, without writing anything."""
+        await _refuse_scoped_fleet_actor(request)
+        change = _parse_fleet_body(body)
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        return await run_in_threadpool(preview_as_operator, fleet, change)
+
+    @application.post("/fleet/reload")
+    async def reload_fleet(request: Request) -> dict:
+        """Read the fleet file again, as every read does, and say what it gave."""
+        await _refuse_scoped_fleet_actor(request)
+        reloader: FleetReloader = request.app.state.fleet_reloader
+        fleet, warning = await run_in_threadpool(reloader.get_with_warning)
+        return {
+            "scopes": len(fleet.scopes),
+            "edges": len(fleet.edges),
+            "scope_ids": sorted(scope.id for scope in fleet.scopes),
+            "warning": warning,
+        }
+
+    @application.get("/skills")
+    def get_skills(request: Request) -> dict:
+        """The one skill list, as ``strata fleet skills --json`` prints it (#299)."""
+        return skill_list(request.app.state.fleet_reloader.get())
+
     @application.get("/fleet/acts")
     def get_fleet_acts(
+        request: Request,
         record_store: RecordStore = Depends(get_record_store),
     ) -> dict:
         """Applied structure acts, with the events and conflict lines already recorded.
@@ -5465,7 +5763,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         Read-only. Nothing here emits. The operator re-runs emission with
         ``strata fleet reemit``.
         """
-        return {"acts": structure_act_views(record_store)}
+        acts = structure_act_views(record_store, request.app.state.fleet_reloader.get())
+        acts += skill_edit.edit_views(record_store)
+        return {"acts": sorted(acts, key=lambda act: act["created_at"])}
 
     # -----------------------------------------------------------------------
     # GET /judge-usage — read-only (#246). Same numbers as `strata stats judge`.
@@ -5486,6 +5786,299 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     # GET /review/held: read-only (ADR 0018 D4). The held count, the age of the oldest, and each
     # held item across scopes. There is no write route for review; approve and reject are CLI only.
     # -----------------------------------------------------------------------
+
+    @application.get("/attention")
+    def get_attention(
+        request: Request,
+        scope: str | None = None,
+        settled: bool = False,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What needs the operator (#289), as ``strata attention --json`` prints it; with
+        ``settled``, what was marked as handled, as ``--settled --json`` prints it."""
+        try:
+            if settled:
+                return attention.settled_report(
+                    record_store, request.app.state.fleet_reloader.get(), scope_id=scope
+                )
+            fleet, fault = request.app.state.fleet_reloader.get_with_fault()
+            return attention.attention_report(
+                record_store,
+                summary_store,
+                fleet,
+                config_path=_memory_settings.project_config_path(),
+                scope_id=scope,
+                fleet_fault=fault,
+            )
+        except attention.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
+
+    @application.post("/attention/{item_id}/settle")
+    def settle_attention(
+        item_id: str,
+        body: SettleAttentionRequest,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """Mark an entry as handled, as ``strata operator attention settle`` does."""
+        fleet, fault = request.app.state.fleet_reloader.get_with_fault()
+        try:
+            return attention.settle(
+                item_id,
+                reason=body.reason,
+                record_store=record_store,
+                summary_store=summary_store,
+                fleet=fleet,
+                config_path=_memory_settings.project_config_path(),
+                fleet_fault=fault,
+            )
+        except attention.NothingToSettle as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except attention.HasItsOwnCommand as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/removals")
+    def get_removals(
+        scope: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """What left memory (#281), as ``strata removals --json`` prints it."""
+        try:
+            rows = history.removals(
+                record_store,
+                scope,
+                since,
+                until,
+                config_path=_memory_settings.project_config_path(),
+            )
+            return {"removals": rows}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"Not a date: {exc}") from exc
+
+    @application.get("/left-memory")
+    def get_left_memory(
+        request: Request,
+        scope: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        states: str | None = None,
+        limit: int = left_memory.DEFAULT_LIMIT,
+        before: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What left memory or never got in (#291), as ``strata left-memory --json`` prints it: a
+        page of ``limit`` rows, and the full count of each state. A date, a state or a limit that
+        can't be is refused with 422."""
+        try:
+            return left_memory.left_memory(
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_id=scope,
+                since=since,
+                until=until,
+                states=states,
+                limit=limit,
+                before=before,
+                config_path=_memory_settings.project_config_path(),
+            )
+        except memory_search.SearchRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except scope_reads.UnknownScope as exc:
+            raise HTTPException(status_code=404, detail="Scope not found") from exc
+
+    @application.get("/history/{item_id}")
+    def get_history(
+        item_id: str,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """One item's history (#291), as ``strata history <id> --json`` prints it."""
+        try:
+            return history.history_of(
+                item_id, record_store=record_store, summary_store=summary_store
+            )
+        except history.UnknownItem as exc:
+            raise HTTPException(status_code=404, detail=f"No item {item_id!r}") from exc
+
+    @application.get("/scope-starts")
+    def get_scope_starts(
+        request: Request, record_store: RecordStore = Depends(get_record_store)
+    ) -> dict:
+        """When each scope started, as ``strata scope-starts --json`` prints it."""
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        return {"scopes": history.scope_starts(record_store, fleet)}
+
+    @application.post("/attention/act")
+    async def post_attention_action(
+        body: AttentionAction,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+        settings: Settings = Depends(get_settings),
+    ) -> dict:
+        """Run one action of the Needs-you list, as the operator (#290). 409 when the list no
+        longer offers it, and then nothing is written."""
+        await _refuse_scoped_fleet_actor(request)
+        fleet, fault = request.app.state.fleet_reloader.get_with_fault()
+
+        def run() -> bool:
+            config_path = _memory_settings.project_config_path()
+
+            def judge() -> ScopeManager:
+                return ScopeManager(
+                    client=settings.build_judge_client(),
+                    model=settings.manager_model,
+                    judge_provider=settings.judge_provider,
+                    config_path=config_path,
+                )
+
+            context = attention_actions.Context(
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                config_path=config_path,
+                summary_max_words=settings.summary_max_words,
+                judge=judge,
+                window_verbatim_tail=settings.window_verbatim_tail,
+                recency_window_size=settings.recency_window_size,
+                fleet_fault=fault,
+            )
+            items = attention.attention_items(
+                record_store, summary_store, fleet, config_path=config_path, fleet_fault=fault
+            )
+            try:
+                return attention_actions.perform(
+                    items,
+                    body.fingerprint,
+                    body.action,
+                    reason=body.reason,
+                    days=body.days,
+                    context=context,
+                )
+            except attention_actions.ActionNotOffered as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except attention_actions.ActionRefused as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        # off the event loop: an action may call the judge, which takes seconds
+        recorded = await run_in_threadpool(run)
+        return {"done": True} if recorded else {"done": True, "recorded": False}
+
+    def _skill_refused(exc: skill_edit.SkillRefused) -> HTTPException:
+        status = {"not_found": 404, "stale": 409}.get(exc.kind, 422)
+        return HTTPException(status_code=status, detail=str(exc))
+
+    @application.get("/skills/{name}")
+    def get_skill(name: str, request: Request) -> dict:
+        """One skill's text, as ``strata skills show`` reads it (#300)."""
+        try:
+            return skill_edit.read_skill(request.app.state.fleet_reloader.get(), name)
+        except skill_edit.SkillRefused as exc:
+            raise _skill_refused(exc) from exc
+
+    @application.post("/skills/diff")
+    async def post_skill_preview(
+        body: SkillText,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """What saving would write and who gets it. Writes nothing."""
+        await _refuse_scoped_fleet_actor(request)
+        fleet = request.app.state.fleet_reloader.get()
+        try:
+            return await run_in_threadpool(
+                skill_edit.preview,
+                fleet,
+                record_store,
+                body.name,
+                is_new=body.is_new,
+                text=body.text,
+                description=body.description,
+                body=body.body,
+            )
+        except skill_edit.SkillRefused as exc:
+            raise _skill_refused(exc) from exc
+
+    @application.post("/skills/save")
+    async def post_skill_save(
+        body: SkillSave,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """Save a skill's text as the operator: backed up first, then recorded."""
+        await _refuse_scoped_fleet_actor(request)
+        fleet = request.app.state.fleet_reloader.get()
+        try:
+            return await run_in_threadpool(
+                skill_edit.save,
+                fleet,
+                record_store,
+                body.name,
+                reason=body.reason,
+                base_hash=body.base_hash,
+                is_new=body.is_new,
+                text=body.text,
+                description=body.description,
+                body=body.body,
+            )
+        except skill_edit.SkillRefused as exc:
+            raise _skill_refused(exc) from exc
+
+    @application.get("/health")
+    def get_health(
+        request: Request,
+        since: str | None = None,
+        until: str | None = None,
+        scope: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        session_store: SessionStateStore = Depends(get_session_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """What the engine recorded per day, as ``strata health --json`` prints it (#292), and
+        each scope's freshness ``state`` by the rule ``/staleness`` uses."""
+        first, last = health_series.default_range(since, until)
+        try:
+            series = health_series.health_series(
+                since=first,
+                until=last,
+                scope_id=scope,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                session_store=session_store,
+            )
+        except health_series.HealthRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return health_series.with_states(series, summary_store)
+
+    @application.get("/held/{item_id}")
+    def get_review_held_item(
+        item_id: str,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """A held condensation as ``strata operator review show`` gives it, with the context
+        it would replace."""
+        from strata.review import show_held  # noqa: PLC0415
+
+        try:
+            shown = show_held(item_id, record_store=record_store)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=exc.args[0]) from exc
+        current = summary_store.read(shown["scope_id"])
+        notes = [(i, record_store.get_contribution(i)) for i in shown["dropped_note_ids"]]
+        return {
+            **shown,
+            "current_context": "" if current is None else current.context,
+            "dropped_notes": [{"id": i, "text": "" if n is None else n.content} for i, n in notes],
+        }
 
     @application.get("/review/held")
     def get_review_held(
@@ -5523,16 +6116,35 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         scope_id: str,
         request: Request,
         record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
     ) -> dict:
         """Open scope candidates. Operator items are left out. No dismiss here."""
+        from strata.forgetting import in_force  # noqa: PLC0415
         from strata.forgetting_surface import present_candidate  # noqa: PLC0415
 
         fleet: FleetConfig = request.app.state.fleet_reloader.get()
         if fleet.get_scope(scope_id) is None:
             raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
         rows = record_store.list_retirement_candidates(scope_id=scope_id, states=("open",))
-        visible = [present_candidate(row) for row in rows if not row.directive_id.startswith("op_")]
+        rows = [row for row in rows if not row.directive_id.startswith("op_")]
+        visible = [present_candidate(row) for row in in_force(rows, summary_store)]
         return {"candidates": visible}
+
+    @application.get("/scopes/{scope_id}/review-reports")
+    def get_scope_review_reports(
+        scope_id: str,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """The open review-pass reports about a scope's own items. Its agents handle them."""
+        from strata.review_pass import open_review_reports  # noqa: PLC0415
+
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        if fleet.get_scope(scope_id) is None:
+            raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
+        texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+        return {"reports": open_review_reports(record_store, scope_id, texts)}
 
     @application.get("/operator/retirement-candidates")
     def get_operator_retirement_candidates(
@@ -5549,6 +6161,58 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
         rows = operator_candidates(record_store, scope_id=scope_id)
         return {"candidates": [present_candidate(row) for row in rows]}
+
+    @application.get("/operator/restorable")
+    def get_restorable(
+        request: Request,
+        scope_id: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """Which retired or removed directives the engine would bring back now, and why not."""
+        from strata.forgetting import restorables  # noqa: PLC0415
+
+        return {
+            "directives": restorables(
+                scope_id,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        }
+
+    @application.post("/operator/scopes/{scope_id}/directives/{directive_id}/restore")
+    def restore_retired_directive(
+        scope_id: str,
+        directive_id: str,
+        body: RetireDirectiveRequest,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+    ) -> dict:
+        """Operator restore, in person: the Console's door of ``strata operator restore``.
+        :func:`strata.forgetting.restore_locked` takes the scope lock and checks everything."""
+        from strata.forgetting import RestoreRefused  # noqa: PLC0415
+        from strata.operator import operator_restore_directive  # noqa: PLC0415
+
+        _reject_operator_stratum_id(directive_id)
+        fleet: FleetConfig = request.app.state.fleet_reloader.get()
+        if fleet.get_scope(scope_id) is None:
+            raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
+        try:
+            operator_restore_directive(
+                scope_id,
+                directive_id,
+                body.reason or "",
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+            )
+        except RestoreRefused as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"scope_id": scope_id, "directive_id": directive_id}
 
     @application.post("/operator/retirement-candidates/{candidate_id}/dismiss")
     def post_dismiss_operator_candidate(
@@ -5637,12 +6301,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             summary_version = summary.version if summary is not None else 0
             summary_updated_at = summary.updated_at if summary is not None else None
 
-            if summary_version == 0:
-                state = "no_memory"
-            elif metric.reads_since_last_contribution > 0:
-                state = "stale"
-            else:
-                state = "fresh"
+            state = freshness_state(summary_version, metric.reads_since_last_contribution)
 
             rows.append(
                 {
@@ -5748,65 +6407,38 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     ) -> dict:
         """Return the composed perspective *scope_id* would receive, with token weights.
 
-        Wires ``compose_perspective`` with the operator and publication readers
-        exactly as the MCP server does (``strata/mcp/server.py``) — an operator
+        :func:`~strata.perspective_view.composed_for_viewer` wires the operator and publication
+        readers exactly as the MCP server does (``strata/mcp/server.py``) — an operator
         inspecting "what does this agent actually see" must see operator
         layers and peer publications, never the legacy whole-face shape. The
         session nudge (``_attach_nudge``) is deliberately not applied: the
         nudge is a session-facing artefact and the Console is not a session.
 
-        Each layer gets a ``token_estimate`` (see ``_estimate_tokens``) computed
-        over its serialised payload — the structured text that actually reaches
-        the agent, not just its free-text fields — and the response carries a
-        ``token_estimate_total`` plus a ``token_estimate_method`` note that this
-        is an estimate, not a tokenizer count.
+        Each layer gets a ``token_estimate`` (see
+        :func:`~strata.perspective_view.estimate_tokens`) computed over its serialised payload —
+        the structured text that actually reaches the agent, not just its free-text fields — and
+        the response carries a ``token_estimate_total`` plus a ``token_estimate_method`` note that
+        this is an estimate, not a tokenizer count.
+
+        ``sizes`` (#136) has the words, bytes and tokens of each part an agent reads, with their
+        total: the same numbers the MCP read carries and ``strata perspective --sizes`` prints.
+        It measures the memory alone, so its total is not ``token_estimate_total``, which also
+        counts the rest of the scope's own summary (dates, version) and leaves the notices out.
 
         Returns 404 if the scope is not in the FleetConfig.
         """
-        fleet: FleetConfig = request.app.state.fleet_reloader.get()
-        scope = fleet.get_scope(scope_id)
-        if scope is None:
-            raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
-
-        # v1.20: what an agent would read has already lapsed any date end condition that is over.
-        sweep_for_read(
-            scope_id, fleet=fleet, record_store=record_store, summary_store=summary_store
-        )
-
-        def _operator_reader(attachment_scope_id: str) -> list:
-            return read_operator_layer(
-                attachment_scope_id, summaries_dir=str(summary_store.summaries_dir)
-            )
-
-        def _publication_reader(peer_scope_id: str) -> list:
-            return read_publication(peer_scope_id, summaries_dir=str(summary_store.summaries_dir))
-
-        # change_event_reader (ADR 0014 D5): the same `input_changes` section
-        # the MCP surface composes, so an operator asking "what does this agent
-        # actually see" sees the pending notices too. compose_perspective
-        # filters to unprocessed itself.
-        #
-        # This route does NOT drain and does NOT stamp what it shows: an
-        # operator looking in is a viewer, not the audience issue #197 names,
-        # so a scope's own undelivered retraction notice stays composed here
-        # until one of the scope's OWN reads carries it away.
-        def _change_event_reader(target_scope_id: str) -> list:
-            return record_store.list_change_events(scope_id=target_scope_id)
-
         try:
-            composed = compose_perspective(
+            composed = perspective_view.composed_for_viewer(
                 scope_id,
-                fleet=fleet,
+                fleet=request.app.state.fleet_reloader.get(),
+                record_store=record_store,
                 summary_store=summary_store,
-                operator_reader=_operator_reader,
-                publication_reader=_publication_reader,
-                change_event_reader=_change_event_reader,
-                # ADR 0018 D6: the operator sees exactly what the agent sees, held items included.
-                review_reader=lambda target: perspective_notes(target, record_store=record_store),
+                compose=compose_perspective,
             )
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+        composed["sizes"] = perspective_view.sizes(composed)
         total = 0
         for layer in composed["layers"]:
             # An ancestor layer's "directives" (ADR 0013 D1) can legitimately
@@ -5818,12 +6450,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                     break
             else:
                 payload = None
-            estimate = _estimate_tokens(json.dumps(payload, sort_keys=True))
+            estimate = perspective_view.estimate_tokens(json.dumps(payload, sort_keys=True))
             layer["token_estimate"] = estimate
             total += estimate
 
         composed["token_estimate_total"] = total
-        composed["token_estimate_method"] = "characters divided by 4 — an estimate, not a tokenizer"
+        composed["token_estimate_method"] = perspective_view.METHOD
         # A conflicting own directive's ``annotation`` is written by the core
         # onto the self layer (perspective.py). This route does not compute one.
         # Slice 3: the same pending block the MCP read returns, first, and the flagged marks. The
@@ -6140,6 +6772,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             entry.judgment,
             record_store=record_store,
             summary_store=summary_store,
+            seed=False,  # the Console only reads
         )
         if status is not None:
             payload.update(status)
@@ -6276,7 +6909,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         (ADR 0012) the CLI and the contribute path take. This route deliberately takes
         NO lock of its own. UI-only surface (constraint G1): no engine flow calls it.
         """
-        from strata.operator import operator_supersede
+        from strata.operator import keep_replace_reason, operator_supersede
 
         _reject_operator_stratum_id(directive_id)
         fleet: FleetConfig = request.app.state.fleet_reloader.get()
@@ -6299,6 +6932,10 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             "superseded_directive_id": directive_id,
             "directive": new_directive.model_dump(),
         }
+        if not keep_replace_reason(
+            record_store, scope_id, directive_id, new_directive.id, body.reason
+        ):
+            result["reason_kept"] = False
         if body.subject is not None and collapse(body.subject) != body.subject:
             result["label_note"] = note_for("subject")
         return result

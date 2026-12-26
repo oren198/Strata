@@ -18,6 +18,8 @@ import time
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.migrator import run_migrations
 from strata.record_store import RecordStore
 from strata.scope_manager import ScopeManager
@@ -44,6 +46,7 @@ def _malformed_batch_response() -> MagicMock:
     return _tool_use_response(verdicts=None, directive_ops=[], new_context=None)
 
 
+@pytest.mark.usefixtures("batches_on")
 def test_a_double_slip_on_a_real_batch_retry_declines_every_member(tmp_path: Path) -> None:
     db_path = str(tmp_path / "strata.db")
     run_migrations(db_path)

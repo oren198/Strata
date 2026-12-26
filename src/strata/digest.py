@@ -12,8 +12,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from strata import attention as _attention
 from strata import derived_metrics as _derived
+from strata import forgetting as _forgetting
 from strata import health as _health
+from strata import history as _history
 from strata import memory_settings as _settings
 from strata import metrics as _metrics
 from strata import notices as _notices
@@ -54,13 +57,19 @@ def build_digest(
             "days": (now - start).days if since else days,
         },
         "automation": fleet.automation,
+        "needs_you": len(
+            _attention.attention_items(
+                record_store, summary_store, fleet, config_path=config_path, now=now
+            )
+        ),
         "rule_changes": _rule_changes(
             rows(_metrics.RULE_CHANGE), rows("directive_restored"), fleet
         ),
-        "open": _open(record_store, scope_ids, config_path, now),
+        "open": _open(record_store, summary_store, scope_ids, config_path, now),
         "declines": _declines(conn, lo),
         "health": {sid: _health_row(record_store, sid, config_path, now) for sid in scope_ids},
         "condense_drops": _condense_drops(rows(_metrics.KIND_CONTEXT_SHRINK)),
+        "removals": _history.removals(record_store, since=lo, config_path=config_path),
         "notice_restored": len(rows(_metrics.KIND_NOTICE_RESTORED)),
         "notice_holds": [
             {"id": h.id, "scope_id": h.scope_id, "reason": h.reason}
@@ -119,6 +128,7 @@ def _rule_changes(
 
 def _open(
     record_store: Any,  # noqa: ANN401
+    summary_store: Any,  # noqa: ANN401
     scope_ids: list[str],
     config_path: Path | None,
     now: datetime,
@@ -136,7 +146,9 @@ def _open(
     proposals = [
         {"id": c.id, "directive_id": c.directive_id, "scope_id": c.scope_id, "note": c.note or ""}
         for sid in scope_ids
-        for c in record_store.list_retirement_candidates(scope_id=sid)
+        for c in _forgetting.in_force(
+            record_store.list_retirement_candidates(scope_id=sid), summary_store
+        )
         if c.ground == "judge_proposal"
     ]
     escalated = _pending.operator_pending(record_store, now=now)
@@ -211,7 +223,7 @@ def _review_pass_section(conn: Any, lo: str) -> dict[str, Any]:  # noqa: ANN401
     pairs: dict[tuple[str, str], int] = {}
     for row in conn.execute(
         "SELECT kind, finding_scope FROM review_reports WHERE recipient_scope = 'operator' "
-        "AND created_at >= ?",
+        "AND state != 'suppressed' AND created_at >= ?",
         (lo,),
     ):
         scope = row["finding_scope"] or "fleet"
@@ -245,6 +257,7 @@ def format_digest(report: dict[str, Any]) -> str:
     lines = [
         f"Strata digest, {w['since'][:10]} to {w['until'][:10]} ({w['days']} days)",
         f"automation: {report['automation']}",
+        f"Needs you: {report['needs_you']} (strata attention lists them)",
         "",
     ]
     lines.append("What changed (rule changes by requester and effective level):")
@@ -296,6 +309,8 @@ def format_digest(report: dict[str, Any]) -> str:
     lines.append(f"  notice lines re-inserted: {report['notice_restored']}")
     for h in report["notice_holds"]:
         lines.append(f"  notice hold {h['id']} ({h['scope_id']}): {h['reason']}")
+    lines += ["", "Removed:"]
+    lines += [f"  {_history.format_removal(r)}" for r in report["removals"]] or ["  nothing"]
     rp = report["review_pass"]
     lines += ["", "Review pass:"]
     if not rp["passes"] and not rp["cost"]["calls"]:

@@ -167,6 +167,8 @@ DIRECTIVE_WARN_WORDS = register(
 DIRECTIVE_ALERT_WORDS = register(
     SettingSpec("directive_alert_words", "memory", 400, "int", minimum=1)
 )
+#: Flag a context line naming a scope its source notes do not (#282). 0 is off.
+SUMMARY_SCOPE_CHECK = register(SettingSpec("summary_scope_check", "memory", 1, "int", minimum=0))
 ALERT_OLDEST_LISTED = register(SettingSpec("alert_oldest_listed", "memory", 5, "int", minimum=0))
 METRICS_RETENTION_DAYS = register(
     SettingSpec("metrics_retention_days", "metrics", 90, "int", minimum=0)
@@ -177,8 +179,22 @@ CANDIDATE_AGE_DAYS_SETTING = register(
 CANDIDATE_DISUSE_DAYS_SETTING = register(
     SettingSpec("candidate_disuse_days", "forgetting", 60, "int", minimum=1)
 )
+#: #227, display only: how alike a new sentence must be to be shown beside a dropped one.
+CLOSEST_SENTENCE_MIN = register(
+    SettingSpec("closest_sentence_min", "memory", 0.5, "float", minimum=0.0, maximum=1.0)
+)
 DATE_NEAR_DAYS_SETTING = register(SettingSpec("date_near_days", "forgetting", 7, "int", minimum=0))
 ATTRIBUTION_REASK = register(SettingSpec("attribution_reask", "judge", 1, "int", minimum=0))
+#: Whether an occurrence quote that is not in the note is asked for once more (#295).
+OCCURRENCE_REASK = register(SettingSpec("occurrence_reask", "judge", 1, "int", minimum=0))
+#: Whether the first answer's quote passes the checks a re-asked quote passes (#296).
+FIRST_QUOTE_CHECKS = register(SettingSpec("first_quote_checks", "judge", 1, "int", minimum=0))
+
+#: Offer ``duplicate_of`` and ask once more when it names a note not in memory (#279). 0 is off.
+DUPLICATE_REASK = register(SettingSpec("duplicate_reask", "judge", 1, "int", minimum=0))
+
+#: A past-tense polarity flip the judge reads as following the rule is not held (#284). 0 is off.
+FOLLOW_REPORT_ADMIT = register(SettingSpec("follow_report_admit", "judge", 1, "int", minimum=0))
 #: The share of an operator rule's content words at which an uncited note is a near copy of it.
 NEAR_COPY_THRESHOLD = register(
     SettingSpec("near_copy_threshold", "judge", 0.8, "float", minimum=0.1, maximum=1.0)
@@ -315,6 +331,21 @@ ALERT_LIST_HIT = register(SettingSpec("alert_list_hit", "alerts", True, "bool"))
 
 #: The window ``strata digest`` covers when no ``--since`` is given.
 DIGEST_DAYS = register(SettingSpec("digest_days", "digest", 7, "int", minimum=1))
+
+# -- 1.26 S6a: what needs the operator (#289) ---------------------------------------------------
+
+#: A correction notice no session of its scope has read for this long is listed.
+UNDELIVERED_NOTICE_HOURS = register(
+    SettingSpec("undelivered_notice_hours", "alerts", 24, "int", minimum=1)
+)
+#: This many declines from one session in the last ``decline_run_hours`` are listed as one item.
+DECLINE_RUN_COUNT = register(SettingSpec("decline_run_count", "alerts", 3, "int", minimum=1))
+DECLINE_RUN_HOURS = register(SettingSpec("decline_run_hours", "alerts", 24, "int", minimum=1))
+
+# -- 1.26 S6b: the numbers beside each scope ----------------------------------------------------
+
+#: "Read in N sessions" counts the sessions that read the scope in this many days.
+READ_WINDOW_DAYS = register(SettingSpec("read_window_days", "console", 7, "int", minimum=1))
 
 # -- slice 2b: monitoring ----------------------------------------------------------------------
 

@@ -1,0 +1,12 @@
+{
+ "config_1251.toml": "fd3b7fd7819266467858774b3d9ab3e4ef1a64a114be3e92b43cb552dcd009b1",
+ "expected.json": "9e78921f12c3f372cbde61f6dc4356d6f6a2e7272702e59b872423220bd28f9b",
+ "fleet_1251.yaml": "3284e6822ec9382e838932867d29e57f40fcfba95558ef8868f9e2a9555715e4",
+ "store.sql": "63cf260b9f362584a5c53f65e594cde47d582cd166b6f4643d074a3dff174395",
+ "summary_files/g_garden.md": "c950455e0554c071e1f64cb4cd89cbca7befe78a424475cd28f1b5b5e81d2da0",
+ "summary_files/g_nursery.md": "5932c1fe005360a8290e5c80a96f8c7a77adad5785527f9be9b9584fa95a1fb5",
+ "summary_files/g_roses.md": "ce557af561f6387a2330e79995b4812f1928d47be0acbac00389327c2106e39e",
+ "summary_files/g_seeds.md": "c190f2296fd2a622743ef28d9450701d1075802c3f9f2416f19aea6c252ddd21",
+ "summary_files/g_seeds.pub.md": "e82a4ed04eb935d8b34e55563817d2357b4ffba30b3e22b65ec1142802128ea7",
+ "summary_files/operator/g_garden.md": "ccc7afeceee408bb03f09d44a2f943510285c9646c6d11b876712e271cb0988f"
+}

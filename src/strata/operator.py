@@ -51,6 +51,7 @@ supersession.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from collections.abc import Mapping
@@ -122,6 +123,8 @@ class OperatorItem:
 # memory has no descendant-staleness concept, only the record's append-only
 # history.
 # ---------------------------------------------------------------------------
+
+_logger = logging.getLogger(__name__)
 
 _OPERATOR_LAYER_DIRNAME = "operator"
 _NONE_YET = "_(none yet)_"
@@ -317,6 +320,7 @@ def record_fleet_structure_act(
     before_topology: dict,
     after_topology: dict,
     proposal_id: str | None = None,
+    details: dict | None = None,
 ) -> FleetStructureAct:
     """Append the one operator-act record for an applied fleet structure change.
 
@@ -340,6 +344,7 @@ def record_fleet_structure_act(
         before_topology=before_topology,
         after_topology=after_topology,
         proposal_id=proposal_id,
+        details=details,
     )
 
 
@@ -499,6 +504,32 @@ def operator_publish(
         return item
 
 
+def keep_replace_reason(
+    record_store: RecordStore, scope_id: str, old_id: str, new_id: str, reason: str | None
+) -> bool:
+    """Keep why the operator replaced *old_id* with *new_id*, so that the history of both has it.
+    Without a reason nothing is written.
+
+    The caller asks for this once the replacement stands. A failure here must not read as a failed
+    replacement, or the operator would replace the directive again: it is logged, and the answer is
+    ``False`` when a reason was given and is lost."""
+    if not (reason and reason.strip()):
+        return True
+    try:
+        record_store.record_attention_act(
+            action="replace_directive",
+            kind="directive",
+            scope_id=scope_id,
+            ids=[old_id, new_id],
+            actor="operator",
+            reason=reason.strip(),
+        )
+    except Exception:  # noqa: BLE001 — the replacement stands, whatever became of its reason
+        _logger.exception("could not keep the reason for replacing %s with %s", old_id, new_id)
+        return False
+    return True
+
+
 def operator_supersede_item(
     target_scope_id: str,
     item_id: str,
@@ -598,6 +629,7 @@ def operator_supersede_item(
             before=existing.content,
             after=content,
         )
+        record_store.close_retirement_candidates(scope_id=target_scope_id, directive_id=item_id)
         return new_item
 
 
@@ -703,6 +735,7 @@ def _operator_retire_locked(
         )
     remaining = [it for it in items if it.id != item_id]
     _write_operator_layer(target_scope_id, remaining, summaries_dir=summaries_dir)
+    record_store.close_retirement_candidates(scope_id=target_scope_id, directive_id=item_id)
     _emit_operator_layer_change(
         fleet,
         record_store=record_store,
@@ -916,7 +949,7 @@ def _parse_sqlite_timestamp(value: str) -> datetime | None:
 # a concurrent contribution and an in-person correction can never interleave.
 # ---------------------------------------------------------------------------
 
-_OPERATOR_PROVENANCE_SCOPE = "operator"
+OPERATOR_PROVENANCE_SCOPE = "operator"
 _OPERATOR_PROVENANCE_SKILL = "operator"
 _OPERATOR_PROVENANCE_SESSION = "operator"
 
@@ -985,7 +1018,7 @@ def operator_supersede(
 
         ts = datetime.now(tz=UTC).isoformat()
         contributor = ContributorRef(
-            scope_id=_OPERATOR_PROVENANCE_SCOPE,
+            scope_id=OPERATOR_PROVENANCE_SCOPE,
             skill=_OPERATOR_PROVENANCE_SKILL,
             session_id=_OPERATOR_PROVENANCE_SESSION,
             ts=ts,
@@ -1009,7 +1042,7 @@ def operator_supersede(
             id=contribution.id,
             content=content,
             subject=subject,
-            source_scope_id=_OPERATOR_PROVENANCE_SCOPE,
+            source_scope_id=OPERATOR_PROVENANCE_SCOPE,
             source_skill=_OPERATOR_PROVENANCE_SKILL,
             created_at=contribution.created_at,
         )
@@ -1050,6 +1083,7 @@ def operator_supersede(
             after=f"{new_directive.id}: {content}",
             by_operator=True,
         )
+        record_store.close_retirement_candidates(scope_id=scope_id, directive_id=directive_id)
         return new_directive
 
 
@@ -1144,6 +1178,7 @@ def operator_retire(
             before=existing.content,
             by_operator=True,
         )
+        record_store.close_retirement_candidates(scope_id=scope_id, directive_id=directive_id)
         return retirement
 
 
@@ -1185,7 +1220,7 @@ def operator_clear_end(
             subject=ENGINE_NOTE_SUBJECT,
             supersedes=None,
             contributor=ContributorRef(
-                scope_id=_OPERATOR_PROVENANCE_SCOPE,
+                scope_id=OPERATOR_PROVENANCE_SCOPE,
                 skill=_OPERATOR_PROVENANCE_SKILL,
                 session_id="operator",
                 ts=ts,

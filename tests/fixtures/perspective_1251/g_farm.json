@@ -1,0 +1,68 @@
+{
+  "scope_id": "g_farm",
+  "layers": [
+    {
+      "scope_id": "g_org",
+      "stratum_id": "L0",
+      "directives": [
+        {
+          "id": "c_root",
+          "content": "Never store card numbers.",
+          "subject": "security",
+          "source_scope_id": "g_org",
+          "source_skill": null,
+          "created_at": "2026-12-01T09:00:00+00:00",
+          "adopted_from": null,
+          "end_condition": null,
+          "set_by": null
+        }
+      ],
+      "relation": "ancestor",
+      "binding": true
+    },
+    {
+      "scope_id": "g_farm",
+      "stratum_id": "L1",
+      "summary": {
+        "scope_id": "g_farm",
+        "directives": [
+          {
+            "id": "c_eggs",
+            "content": "Collect the eggs before noon.",
+            "subject": "eggs",
+            "source_scope_id": "g_farm",
+            "source_skill": null,
+            "created_at": "2026-12-01T09:00:00+00:00",
+            "adopted_from": null,
+            "end_condition": null,
+            "set_by": null
+          }
+        ],
+        "context": "What g_farm knows.",
+        "updated_at": "2026-12-01T09:00:00+00:00",
+        "version": 1,
+        "exists": true,
+        "condensed": false
+      },
+      "relation": "self",
+      "binding": true,
+      "condensation": {
+        "condensed": false,
+        "context_contributions_absent": 0
+      },
+      "context_items": []
+    },
+    {
+      "scope_id": "g_org",
+      "stratum_id": "L0",
+      "relation": "parent_publication",
+      "binding": false,
+      "publication": {
+        "items": []
+      }
+    }
+  ],
+  "_layers_count": 3,
+  "input_changes": [],
+  "nudge": "this session has read fleet memory 1 time and written nothing back yet; contribute what you learned, or call strata_session_closeout(reason) if nothing is worth keeping. If you acted on something from memory, say which item and how it went."
+}

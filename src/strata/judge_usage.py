@@ -12,12 +12,15 @@ a judgment that has already started is not checked: that judgment finishes.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 import secrets
 import sqlite3
 import time
+from collections.abc import Iterator
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -65,6 +68,8 @@ _FIRST_KIND = {
     "submit_review_findings": "review_pass",
 }
 
+_RELATION_TOOLS = ("classify_inherited_relation", "classify_own_directive_relation")
+
 _FOLLOW_KIND = {
     "submit_judgment": "corrective_reask",
     "submit_batch_judgment": "batch_corrective_reask",
@@ -75,10 +80,28 @@ _INVENTED_REASK_MARK = "You attributed this to "
 _CITED_REASK_MARK = "so it is not uncited. Judge it as usual"
 _ECHO_MATCH_MARK = "The engine matched the admitted text to operator directive"
 _CITED_MARK = "Your reasoning cites operator directive"
+#: The end of the line appended to a relation call asked again for a quote (#295).
+OCCURRENCE_REASK_TAIL = (
+    "is not in the text. Copy it exactly from the text, or set names_specific_occurrence to false."
+)
+#: The end of the line appended to a judgment asked again over a duplicate claim (#279).
+DUPLICATE_REASK_TAIL = "A duplicate must repeat an admitted row. Judge it on its merits."
 _SCOPE_MARK = "SCOPE: "
 _CONTRIBUTION_MARK = "NEW CONTRIBUTION TO JUDGE:\n- id: "
 
 _bound_db: str | None = None
+#: set while a note is judged again from the start (#279): the request says nothing about it
+_judging_again: ContextVar[bool] = ContextVar("strata_judging_again", default=False)
+
+
+@contextlib.contextmanager
+def duplicate_rejudge() -> Iterator[None]:
+    """Count the judgment calls made inside as ``duplicate_reask``."""
+    token = _judging_again.set(True)
+    try:
+        yield
+    finally:
+        _judging_again.reset(token)
 
 
 class JudgeDailyCapReached(RuntimeError):
@@ -121,7 +144,13 @@ def parse_daily_token_cap(value: object) -> int | None:
 
 
 def configured_daily_token_cap() -> int | None:
-    """The process cap. An explicit environment value wins over the cached settings."""
+    """The process cap: the project file's, else an explicit environment value, else the cached
+    settings."""
+    from strata import file_settings  # noqa: PLC0415
+
+    present, value = file_settings.config_value("judge_daily_token_cap")
+    if present:
+        return value
     if "STRATA_JUDGE_DAILY_TOKEN_CAP" in os.environ:
         return parse_daily_token_cap(os.environ.get("STRATA_JUDGE_DAILY_TOKEN_CAP"))
     try:
@@ -188,6 +217,14 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
         if _is_echo_only_recheck(messages):
             return "attribution_echo_recheck"
         return _FOLLOW_KIND[tool]
+    if tool in _RELATION_TOOLS and _last_user_ends(messages, OCCURRENCE_REASK_TAIL):
+        return "occurrence_reask"
+    if tool in ("submit_judgment", "submit_batch_judgment") and _last_user_ends(
+        messages, DUPLICATE_REASK_TAIL
+    ):
+        return "duplicate_reask"
+    if tool == "submit_judgment" and _judging_again.get():
+        return "duplicate_reask"
     return _FIRST_KIND.get(tool, tool)
 
 
@@ -396,7 +433,14 @@ def cap_status_text(db_path: str | None, *, cap: int | None = None) -> str:
 
 def load_price_table() -> tuple[dict[str, tuple[float, float]] | None, str]:
     """Prices per model, per million tokens. ``None`` when no table is configured."""
-    path = os.environ.get("STRATA_JUDGE_PRICE_TABLE")
+    from strata import file_settings, memory_settings  # noqa: PLC0415
+
+    config = memory_settings.project_config_path()
+    present, path = file_settings.config_value("price_table", config)
+    if present:  # a relative path is relative to the project root, as the other paths are
+        path = str(config.parent.parent / path)
+    else:
+        path = os.environ.get("STRATA_JUDGE_PRICE_TABLE")
     if not path or not path.strip():
         return None, "No price table is set (STRATA_JUDGE_PRICE_TABLE); tokens only."
     file = Path(path)
@@ -736,6 +780,13 @@ def _last_user_has(messages: list[Any], mark: str) -> bool:
     for message in reversed(messages):
         if isinstance(message, dict) and message.get("role") == "user":
             return mark in _content_text(message.get("content"))
+    return False
+
+
+def _last_user_ends(messages: list[Any], tail: str) -> bool:
+    for message in reversed(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            return _content_text(message.get("content")).endswith(tail)
     return False
 
 

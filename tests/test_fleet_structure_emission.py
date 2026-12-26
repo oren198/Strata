@@ -188,10 +188,15 @@ def test_non_reparent_topology_omits_chain_and_descendants(tmp_path: Path) -> No
     )
     describe_act = store.get_fleet_structure_act(described.act_id)
     edge_act = store.get_fleet_structure_act(removed.act_id)
-    assert set(describe_act.before_topology["g_a"]) == {"parent", "references"}
-    assert set(describe_act.after_topology["g_a"]) == {"parent", "references"}
-    for snapshot in edge_act.before_topology.values():
-        assert set(snapshot) == {"parent", "references"}
+    # the scope a change is on also records what it was called and held (S12b, approved)
+    detailed = {
+        "parent", "references", "name", "stratum_id", "permitted_skills", "default_skill",
+        "description",
+    }  # fmt: skip
+    assert set(describe_act.before_topology["g_a"]) == detailed
+    assert set(describe_act.after_topology["g_a"]) == detailed
+    for scope_id, snapshot in edge_act.before_topology.items():
+        assert set(snapshot) == (detailed if scope_id == "g_a" else {"parent", "references"})
     assert edge_act.after_topology["g_a"]["references"] == []
     store.close()
 
@@ -784,15 +789,14 @@ def test_forged_publication_is_not_an_emission_or_an_annotation(
 
 def test_console_act_and_perspective_views_are_read_only() -> None:
     ui = Path(change_events.__file__).parent / "_ui"
-    acts = (ui / "fleet-changes.jsx").read_text(encoding="utf-8")
-    perspective = (ui / "view-as.jsx").read_text(encoding="utf-8")
+    acts = (ui / "fleet-page.jsx").read_text(encoding="utf-8")
+    perspective = (ui / "scope-reads.jsx").read_text(encoding="utf-8")
     store = (ui / "store.js").read_text(encoding="utf-8")
     assert "conflict_lines" in acts
     assert "fetchFleetActs" in acts
-    assert "Emitted events" in acts
+    assert "act.events" in acts
     assert "emit(" not in acts
     assert "d.annotation" in perspective
-    assert "showAnnotation" in perspective
     assert "own_directive_conflicts" not in perspective
     assert 'layer.relation === "self"' in perspective
     assert "fetchFleetActs" in store

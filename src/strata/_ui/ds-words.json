@@ -1,0 +1,86 @@
+{
+  "states": {
+    "ok": {
+      "tone": "ok",
+      "label": "OK",
+      "explain": "Nothing here needs you."
+    },
+    "warn": {
+      "tone": "warn",
+      "label": "Worth a look",
+      "explain": "Something here may need a decision from you."
+    },
+    "bad": {
+      "tone": "bad",
+      "label": "Fault",
+      "explain": "Something went wrong and is not fixed yet."
+    },
+    "info": {
+      "tone": "info",
+      "label": "For information",
+      "explain": "This tells you something and asks nothing of you."
+    },
+    "admitted": {
+      "tone": "ok",
+      "label": "Admitted",
+      "explain": "The judge took this into the scope's memory."
+    },
+    "declined": {
+      "tone": "warn",
+      "label": "Declined",
+      "explain": "The judge turned this down, so it is in the record but not in the scope's memory."
+    },
+    "held": {
+      "tone": "warn",
+      "label": "Held for review",
+      "explain": "This takes effect only when a person approves it."
+    },
+    "awaiting": {
+      "tone": "info",
+      "label": "Awaiting judgment",
+      "explain": "The judge has not looked at this yet, which is not a failure."
+    },
+    "judgment_failed": {
+      "tone": "bad",
+      "label": "Judgment failed",
+      "explain": "The judge gave no usable answer, so there is no decision yet."
+    },
+    "retired": {
+      "tone": "info",
+      "label": "Retired",
+      "explain": "This directive no longer binds any scope, and the record keeps it."
+    },
+    "superseded": {
+      "tone": "info",
+      "label": "Superseded",
+      "explain": "A newer directive replaced this one, and the record keeps both."
+    },
+    "withdrawn": {
+      "tone": "info",
+      "label": "Withdrawn",
+      "explain": "The scope no longer publishes this, so its readers no longer receive it."
+    }
+  },
+  "kinds": {
+    "directive": {
+      "label": "Directive",
+      "explain": "A rule that binds the scope that set it and every scope below."
+    },
+    "inherited": {
+      "label": "Inherited",
+      "explain": "A directive set in a scope above, which binds here too."
+    },
+    "operator": {
+      "label": "Operator",
+      "explain": "A directive set by the operator, which binds the scope it is attached to and every scope below."
+    },
+    "context": {
+      "label": "Context",
+      "explain": "Something the scope knows, which informs agents and does not bind them."
+    },
+    "received": {
+      "label": "Received",
+      "explain": "Published by another scope, so it informs agents here and does not bind them."
+    }
+  }
+}

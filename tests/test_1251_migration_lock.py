@@ -20,7 +20,14 @@ from mcp.client.stdio import stdio_client
 from strata import migrator
 from strata.__main__ import main
 from strata.settings import Settings, get_settings
-from tests.test_upgrade_from_1241 import NEW_FILES, _applied, _columns, _rows, unpack
+from tests.test_upgrade_from_1241 import (
+    NEW_FILES,
+    _applied,
+    _columns,
+    _rows,
+    unpack,
+    with_recorded_approval,
+)
 
 _PROCESS = """
 import sys, time
@@ -60,7 +67,7 @@ def test_four_processes_open_one_old_store_at_once(tmp_path: Path) -> None:
         assert sorted(applied) == NEW_FILES  # each file by exactly one of them
         assert _applied(db)[-len(NEW_FILES) :] == NEW_FILES
         assert len(_applied(db)) == len(set(_applied(db)))
-        assert _rows(db, columns) == rows
+        assert _rows(db, columns) == with_recorded_approval(columns, rows)
 
 
 @contextlib.contextmanager

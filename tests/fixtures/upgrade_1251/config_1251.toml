@@ -1,0 +1,8 @@
+# Strata per-project configuration — managed by `strata register`.
+# Paths are relative to this project's root.
+db = ".strata/strata.db"
+fleet_yaml = ".strata/fleet.yaml"
+summaries_dir = ".strata/summaries"
+
+[freshness]
+strict = true

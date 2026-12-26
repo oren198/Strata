@@ -241,7 +241,10 @@ def test_change_owned_above_stays_pending_until_an_ancestor_approves(tmp_path: P
     assert act.proposer_position == "g_a1"
     assert act.approver_position == "g_a"
     assert act.owner_scope_id == "g_a"
-    assert act.before_topology == act.after_topology
+    # only the description differs: the act records it on the scope it is on (S12b)
+    described = {**act.after_topology["g_a1"], "description": None}
+    assert act.before_topology == {**act.after_topology, "g_a1": described}
+    assert act.after_topology["g_a1"]["description"] == "what A1 is for"
     assert act.before_topology["g_a1"]["parent"] == "g_a"
 
 
@@ -368,7 +371,11 @@ def test_migration_0023_applies_on_a_populated_database(tmp_path: Path) -> None:
     without = tmp_path / "migrations"
     without.mkdir()
     for path in _default_migrations_dir().glob("*.sql"):
-        if path.name != "0023_fleet_structure_act.sql":
+        # 0050 adds a column to the table 0023 makes, so it waits for it
+        if path.name not in (
+            "0023_fleet_structure_act.sql",
+            "0050_fleet_structure_act_details.sql",
+        ):
             shutil.copy(path, without / path.name)
     db_path = str(tmp_path / "populated.db")
     run_migrations(db_path, migrations_dir=without)
@@ -395,7 +402,7 @@ def test_migration_0023_applies_on_a_populated_database(tmp_path: Path) -> None:
     store.close()
 
     applied = run_migrations(db_path)
-    assert applied == ["0023_fleet_structure_act.sql"]
+    assert applied == ["0023_fleet_structure_act.sql", "0050_fleet_structure_act_details.sql"]
     store = RecordStore(db_path)
     assert store.get_operator_act(act.id).content == "keep this"
     assert store.get_contribution(contribution.id).content == "kept contribution"

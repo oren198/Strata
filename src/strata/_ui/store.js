@@ -38,7 +38,7 @@
     }
   }
   // Inside this file `fetch` is this function, so every call below carries the token; the page's
-  // other script (fleet-edit.jsx) calls window.strataFetch. Without a token it is the plain fetch.
+  // other scripts call window.strataFetch. Without a token it is the plain fetch.
   const nativeFetch = window.fetch ? window.fetch.bind(window) : undefined;
   function fetch(url, options) {
     const token = consoleToken();
@@ -145,6 +145,7 @@
       edges: (data.edges || []).map((e) => ({
         from: e.from_scope_id,
         to: e.to_scope_id,
+        kind: e.kind, // "chain" (child to parent) or "reference" (reader to publisher)
       })),
     };
   }
@@ -159,6 +160,33 @@
     }
     return resp.json(); // { scope_id, directives, context, updated_at, retirements }
   }
+
+  // The server's own words about why it did not do something: `detail`, one level deeper when a
+  // request was refused (401, 403).
+  function reasonOf(data) {
+    const detail = data && data.detail;
+    const said = detail && typeof detail === "object" ? detail.detail : detail;
+    return typeof said === "string" && said ? said : null;
+  }
+
+  // What the scope panel and the search read from 1.26 on.
+  async function _read(path) {
+    const resp = await fetch(`${getApiBase()}${path}`);
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) throw Object.assign(new Error(reasonOf(data) || `GET ${path} returned ${resp.status}`), { status: resp.status });
+    return data;
+  }
+  const fetchScopeKnowledge = (scope_id) => _read(`/scopes/${encodeURIComponent(scope_id)}/knowledge`);
+  const fetchRemovals = (scope_id) => _read(`/removals?scope=${encodeURIComponent(scope_id)}`);
+  const fetchDirectiveBinds = (directive_id) => _read(`/directives/${encodeURIComponent(directive_id)}/binds`);
+  const fetchItemHistory = (item_id) => _read(`/history/${encodeURIComponent(item_id)}`);
+  // asked: { scope, since, until, states, limit, before }; what is empty is not asked for.
+  function fetchLeftMemory(asked = {}) {
+    const qs = new URLSearchParams(Object.entries(asked).filter(([, value]) => value));
+    return _read(`/left-memory${qs.toString() && `?${qs}`}`);
+  }
+  const fetchScopeStarts = () => _read("/scope-starts");
+  const searchMemory = (query) => _read(`/search?q=${encodeURIComponent(query)}`);
 
   // Fetch one page of a scope's declined contributions (UI-only endpoint).
   async function fetchScopeDeclines(scope_id, { limit, before_id } = {}) {
@@ -237,19 +265,16 @@
       body: JSON.stringify(payload),
     });
     const data = await resp.json().catch(() => null);
-    if (!resp.ok) {
-      const detail = data && data.detail;
-      throw new Error(typeof detail === "string" ? detail : `Request failed (${resp.status})`);
-    }
+    if (!resp.ok) throw new Error(reasonOf(data) || `Request failed (${resp.status})`);
     return data;
   }
 
   // Operator correction, in person: replace a directive in a scope's summary.
-  async function supersedeDirective(scope_id, directive_id, { content, subject }) {
+  async function supersedeDirective(scope_id, directive_id, { content, subject, reason }) {
     const base = getApiBase();
     return _post(
       `${base}/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/supersede`,
-      { content, subject: subject || null },
+      { content, subject: subject || null, reason: reason || undefined },
     );
   }
 
@@ -259,6 +284,23 @@
     return _post(
       `${base}/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/retire`,
       { reason: reason || null },
+    );
+  }
+
+  // Which retired or removed directives the engine would bring back now; scope_id null reads all.
+  async function fetchRestorable(scope_id) {
+    const base = getApiBase();
+    const qs = scope_id ? `?scope_id=${encodeURIComponent(scope_id)}` : "";
+    const resp = await fetch(`${base}/operator/restorable${qs}`);
+    if (!resp.ok) throw new Error(`GET /operator/restorable returned ${resp.status}`);
+    return resp.json(); // { directives: [...] }
+  }
+
+  async function restoreDirective(scope_id, directive_id, { reason }) {
+    const base = getApiBase();
+    return _post(
+      `${base}/operator/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/restore`,
+      { reason },
     );
   }
 
@@ -318,6 +360,15 @@
     return resp.json();
   }
 
+  async function fetchReviewReports(scope_id) {
+    const base = getApiBase();
+    const resp = await fetch(`${base}/scopes/${encodeURIComponent(scope_id)}/review-reports`);
+    if (!resp.ok) {
+      throw new Error(`GET /scopes/${scope_id}/review-reports returned ${resp.status}`);
+    }
+    return resp.json();
+  }
+
   // Open candidates on operator items.
   async function fetchOperatorCandidates(scope_id) {
     const base = getApiBase();
@@ -344,14 +395,6 @@
     const qs = scope_id ? `?scope_id=${encodeURIComponent(scope_id)}` : "";
     const resp = await fetch(`${base}/forgetting-metrics${qs}`);
     if (!resp.ok) throw new Error(`GET /forgetting-metrics returned ${resp.status}`);
-    return resp.json();
-  }
-
-  // Judge usage (#246). Read-only; the same numbers as `strata stats judge`.
-  async function fetchJudgeUsage() {
-    const base = getApiBase();
-    const resp = await fetch(`${base}/judge-usage`);
-    if (!resp.ok) throw new Error(`GET /judge-usage returned ${resp.status}`);
     return resp.json();
   }
 
@@ -419,6 +462,13 @@
     makeEmpty,
     fetchFleet,
     fetchScopeSummary,
+    fetchScopeKnowledge,
+    fetchRemovals,
+    fetchDirectiveBinds,
+    fetchItemHistory,
+    fetchLeftMemory,
+    fetchScopeStarts,
+    searchMemory,
     fetchScopeDeclines,
     fetchStaleness,
     fetchScopeRecord,
@@ -428,16 +478,18 @@
     fetchScopePublicationRecord,
     supersedeDirective,
     retireDirective,
+    fetchRestorable,
+    restoreDirective,
     fetchOperatorEvidence,
     markOperatorEvidenceSeen,
     fetchCorrectionWithdrawals,
     restoreCorrectionWithdrawal,
     acknowledgeCorrectionWithdrawal,
     fetchScopeCandidates,
+    fetchReviewReports,
     fetchOperatorCandidates,
     dismissOperatorCandidate,
     fetchForgettingMetrics,
-    fetchJudgeUsage,
     fetchReviewHeld,
     fetchFleetChanges,
     fetchFleetActs,

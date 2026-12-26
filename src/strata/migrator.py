@@ -28,6 +28,7 @@ Vocabulary follows CONTEXT.md.
 from __future__ import annotations
 
 import contextlib
+import logging
 import sqlite3
 import time
 from collections.abc import Iterator
@@ -199,6 +200,24 @@ def _statements_for_migration(sql: str) -> list[str]:
     return [s for s in statements if not _is_transaction_control(s)]
 
 
+logger = logging.getLogger(__name__)
+_version_failure_said = False
+
+
+def _note_version(conn: sqlite3.Connection) -> None:
+    """Record this engine's version in the store (#292). Never stops the store from opening."""
+    global _version_failure_said  # noqa: PLW0603
+    try:
+        from strata import __version__  # noqa: PLC0415
+        from strata.health_series import record_version  # noqa: PLC0415
+
+        record_version(conn, __version__)
+    except Exception:  # noqa: BLE001
+        if not _version_failure_said:
+            _version_failure_said = True
+            logger.warning("the engine version could not be recorded", exc_info=True)
+
+
 def run_migrations(db_path: str, *, migrations_dir: Path | None = None) -> list[str]:
     """Apply all pending migrations from ``migrations_dir`` to *db_path*.
 
@@ -238,7 +257,9 @@ def run_migrations(db_path: str, *, migrations_dir: Path | None = None) -> list[
     conn = sqlite3.connect(db_path)
     try:
         with _lock_timeout_named(seconds):
-            return _apply_pending(conn, sql_files, seconds)
+            applied = _apply_pending(conn, sql_files, seconds)
+        _note_version(conn)
+        return applied
     finally:
         conn.close()
 

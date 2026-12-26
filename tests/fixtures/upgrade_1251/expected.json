@@ -1,0 +1,439 @@
+{
+ "engine": "1.25.1",
+ "ids": {
+  "declined": "c_0000000000000076",
+  "garden_note": "c_0000000000000064",
+  "garden_rule": "c_0000000000000014",
+  "held_condense": "hc_00000000000000c4",
+  "nursery_note": "c_000000000000005b",
+  "nursery_rule": "c_0000000000000009",
+  "operator_candidate": "rc_00000000000000d6",
+  "operator_report": "rr_0000000000cf",
+  "operator_rule": "op_0000000000000001",
+  "pass_report": "rr_0000000000cb",
+  "published": "pub_000000000000007a",
+  "retired": "c_0000000000000038",
+  "review_pass": "rp_0000000000c6",
+  "roses_note": "c_000000000000006d",
+  "roses_rule": "c_000000000000004d",
+  "seed_note_0": "c_0000000000000094",
+  "seed_note_1": "c_000000000000009d",
+  "seed_note_2": "c_00000000000000a6",
+  "seed_note_3": "c_00000000000000af",
+  "seed_note_4": "c_00000000000000b8",
+  "seeds_rule": "c_0000000000000054",
+  "superseded": "c_000000000000001f",
+  "superseding": "c_000000000000002a",
+  "waits_for_condense": "c_00000000000000c1",
+  "withdrawn": "pub_0000000000000083"
+ },
+ "perspectives": {
+  "g_garden": [
+   {
+    "binding": true,
+    "directives": [
+     {
+      "adopted_from": null,
+      "content": "Every plant for sale carries a label.",
+      "created_at": "2026-07-06 09:00:03",
+      "end_condition": null,
+      "id": "c_0000000000000009",
+      "set_by": null,
+      "source_scope_id": "g_nursery",
+      "source_skill": null,
+      "subject": null
+     }
+    ],
+    "relation": "ancestor",
+    "scope_id": "g_nursery",
+    "stratum_id": "L0"
+   },
+   {
+    "binding": true,
+    "operator_memory": {
+     "directives": [
+      {
+       "content": "The greenhouse door stays shut.",
+       "created_at": "2026-07-06 09:00:00",
+       "id": "op_0000000000000001",
+       "subject": "greenhouse"
+      }
+     ]
+    },
+    "relation": "operator",
+    "scope_id": "g_garden",
+    "stratum_id": "operator"
+   },
+   {
+    "binding": true,
+    "condensation": {
+     "condensed": false,
+     "context_contributions_absent": 0
+    },
+    "context_items": [
+     {
+      "id": "c_0000000000000064",
+      "label": "The north bed drains slowly after rain."
+     }
+    ],
+    "relation": "self",
+    "scope_id": "g_garden",
+    "stratum_id": "L1",
+    "summary": {
+     "condensed": false,
+     "context": "The north bed drains slowly after rain.",
+     "directives": [
+      {
+       "adopted_from": null,
+       "content": "Tools are cleaned before they are put away.",
+       "created_at": "2026-07-06 12:00:12",
+       "end_condition": null,
+       "flagged": {
+        "proposal_id": "rc_00000000000000cd",
+        "reason": "Review pass (stale_directive): The note describes another way of working.",
+        "since": "2026-10-11 01:02:24"
+       },
+       "id": "c_0000000000000014",
+       "set_by": null,
+       "source_scope_id": "g_garden",
+       "source_skill": null,
+       "subject": null
+      },
+      {
+       "adopted_from": null,
+       "content": "The beds are watered at dawn.",
+       "created_at": "2026-07-06 18:00:30",
+       "end_condition": null,
+       "id": "c_000000000000002a",
+       "set_by": null,
+       "source_scope_id": "g_garden",
+       "source_skill": null,
+       "subject": null
+      }
+     ],
+     "exists": true,
+     "scope_id": "g_garden",
+     "updated_at": "2026-07-07T08:01:19+00:00",
+     "version": 6
+    }
+   },
+   {
+    "binding": false,
+    "publication": {
+     "items": []
+    },
+    "relation": "parent_publication",
+    "scope_id": "g_nursery",
+    "stratum_id": "L0"
+   }
+  ],
+  "g_nursery": [
+   {
+    "binding": true,
+    "condensation": {
+     "condensed": false,
+     "context_contributions_absent": 0
+    },
+    "context_items": [
+     {
+      "id": "c_000000000000005b",
+      "label": "The nursery opened a second gate in May."
+     }
+    ],
+    "relation": "self",
+    "scope_id": "g_nursery",
+    "stratum_id": "L0",
+    "summary": {
+     "condensed": false,
+     "context": "The nursery opened a second gate in May.",
+     "directives": [
+      {
+       "adopted_from": null,
+       "content": "Every plant for sale carries a label.",
+       "created_at": "2026-07-06 09:00:03",
+       "end_condition": null,
+       "id": "c_0000000000000009",
+       "set_by": null,
+       "source_scope_id": "g_nursery",
+       "source_skill": null,
+       "subject": null
+      }
+     ],
+     "exists": true,
+     "scope_id": "g_nursery",
+     "updated_at": "2026-07-07T06:01:12+00:00",
+     "version": 2
+    }
+   }
+  ],
+  "g_roses": [
+   {
+    "binding": true,
+    "directives": [
+     {
+      "adopted_from": null,
+      "content": "Every plant for sale carries a label.",
+      "created_at": "2026-07-06 09:00:03",
+      "end_condition": null,
+      "id": "c_0000000000000009",
+      "set_by": null,
+      "source_scope_id": "g_nursery",
+      "source_skill": null,
+      "subject": null
+     }
+    ],
+    "relation": "ancestor",
+    "scope_id": "g_nursery",
+    "stratum_id": "L0"
+   },
+   {
+    "binding": true,
+    "operator_memory": {
+     "directives": [
+      {
+       "content": "The greenhouse door stays shut.",
+       "created_at": "2026-07-06 09:00:00",
+       "id": "op_0000000000000001",
+       "subject": "greenhouse"
+      }
+     ]
+    },
+    "relation": "operator",
+    "scope_id": "g_garden",
+    "stratum_id": "operator"
+   },
+   {
+    "binding": true,
+    "directives": [
+     {
+      "adopted_from": null,
+      "content": "Tools are cleaned before they are put away.",
+      "created_at": "2026-07-06 12:00:12",
+      "end_condition": null,
+      "id": "c_0000000000000014",
+      "set_by": null,
+      "source_scope_id": "g_garden",
+      "source_skill": null,
+      "subject": null
+     },
+     {
+      "adopted_from": null,
+      "content": "The beds are watered at dawn.",
+      "created_at": "2026-07-06 18:00:30",
+      "end_condition": null,
+      "id": "c_000000000000002a",
+      "set_by": null,
+      "source_scope_id": "g_garden",
+      "source_skill": null,
+      "subject": null
+     }
+    ],
+    "relation": "ancestor",
+    "scope_id": "g_garden",
+    "stratum_id": "L1"
+   },
+   {
+    "binding": true,
+    "condensation": {
+     "condensed": false,
+     "context_contributions_absent": 0
+    },
+    "context_items": [
+     {
+      "id": "c_000000000000006d",
+      "label": "The climbing roses flower ten days later than\u2026"
+     }
+    ],
+    "relation": "self",
+    "scope_id": "g_roses",
+    "stratum_id": "L2",
+    "summary": {
+     "condensed": false,
+     "context": "The climbing roses flower ten days later than the shrubs.",
+     "directives": [
+      {
+       "adopted_from": null,
+       "content": "Roses are pruned above an outward bud.",
+       "created_at": "2026-07-07 00:00:53",
+       "end_condition": null,
+       "id": "c_000000000000004d",
+       "set_by": null,
+       "source_scope_id": "g_roses",
+       "source_skill": null,
+       "subject": null
+      }
+     ],
+     "exists": true,
+     "scope_id": "g_roses",
+     "updated_at": "2026-07-07T10:01:26+00:00",
+     "version": 2
+    }
+   },
+   {
+    "binding": false,
+    "publication": {
+     "items": []
+    },
+    "relation": "parent_publication",
+    "scope_id": "g_garden",
+    "stratum_id": "L1"
+   },
+   {
+    "binding": false,
+    "publication": {
+     "items": [
+      {
+       "anchors": [
+        "subject:orders"
+       ],
+       "content": "Seed orders close on the first of the month.",
+       "id": "pub_000000000000007a",
+       "kind": "context",
+       "published_at": "2026-07-07 13:01:33",
+       "subject": null
+      }
+     ]
+    },
+    "relation": "peer_reference",
+    "scope_id": "g_seeds",
+    "stratum_id": "L2"
+   }
+  ],
+  "g_seeds": [
+   {
+    "binding": true,
+    "directives": [
+     {
+      "adopted_from": null,
+      "content": "Every plant for sale carries a label.",
+      "created_at": "2026-07-06 09:00:03",
+      "end_condition": null,
+      "id": "c_0000000000000009",
+      "set_by": null,
+      "source_scope_id": "g_nursery",
+      "source_skill": null,
+      "subject": null
+     }
+    ],
+    "relation": "ancestor",
+    "scope_id": "g_nursery",
+    "stratum_id": "L0"
+   },
+   {
+    "binding": true,
+    "operator_memory": {
+     "directives": [
+      {
+       "content": "The greenhouse door stays shut.",
+       "created_at": "2026-07-06 09:00:00",
+       "id": "op_0000000000000001",
+       "subject": "greenhouse"
+      }
+     ]
+    },
+    "relation": "operator",
+    "scope_id": "g_garden",
+    "stratum_id": "operator"
+   },
+   {
+    "binding": true,
+    "directives": [
+     {
+      "adopted_from": null,
+      "content": "Tools are cleaned before they are put away.",
+      "created_at": "2026-07-06 12:00:12",
+      "end_condition": null,
+      "id": "c_0000000000000014",
+      "set_by": null,
+      "source_scope_id": "g_garden",
+      "source_skill": null,
+      "subject": null
+     },
+     {
+      "adopted_from": null,
+      "content": "The beds are watered at dawn.",
+      "created_at": "2026-07-06 18:00:30",
+      "end_condition": null,
+      "id": "c_000000000000002a",
+      "set_by": null,
+      "source_scope_id": "g_garden",
+      "source_skill": null,
+      "subject": null
+     }
+    ],
+    "relation": "ancestor",
+    "scope_id": "g_garden",
+    "stratum_id": "L1"
+   },
+   {
+    "binding": true,
+    "condensation": {
+     "condensed": false,
+     "context_contributions_absent": 0
+    },
+    "context_items": [
+     {
+      "id": "c_0000000000000094",
+      "label": "Drawer 0 holds seed that needs a cold\u2026"
+     },
+     {
+      "id": "c_000000000000009d",
+      "label": "Drawer 1 holds seed that needs a cold\u2026"
+     },
+     {
+      "id": "c_00000000000000a6",
+      "label": "Drawer 2 holds seed that needs a cold\u2026"
+     },
+     {
+      "id": "c_00000000000000af",
+      "label": "Drawer 3 holds seed that needs a cold\u2026"
+     },
+     {
+      "id": "c_00000000000000b8",
+      "label": "Drawer 4 holds seed that needs a cold\u2026"
+     }
+    ],
+    "relation": "self",
+    "review": [
+     {
+      "id": "hc_00000000000000c4",
+      "status": "held",
+      "text": "held for the operator: proposes a condensed context of 3 words (from 150) for the pending contribution(s) c_00000000000000c1: 150 -> 3 words (rule A); not binding"
+     }
+    ],
+    "scope_id": "g_seeds",
+    "stratum_id": "L2",
+    "summary": {
+     "condensed": false,
+     "context": "Drawer 0 holds seed that needs a cold month, a layer of damp sand, a label on both sides, and a check for mould every second week of month 1.\nDrawer 1 holds seed that needs a cold month, a layer of damp sand, a label on both sides, and a check for mould every second week of month 2.\nDrawer 2 holds seed that needs a cold month, a layer of damp sand, a label on both sides, and a check for mould every second week of month 3.\nDrawer 3 holds seed that needs a cold month, a layer of damp sand, a label on both sides, and a check for mould every second week of month 4.\nDrawer 4 holds seed that needs a cold month, a layer of damp sand, a label on both sides, and a check for mould every second week of month 5.",
+     "directives": [
+      {
+       "adopted_from": null,
+       "content": "Seed packets are dated by hand.",
+       "created_at": "2026-07-07 03:01:00",
+       "end_condition": null,
+       "id": "c_0000000000000054",
+       "set_by": null,
+       "source_scope_id": "g_seeds",
+       "source_skill": null,
+       "subject": null
+      }
+     ],
+     "exists": true,
+     "scope_id": "g_seeds",
+     "updated_at": "2026-07-07T23:02:16+00:00",
+     "version": 6
+    }
+   },
+   {
+    "binding": false,
+    "publication": {
+     "items": []
+    },
+    "relation": "parent_publication",
+    "scope_id": "g_garden",
+    "stratum_id": "L1"
+   }
+  ]
+ }
+}

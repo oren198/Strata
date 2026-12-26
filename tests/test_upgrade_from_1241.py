@@ -73,6 +73,23 @@ SCOPES = [s["id"] for s in yaml.safe_load((FIXTURE / "fleet_1241.yaml").read_tex
 OPERATOR = {"operator": "operator"}
 
 
+#: 0046 records one approved retirement as approved by the operator: this directive's row.
+_RECORDED = (IDS["ovens_approved_retire"], "scope-session", "operator-approved")
+
+
+def with_recorded_approval(
+    columns: dict[str, list[str]], rows: dict[str, list[tuple]]
+) -> dict[str, list[tuple]]:
+    """*rows* as an upgrade leaves them: that one cell of that one row changed, nothing else."""
+    directive_id, old, new = _RECORDED
+    names = columns["retirements"]
+    at, by = names.index('"directive_id"'), names.index('"retired_by"')
+    hits = [r for r in rows["retirements"] if r[at] == directive_id and r[by] == old]
+    assert len(hits) == 1
+    changed = (*hits[0][:by], new, *hits[0][by + 1 :])
+    return {**rows, "retirements": [changed if r == hits[0] else r for r in rows["retirements"]]}
+
+
 # -- opening the old store ---------------------------------------------------------------------
 
 
@@ -220,7 +237,7 @@ def test_every_row_1241_wrote_is_still_there_unchanged(tmp_path: Path) -> None:
     before = _rows(db, columns)
     assert sum(len(rows) for rows in before.values()) > 500  # the fixture is not empty
     run_migrations(db)
-    assert _rows(db, columns) == before
+    assert _rows(db, columns) == with_recorded_approval(columns, before)
 
 
 def test_0039_to_0044_only_add_empty_tables(tmp_path: Path) -> None:
@@ -264,7 +281,16 @@ def test_migrating_touches_no_file_beside_the_database(tmp_path: Path) -> None:
 def test_every_scope_reads_as_it_did(after: dict[str, Any], scope: str, part: str) -> None:
     """Records (contributions, verdicts, notes), rules (directives with their end conditions, the
     layers that bind), context, publications, retirements, held and pending items."""
-    assert after[scope][part] == BEFORE[scope][part]
+    expected = BEFORE[scope][part]
+    if (scope, part) == ("g_ovens", "retirements"):
+        directive_id, old, new = _RECORDED
+        expected = [
+            {**r, "retired_by": new} if (r["directive_id"], r["retired_by"]) == (directive_id, old)
+            else r
+            for r in expected
+        ]  # fmt: skip
+        assert sum(a != b for a, b in zip(expected, BEFORE[scope][part], strict=True)) == 1
+    assert after[scope][part] == expected
 
 
 @pytest.mark.parametrize("part", ["outcomes", "operator_evidence"])
@@ -774,10 +800,10 @@ def test_a_failed_migration_loses_nothing_and_the_next_try_finishes(
             run_migrations(db, migrations_dir=copy)
         assert _applied(db) == _applied(control)
         assert _schema(db) == _schema(control)
-        assert _rows(db, columns) == rows
+        assert _rows(db, columns) == _rows(control, columns)
 
     assert run_migrations(db) == NEW_FILES[len(done) :]
-    assert _rows(db, columns) == rows
+    assert _rows(db, columns) == with_recorded_approval(columns, rows)
     assert _files(tmp_path) == files
     assert _query(db, "PRAGMA integrity_check") == [("ok",)]
 
@@ -816,7 +842,7 @@ def test_a_process_killed_midway_leaves_a_store_the_next_one_finishes(tmp_path: 
     assert _applied(db)[-1] == NEW_FILES[NEW_FILES.index(dies_in) - 1]
     assert "context_lines" not in _tables(db)
     assert run_migrations(db) == NEW_FILES[NEW_FILES.index(dies_in) :]
-    assert _rows(db, columns) == rows
+    assert _rows(db, columns) == with_recorded_approval(columns, rows)
 
 
 def _another_process_migrates_first(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -852,4 +878,4 @@ def test_the_process_that_lost_that_race_opens_the_store_on_its_next_try(
         run_migrations(db)
     assert run_migrations(db) == []
     assert _applied(db)[-len(NEW_FILES) :] == NEW_FILES
-    assert _rows(db, columns) == rows
+    assert _rows(db, columns) == with_recorded_approval(columns, rows)

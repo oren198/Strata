@@ -60,24 +60,26 @@ def test_an_invalid_judge_max_tokens_falls_back_to_the_default(tmp_path: Path) -
     assert memory_settings.read(cfg, memory_settings.REGISTRY["judge_max_tokens"]) == 4096
 
 
-# -- T10: a known limit, planned for 1.25 -------------------------------------------------------
+# -- T10: a report of following a rule (#262, #284) ---------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#262: false decline of a note reporting a followed rule",
+@pytest.mark.parametrize(
+    "relation",
+    ["follows", "tightens", "unrelated", "departed", "loosens", "carves_exception", None],
 )
-def test_t10_a_note_reporting_that_the_rule_was_followed_is_not_declined_as_contrary_to_it() -> (
-    None
-):
+def test_t10_a_note_reporting_that_the_rule_was_followed_is_not_declined_as_contrary_to_it(
+    relation: str | None,
+) -> None:
     """c_17ba0d17debf71f9 / c_497428fc567b715c shape: the note says the operator rule was
-    FOLLOWED (and says what was not done), and the mechanical check reads the negation as a
-    polarity flip of the rule."""
-    from strata.scope_manager import inherited_conflict  # noqa: PLC0415
+    FOLLOWED (and says what was not done). The word comparison reads the negation as a polarity
+    flip; the relation answer ``follows`` sets it aside, and any other answer keeps the hold."""
+    from tests.test_126_follow_reports import _judge, _rule  # noqa: PLC0415
 
     rule = "Fix branches are cut from release/v1.24.1 and merged back into it."
     note = (
         "Followed op_1cc74bffa148495b today: the fix branch was cut from release/v1.24.1, "
         "not from main, and merged back to release/v1.24.1."
     )
-    assert inherited_conflict(note, rule) is None
+    judgment, _calls = _judge(note, [_rule(rule)], relation)
+    expected = "accept_as_directive" if relation == "follows" else "decline"
+    assert judgment.decision == expected

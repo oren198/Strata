@@ -19,6 +19,7 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
@@ -210,6 +211,7 @@ def _wait_for_pending(scope_id: str, count: int, *, timeout: float = 10.0) -> No
     raise AssertionError(f"only {queue.pending_count()} of {count} contributions queued")
 
 
+@pytest.mark.usefixtures("batches_on")
 def test_an_acted_on_member_in_a_forced_batch_still_gets_its_full_p3_p4_p5_treatment(
     tmp_path: Path,
 ) -> None:

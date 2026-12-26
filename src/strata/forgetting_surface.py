@@ -20,6 +20,8 @@ OPERATOR_ITEMS_NOTE = "operator items not counted"
 
 DISMISS_DAYS_MIN = 1
 DISMISS_DAYS_MAX = 365
+#: What the Console and the attention list offer when a candidate is put off.
+DISMISS_DAYS_DEFAULT = 30
 
 _GROUNDS = ("date_near", "condition_evidence", "age", "disuse")
 _STATES = ("open", "dismissed", "acted")

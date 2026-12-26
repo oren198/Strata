@@ -269,7 +269,7 @@ NEW_TABLES = {"pending_notices", "pending_shown", "pending_escalations"}
 def test_a_fresh_store_ends_at_0034_and_a_second_run_is_a_no_op(tmp_path):
     db = str(tmp_path / "f.db")
     applied = run_migrations(db)
-    assert applied[-1] == "0044_contribution_supersedes.sql" and _tables(db) >= NEW_TABLES
+    assert applied[-1] == "0052_skill_edits.sql" and _tables(db) >= NEW_TABLES
     assert run_migrations(db) == []
 
 
@@ -298,6 +298,14 @@ def test_a_123_store_applies_0032_0033_0034_and_keeps_every_row(tmp_path):
         "0042_directive_drops.sql",
         "0043_context_line_drops.sql",
         "0044_contribution_supersedes.sql",
+        "0045_review_fingerprints.sql",
+        "0046_operator_approved_retire_provenance.sql",
+        "0047_summary_scope_flags.sql",
+        "0048_attention_settled.sql",
+        "0049_note_dismissals.sql",
+        "0050_fleet_structure_act_details.sql",
+        "0051_engine_versions.sql",
+        "0052_skill_edits.sql",
     ]
     assert _tables(db) >= NEW_TABLES and run_migrations(db) == []
     with sqlite3.connect(db) as conn:

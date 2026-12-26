@@ -63,9 +63,11 @@ import shutil
 import sqlite3
 import sys
 import textwrap
+from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from strata import memory_settings as _memory_settings
 
@@ -366,6 +368,7 @@ _GLYPHS: dict[str, tuple[str, str]] = {
     "pass": ("✓", "OK"),
     "warn": ("⚠", "!"),
     "fail": ("✗", "x"),
+    "skip": ("-", "-"),
 }
 
 
@@ -407,7 +410,9 @@ def _run_preflight(checks: list[Check]) -> int:
     """
     has_hard_failure = False
     for check in checks:
-        if check.passed:
+        if check.skipped:
+            print(f"  {_glyph('skip')} {check.name}: {check.message}")
+        elif check.passed:
             print(f"  {_glyph('pass')} {check.name}: {check.message}")
         elif check.kind == "soft":
             print(f"  {_glyph('warn')} {check.name}: {check.message}", file=sys.stderr)
@@ -444,6 +449,8 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
     (the original 8 from ADR 0002, plus ADR 0004's and ADR 0008's) and
     reports success or the first error encountered.
     """
+    import yaml  # noqa: PLC0415
+
     from strata.bootstrap import load_fleet_config
     from strata.fleet_config import FleetConfigError
 
@@ -461,8 +468,9 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
 
     try:
         config = load_fleet_config(config_path)
-    except FleetConfigError as exc:
-        print(f"Fleet config invalid [{exc.kind}]: {exc.message}", file=sys.stderr)
+    except (FleetConfigError, yaml.YAMLError) as exc:
+        kind = getattr(exc, "kind", "yaml")
+        print(f"Fleet config invalid [{kind}]: {exc}", file=sys.stderr)
         return 1
 
     print(f"Fleet config valid: {config_path}")
@@ -489,14 +497,21 @@ def cmd_start(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
-    elif args.db:
-        # The served app resolves its own paths via Settings; export the
-        # override so migrations, the upgrade guard, and the app all use the
-        # SAME database (previously --db was migrated but ./strata.db served).
-        os.environ["STRATA_DB_PATH"] = args.db
-        from strata.settings import get_settings
+    else:
+        if args.db:
+            # The served app resolves its own paths via Settings; export the
+            # override so migrations, the upgrade guard, and the app all use the
+            # SAME database (previously --db was migrated but ./strata.db served).
+            os.environ["STRATA_DB_PATH"] = args.db
+            from strata.settings import get_settings
 
-        get_settings.cache_clear()
+            get_settings.cache_clear()
+        print(
+            f"Note: {Path.cwd()} is not a registered Strata project — using "
+            f"{db_path}, {fleet_yaml_path}, and {paths.summaries_dir} "
+            "(run `strata register` in a project root to keep them under .strata/).",
+            file=sys.stderr,
+        )
 
     # [console] in config.toml: a flag can turn a setting on; nothing but editing the file turns
     # require_token off. A value that is not a boolean stops `strata start`, and only it.
@@ -538,6 +553,12 @@ def cmd_start(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+
+    from strata.config_report import batch_cap_notice
+
+    notice = batch_cap_notice()
+    if notice:
+        print(notice)
 
     # 3. Migrate.
     applied = run_migrations(db_path)
@@ -596,6 +617,10 @@ def cmd_start(args: argparse.Namespace) -> int:
             f"Strata Console (token required) → http://{shown_host}:{args.port}/ui/index.html#token={token}"
         )
         print("  Open that link; the token stays in your browser tab and is written to no file.")
+    from strata.config_report import judge_lines  # noqa: PLC0415
+
+    for line in judge_lines():
+        print(line)
     print()
     uvicorn.run(
         "strata.console_server:app",
@@ -607,7 +632,8 @@ def cmd_start(args: argparse.Namespace) -> int:
 
 
 def cmd_scopes(args: argparse.Namespace) -> int:
-    """List the fleet's active scopes (embedded read — fleet.yaml, ADR 0004 D1)."""
+    """List the fleet's active scopes (embedded read — fleet.yaml, ADR 0004 D1). With ``--json``,
+    what ``GET /scopes`` returns, each scope with its counts."""
     from strata.stores import EmbeddedStoreError, open_embedded_stores
 
     try:
@@ -615,6 +641,25 @@ def cmd_scopes(args: argparse.Namespace) -> int:
     except EmbeddedStoreError as exc:
         print(exc.message, file=sys.stderr)
         return 1
+
+    if args.json:
+        from strata import memory_settings, scope_reads  # noqa: PLC0415
+        from strata.session_state import SessionStateStore, sessions_dir_for  # noqa: PLC0415
+        from strata.settings import get_settings  # noqa: PLC0415
+
+        with stores:
+            report = scope_reads.scopes_report(
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                session_store=SessionStateStore(
+                    sessions_dir_for(stores.summary_store.summaries_dir)
+                ),
+                settings=get_settings(),
+                config_path=memory_settings.project_config_path(),
+            )
+        print(json.dumps(report, indent=2))
+        return 0
 
     with stores:
         fleet = stores.fleet_config
@@ -742,6 +787,8 @@ def _record_verdict(contribution: Contribution, state: ContributionState | None)
         return f"(pending — {n} failed attempt{'s' if n != 1 else ''})" if n else "(pending)"
     if state.state == "judge_failed":
         return f"(judge errored — {state.error_class})"
+    if state.state == "dismissed":
+        return "(dismissed: closed unjudged, not in memory)"
     return str(state.decision)
 
 
@@ -964,6 +1011,8 @@ def cmd_contribution(args: argparse.Namespace) -> int:
         print(f"Supersedes:   {c.supersedes}")
     if entry.judgment is not None and entry.judgment.notes:
         print(f"Judge notes:  {entry.judgment.notes}")
+    if entry.state.state == "dismissed":
+        print(f"Dismissed:    {entry.state.dismissed_reason}")
     if entry.state.state == "judge_failed":
         print(f"Judge failed: {entry.state.failed_at}: {entry.state.error_message}")
     if raised_to is not None:
@@ -1106,6 +1155,7 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
     import json
 
     from strata import review_pass as _rp  # noqa: PLC0415
+    from strata.fingerprints import ItemTexts  # noqa: PLC0415
     from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
 
     try:
@@ -1135,7 +1185,14 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
             print(f"Review pass {sub_cmd}d in {path}.")
             return 0
         if sub_cmd == "reports":
-            if not _rp.dismiss_report(stores.record_store, args.report_id, reason=args.reason):
+            texts = ItemTexts(
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                fleet=stores.fleet_config,
+            )
+            if not _rp.dismiss_report(
+                stores.record_store, args.report_id, reason=args.reason, texts=texts
+            ):
                 print(
                     f"No open report {args.report_id!r} (or the reason was empty).",
                     file=sys.stderr,
@@ -1160,6 +1217,10 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
                     print(
                         f"  running: {info['running']['id']} since {info['running']['started_at']}"
                     )
+                print(
+                    f"  not raised again because you dismissed them: {info['suppressed']} "
+                    f"finding(s), {(info['last_pass'] or {}).get('suppressed', 0)} in the last pass"
+                )
             return 0
         judge = None if args.no_judge else _review_scope_manager()
         report = _rp.run(
@@ -1183,6 +1244,8 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
         f"Review pass {report['pass_id']}: {len(report['findings'])} finding(s), "
         f"{report['judge_calls']} judge call(s), cost {report['cost']}."
     )
+    if report["suppressed"]:
+        print(f"  not raised again because you dismissed them: {report['suppressed']}")
     for f in report["findings"]:
         ids = ", ".join(f["item_ids"])
         print(f"  [{f['kind']}] {f['scope_id'] or 'fleet'}: {ids} - {f['reason']}")
@@ -1197,6 +1260,286 @@ def _alerts_wait() -> None:
     from strata import alerts as _alerts  # noqa: PLC0415
 
     _alerts.wait_for_commands()
+
+
+def _read_history(args: argparse.Namespace, key: str, read) -> int:  # noqa: ANN001
+    """Run one history read and print it: as JSON, or through *key*'s text form."""
+    import json
+
+    from strata import history  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            data = read(history, stores)
+        except history.UnknownItem:
+            print(f"No item {args.item_id!r}.", file=sys.stderr)
+            return 1
+        except ValueError as exc:
+            print(f"Not a date: {exc}", file=sys.stderr)
+            return 1
+    if args.json:
+        print(json.dumps(data, indent=2))
+    elif key == "history":
+        print(history.format_history(data))
+    elif key == "removals":
+        print("\n".join(history.format_removal(r) for r in data[key]) or "Nothing was removed.")
+    else:
+        for row in data[key]:
+            since = f"{row['started_at']} ({row['source']})" if row["source"] else "not recorded"
+            print(f"{row['scope_id']}  {since}")
+    return 0
+
+
+def cmd_removals(args: argparse.Namespace) -> int:
+    """``strata removals [--scope S] [--since D] [--until D] [--json]``."""
+    from strata import memory_settings  # noqa: PLC0415
+
+    return _read_history(
+        args,
+        "removals",
+        lambda h, s: {
+            "removals": h.removals(
+                s.record_store,
+                args.scope,
+                args.since,
+                args.until,
+                config_path=memory_settings.project_config_path(),
+            )
+        },
+    )
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    """``strata history <id> [--json]``."""
+    return _read_history(
+        args,
+        "history",
+        lambda h, s: h.history_of(
+            args.item_id, record_store=s.record_store, summary_store=s.summary_store
+        ),
+    )
+
+
+def cmd_scope_starts(args: argparse.Namespace) -> int:
+    """``strata scope-starts [--json]``."""
+    return _read_history(
+        args, "scopes", lambda h, s: {"scopes": h.scope_starts(s.record_store, s.fleet_config)}
+    )
+
+
+def _print_read(
+    args: argparse.Namespace,
+    read: Callable[..., dict[str, Any]],
+    as_text: Callable[[dict[str, Any]], str],
+) -> int:
+    """Run *read* over the opened stores and print it: with ``--json`` what its route returns,
+    else *as_text* of it."""
+    from strata.memory_search import SearchRefused  # noqa: PLC0415
+    from strata.scope_reads import UnknownDirective, UnknownScope  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            report = read(
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+            )
+        except UnknownScope as exc:
+            print(f"There is no scope {str(exc)!r} in the fleet.", file=sys.stderr)
+            return 1
+        except UnknownDirective as exc:
+            print(f"There is no directive {str(exc)!r}.", file=sys.stderr)
+            return 1
+        except SearchRefused as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(json.dumps(report, indent=2) if args.json else as_text(report))
+    return 0
+
+
+def cmd_knowledge(args: argparse.Namespace) -> int:
+    """``strata knowledge <scope> [--json]``: what a scope holds, grouped by subject."""
+    from strata.scope_reads import format_knowledge, knowledge  # noqa: PLC0415
+
+    return _print_read(args, partial(knowledge, args.scope), format_knowledge)
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    """``strata search <text> [--scope S] [--limit N] [--json]``: what matches, in memory and on
+    record."""
+    from strata.memory_search import format_search, search  # noqa: PLC0415
+
+    read = partial(search, args.q, scope_id=args.scope, limit=args.limit)
+    return _print_read(args, read, format_search)
+
+
+def cmd_left_memory(args: argparse.Namespace) -> int:
+    """``strata left-memory [--scope S] [--since D] [--until D] [--states a,b] [--limit N]
+    [--before KEY] [--json]``: what left memory or never got in, and why."""
+    from strata import memory_settings  # noqa: PLC0415
+    from strata.left_memory import format_left_memory, left_memory  # noqa: PLC0415
+
+    read = partial(
+        left_memory,
+        scope_id=args.scope,
+        since=args.since,
+        until=args.until,
+        states=args.states,
+        limit=args.limit,
+        before=args.before,
+        config_path=memory_settings.project_config_path(),
+    )
+    return _print_read(args, read, format_left_memory)
+
+
+def cmd_binds(args: argparse.Namespace) -> int:
+    """``strata binds <id> [--json]``: the scopes that receive a directive."""
+    from strata.scope_reads import binds, format_binds  # noqa: PLC0415
+
+    return _print_read(args, partial(binds, args.id), format_binds)
+
+
+def cmd_perspective(args: argparse.Namespace) -> int:
+    """``strata perspective <scope> --sizes [--json]``: how big what its agents read is (#136)."""
+    from strata.perspective_view import composed_for_viewer, format_sizes, sizes  # noqa: PLC0415
+    from strata.scope_reads import UnknownScope  # noqa: PLC0415
+
+    def read(**stores: Any) -> dict[str, Any]:
+        if stores["fleet"].get_scope(args.scope) is None:
+            raise UnknownScope(args.scope)
+        return sizes(composed_for_viewer(args.scope, **stores))
+
+    return _print_read(args, read, partial(format_sizes, args.scope))
+
+
+def cmd_attention(args: argparse.Namespace) -> int:
+    """``strata attention [--scope S] [--settled] [--json]``: what needs the operator, or what the
+    operator marked as handled."""
+    import json
+
+    from strata import attention, memory_settings  # noqa: PLC0415
+    from strata.stores import (  # noqa: PLC0415
+        EmbeddedStoreError,
+        FleetFileInvalid,
+        open_embedded_stores,
+    )
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        if isinstance(exc, FleetFileInvalid) and not args.settled and args.scope is None:
+            report = attention.fleet_file_report(exc.fault)
+            print(json.dumps(report, indent=2) if args.json else attention.format_attention(report))
+            return 0
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            if args.settled:
+                report = attention.settled_report(
+                    stores.record_store, stores.fleet_config, scope_id=args.scope
+                )
+            else:
+                report = attention.attention_report(
+                    stores.record_store,
+                    stores.summary_store,
+                    stores.fleet_config,
+                    config_path=memory_settings.project_config_path(),
+                    scope_id=args.scope,
+                )
+        except attention.UnknownScope:
+            print(f"There is no scope {args.scope!r} in the fleet.", file=sys.stderr)
+            return 1
+    as_text = attention.format_settled if args.settled else attention.format_attention
+    print(json.dumps(report, indent=2) if args.json else as_text(report))
+    return 0
+
+
+def cmd_operator_attention_settle(args: argparse.Namespace) -> int:
+    """``strata operator attention settle <id> --reason TEXT``: mark an entry as handled."""
+    from strata import attention, memory_settings  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            done = attention.settle(
+                args.id,
+                reason=args.reason,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                fleet=stores.fleet_config,
+                config_path=memory_settings.project_config_path(),
+            )
+        except (attention.NothingToSettle, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"Marked as handled ({done['id']}): {done['what']}")
+    return 0
+
+
+def cmd_operator_rejudge(args: argparse.Namespace) -> int:
+    """``strata operator rejudge <id>``: have a note without a verdict judged again, as the MCP
+    tool ``strata_rejudge`` does. A note that has its verdict keeps it, and no judge is called."""
+    from strata.app import JudgeUnavailable, rejudge_contribution  # noqa: PLC0415
+    from strata.settings import get_settings  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    settings = get_settings()
+    if not settings.effective_judge_key:
+        print(_no_key_text(settings, "a note can't be judged without one"), file=sys.stderr)
+        return 1
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        judged_before = stores.record_store.get_judgment(args.id) is not None
+        try:
+            outcome = rejudge_contribution(
+                args.id,
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                scope_manager=_review_scope_manager(),
+                summary_max_words=settings.summary_max_words,
+                window_verbatim_tail=settings.window_verbatim_tail,
+                recency_window_size=settings.recency_window_size,
+            )
+        except KeyError:
+            print(f"There is no note {args.id!r} on record.", file=sys.stderr)
+            return 1
+        except JudgeUnavailable as exc:
+            print(
+                f"The judge failed again ({exc.error_class}): {exc}. The note stays pending, so "
+                "run this again once the judge works.",
+                file=sys.stderr,
+            )
+            return 1
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"{args.id}{' already had its verdict' if judged_before else ''}: {outcome.decision}")
+    if outcome.reasoning:
+        print(f"  {outcome.reasoning}")
+    return 0
 
 
 def cmd_digest(args: argparse.Namespace) -> int:
@@ -1231,6 +1574,97 @@ def cmd_digest(args: argparse.Namespace) -> int:
             print(f"--since must be a date, YYYY-MM-DD (got {args.since!r}).", file=sys.stderr)
             return 1
     print(json.dumps(report, indent=2) if args.json else format_digest(report))
+    return 0
+
+
+def cmd_skills(args: argparse.Namespace) -> int:
+    """``strata skills show|edit``: a skill's text, as the operator (#300)."""
+    from strata import skill_edit as se  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        fleet = stores.fleet_config
+        try:
+            if args.skills_command == "show":
+                shown = se.read_skill(fleet, args.name)
+                if not shown["editable"]:
+                    print(shown["why"], file=sys.stderr)
+                    return 1
+                sys.stdout.write(shown["text"])
+                return 0
+            try:
+                text = Path(args.from_file).read_bytes().decode("utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                print(f"{args.from_file} could not be read as text: {exc}", file=sys.stderr)
+                return 1
+            seen = se.preview(fleet, stores.record_store, args.name, is_new=args.new, text=text)
+            result = se.save(
+                fleet,
+                stores.record_store,
+                args.name,
+                reason=args.reason,
+                base_hash=seen["base_hash"],
+                is_new=args.new,
+                text=text,
+            )
+        except se.SkillRefused as exc:
+            said = str(exc)
+            if exc.kind == "missing":  # the page's button is this command's flag
+                said = f"There is no skill named {args.name}. Add it with --new."
+            print(said, file=sys.stderr)
+            return 1
+    print(f"Saved skill {args.name}." + ("" if result["recorded"] else " It was not recorded."))
+    if result["backup"]:
+        print(f"The old text is in {result['backup']}")
+    print("\n".join(seen["notes"]))
+    return 0
+
+
+def cmd_health(args: argparse.Namespace) -> int:
+    """``strata health``: notes, judge use and sessions per day, and comparisons."""
+    import json
+
+    from strata import health_series as hs  # noqa: PLC0415
+    from strata.session_state import SessionStateStore, sessions_dir_for  # noqa: PLC0415
+    from strata.stores import EmbeddedStoreError, open_embedded_stores  # noqa: PLC0415
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        shared = {
+            "scope_id": args.scope,
+            "fleet": stores.fleet_config,
+            "record_store": stores.record_store,
+            "session_store": SessionStateStore(
+                sessions_dir_for(stores.summary_store.summaries_dir)
+            ),
+        }
+        comparing = args.compare_version is not None or args.compare_date is not None
+        try:
+            if comparing:
+                report = hs.compare(
+                    version=args.compare_version, at=args.compare_date, days=args.days, **shared
+                )
+            else:
+                since, until = hs.default_range(args.since, args.until)
+                report = hs.with_states(
+                    hs.health_series(since=since, until=until, **shared), stores.summary_store
+                )
+        except hs.HealthRefused as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if args.json:  # the bytes GET /health answers
+        print(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+    else:
+        print(hs.format_comparison(report) if comparing else hs.format_series(report))
     return 0
 
 
@@ -1587,6 +2021,30 @@ def _check_strata_on_path(project_root: Path) -> Check:
     )
 
 
+def _traces_of_use(db_file: Path, summaries_dir: Path) -> list[str]:
+    """Real signs that a project with no database was used before: scope summaries, session
+    records, or what is left of a database (its WAL files or a copy). Editing the config or the
+    fleet file, registering again, or a stray file is not a sign of use. Empty for a fresh
+    project."""
+    from strata.session_state import sessions_dir_for  # noqa: PLC0415
+
+    found: list[str] = []
+    if summaries_dir.is_dir() and any(f.is_file() for f in summaries_dir.rglob("*.md")):
+        found.append(f"summaries in {summaries_dir}")
+    sessions = sessions_dir_for(summaries_dir)
+    if sessions.is_dir() and any(f.is_file() for f in sessions.iterdir()):
+        found.append(f"session records in {sessions}")
+    if db_file.parent.is_dir():
+        left = sorted(
+            e.name
+            for e in db_file.parent.iterdir()
+            if e.is_file() and e.name.startswith(db_file.name) and e.name != db_file.name
+        )
+        if left:
+            found.append(f"{', '.join(left)} in {db_file.parent}")
+    return found
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     """Diagnose a project's Strata wiring: config, DB, fleet, install, binding.
 
@@ -1641,6 +2099,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # 1. Project config resolvable.
     # -----------------------------------------------------------------------
     paths = None
+    unregistered = False
     try:
         paths = resolve_storage_paths()
     except ProjectConfigError as exc:
@@ -1656,14 +2115,39 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             )
         )
     else:
-        checks.append(
-            Check(
-                name="Project config",
-                kind="hard",
-                passed=True,
-                message=f"resolved via {paths.source} ({paths.fleet_yaml_path})",
+        if (
+            paths.source == "env"
+            and not Path(paths.fleet_yaml_path).exists()
+            and not Path(paths.db_path).exists()
+        ):
+            unregistered = True
+            paths = None
+            checks.append(
+                Check(
+                    name="Project config",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "this folder is not registered — run `strata register` "
+                        "from your project root."
+                    ),
+                )
             )
-        )
+        else:
+            checks.append(
+                Check(
+                    name="Project config",
+                    kind="hard",
+                    passed=True,
+                    message=f"resolved via {paths.source} ({paths.fleet_yaml_path})",
+                )
+            )
+
+    skip_reason = (
+        "skipped — run `strata register` first."
+        if unregistered
+        else "skipped — fix the project config check above first."
+    )
 
     # -----------------------------------------------------------------------
     # 2. DB reachable and migrated. Read-only and diagnostic only — this must
@@ -1682,20 +2166,36 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 name="Database",
                 kind="hard",
                 passed=False,
-                message="skipped — fix the project config check above first.",
+                message=skip_reason,
+                skipped=True,
             )
         )
     else:
         db_file = Path(paths.db_path)
-        if not db_file.exists():
+        used = _traces_of_use(db_file, Path(paths.summaries_dir)) if not db_file.exists() else []
+        if not db_file.exists() and used:
             checks.append(
                 Check(
                     name="Database",
                     kind="hard",
                     passed=False,
                     message=(
-                        f"no database at {db_file} — run 'strata start' or 'strata register' "
-                        "to create and migrate it (doctor never creates it)."
+                        f"no database at {db_file}, but this project has been used "
+                        f"({', '.join(used)}): its memory may be lost. Restore the database "
+                        "from a backup before you start an agent or `strata start`: either "
+                        "would create an empty one."
+                    ),
+                )
+            )
+        elif not db_file.exists():
+            checks.append(
+                Check(
+                    name="Database",
+                    kind="hard",
+                    passed=True,
+                    message=(
+                        "not created yet: it is created the first time `strata start` "
+                        f"(or a memory command) runs ({db_file})."
                     ),
                 )
             )
@@ -1763,7 +2263,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 name="Fleet config",
                 kind="hard",
                 passed=False,
-                message="skipped — fix the project config check above first.",
+                message=skip_reason,
+                skipped=True,
             )
         )
     else:
@@ -1808,540 +2309,571 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     project_root = (
         paths.project_root if (paths is not None and paths.project_root is not None) else Path.cwd()
     )
-    settings_json = project_root / ".claude" / "settings.json"
-    settings_data: dict = {}
-    settings_error: str | None = None
-    if settings_json.exists():
-        try:
-            loaded_settings_json = json.loads(settings_json.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            settings_error = f"not valid JSON ({exc})"
-        else:
-            # Valid JSON but not an object (e.g. `[]`, `null`, a bare string)
-            # — .get()/settings lookups below assume a dict; route this
-            # through the same "fix the file" message rather than crashing.
-            if isinstance(loaded_settings_json, dict):
-                settings_data = loaded_settings_json
-            else:
-                settings_error = f"not a JSON object (got {type(loaded_settings_json).__name__})"
-
-    # -----------------------------------------------------------------------
-    # 4. MCP server entry present — checked in `.mcp.json`, the file Claude
-    # Code actually reads for project-scoped MCP servers (not
-    # `.claude/settings.json`, which has no `mcpServers` key in its schema).
-    # -----------------------------------------------------------------------
-    mcp_json = project_root / ".mcp.json"
-    mcp_json_data: dict = {}
-    mcp_json_error: str | None = None
-    if mcp_json.exists():
-        try:
-            loaded_mcp_json = json.loads(mcp_json.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            mcp_json_error = f"not valid JSON ({exc})"
-        else:
-            # Valid JSON but not an object (e.g. `[]`, `null`, a bare string)
-            # — .get()/mcpServers lookups below assume a dict; route this
-            # through the same "fix the file" message rather than crashing.
-            if isinstance(loaded_mcp_json, dict):
-                mcp_json_data = loaded_mcp_json
-            else:
-                mcp_json_error = f"not a JSON object (got {type(loaded_mcp_json).__name__})"
-
-    legacy_mcp_servers = settings_data.get("mcpServers") if settings_error is None else None
-    legacy_mcp_entry = (
-        legacy_mcp_servers.get("strata") if isinstance(legacy_mcp_servers, dict) else None
-    )
-    legacy_mcp_entry_present = legacy_mcp_entry is not None
-    # Only entries `strata register` would actually move automatically get
-    # told "run register to migrate/clean it up" — a hand-edited legacy
-    # entry is register's business to leave alone (see
-    # `_mcp_entry_is_migratable`'s docstring), so doctor must not promise a
-    # move that will never happen (MEDIUM 4, live incident: doctor's advice
-    # was a dead end for exactly this case).
-    legacy_mcp_entry_migratable = _mcp_entry_is_migratable(legacy_mcp_entry, project_root)
-
-    if mcp_json_error is not None:
-        checks.append(
-            Check(
-                name="MCP server entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    f".mcp.json is {mcp_json_error} — fix the file, then "
-                    "run 'strata register' to add the strata entry."
-                ),
-            )
-        )
-    elif _mcp_server_present(mcp_json_data):
-        message = "present in .mcp.json"
-        if legacy_mcp_entry_present:
-            # Both present — a half-migrated or re-registered-with-an-old-
-            # release project (register itself sweeps this up as "stale
-            # duplicate"; doctor surfaces it too rather than reporting a
-            # silent clean pass).
-            if legacy_mcp_entry_migratable:
-                message += (
-                    "; a stale duplicate is also in .claude/settings.json mcpServers — run "
-                    "'strata register' to clean it up"
-                )
-            else:
-                message += (
-                    "; an edited mcpServers.strata entry is also in .claude/settings.json — "
-                    "harmless (Claude Code doesn't read it), but left in place — remove it "
-                    "by hand if you want it gone"
-                )
-        checks.append(
-            Check(
-                name="MCP server entry",
-                kind="hard",
-                passed=True,
-                message=message,
-            )
-        )
-    elif legacy_mcp_entry_present:
-        if legacy_mcp_entry_migratable:
-            message = (
-                "found only in .claude/settings.json mcpServers — that file is not read "
-                "by Claude Code for MCP servers; run 'strata register' to migrate it "
-                "into .mcp.json."
-            )
-        else:
-            message = (
-                "found only in .claude/settings.json mcpServers, but it's been edited so "
-                "'strata register' will not move it automatically — left in place; remove "
-                "it by hand, then run 'strata register' to add the working entry to "
-                ".mcp.json."
-            )
-        checks.append(
-            Check(
-                name="MCP server entry",
-                kind="hard",
-                passed=False,
-                message=message,
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="MCP server entry",
-                kind="hard",
-                passed=False,
-                message="missing from .mcp.json mcpServers — run 'strata register' to add it.",
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 5. Stop hook script present and matching shipped.
-    # -----------------------------------------------------------------------
-    hook_script = project_root / ".claude" / "hooks" / _HOOK_SCRIPT_NAME
-    if not hook_script.exists():
-        checks.append(
-            Check(
-                name="Stop hook",
-                kind="hard",
-                passed=False,
-                message="script missing — run 'strata register' to restore it.",
-            )
-        )
-    else:
-        # Three-state drift, not just matches/doesn't: a "stale" script (an
-        # older shipped version the user never touched) gets pointed at
-        # `strata register` to self-update it; a genuinely "edited" one
-        # keeps the "restore or keep" wording, since overwriting it is a
-        # real, deliberate choice for the operator to make.
-        hook_status = _classify_hook_drift(hook_script)
-        if hook_status == "stale":
-            checks.append(
-                Check(
-                    name="Stop hook",
-                    kind="hard",
-                    passed=False,
-                    message=(
-                        "script present but does not match the shipped version (an older "
-                        "shipped version) — run 'strata register' to refresh it."
-                    ),
-                )
-            )
-        elif hook_status == "edited":
-            checks.append(
-                Check(
-                    name="Stop hook",
-                    kind="hard",
-                    passed=False,
-                    message=(
-                        "script present but does not match the shipped version — run "
-                        "'strata register' to restore it (or keep it if you edited it "
-                        "intentionally)."
-                    ),
-                )
-            )
-        else:
-            note = "" if hook_status == "match" else " (shipped version unavailable to compare)"
-            checks.append(
-                Check(
-                    name="Stop hook",
-                    kind="hard",
-                    passed=True,
-                    message=f"script present{note}",
-                )
-            )
-
-    # -----------------------------------------------------------------------
-    # 6. hooks.Stop entry present.
-    # -----------------------------------------------------------------------
-    if settings_error is not None:
-        checks.append(
-            Check(
-                name="Stop hook entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    f".claude/settings.json is {settings_error} — fix the "
-                    "file, then run 'strata register' to add the Stop hook entry."
-                ),
-            )
-        )
-    elif _stop_hook_present(settings_data):
-        checks.append(
-            Check(
-                name="Stop hook entry",
-                kind="hard",
-                passed=True,
-                message="present in .claude/settings.json hooks.Stop",
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="Stop hook entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    "missing from .claude/settings.json hooks.Stop — run 'strata register' "
-                    "to add it."
-                ),
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 6b. SessionStart hook script present and matching shipped — the
-    # READ-side trigger, symmetric with check 5 above.
-    # -----------------------------------------------------------------------
-    session_start_hook_script = project_root / ".claude" / "hooks" / _HOOK_SCRIPT_NAME_SESSION_START
-    if not session_start_hook_script.exists():
-        checks.append(
-            Check(
-                name="SessionStart hook",
-                kind="hard",
-                passed=False,
-                message="script missing — run 'strata register' to restore it.",
-            )
-        )
-    else:
-        session_start_hook_status = _classify_hook_drift(
-            session_start_hook_script, _HOOK_SCRIPT_NAME_SESSION_START
-        )
-        if session_start_hook_status == "stale":
-            checks.append(
-                Check(
-                    name="SessionStart hook",
-                    kind="hard",
-                    passed=False,
-                    message=(
-                        "script present but does not match the shipped version (an older "
-                        "shipped version) — run 'strata register' to refresh it."
-                    ),
-                )
-            )
-        elif session_start_hook_status == "edited":
-            checks.append(
-                Check(
-                    name="SessionStart hook",
-                    kind="hard",
-                    passed=False,
-                    message=(
-                        "script present but does not match the shipped version — run "
-                        "'strata register' to restore it (or keep it if you edited it "
-                        "intentionally)."
-                    ),
-                )
-            )
-        else:
-            note = (
-                ""
-                if session_start_hook_status == "match"
-                else " (shipped version unavailable to compare)"
-            )
-            checks.append(
-                Check(
-                    name="SessionStart hook",
-                    kind="hard",
-                    passed=True,
-                    message=f"script present{note}",
-                )
-            )
-
-    # -----------------------------------------------------------------------
-    # 6c. hooks.SessionStart entry present — symmetric with check 6 above.
-    # -----------------------------------------------------------------------
-    if settings_error is not None:
-        checks.append(
-            Check(
-                name="SessionStart hook entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    f".claude/settings.json is {settings_error} — fix the "
-                    "file, then run 'strata register' to add the SessionStart hook entry."
-                ),
-            )
-        )
-    elif _session_start_hook_present(settings_data):
-        checks.append(
-            Check(
-                name="SessionStart hook entry",
-                kind="hard",
-                passed=True,
-                message="present in .claude/settings.json hooks.SessionStart",
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="SessionStart hook entry",
-                kind="hard",
-                passed=False,
-                message=(
-                    "missing from .claude/settings.json hooks.SessionStart — run "
-                    "'strata register' to add it."
-                ),
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 6d. Claude Code deny rules for the resolved store (ADR 0013 D6, #173).
-    # The rules name whatever db / fleet / summaries config.toml resolves,
-    # not a hardcoded `.strata/` when the store lives elsewhere. The Strata
-    # server is a process: these rules bind the harness's tools, not the
-    # server. Codex cannot express the same deny — reported here, not seeded.
-    # -----------------------------------------------------------------------
-    store_deny = install.claude_store_deny_plan(project_root)
-    store_deny_rules = store_deny.rules
-    store_deny_text = ", ".join(store_deny_rules)
-    store_deny_skipped = (
-        " Not denied: " + "; ".join(store_deny.skipped) + "." if store_deny.skipped else ""
-    )
-    if settings_error is not None:
-        checks.append(
-            Check(
-                name="Store deny rules",
-                kind="hard",
-                passed=False,
-                message=(
-                    f".claude/settings.json is {settings_error} — fix the file, then "
-                    f"run 'strata register' to add the store deny rules ({store_deny_text}). "
-                    f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
-                ),
-            )
-        )
-    elif install.strata_deny_rules_present(settings_data, store_deny_rules):
-        checks.append(
-            Check(
-                name="Store deny rules",
-                kind="hard",
-                passed=True,
-                message=(
-                    f"present in .claude/settings.json permissions.deny ({store_deny_text}). "
-                    f"{install.CLAUDE_STRATA_DENY_COVERAGE}. "
-                    f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
-                ),
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="Store deny rules",
-                kind="hard",
-                passed=False,
-                message=(
-                    "missing from .claude/settings.json permissions.deny — run "
-                    f"'strata register' to add {store_deny_text}. "
-                    f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
-                ),
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 7. Skills present AND matching the shipped version (drift detection,
-    # same three-state semantics as the Stop-hook check above: a
-    # stale-but-never-edited skill (an older shipped version) points at
-    # `strata register` to self-update it; a genuinely edited one keeps the
-    # "compare with --diff before deciding" wording, since register never
-    # overwrites it on its own. classify_skill_drift returning "unknown"
-    # means the shipped reference couldn't be read, so — same conservative
-    # "leave it" rule as before — that skill counts as a pass.
-    # -----------------------------------------------------------------------
-    claude_skills_dir = project_root / ".claude" / "skills"
-    missing_skills: list[str] = []
-    stale_skills: list[str] = []
-    mismatched_skills: list[str] = []
-    for name in SKILL_NAMES:
-        skill_md = claude_skills_dir / name / "Skill.md"
-        if not skill_md.exists():
-            missing_skills.append(name)
-            continue
-        skill_status = _classify_skill_drift(skill_md, name)
-        if skill_status == "stale":
-            stale_skills.append(name)
-        elif skill_status == "edited":
-            mismatched_skills.append(name)
-
-    if missing_skills or stale_skills or mismatched_skills:
-        problems = []
-        if missing_skills:
-            problems.append(f"missing: {', '.join(missing_skills)}")
-        if stale_skills:
-            problems.append(
-                f"stale (an older shipped version): {', '.join(stale_skills)} — run "
-                "'strata register' to refresh"
-            )
-        if mismatched_skills:
-            problems.append(
-                f"stale (does not match the shipped version): {', '.join(mismatched_skills)}"
-            )
-        checks.append(
-            Check(
-                name="Skills",
-                kind="hard",
-                passed=False,
-                message=(
-                    "; ".join(problems) + " — run 'strata register' to copy missing skills into "
-                    ".claude/skills/, or 'strata register --diff' to see what changed in "
-                    "the stale ones before deciding whether to restore them."
-                ),
-            )
-        )
-    else:
-        checks.append(
-            Check(
-                name="Skills",
-                kind="hard",
-                passed=True,
-                message=f"all {len(SKILL_NAMES)} present and match the shipped version",
-            )
-        )
-
-    # -----------------------------------------------------------------------
-    # 8. Binding env vars set and valid against the fleet.
-    #
-    # Single-scope auto-bind (mirrors strata.mcp.server._validate_binding):
-    # an unset/empty STRATA_AGENT_SCOPE against a fleet with exactly one
-    # active scope is not a failure here — it auto-binds, and the check
-    # passes with a note saying so. Unset/empty against 2+ scopes (or no
-    # fleet) keeps today's failure, naming the available scope IDs.
-    # -----------------------------------------------------------------------
-    scope = os.environ.get("STRATA_AGENT_SCOPE", "")
-    skill = os.environ.get("STRATA_AGENT_SKILL", "")
     session_id = os.environ.get("STRATA_AGENT_SESSION_ID", "")
-    binding_problems: list[str] = []
-    auto_bind_note = ""
 
-    if not scope and fleet_config is not None:
-        sole = fleet_config.auto_bind_scope()
-        if sole is not None:
-            scope = sole.id
-            auto_bind_note = f" (will auto-bind to {scope!r} — the fleet's only scope)"
-            if not skill and sole.default_skill:
-                skill = sole.default_skill
-
-    if not scope:
-        available = ""
-        if fleet_config is not None:
-            ids = ", ".join(s.id for s in fleet_config.active_scopes())
-            if ids:
-                available = f" (available: {ids})"
-        binding_problems.append(f"STRATA_AGENT_SCOPE is not set{available}")
-
-    scope_obj = None
-    if fleet_config is not None and scope:
-        from strata.mcp.server import _check_scope_exists
-
-        scope_obj, exists_error = _check_scope_exists(fleet_config, scope, require_active=True)
-        if exists_error is not None:
-            binding_problems.append(exists_error)
-
-    # A scope that declares no skills (no default_skill, no permitted_skills)
-    # may bind skill-less — mirrors strata.mcp.server._validate_binding.
-    scope_waives_skill = scope_obj is not None and not (
-        scope_obj.default_skill or scope_obj.permitted_skills
-    )
-    if not skill and not scope_waives_skill:
-        binding_problems.append("STRATA_AGENT_SKILL is not set")
-
-    if scope_obj is not None and skill:
-        permitted = scope_obj.permitted_skills or []
-        if permitted and skill not in permitted:
-            binding_problems.append(
-                f"skill {skill!r} is not permitted for scope {scope!r} "
-                f"(permitted: {', '.join(permitted)})"
+    if unregistered:
+        for check_name in (
+            "MCP server entry",
+            "Stop hook",
+            "Stop hook entry",
+            "SessionStart hook",
+            "SessionStart hook entry",
+            "Store deny rules",
+            "Skills",
+            "Agent binding",
+        ):
+            checks.append(
+                Check(
+                    name=check_name,
+                    kind="hard",
+                    passed=False,
+                    message=skip_reason,
+                    skipped=True,
+                )
             )
-
-    if binding_problems:
-        checks.append(
-            Check(
-                name="Agent binding",
-                kind="hard",
-                passed=False,
-                message=(
-                    "; ".join(binding_problems)
-                    + " — export STRATA_AGENT_SCOPE / STRATA_AGENT_SKILL before launching, "
-                    "matching fleet.yaml."
-                ),
-            )
-        )
     else:
-        skill_note = f", STRATA_AGENT_SKILL={skill!r}" if skill else ""
-        checks.append(
-            Check(
-                name="Agent binding",
-                kind="hard",
-                passed=True,
-                message=f"STRATA_AGENT_SCOPE={scope!r} valid{skill_note}{auto_bind_note}",
-            )
+        settings_json = project_root / ".claude" / "settings.json"
+        settings_data: dict = {}
+        settings_error: str | None = None
+        if settings_json.exists():
+            try:
+                loaded_settings_json = json.loads(settings_json.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                settings_error = f"not valid JSON ({exc})"
+            else:
+                # Valid JSON but not an object (e.g. `[]`, `null`, a bare string)
+                # — .get()/settings lookups below assume a dict; route this
+                # through the same "fix the file" message rather than crashing.
+                if isinstance(loaded_settings_json, dict):
+                    settings_data = loaded_settings_json
+                else:
+                    settings_error = (
+                        f"not a JSON object (got {type(loaded_settings_json).__name__})"
+                    )
+
+        # -------------------------------------------------------------------
+        # 4. MCP server entry present — checked in `.mcp.json`, the file
+        # Claude Code actually reads for project-scoped MCP servers (not
+        # `.claude/settings.json`, which has no `mcpServers` key in its schema).
+        # -------------------------------------------------------------------
+        mcp_json = project_root / ".mcp.json"
+        mcp_json_data: dict = {}
+        mcp_json_error: str | None = None
+        if mcp_json.exists():
+            try:
+                loaded_mcp_json = json.loads(mcp_json.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                mcp_json_error = f"not valid JSON ({exc})"
+            else:
+                # Valid JSON but not an object (e.g. `[]`, `null`, a bare string)
+                # — .get()/mcpServers lookups below assume a dict; route this
+                # through the same "fix the file" message rather than crashing.
+                if isinstance(loaded_mcp_json, dict):
+                    mcp_json_data = loaded_mcp_json
+                else:
+                    mcp_json_error = f"not a JSON object (got {type(loaded_mcp_json).__name__})"
+
+        legacy_mcp_servers = settings_data.get("mcpServers") if settings_error is None else None
+        legacy_mcp_entry = (
+            legacy_mcp_servers.get("strata") if isinstance(legacy_mcp_servers, dict) else None
         )
+        legacy_mcp_entry_present = legacy_mcp_entry is not None
+        # Only entries `strata register` would actually move automatically get
+        # told "run register to migrate/clean it up" — a hand-edited legacy
+        # entry is register's business to leave alone (see
+        # `_mcp_entry_is_migratable`'s docstring), so doctor must not promise a
+        # move that will never happen (MEDIUM 4, live incident: doctor's advice
+        # was a dead end for exactly this case).
+        legacy_mcp_entry_migratable = _mcp_entry_is_migratable(legacy_mcp_entry, project_root)
 
-    # A skill name the engine uses for its own writes binds, but is worth a warning (spec 03a).
-    from strata.single_line import reserved_skill_warning  # noqa: PLC0415
-
-    declared = [skill] if skill else []
-    if fleet_config is not None:
-        for declared_scope in fleet_config.active_scopes():
-            declared += [declared_scope.default_skill] if declared_scope.default_skill else []
-            declared += list(declared_scope.permitted_skills or [])
-    reserved_warnings = sorted(
-        {w for name in declared if (w := reserved_skill_warning(name)) is not None}
-    )
-    if reserved_warnings:
-        checks.append(
-            Check(
-                name="Reserved skill name",
-                kind="soft",
-                passed=False,
-                message=" ".join(reserved_warnings),
+        if mcp_json_error is not None:
+            checks.append(
+                Check(
+                    name="MCP server entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        f".mcp.json is {mcp_json_error} — fix the file, then "
+                        "run 'strata register' to add the strata entry."
+                    ),
+                )
             )
-        )
+        elif _mcp_server_present(mcp_json_data):
+            message = "present in .mcp.json"
+            if legacy_mcp_entry_present:
+                # Both present — a half-migrated or re-registered-with-an-old-
+                # release project (register itself sweeps this up as "stale
+                # duplicate"; doctor surfaces it too rather than reporting a
+                # silent clean pass).
+                if legacy_mcp_entry_migratable:
+                    message += (
+                        "; a stale duplicate is also in .claude/settings.json mcpServers — run "
+                        "'strata register' to clean it up"
+                    )
+                else:
+                    message += (
+                        "; an edited mcpServers.strata entry is also in .claude/settings.json — "
+                        "harmless (Claude Code doesn't read it), but left in place — remove it "
+                        "by hand if you want it gone"
+                    )
+            checks.append(
+                Check(
+                    name="MCP server entry",
+                    kind="hard",
+                    passed=True,
+                    message=message,
+                )
+            )
+        elif legacy_mcp_entry_present:
+            if legacy_mcp_entry_migratable:
+                message = (
+                    "found only in .claude/settings.json mcpServers — that file is not read "
+                    "by Claude Code for MCP servers; run 'strata register' to migrate it "
+                    "into .mcp.json."
+                )
+            else:
+                message = (
+                    "found only in .claude/settings.json mcpServers, but it's been edited so "
+                    "'strata register' will not move it automatically — left in place; remove "
+                    "it by hand, then run 'strata register' to add the working entry to "
+                    ".mcp.json."
+                )
+            checks.append(
+                Check(
+                    name="MCP server entry",
+                    kind="hard",
+                    passed=False,
+                    message=message,
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="MCP server entry",
+                    kind="hard",
+                    passed=False,
+                    message="missing from .mcp.json mcpServers — run 'strata register' to add it.",
+                )
+            )
 
-    # STRATA_AGENT_SESSION_ID is auto-generated when absent (mirrors
-    # strata.mcp.server: `os.environ.get("STRATA_AGENT_SESSION_ID", f"sess_{uuid4()...}")`)
-    # — an operator's shell will almost never have it exported, so its absence is
-    # informational, not a setup problem. Soft check: warns, never fails the run.
+        # -------------------------------------------------------------------
+        # 5. Stop hook script present and matching shipped.
+        # -------------------------------------------------------------------
+        hook_script = project_root / ".claude" / "hooks" / _HOOK_SCRIPT_NAME
+        if not hook_script.exists():
+            checks.append(
+                Check(
+                    name="Stop hook",
+                    kind="hard",
+                    passed=False,
+                    message="script missing — run 'strata register' to restore it.",
+                )
+            )
+        else:
+            # Three-state drift, not just matches/doesn't: a "stale" script (an
+            # older shipped version the user never touched) gets pointed at
+            # `strata register` to self-update it; a genuinely "edited" one
+            # keeps the "restore or keep" wording, since overwriting it is a
+            # real, deliberate choice for the operator to make.
+            hook_status = _classify_hook_drift(hook_script)
+            if hook_status == "stale":
+                checks.append(
+                    Check(
+                        name="Stop hook",
+                        kind="hard",
+                        passed=False,
+                        message=(
+                            "script present but does not match the shipped version (an older "
+                            "shipped version) — run 'strata register' to refresh it."
+                        ),
+                    )
+                )
+            elif hook_status == "edited":
+                checks.append(
+                    Check(
+                        name="Stop hook",
+                        kind="hard",
+                        passed=False,
+                        message=(
+                            "script present but does not match the shipped version — run "
+                            "'strata register' to restore it (or keep it if you edited it "
+                            "intentionally)."
+                        ),
+                    )
+                )
+            else:
+                note = "" if hook_status == "match" else " (shipped version unavailable to compare)"
+                checks.append(
+                    Check(
+                        name="Stop hook",
+                        kind="hard",
+                        passed=True,
+                        message=f"script present{note}",
+                    )
+                )
+
+        # -------------------------------------------------------------------
+        # 6. hooks.Stop entry present.
+        # -------------------------------------------------------------------
+        if settings_error is not None:
+            checks.append(
+                Check(
+                    name="Stop hook entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        f".claude/settings.json is {settings_error} — fix the "
+                        "file, then run 'strata register' to add the Stop hook entry."
+                    ),
+                )
+            )
+        elif _stop_hook_present(settings_data):
+            checks.append(
+                Check(
+                    name="Stop hook entry",
+                    kind="hard",
+                    passed=True,
+                    message="present in .claude/settings.json hooks.Stop",
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="Stop hook entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "missing from .claude/settings.json hooks.Stop — run 'strata register' "
+                        "to add it."
+                    ),
+                )
+            )
+
+        # -------------------------------------------------------------------
+        # 6b. SessionStart hook script present and matching shipped — the
+        # READ-side trigger, symmetric with check 5 above.
+        # -------------------------------------------------------------------
+        session_start_hook_script = (
+            project_root / ".claude" / "hooks" / _HOOK_SCRIPT_NAME_SESSION_START
+        )
+        if not session_start_hook_script.exists():
+            checks.append(
+                Check(
+                    name="SessionStart hook",
+                    kind="hard",
+                    passed=False,
+                    message="script missing — run 'strata register' to restore it.",
+                )
+            )
+        else:
+            session_start_hook_status = _classify_hook_drift(
+                session_start_hook_script, _HOOK_SCRIPT_NAME_SESSION_START
+            )
+            if session_start_hook_status == "stale":
+                checks.append(
+                    Check(
+                        name="SessionStart hook",
+                        kind="hard",
+                        passed=False,
+                        message=(
+                            "script present but does not match the shipped version (an older "
+                            "shipped version) — run 'strata register' to refresh it."
+                        ),
+                    )
+                )
+            elif session_start_hook_status == "edited":
+                checks.append(
+                    Check(
+                        name="SessionStart hook",
+                        kind="hard",
+                        passed=False,
+                        message=(
+                            "script present but does not match the shipped version — run "
+                            "'strata register' to restore it (or keep it if you edited it "
+                            "intentionally)."
+                        ),
+                    )
+                )
+            else:
+                note = (
+                    ""
+                    if session_start_hook_status == "match"
+                    else " (shipped version unavailable to compare)"
+                )
+                checks.append(
+                    Check(
+                        name="SessionStart hook",
+                        kind="hard",
+                        passed=True,
+                        message=f"script present{note}",
+                    )
+                )
+
+        # -------------------------------------------------------------------
+        # 6c. hooks.SessionStart entry present — symmetric with check 6 above.
+        # -------------------------------------------------------------------
+        if settings_error is not None:
+            checks.append(
+                Check(
+                    name="SessionStart hook entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        f".claude/settings.json is {settings_error} — fix the "
+                        "file, then run 'strata register' to add the SessionStart hook entry."
+                    ),
+                )
+            )
+        elif _session_start_hook_present(settings_data):
+            checks.append(
+                Check(
+                    name="SessionStart hook entry",
+                    kind="hard",
+                    passed=True,
+                    message="present in .claude/settings.json hooks.SessionStart",
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="SessionStart hook entry",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "missing from .claude/settings.json hooks.SessionStart — run "
+                        "'strata register' to add it."
+                    ),
+                )
+            )
+
+        # -------------------------------------------------------------------
+        # 6d. Claude Code deny rules for the resolved store (ADR 0013 D6, #173).
+        # The rules name whatever db / fleet / summaries config.toml resolves,
+        # not a hardcoded `.strata/` when the store lives elsewhere. The Strata
+        # server is a process: these rules bind the harness's tools, not the
+        # server. Codex cannot express the same deny — reported here, not seeded.
+        # -------------------------------------------------------------------
+        store_deny = install.claude_store_deny_plan(project_root)
+        store_deny_rules = store_deny.rules
+        store_deny_text = ", ".join(store_deny_rules)
+        store_deny_skipped = (
+            " Not denied: " + "; ".join(store_deny.skipped) + "." if store_deny.skipped else ""
+        )
+        if settings_error is not None:
+            checks.append(
+                Check(
+                    name="Store deny rules",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        f".claude/settings.json is {settings_error} — fix the file, then "
+                        f"run 'strata register' to add the store deny rules ({store_deny_text}). "
+                        f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
+                    ),
+                )
+            )
+        elif install.strata_deny_rules_present(settings_data, store_deny_rules):
+            checks.append(
+                Check(
+                    name="Store deny rules",
+                    kind="hard",
+                    passed=True,
+                    message=(
+                        f"present in .claude/settings.json permissions.deny ({store_deny_text}). "
+                        f"{install.CLAUDE_STRATA_DENY_COVERAGE}. "
+                        f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
+                    ),
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="Store deny rules",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "missing from .claude/settings.json permissions.deny — run "
+                        f"'strata register' to add {store_deny_text}. "
+                        f"{install.CODEX_WORKSPACE_DENY_GAP}.{store_deny_skipped}"
+                    ),
+                )
+            )
+
+        # -------------------------------------------------------------------
+        # 7. Skills present AND matching the shipped version (drift detection,
+        # same three-state semantics as the Stop-hook check above: a
+        # stale-but-never-edited skill (an older shipped version) points at
+        # `strata register` to self-update it; a genuinely edited one keeps the
+        # "compare with --diff before deciding" wording, since register never
+        # overwrites it on its own. classify_skill_drift returning "unknown"
+        # means the shipped reference couldn't be read, so — same conservative
+        # "leave it" rule as before — that skill counts as a pass.
+        # -------------------------------------------------------------------
+        claude_skills_dir = project_root / ".claude" / "skills"
+        missing_skills: list[str] = []
+        stale_skills: list[str] = []
+        mismatched_skills: list[str] = []
+        for name in SKILL_NAMES:
+            skill_md = claude_skills_dir / name / "Skill.md"
+            if not skill_md.exists():
+                missing_skills.append(name)
+                continue
+            skill_status = _classify_skill_drift(skill_md, name)
+            if skill_status == "stale":
+                stale_skills.append(name)
+            elif skill_status == "edited":
+                mismatched_skills.append(name)
+
+        if missing_skills or stale_skills or mismatched_skills:
+            problems = []
+            if missing_skills:
+                problems.append(f"missing: {', '.join(missing_skills)}")
+            if stale_skills:
+                problems.append(
+                    f"stale (an older shipped version): {', '.join(stale_skills)} — run "
+                    "'strata register' to refresh"
+                )
+            if mismatched_skills:
+                problems.append(
+                    f"stale (does not match the shipped version): {', '.join(mismatched_skills)}"
+                )
+            checks.append(
+                Check(
+                    name="Skills",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "; ".join(problems)
+                        + " — run 'strata register' to copy missing skills into "
+                        ".claude/skills/, or 'strata register --diff' to see what changed in "
+                        "the stale ones before deciding whether to restore them."
+                    ),
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    name="Skills",
+                    kind="hard",
+                    passed=True,
+                    message=f"all {len(SKILL_NAMES)} present and match the shipped version",
+                )
+            )
+
+        # -------------------------------------------------------------------
+        # 8. Binding env vars set and valid against the fleet.
+        #
+        # Single-scope auto-bind (mirrors strata.mcp.server._validate_binding):
+        # an unset/empty STRATA_AGENT_SCOPE against a fleet with exactly one
+        # active scope is not a failure here — it auto-binds, and the check
+        # passes with a note saying so. Unset/empty against 2+ scopes (or no
+        # fleet) keeps today's failure, naming the available scope IDs.
+        # -------------------------------------------------------------------
+        scope = os.environ.get("STRATA_AGENT_SCOPE", "")
+        skill = os.environ.get("STRATA_AGENT_SKILL", "")
+        binding_problems: list[str] = []
+        auto_bind_note = ""
+
+        if not scope and fleet_config is not None:
+            sole = fleet_config.auto_bind_scope()
+            if sole is not None:
+                scope = sole.id
+                auto_bind_note = f" (will auto-bind to {scope!r} — the fleet's only scope)"
+                if not skill and sole.default_skill:
+                    skill = sole.default_skill
+
+        if not scope:
+            available = ""
+            if fleet_config is not None:
+                ids = ", ".join(s.id for s in fleet_config.active_scopes())
+                if ids:
+                    available = f" (available: {ids})"
+            binding_problems.append(f"STRATA_AGENT_SCOPE is not set{available}")
+
+        scope_obj = None
+        if fleet_config is not None and scope:
+            from strata.mcp.server import _check_scope_exists
+
+            scope_obj, exists_error = _check_scope_exists(fleet_config, scope, require_active=True)
+            if exists_error is not None:
+                binding_problems.append(exists_error)
+
+        # A scope that declares no skills (no default_skill, no permitted_skills)
+        # may bind skill-less — mirrors strata.mcp.server._validate_binding.
+        scope_waives_skill = scope_obj is not None and not (
+            scope_obj.default_skill or scope_obj.permitted_skills
+        )
+        if not skill and not scope_waives_skill:
+            binding_problems.append("STRATA_AGENT_SKILL is not set")
+
+        if scope_obj is not None and skill:
+            permitted = scope_obj.permitted_skills or []
+            if permitted and skill not in permitted:
+                binding_problems.append(
+                    f"skill {skill!r} is not permitted for scope {scope!r} "
+                    f"(permitted: {', '.join(permitted)})"
+                )
+
+        if binding_problems:
+            checks.append(
+                Check(
+                    name="Agent binding",
+                    kind="hard",
+                    passed=False,
+                    message=(
+                        "; ".join(binding_problems)
+                        + " — export STRATA_AGENT_SCOPE / STRATA_AGENT_SKILL before launching, "
+                        "matching fleet.yaml."
+                    ),
+                )
+            )
+        else:
+            skill_note = f", STRATA_AGENT_SKILL={skill!r}" if skill else ""
+            checks.append(
+                Check(
+                    name="Agent binding",
+                    kind="hard",
+                    passed=True,
+                    message=f"STRATA_AGENT_SCOPE={scope!r} valid{skill_note}{auto_bind_note}",
+                )
+            )
+
+        # A skill name the engine uses for its own writes binds, but is worth a warning (spec 03a).
+        from strata.single_line import reserved_skill_warning  # noqa: PLC0415
+
+        declared = [skill] if skill else []
+        if fleet_config is not None:
+            for declared_scope in fleet_config.active_scopes():
+                declared += [declared_scope.default_skill] if declared_scope.default_skill else []
+                declared += list(declared_scope.permitted_skills or [])
+        reserved_warnings = sorted(
+            {w for name in declared if (w := reserved_skill_warning(name)) is not None}
+        )
+        if reserved_warnings:
+            checks.append(
+                Check(
+                    name="Reserved skill name",
+                    kind="soft",
+                    passed=False,
+                    message=" ".join(reserved_warnings),
+                )
+            )
+
+    # STRATA_AGENT_SESSION_ID should be left blank — the server and hooks derive
+    # one per session automatically. Exporting it in the shell reaches the Stop
+    # hook but not an MCP server that doesn't inherit shell env, splitting one
+    # session in two, so warn ONLY when it IS set in the shell.
     if session_id:
         checks.append(
             Check(
                 name="Agent session ID",
                 kind="soft",
-                passed=True,
-                message=f"STRATA_AGENT_SESSION_ID={session_id!r}",
+                passed=False,
+                message=(
+                    f"STRATA_AGENT_SESSION_ID={session_id!r} is set in the shell — leave it "
+                    "blank; an exported id reaches the Stop hook but not the MCP server and "
+                    "splits one session in two."
+                ),
             )
         )
     else:
@@ -2349,12 +2881,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             Check(
                 name="Agent session ID",
                 kind="soft",
-                passed=False,
-                message=(
-                    "STRATA_AGENT_SESSION_ID is not set — fine for `strata doctor` itself "
-                    "(one is auto-generated per session); set it explicitly only if you "
-                    "want stable session tracking across restarts."
-                ),
+                passed=True,
+                message="STRATA_AGENT_SESSION_ID is unset (derived automatically per session)",
             )
         )
 
@@ -2371,7 +2899,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # resolved executable is not the registering one; soft when register predates
     # the record (nothing to compare).
     # -----------------------------------------------------------------------
-    checks.append(_check_strata_on_path(project_root))
+    if unregistered:
+        checks.append(
+            Check(
+                name="strata on PATH",
+                kind="hard",
+                passed=False,
+                message=skip_reason,
+                skipped=True,
+            )
+        )
+    else:
+        checks.append(_check_strata_on_path(project_root))
 
     # -----------------------------------------------------------------------
     # 8b2. Ids that work but are outside the recommended form (ADR 0002 addendum D1). Soft.
@@ -2430,6 +2969,22 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     )
                 )
 
+    # A setting a scope overrides that is ignored, or large enough to cost something (#306).
+    if fleet_config is not None:
+        from strata.scope_settings import cautions, problems  # noqa: PLC0415
+
+        for scope in fleet_config.active_scopes():
+            found = problems(scope) + cautions(scope)
+            if found:
+                checks.append(
+                    Check(
+                        name=f"Scope settings ({scope.id})",
+                        kind="soft",
+                        passed=False,
+                        message="; ".join(found),
+                    )
+                )
+
     if _judge_key_visible(project_root):
         checks.append(
             Check(
@@ -2484,8 +3039,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             Check(
                 name="Refresh queue",
                 kind="soft",
-                passed=True,
-                message="skipped — fix the project config check above first.",
+                passed=False,
+                message=skip_reason,
+                skipped=True,
             )
         )
     else:
@@ -2521,8 +3077,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 Check(
                     name="Refresh queue",
                     kind="soft",
-                    passed=True,
+                    passed=False,
                     message="skipped — see the Database check above.",
+                    skipped=True,
                 )
             )
         else:
@@ -2563,6 +3120,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # judge. Informational only: one line, never a failure, so it cannot
     # change this command's exit status and it never calls the judge.
     checks.append(_judge_check_status())
+    from strata.config_report import batch_cap_notice
+
+    notice = batch_cap_notice()
+    if notice:
+        checks.append(Check(name="Batches", kind="soft", passed=True, message=notice))
 
     # 13. Directives the record admitted that are missing from their summary with no retirement or
     # supersession on record (v1.22 P2). Report only: it repairs nothing and, as a passing soft
@@ -2572,6 +3134,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # 14. Amendment intents recovery marked suspect (a summary version ahead of the expected one).
     # only, like the line above.
     checks.append(_check_suspect_intents(paths))
+    if paths is not None:
+        from strata.config_report import file_key_notes  # noqa: PLC0415
+
+        notes = file_key_notes()
+        if notes:
+            message = "\n    ".join(notes)
+            checks.append(Check(name="Config file", kind="soft", passed=True, message=message))
 
     return _run_preflight(checks)
 
@@ -2581,7 +3150,13 @@ def _check_suspect_intents(paths: object) -> Check:
     passing soft check; it reports only and never changes doctor's exit status."""
     name = "Suspect intents"
     if paths is None or not Path(paths.db_path).exists():
-        return Check(name=name, kind="soft", passed=True, message="skipped — see the checks above.")
+        return Check(
+            name=name,
+            kind="soft",
+            passed=False,
+            message="skipped — see the checks above.",
+            skipped=True,
+        )
     from strata.record_store import RecordStore  # noqa: PLC0415
 
     store: RecordStore | None = None
@@ -2617,7 +3192,13 @@ def _check_directive_integrity(paths: object) -> Check:
     """One informational line. Always a passing soft check; it never repairs anything."""
     name = "Directive integrity"
     if paths is None or not Path(paths.db_path).exists():
-        return Check(name=name, kind="soft", passed=True, message="skipped — see the checks above.")
+        return Check(
+            name=name,
+            kind="soft",
+            passed=False,
+            message="skipped — see the checks above.",
+            skipped=True,
+        )
     from strata.fleet_config import FleetConfig  # noqa: PLC0415
     from strata.integrity import missing_directives  # noqa: PLC0415
     from strata.record_store import RecordStore  # noqa: PLC0415
@@ -2772,7 +3353,11 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
             "An end condition on supersede applies only to an operator item (an op_ id)."
         )
 
-    from strata.operator import operator_supersede, operator_supersede_item
+    from strata.operator import (
+        keep_replace_reason,
+        operator_supersede,
+        operator_supersede_item,
+    )
     from strata.stores import EmbeddedStoreError, open_embedded_stores
 
     try:
@@ -2807,6 +3392,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 f"Superseded operator item {item_id} -> [{item.id}] attached at {args.scope_id!r}."
             )
             _print_label_note(args.subject)
+            new_id = item.id
         elif item_id.startswith("c_"):
             try:
                 new_directive = operator_supersede(
@@ -2826,6 +3412,7 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 f"in scope {args.scope_id!r} (operator correction)."
             )
             _print_label_note(args.subject)
+            new_id = new_directive.id
         else:
             print(
                 f"Unrecognized id {item_id!r} — expected an 'op_' operator item id "
@@ -2833,6 +3420,10 @@ def cmd_operator_supersede(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
+        if not keep_replace_reason(
+            stores.record_store, args.scope_id, item_id, new_id, args.reason
+        ):
+            print("It is replaced, but the reason could not be kept.", file=sys.stderr)
     return 0
 
 
@@ -3056,6 +3647,33 @@ def cmd_operator_dismiss_candidate(args: argparse.Namespace) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         print(f"Dismissed candidate {args.id} for {days} days.")
+    return 0
+
+
+def cmd_operator_dismiss_note(args: argparse.Namespace) -> int:
+    """``strata operator dismiss-note`` — close a note that was never judged (#280)."""
+    from strata.pending import PendingRefused, dismiss_unjudged
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+
+    with stores:
+        try:
+            scope_id = dismiss_unjudged(
+                stores.record_store,
+                args.contribution_id,
+                args.reason,
+                by_scope=None,
+                by_session=None,
+            )
+        except PendingRefused as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    print(f"Dismissed {args.contribution_id} in {scope_id}. It stays in the record, unjudged.")
     return 0
 
 
@@ -3628,7 +4246,7 @@ def cmd_publication_bootstrap(args: argparse.Namespace) -> int:
                 scope_manager=manager,
                 publication_max_words=settings.publication_max_words,
             )
-        except ValueError as exc:
+        except (ValueError, RuntimeError) as exc:
             print(str(exc), file=sys.stderr)
             return 1
 
@@ -4693,7 +5311,7 @@ def cmd_register(args: argparse.Namespace) -> int:
     harness_flags: list[str] | None = getattr(args, "harness", None)
     no_harness_notice = False
     if harness_flags:
-        resolved_harnesses: list[str] = list(harness_flags)
+        resolved_harnesses: list[str] = list(dict.fromkeys(harness_flags))
     else:
         resolved_harnesses = install.detect_harnesses()
         if not resolved_harnesses:
@@ -4784,8 +5402,17 @@ def cmd_register(args: argparse.Namespace) -> int:
             # crashing on relative_to.
             return p
 
+    seen_action_lines: set[str] = set()
+
+    def _emit_action_line(line: str) -> None:
+        if line not in seen_action_lines:
+            seen_action_lines.add(line)
+            print(line)
+
     def _act(action: str, path: str | Path, *, skipped: bool = False) -> None:
-        print(render_action_line(action, _rel(path), diff_mode=diff_mode, skipped=skipped))
+        _emit_action_line(
+            render_action_line(action, _rel(path), diff_mode=diff_mode, skipped=skipped)
+        )
 
     def _report_self_update(path: str | Path, status: str) -> None:
         """Print the register line for a managed artifact's self-update status.
@@ -5381,7 +6008,6 @@ def cmd_register(args: argparse.Namespace) -> int:
             print(
                 f"    store deny rules: {', '.join(store_deny_rules)}. "
                 f"{install.CLAUDE_STRATA_DENY_COVERAGE}. "
-                f"{install.CODEX_WORKSPACE_DENY_GAP}. "
                 "Outside a harness that enforces the deny, scoping is discipline, "
                 "not security."
             )
@@ -5424,7 +6050,9 @@ def cmd_register(args: argparse.Namespace) -> int:
         )
 
         def _act_codex(action: str, *, skipped: bool) -> None:
-            print(render_action_line(action, codex_config, diff_mode=diff_mode, skipped=skipped))
+            _emit_action_line(
+                render_action_line(action, codex_config, diff_mode=diff_mode, skipped=skipped)
+            )
 
         mcp_already = _codex_mcp_present(existing_codex_text)
         merged_text, mcp_added = _merge_codex_mcp_server(existing_codex_text)
@@ -5885,7 +6513,7 @@ def cmd_unregister(args: argparse.Namespace) -> int:
     # -----------------------------------------------------------------------
     harness_flags: list[str] | None = getattr(args, "harness", None)
     if harness_flags:
-        resolved_harnesses: list[str] = list(harness_flags)
+        resolved_harnesses: list[str] = list(dict.fromkeys(harness_flags))
     else:
         resolved_harnesses = _wired_harnesses(project_root)
 
@@ -6473,16 +7101,18 @@ def _check_structure_emission(paths: object) -> Check:
         return Check(
             name="Structure emission",
             kind="soft",
-            passed=True,
+            passed=False,
             message="skipped — fix the project config check above first.",
+            skipped=True,
         )
     db_file = Path(paths.db_path)
     if not db_file.exists():
         return Check(
             name="Structure emission",
             kind="soft",
-            passed=True,
+            passed=False,
             message="skipped — see the Database check above.",
+            skipped=True,
         )
     from strata.fleet_changes import unemitted_structure_acts  # noqa: PLC0415
     from strata.record_store import RecordStore  # noqa: PLC0415
@@ -6501,8 +7131,9 @@ def _check_structure_emission(paths: object) -> Check:
         return Check(
             name="Structure emission",
             kind="soft",
-            passed=True,
+            passed=False,
             message="skipped — see the Database check above.",
+            skipped=True,
         )
     if not missing:
         return Check(
@@ -6527,6 +7158,20 @@ def cmd_fleet(args: argparse.Namespace) -> int:
     """``strata fleet`` — apply or review fleet structure changes as the operator."""
     from strata.fleet_changes import cli_fleet
 
+    # #210: ask a person for a new scope's purpose. --description, even blank, is the answer.
+    if args.fleet_command == "add-scope" and args.description is None and _interactive_terminal():
+        try:
+            answer = input(
+                "What is this scope's memory for? One line (Enter to skip). Without a "
+                "description, the judge can't decline off-purpose notes.\n> "
+            )
+        except (EOFError, OSError):
+            answer = ""
+        except KeyboardInterrupt:
+            print("\nCancelled; no scope added.", file=sys.stderr)  # on its own line, after ^C
+            return 130
+        args.description = answer.strip() or None
+
     return cli_fleet(args)
 
 
@@ -6550,6 +7195,83 @@ def cmd_session_start_hook(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # Parser construction
 # ---------------------------------------------------------------------------
+
+
+def cmd_config_show(args: argparse.Namespace) -> int:
+    """``strata config show [--json]``: every setting in effect and where it comes from."""
+    from strata import config_report  # noqa: PLC0415
+    from strata.project_config import ProjectConfigError  # noqa: PLC0415
+
+    try:
+        table = config_report.rows()
+    except ProjectConfigError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    print(json.dumps({"settings": table}, indent=2) if args.json else
+          config_report.format_rows(table))  # fmt: skip
+    notice = config_report.batch_cap_notice()
+    if notice:  # stderr beside --json, so the output stays one JSON document
+        print(notice, file=sys.stderr if args.json else sys.stdout)
+    return 0
+
+
+def _setting_line(row: dict) -> str:
+    line = f"{row['key']} = {row['value']}  ({row['source']})"
+    if row["ignored"]:
+        line += f"; ignored: {row['ignored']}"
+    if row["restart"]:
+        line += "; a change takes effect after restart"
+    return line
+
+
+def cmd_config_get(args: argparse.Namespace) -> int:
+    """``strata config get KEY``."""
+    from strata.config_write import normalise_key  # noqa: PLC0415
+    from strata.settings_view import view  # noqa: PLC0415
+
+    key = normalise_key(args.key)
+    row = next((r for r in view() if r["key"] == key), None)
+    if row is None:
+        print(f"There is no setting {key!r}. `strata config show` lists them.", file=sys.stderr)
+        return 1
+    print(_setting_line(row))
+    return 0
+
+
+def _config_written(args: argparse.Namespace, write) -> int:  # noqa: ANN001
+    from strata.config_write import ConfigWriteError, normalise_key  # noqa: PLC0415
+    from strata.settings import get_settings  # noqa: PLC0415
+    from strata.settings_view import view  # noqa: PLC0415
+
+    key = normalise_key(args.key)
+    try:
+        path = write(key)
+    except ConfigWriteError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    get_settings.cache_clear()
+    row = next(r for r in view() if r["key"] == key)
+    print(f"{path}: {_setting_line(row).replace('a change takes', 'takes')}")
+    return 0
+
+
+def cmd_config_set(args: argparse.Namespace) -> int:
+    """``strata config set KEY VALUE`` or ``KEY --from-environment``."""
+    from strata.config_write import copy_from_environment, set_setting  # noqa: PLC0415
+
+    if (args.value is None) != args.from_environment:
+        print("Give a value or --from-environment, not both.", file=sys.stderr)
+        return 1
+    if args.from_environment:
+        return _config_written(args, copy_from_environment)
+    return _config_written(args, lambda key: set_setting(key, args.value))
+
+
+def cmd_config_unset(args: argparse.Namespace) -> int:
+    """``strata config unset KEY``."""
+    from strata.config_write import unset_setting  # noqa: PLC0415
+
+    return _config_written(args, unset_setting)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -6620,6 +7342,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p_bootstrap.set_defaults(func=cmd_bootstrap)
 
     p_scopes = sub.add_parser("scopes", help="List the fleet's active scopes.")
+    p_scopes.add_argument(
+        "--json", action="store_true", help="Print what the Console gets, with counts per scope."
+    )
     p_scopes.set_defaults(func=cmd_scopes)
 
     p_summary = sub.add_parser("summary", help="Print a scope's curated summary.")
@@ -6672,6 +7397,113 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Print the keys strata_read_contribution returns, as JSON.",
     )
     p_contribution.set_defaults(func=cmd_contribution)
+
+    p_attention = sub.add_parser(
+        "attention", help="List what needs you: faults, and decisions that wait for you."
+    )
+    p_attention.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_attention.add_argument(
+        "--settled", action="store_true", help="List what you marked as handled instead."
+    )
+    p_attention.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_attention.set_defaults(func=cmd_attention)
+
+    p_knowledge = sub.add_parser("knowledge", help="What a scope holds, grouped by subject.")
+    p_knowledge.add_argument("scope", help="The scope id.")
+    p_knowledge.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_knowledge.set_defaults(func=cmd_knowledge)
+
+    p_search = sub.add_parser(
+        "search", help="Search what scopes hold, what they read from others, and the record."
+    )
+    p_search.add_argument("q", metavar="text", help="What to look for, 2 to 200 characters.")
+    p_search.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_search.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="How many results each group gives, the newest first (default 100, at most 500).",
+    )
+    p_search.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_search.set_defaults(func=cmd_search)
+
+    p_binds = sub.add_parser("binds", help="The scopes that receive a directive.")
+    p_binds.add_argument("id", help="A directive's id (c_..., or op_... for the operator's).")
+    p_binds.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_binds.set_defaults(func=cmd_binds)
+
+    p_perspective = sub.add_parser("perspective", help="How big what a scope's agents read is.")
+    p_perspective.add_argument("scope", help="The scope id.")
+    p_perspective.add_argument(
+        "--sizes",
+        action="store_true",
+        required=True,
+        help="Words, bytes and estimated tokens of each part, and the total.",
+    )
+    p_perspective.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_perspective.set_defaults(func=cmd_perspective)
+
+    p_removals = sub.add_parser(
+        "removals", help="List what left memory: directives and context lines, with the cause."
+    )
+    p_removals.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_removals.add_argument("--since", default=None, help="From this date, YYYY-MM-DD.")
+    p_removals.add_argument("--until", default=None, help="Up to this date, YYYY-MM-DD.")
+    p_removals.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_removals.set_defaults(func=cmd_removals)
+
+    p_left = sub.add_parser(
+        "left-memory", help="List what left memory or never got in, newest first, with the cause."
+    )
+    p_left.add_argument("--scope", default=None, help="One scope (default: every scope).")
+    p_left.add_argument("--since", default=None, help="From this date, YYYY-MM-DD.")
+    p_left.add_argument("--until", default=None, help="Up to this date, YYYY-MM-DD.")
+    p_left.add_argument(
+        "--states",
+        default=None,
+        help="Only these, with commas between: removed, declined, rejected, lapsed, "
+        "judge_failed, dismissed (default: all).",
+    )
+    p_left.add_argument(
+        "--limit", type=int, default=50, help="How many to list (default 50, at most 500)."
+    )
+    p_left.add_argument(
+        "--before", default=None, help="Go on from here: the next_before of the page before."
+    )
+    p_left.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_left.set_defaults(func=cmd_left_memory)
+
+    p_history = sub.add_parser("history", help="What happened to one note or directive.")
+    p_history.add_argument("item_id", help="A contribution or directive id (c_...).")
+    p_history.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_history.set_defaults(func=cmd_history)
+
+    p_starts = sub.add_parser("scope-starts", help="When each scope started.")
+    p_starts.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_starts.set_defaults(func=cmd_scope_starts)
+
+    p_config = sub.add_parser("config", help="The settings in effect.")
+    config_sub = p_config.add_subparsers(dest="config_command", required=True)
+    p_config_show = config_sub.add_parser(
+        "show", help="Every setting, its value and where it comes from."
+    )
+    p_config_show.add_argument("--json", action="store_true", help="Print as JSON.")
+    p_config_show.set_defaults(func=cmd_config_show)
+    p_config_get = config_sub.add_parser("get", help="One setting and where it comes from.")
+    p_config_get.add_argument("key", help='As `config show` names it, or "section.name".')
+    p_config_get.set_defaults(func=cmd_config_get)
+    p_config_set = config_sub.add_parser("set", help="Write a setting into .strata/config.toml.")
+    p_config_set.add_argument("key")
+    p_config_set.add_argument("value", nargs="?")
+    p_config_set.add_argument(
+        "--from-environment",
+        action="store_true",
+        help="Copy the value the environment or .env gives into the file.",
+    )
+    p_config_set.set_defaults(func=cmd_config_set)
+    p_config_unset = config_sub.add_parser("unset", help="Take a setting out of the file.")
+    p_config_unset.add_argument("key")
+    p_config_unset.set_defaults(func=cmd_config_unset)
 
     p_status = sub.add_parser(
         "status",
@@ -6802,6 +7634,37 @@ def _build_parser() -> argparse.ArgumentParser:
     p_rp_status.add_argument("--json", action="store_true")
     p_rp_status.set_defaults(func=cmd_review_pass)
 
+    p_skills = sub.add_parser("skills", help="Show or edit a skill's text (operator).")
+    skills_sub = p_skills.add_subparsers(dest="skills_command", required=True)
+    p_skills_show = skills_sub.add_parser("show", help="Print a skill file.")
+    p_skills_show.add_argument("name")
+    p_skills_show.set_defaults(func=cmd_skills)
+    p_skills_edit = skills_sub.add_parser(
+        "edit", help="Replace a skill file, or make one with --new. The old text is backed up."
+    )
+    p_skills_edit.add_argument("name")
+    p_skills_edit.add_argument("--new", action="store_true", help="Make a new skill.")
+    p_skills_edit.add_argument("--from-file", required=True, help="The whole new SKILL.md.")
+    p_skills_edit.add_argument("--reason", required=True, help="Why; it is recorded.")
+    p_skills_edit.set_defaults(func=cmd_skills)
+
+    p_health = sub.add_parser(
+        "health",
+        help="Notes, judge use and sessions per day, and since when each scope learned nothing.",
+        description="Notes, judge use and sessions per UTC day, and since when each scope learned "
+        "nothing. Reads only.",
+    )
+    p_health.add_argument("--since", help="First day, YYYY-MM-DD (default: 30 days back).")
+    p_health.add_argument("--until", help="Last day, YYYY-MM-DD (default: today).")
+    p_health.add_argument("--scope", help="One scope only.")
+    p_health.add_argument("--json", action="store_true", help="Print what GET /health answers.")
+    p_health.add_argument(
+        "--compare-version", help="Compare before and from when a version was first seen."
+    )
+    p_health.add_argument("--compare-date", help="Compare before and from a day, YYYY-MM-DD.")
+    p_health.add_argument("--days", type=int, default=14, help="Days on each side of a comparison.")
+    p_health.set_defaults(func=cmd_health)
+
     p_digest = sub.add_parser(
         "digest",
         help="One read-only report for the operator: what changed, what waits, scope health.",
@@ -6917,6 +7780,9 @@ def _build_parser() -> argparse.ArgumentParser:
     supersede_ends.add_argument(
         "--when", default=None, metavar="TEXT", help="Judged end condition, only for an op_ id."
     )
+    p_op_supersede.add_argument(
+        "--reason", default=None, metavar="TEXT", help="Optional; kept in the history of both ids."
+    )
     p_op_supersede.set_defaults(func=cmd_operator_supersede)
 
     p_op_retire = operator_sub.add_parser(
@@ -6937,6 +7803,13 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_clear_end.add_argument("scope_id")
     p_op_clear_end.add_argument("id", help="The 'c_...' directive id.")
     p_op_clear_end.set_defaults(func=cmd_operator_clear_end)
+
+    p_op_dismiss_note = operator_sub.add_parser(
+        "dismiss-note", help="Close a note that was never judged. It stays in the record."
+    )
+    p_op_dismiss_note.add_argument("contribution_id")
+    p_op_dismiss_note.add_argument("--reason", required=True)
+    p_op_dismiss_note.set_defaults(func=cmd_operator_dismiss_note)
 
     p_op_restore_directive = operator_sub.add_parser(
         "restore-directive",
@@ -7062,6 +7935,25 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_alerts_ack.add_argument("alert_id")
     p_op_alerts_ack.add_argument("--reason", required=True)
     p_op_alerts_ack.set_defaults(func=cmd_operator_alerts)
+
+    p_op_attention = operator_sub.add_parser(
+        "attention", help="Mark an entry of 'strata attention' as handled."
+    )
+    op_attention_sub = p_op_attention.add_subparsers(
+        dest="attention_command", metavar="<attention-command>", required=True
+    )
+    p_op_settle = op_attention_sub.add_parser(
+        "settle", help="Take an entry off the list, with a reason. Memory stays as it is."
+    )
+    p_op_settle.add_argument("id", help="The id in the command 'strata attention' prints.")
+    p_op_settle.add_argument("--reason", required=True)
+    p_op_settle.set_defaults(func=cmd_operator_attention_settle)
+
+    p_op_rejudge = operator_sub.add_parser(
+        "rejudge", help="Have a note judged again that has no verdict because the judge failed."
+    )
+    p_op_rejudge.add_argument("id", help="The note's id (c_...).")
+    p_op_rejudge.set_defaults(func=cmd_operator_rejudge)
 
     p_op_pending = operator_sub.add_parser(
         "pending",
@@ -7495,10 +8387,46 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_fleet_automation.add_argument("level", choices=["auto", "supervised", "manual"])
     p_fleet_automation.set_defaults(func=cmd_fleet)
+    p_fleet_set = fleet_sub.add_parser(
+        "set", help="Set a setting for one scope (summary_max_words)."
+    )
+    p_fleet_set.add_argument("scope_id")
+    p_fleet_set.add_argument("key")
+    p_fleet_set.add_argument("value", nargs="?")
+    p_fleet_set.add_argument(
+        "--unset", action="store_true", help="Go back to the fleet-wide value."
+    )
+    p_fleet_set.set_defaults(func=cmd_fleet)
     p_fleet_describe = fleet_sub.add_parser("describe", help="Set a scope's description.")
     p_fleet_describe.add_argument("scope_id")
     p_fleet_describe.add_argument("--description", required=True)
     p_fleet_describe.set_defaults(func=cmd_fleet)
+
+    p_fleet_rename = fleet_sub.add_parser("rename", help="Give a scope another name.")
+    p_fleet_rename.add_argument("scope_id")
+    p_fleet_rename.add_argument("--name", required=True)
+    p_fleet_rename.set_defaults(func=cmd_fleet)
+
+    p_fleet_skills = fleet_sub.add_parser("set-skills", help="Replace a scope's skills.")
+    p_fleet_skills.add_argument("scope_id")
+    p_fleet_skills.add_argument(
+        "--permitted", default=None, help="Comma-separated; left out, any skill is allowed."
+    )
+    p_fleet_skills.add_argument("--default", default=None, help="Left out, there is none.")
+    p_fleet_skills.set_defaults(func=cmd_fleet)
+
+    p_fleet_layer = fleet_sub.add_parser("set-layer", help="Move a scope to another layer.")
+    p_fleet_layer.add_argument("scope_id")
+    p_fleet_layer.add_argument("stratum_id")
+    p_fleet_layer.add_argument("--name", default=None, help="Only for a new layer.")
+    p_fleet_layer.add_argument("--ordinal", type=int, default=None, help="Only for a new layer.")
+    p_fleet_layer.set_defaults(func=cmd_fleet)
+
+    p_fleet_skills_list = fleet_sub.add_parser(
+        "skills", help="List the project's skills and which scopes use each."
+    )
+    p_fleet_skills_list.add_argument("--json", action="store_true")
+    p_fleet_skills_list.set_defaults(func=cmd_fleet)
 
     p_fleet_reemit = fleet_sub.add_parser(
         "reemit",

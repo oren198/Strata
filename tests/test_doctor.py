@@ -163,7 +163,12 @@ def test_doctor_flags_unreachable_db(
 def test_doctor_flags_absent_db_without_creating_it(
     registered_project: Path, capsys: pytest.CaptureFixture
 ) -> None:
-    """No DB yet is a reported failure, not something doctor fixes by creating it."""
+    """A used project whose DB is gone is a reported failure, not something doctor fixes by
+    creating it. (A project that was only registered has no DB yet, and that passes: see
+    test_126_first_setup.)"""
+    summaries = registered_project / ".strata" / "summaries"
+    summaries.mkdir(parents=True, exist_ok=True)
+    (summaries / "g_root.md").write_text("# g_root\n", encoding="utf-8")  # a trace of use
     db_path = registered_project / ".strata" / "strata.db"
     db_path.unlink()
     for wal_suffix in ("-wal", "-shm"):

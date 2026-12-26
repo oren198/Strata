@@ -68,16 +68,18 @@ class SummaryMembership:
 
 
 def summary_membership(
-    scope_id: str, *, record_store: RecordStore, summary_store: SummaryStore
+    scope_id: str, *, record_store: RecordStore, summary_store: SummaryStore, seed: bool = True
 ) -> SummaryMembership:
-    """The current summary's directive ids and context lineage for *scope_id*."""
+    """The current summary's directive ids and context lineage for *scope_id*. With *seed* false
+    the line rows of a store from before 1.25 are worked out and not written."""
     summary = summary_store.read(scope_id)
     if summary is None:
         return SummaryMembership(frozenset(), frozenset())
     directive_ids = frozenset(d.id for d in summary.directives)
     # the rows mirror the file; a store from before 1.25 is seeded here, on first read
     try:
-        rows = record_store.sync_context_lines(scope_id, summary.version, summary.context)
+        read = record_store.sync_context_lines if seed else record_store.read_context_lines
+        rows = read(scope_id, summary.version, summary.context)
     except Exception:  # noqa: BLE001 — a read never fails because of the mirror
         _logger.warning("context lines of %s not synced", scope_id, exc_info=True)
         rows = record_store.current_context_lines(scope_id)
@@ -100,13 +102,14 @@ def note_status(
     *,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    seed: bool = True,
 ) -> dict | None:
     """The four note keys for an admitted note, or ``None`` for any other (declined, pending,
     held, rejected, lapsed, an engine note): those get none of the keys."""
     if not state.accepted or judgment is None:
         return None
     membership = summary_membership(
-        scope_id, record_store=record_store, summary_store=summary_store
+        scope_id, record_store=record_store, summary_store=summary_store, seed=seed
     )
     in_summary = membership.in_summary(contribution_id, judgment.decision)
     dropped_at: str | None = None

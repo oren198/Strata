@@ -1,0 +1,2 @@
+# Published third-party files: kept byte for byte, so their integrity hashes hold on every platform.
+src/strata/_ui/vendor/** -text

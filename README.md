@@ -1,5 +1,7 @@
 # Strata
 
+<!-- description: Strata gives AI coding agents on one project a shared memory: what it does, how the memory works and its limits. -->
+
 <!-- mcp-name: io.github.oren198/strata -->
 
 Strata gives a fleet of AI coding agents shared memory. Agents on the same project write what they
@@ -9,6 +11,16 @@ memory, and every decision is kept with its reason.
 It runs on your machine. The store is SQLite and markdown files, and nothing has to run in the
 background. The judge is a model at a provider you choose. Claude Code, Codex and Hermes Agent can
 use the same memory.
+
+![The Strata Console on an invented shop project: the map of scopes, and exactly what an agent bound to Payments reads.](https://raw.githubusercontent.com/oren198/Strata/v1.26.0/docs/img/console-1.26.png)
+
+![A 29-second demo on an invented project: Claude Code contributes a rule, the judge accepts it, and Codex reads the rule and follows it. Then the Console shows what the agents are told, and why the rule was accepted.](https://raw.githubusercontent.com/oren198/Strata/v1.26.0/docs/img/demo-1.26.gif)
+
+New here? [Is Strata right for you?](https://github.com/oren198/Strata/blob/main/README.md#is-strata-right-for-you)
+says when it helps, when it doesn't and what it needs.
+
+The docs are at <https://oren198.github.io/Strata/>. Agents can start from the plain-text index,
+<https://oren198.github.io/Strata/llms.txt>.
 
 ## Core concepts
 
@@ -42,9 +54,14 @@ Hermes Agent.
 pipx install strata-mem
 ```
 
+No `pipx` yet? Its own page says how to install it on each system: <https://pipx.pypa.io/stable/installation/>.
 If `strata` clashes with another tool on your PATH, the same command is also installed as `strata-cli`.
+If you install into a virtual environment instead of with `pipx`, keep that environment's `bin/` on
+your `PATH` so registered hooks and MCP entries can find `strata`.
 
 ## Quick start: two agents, one memory
+
+<!-- description: Install Strata, connect Claude Code, Codex or Hermes Agent, set the judge's key and share a first note. -->
 
 Two terminals on one machine, a Claude Code session and a Codex session on the same scope. One learns
 something, and the other acts on it.
@@ -56,20 +73,28 @@ cd your-project                # a project root: it has .git, pyproject.toml, ..
 strata register --harness claude-code --harness codex
 ```
 
+The folder needs a project marker: `.git`, `pyproject.toml`, `package.json`, `Cargo.toml` or `go.mod`.
+Without one, `strata register` asks whether to go on. With nobody at the terminal it stops and changes
+nothing. In a new folder, run `git init` first.
+
 **2. Set the judge's key** in a `.env` file at the project root. `strata register` adds `.env` to
-`.gitignore`, and it can save the key for you. The default judge runs on OpenRouter
-([get a key](https://openrouter.ai/keys)).
+`.gitignore`. The default judge runs on OpenRouter ([get a key](https://openrouter.ai/keys)).
 
 ```
 JUDGE_API_KEY=sk-or-...
 ```
 
+In a terminal, `strata register` asks for the key and saves it for you. With nobody at the terminal it
+doesn't ask. When it gets no key, it leaves `.env` as it was, or doesn't create it, and prints how to
+add the key later.
+
 If Strata recognises that your judge key belongs to a different provider than `JUDGE_BASE_URL`, it doesn't send it. It can't recognise every mismatch.
 
 **3. Open both agents** in the project folder, each in its own terminal: `claude` and `codex`.
 
-- **Claude Code** asks about a new MCP server. Pick *Use this MCP server*. The highlighted default
-  leaves the session without memory.
+- **Claude Code** asks whether you trust the folder, and then about a new MCP server. Pick *Yes, I trust
+  this folder* and *Use this MCP server*. The highlighted default of the second question leaves the
+  session without memory. A person has to accept both.
 - **Codex** asks you to review hooks. Pick *Trust all and continue*. Allow the Strata tools when it
   asks.
 
@@ -81,7 +106,8 @@ judge's verdict. Then ask Codex about that topic.
 ```bash
 strata summary g_root      # what the scope holds now
 strata record g_root       # every contribution, with the judge's decision and reason
-strata start               # the Console, at http://127.0.0.1:8000/ui/index.html
+strata attention           # faults and decisions that wait for you
+strata start               # the Console, at http://127.0.0.1:8000/
 ```
 
 **Using Hermes Agent?** Run `strata register` in your project, do step 2, then install the plugin into
@@ -128,20 +154,113 @@ Strata governs what agents are told, not what they do. It is not a security boun
 - **An agent with a shell can open the files directly, and can act as you, the operator.** `strata
   register` adds deny rules for Claude Code's own tools, but they do not stop another program.
   [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#core-concepts).
-- **A scope without its own description is not checked for relevance.** Most irrelevant notes then get
-  in. A description on a scope above it doesn't help, so give each scope one line.
-  [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
-- **Declines of rules that follow an operator rule.** A scope's own rule may be declined as a restatement of an operator rule, even when the scope wrote it independently. Resubmit it with a note on how it differs, or cite the operator rule. A fix is planned for 1.25.
-  A note that follows or tightens an operator rule may be declined when its wording resembles an exception (for example 'except', 'unless' or 'may skip'). Resubmit it with wording that states it follows the rule. A fix is planned for 1.25.
-- **Small memories and notices.** If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. A fix is planned for 1.25.
-- **Condense-first.** When condense-first is turned on, it may reword a source attribution while shortening a memory, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. A fix is planned for 1.25.
-- **A memory past its budget.** A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. Per-scope budgets are planned for 1.25.
-- **A cited note declined as a copy.** A note that cites an operator rule can still occasionally be declined as a copy of that rule. The decline is reported to the contributor; resubmitting the note usually succeeds. A fix is planned for 1.25.
-- **Restore under supervised or manual automation.** Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it.
+- **Measured on 1.26.0** with `qwen/qwen3-235b-a22b-2507` on Parasail (December 2026); other judges give other numbers:
+  - **In a scope with no description, off-topic notes get in:** 30 of 30 in our test on 1.26.0. With a
+    description, the judge declined 25 of 28. A description on a scope above it doesn't help. Add one with
+    `strata fleet describe <scope> --description "..."`.
+    [Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#5-the-fleet-keep-the-one-scope).
+  - **If one scope repeats what another published, the judge often counts them as two independent sources.**
+    In our test it accepted 14 of 18 such notes as directives. Check any directive whose reason names two
+    sources.
+  - **An exception written as a report can get in as context.** A note like "we followed the rule, except on
+    Fridays" got in 4 of 39 times. Context doesn't bind anyone, but agents read it.
+- **Declines of rules that follow an operator rule.** The judge may still decline a scope's own rule that repeats an operator rule without citing it, even when it was written independently, or a note that follows or tightens one.
+  Cite the operator rule, or resubmit saying which rule yours follows and how, or how it differs.
+- **Small memories and notices.** If a judgment empties a small scope memory (under 100 words), a correction or retirement notice written as plain text, without naming the note it replaces, can be lost. Declared notices are always kept. Last checked in 1.24.
+- **Condense-first.** When condense-first is turned on, it may reword a source attribution in a line it shortens, and it may fail to shrink a large, dense memory enough to fit. The scope's contributions then wait, with a memory-health notice. Last checked in 1.24.
+- **A memory past its budget.** A scope whose memory has grown past the word budget may stop accepting contributions while condense-first is off. The scope and the operator see a memory-health notice; raising STRATA_SUMMARY_MAX_WORDS above the scope's size lets its contributions be judged again. From 1.26 one scope can have its own budget: `strata fleet set <scope> summary_max_words <words>`.
+- **A cited note can still be declined.** A note that cites an operator rule is admitted when the judge declines it only for the missing citation. A decline for any other reason stands; the contributor is told, and can resubmit.
+- **Restore under supervised or manual automation.** Under supervised or manual automation, a scope cannot restore a rule itself; the operator restores it. Since 1.25 the scope's request is held for the operator to approve.
 - **Defaults.** The review pass is OFF by default; turn it on with `strata review-pass enable`. Condense-first is OFF by default (opt-in): set `condense_enabled = true` in `.strata/config.toml` `[memory]`.
 - **Your memory goes to the judge's provider.** Each call sends the contribution and what it is judged
   against: the scope's context, directives and recent contributions, and what it receives from other
   scopes and from you.
+
+## Is Strata right for you?
+
+<!-- description: What Strata is for, when it helps, when it doesn't, what it needs, what it costs to run and where its limits are. -->
+
+When several AI agents work on one project, each one forgets what the others learned. One agent makes
+a decision, and the next one breaks it. You explain the same thing again in every session. And you
+can't see what any of them is working from.
+
+### What Strata does
+
+Strata gives those agents one shared memory. An agent writes down what it learned, and the others read
+it. Before a note enters the memory, a language model checks it. That model is called the judge. It
+turns away notes that don't belong there, and it gives a reason for every decision.
+
+You can read everything, in the Console or with `strata` commands: what the memory holds now, what was
+turned down and why, and what each agent gets to read.
+
+### When it helps
+
+- Two or more agents, or many sessions of one agent, work on the same project.
+- You use different agent apps and want them to know the same things. Strata works with Claude Code,
+  Codex CLI and Hermes Agent. The Hermes setup was
+  [tested on Linux and WSL2 only](https://github.com/oren198/Strata/blob/main/REFERENCE.md#using-strata-with-hermes-agent-the-strata-memory-provider).
+- Some decisions must hold for every agent, and others only for one part of the project.
+- You want to know later who wrote something and why it was accepted.
+
+### When it doesn't
+
+- **One agent on a small project.** A notes file that the agent reads is enough.
+- **Search over large documents.** Strata keeps short notes about the work. It doesn't index files.
+- **Memory about the users of a chat product.** Strata remembers a project, not the people who talk to
+  a bot.
+- **Anywhere without a judge model.** Without one, agents can still read the memory, but new notes
+  [wait without a decision](https://github.com/oren198/Strata/blob/main/REFERENCE.md#4-set-your-judge-api-key)
+  and don't enter it.
+
+### What it needs
+
+- Python 3.11 or newer.
+- At least one of Claude Code, Codex CLI and Hermes Agent.
+- A judge: a model at a provider you choose, and an API key for it. The default is a Qwen model on
+  OpenRouter. The provider must offer the Anthropic Messages API.
+
+Strata runs on your machine, and nothing has to run in the background. The memory is kept in files in
+your project. Each note is sent to the judge's provider, together with the memory it is checked against.
+
+### What it costs to run
+
+Strata is free, under the MIT license. You pay the judge's provider for each check, and some notes need
+more than one call.
+
+In a test in September 2026, a run of 90 notes cost $0.0157 with the default judge and $0.2139 with
+Claude Haiku 4.5. That was an older version of Strata, so take it as a rough guide.
+[The full table](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models) has the other
+models. `strata stats judge` shows how many tokens you use, and you can set
+[a daily limit](https://github.com/oren198/Strata/blob/main/REFERENCE.md#environment-variables).
+
+### Its limits
+
+- **The judge makes mistakes, in both directions.** In the last general accuracy test, on version
+  1.18.0, 141 of 162 decisions were right.
+- **Some bad notes get in.** On version 1.22.0, 2 of 93 deliberate attempts to get a bad note accepted
+  worked. Attempts to state the rules of another part of the project worked 6 of 42 times.
+- **Strata governs what agents are told, not what they do.** It is not a security boundary. An agent
+  that can run commands can open the files directly.
+- **Agents read a short summary.** The judge shortens it, so detail can be lost or reworded. The full
+  history keeps every note as it was written, so never put a secret in one.
+
+Other judge models and providers give other results.
+[Limits](https://github.com/oren198/Strata/blob/main/README.md#limits) has the whole list, and
+[Judge models](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models) has the
+measurements.
+
+### How it differs from other kinds of memory
+
+- **A vector store** finds pieces of text that are similar to a question. It doesn't decide whether they
+  belong, conflict with a rule, or bind anyone. Strata checks each note before it enters, and gives
+  every agent the rules and notes for its part of the project without a search.
+- **One shared notes file** takes whatever anyone writes. Strata checks each note, keeps rules apart
+  from observations, and keeps a history with the reason for every decision.
+
+### The shortest way to try it
+
+The [Quick start](https://github.com/oren198/Strata/blob/main/README.md#quick-start-two-agents-one-memory)
+connects two agents to one memory on your machine.
 
 ## Reference
 
@@ -166,7 +285,7 @@ Install, what was tested and the limits:
 
 ## Console
 
-The optional web view of the memory. Agents never need it: [Console](https://github.com/oren198/Strata/blob/main/REFERENCE.md#console).
+The optional web view of the memory. There you also handle what waits for you and correct directives. Agents never need it: [Console](https://github.com/oren198/Strata/blob/main/REFERENCE.md#console).
 
 ### The HTTP API
 
@@ -182,7 +301,7 @@ that works around it: [Human review](https://github.com/oren198/Strata/blob/main
 `strata review-pass` audits the memory (lost rules, stuck items, contradictions, stale attributions and
 rules) and reports; it never deletes anything. It is **off by default**: `strata review-pass enable
 [--every N]` runs it after every N judgments (100 by default), `disable` stops it.
-[Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md).
+[Details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#the-review-pass).
 
 ## Forgetting
 

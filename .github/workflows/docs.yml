@@ -114,7 +114,10 @@ jobs:
           cd ..
           python website/docs_versions.py deploy --site site --pages pages --version "$version" --base-url "$BASE_URL"
           cd pages
-          git add -- "$version" versions.json index.html .nojekyll
+          # Everything: the root files, and the canonical line in older versions' pages.
+          git add -A
+          # Nothing else may change in a version that is already published.
+          python ../website/docs_versions.py check --pages . --version "$version"
           if git diff --cached --quiet; then
             echo "gh-pages already has this build of $version."
             exit 0

@@ -19,7 +19,7 @@ import os
 import shutil
 import socket
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -32,6 +32,7 @@ class Check:
     kind: Literal["hard", "soft"]
     passed: bool
     message: str  # actionable on failure; informational on pass
+    skipped: bool = field(default=False, repr=False)
 
 
 # ---------------------------------------------------------------------------
@@ -196,34 +197,38 @@ def _check_anthropic_api_key() -> Check:
     a project's ``.env`` file — which :class:`strata.settings.Settings`
     already honors for every accepted spelling — satisfies this check too.
     """
-    from strata.settings import JUDGE_REASON_REFUSED, REFUSED_KEY_MESSAGE, get_settings  # noqa: PLC0415
+    import strata.settings as settings_mod  # noqa: PLC0415
 
-    settings = get_settings()
-    if settings.resolved_judge.reason == JUDGE_REASON_REFUSED:
+    key_name = settings_mod.JUDGE_API_KEY_ENV
+    settings = settings_mod.get_settings()
+    if settings.resolved_judge.reason == settings_mod.JUDGE_REASON_REFUSED:
         return Check(
-            name="ANTHROPIC_API_KEY",
+            name=key_name,
             kind="soft",
             passed=False,
-            message=f"{REFUSED_KEY_MESSAGE} Contributions wait unjudged until then.",
+            message=f"{settings_mod.REFUSED_KEY_MESSAGE} Contributions wait unjudged until then.",
         )
     key = settings.effective_judge_key
     if not key:
+        provider = settings_mod.judge_provider_label(settings_mod.DEFAULT_JUDGE_BASE_URL)
         return Check(
-            name="ANTHROPIC_API_KEY",
+            name=key_name,
             kind="soft",
             passed=False,
             message=(
-                "JUDGE_API_KEY is not set. "
-                "The scope-manager will not be able to judge contributions without it. "
-                "Set the variable (or the deprecated ANTHROPIC_API_KEY / "
-                "STRATA_ANTHROPIC_API_KEY) before running strata start."
+                f"{key_name} is not set. "
+                f"The default judge runs on {provider} ({settings_mod.DEFAULT_JUDGE_BASE_URL}); "
+                "the scope-manager will not be able to judge contributions without a key. "
+                f"Set {key_name} in .env or your environment (or the deprecated "
+                f"{settings_mod.ANTHROPIC_API_KEY_ENV} / "
+                f"{settings_mod.STRATA_ANTHROPIC_API_KEY_ENV}) before running strata start."
             ),
         )
     return Check(
-        name="ANTHROPIC_API_KEY",
+        name=key_name,
         kind="soft",
         passed=True,
-        message="JUDGE_API_KEY is set",
+        message=f"{key_name} is set",
     )
 
 

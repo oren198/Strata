@@ -525,7 +525,7 @@ class ContributionState:
     """
 
     contribution_id: str
-    state: Literal["judged", "judge_failed", "pending", "note", "held"]
+    state: Literal["judged", "judge_failed", "pending", "note", "held", "dismissed"]
     decision: Literal["accept_as_directive", "accept_as_context", "decline"] | None
     failed_attempts: int
     error_class: str | None
@@ -533,6 +533,8 @@ class ContributionState:
     failed_at: str | None
     accepted: bool
     disposition: str | None = None
+    dismissed_reason: str | None = None
+    """Why an unjudged note was closed (state ``dismissed``, #280)."""
 
 
 @dataclass(frozen=True)
@@ -729,6 +731,7 @@ class FleetStructureAct:
     before_topology: dict
     after_topology: dict
     created_at: str
+    details: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -1530,6 +1533,15 @@ class RecordStore:
             rows = self._conn.execute(sql, params).fetchall()
         return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
+    def first_contribution_at(self, scope_id: str) -> str | None:
+        """When *scope_id* was sent its oldest contribution, or ``None`` when it has none."""
+        row = self._conn.execute(
+            "SELECT created_at FROM contributions WHERE scope_id = ? "
+            "ORDER BY created_at, rowid LIMIT 1",
+            (scope_id,),
+        ).fetchone()
+        return None if row is None else str(row[0])
+
     def list_accepted_context_contributions(self, *, scope_id: str) -> list[Contribution]:
         """Return *scope_id*'s contributions judged ``accept_as_context``, oldest first.
 
@@ -1565,6 +1577,14 @@ class RecordStore:
             (scope_id,),
         ).fetchall()
         return [self._with_ids(_contribution_from_row(row)) for row in rows]
+
+    def list_acting_on(self, contribution_id: str) -> list[Contribution]:
+        """The contributions that report acting on *contribution_id*, oldest first."""
+        rows = self._conn.execute(
+            "SELECT id FROM contributions WHERE acted_on = ? ORDER BY created_at, rowid",
+            (contribution_id,),
+        ).fetchall()
+        return [self._fetch_contribution(row["id"]) for row in rows]
 
     def get_contribution(self, contribution_id: str) -> Contribution | None:
         """Return the contribution with *contribution_id*, or ``None`` if absent.
@@ -1674,8 +1694,12 @@ class RecordStore:
         metric_events: Sequence[MetricEvent] = (),
         metrics_retention_days: int = 90,
         pending_notices: Sequence[PendingNoticeInput] = (),
+        lapsed: bool = False,
     ) -> Judgment:
         """Record the scope-manager's verdict on a contribution.
+
+        *lapsed* records a verdict that nothing is applied from: its note was dismissed while it
+        was being judged (#280).
 
         Only one judgment is allowed per contribution; a second call raises an
         ``IntegrityError`` (UNIQUE constraint on ``contribution_id``).
@@ -1740,7 +1764,7 @@ class RecordStore:
                     decision,
                     judged_by,
                     notes,
-                    "held" if held_payload is not None else None,
+                    "lapsed" if lapsed else "held" if held_payload is not None else None,
                 ),
             )
             if held_payload is not None:
@@ -1916,7 +1940,9 @@ class RecordStore:
         ids listed in an alert (the caller picks how many)."""
         written: list[str] = []
         try:
-            with self._conn:
+            # The state is read under the write lock: two processes that both read it first would
+            # each record the same crossing (#283).
+            with self._own_or_nested_transaction():
                 for level, limit, kind in (
                     ("warn", warn, "directive_size_warn"),
                     ("alert", alert, "directive_size_alert"),
@@ -2458,6 +2484,25 @@ class RecordStore:
                 )
         return self.list_context_line_drops(scope_id=scope_id, version=version)
 
+    def list_removed_lines(self, *, scope_id: str | None = None) -> list[dict[str, Any]]:
+        """Context-line drop rows of one scope, or of every scope, each naming its scope; oldest
+        first."""
+        ids = (
+            [scope_id]
+            if scope_id is not None
+            else [
+                r[0]
+                for r in self._conn.execute(
+                    "SELECT DISTINCT scope_id FROM context_line_drops ORDER BY scope_id"
+                )
+            ]
+        )
+        return [
+            {"scope_id": sid, **row}
+            for sid in ids
+            for row in self.list_context_line_drops(scope_id=sid)
+        ]
+
     def list_context_line_drops(
         self, *, scope_id: str, version: int | None = None
     ) -> list[dict[str, Any]]:
@@ -2481,6 +2526,11 @@ class RecordStore:
             item["dropped_ids"] = json.loads(item["dropped_ids"])
             out.append(item)
         return out
+
+    def engine_versions_seen(self) -> list[tuple[str, str]]:
+        """``(version, first_seen_at)`` for every engine version that opened this store."""
+        rows = self._conn.execute("SELECT version, first_seen_at FROM engine_versions")
+        return [(r[0], r[1]) for r in rows]
 
     def admitted_versions(self, scope_id: str) -> dict[str, int | None]:
         """``{contribution_id: summary version its verdict produced}`` for the scope."""
@@ -2510,6 +2560,25 @@ class RecordStore:
             raise
         self._conn.execute("RELEASE context_lines")
 
+    def add_summary_scope_flag(
+        self, scope_id: str, version: int, line: ContextLine, scope_ids: Sequence[str]
+    ) -> None:
+        """#282: keep the open flag of a line that names *scope_ids* without a source."""
+        with self._own_or_nested_transaction():
+            self._conn.execute(
+                "INSERT OR REPLACE INTO summary_scope_flags "
+                "(scope_id, version, line_id, line_text, scope_ids) VALUES (?, ?, ?, ?, ?)",
+                (scope_id, version, line.line_id, line.text, json.dumps(list(scope_ids))),
+            )
+
+    def list_summary_scope_flags(self) -> list[dict]:
+        """Every stored scope flag, newest first."""
+        rows = self._conn.execute(
+            "SELECT scope_id, version, line_id, line_text, scope_ids, flagged_at "
+            "FROM summary_scope_flags ORDER BY rowid DESC"
+        ).fetchall()
+        return [{**dict(r), "scope_ids": json.loads(r["scope_ids"])} for r in rows]
+
     def context_lines_at(self, scope_id: str, version: int) -> list[ContextLine]:
         rows = self._conn.execute(
             "SELECT position, line_id, text, rests_on, since_version FROM context_lines "
@@ -2524,6 +2593,55 @@ class RecordStore:
             "SELECT MAX(version) FROM context_lines WHERE scope_id = ?", (scope_id,)
         ).fetchone()
         return [] if version is None else self.context_lines_at(scope_id, version)
+
+    def _context_rows(
+        self,
+        scope_id: str,
+        version: int,
+        context: str,
+        texts: Sequence[str],
+        have: Sequence[ContextLine],
+    ) -> tuple[list[ContextLine], Sequence[ContextLine]]:
+        """What the rows of *context* (its lines are *texts*) are at *version*, and the rows they
+        were matched against. *have* are the rows stored for that version now. A line that was in
+        no earlier row has the empty ``line_id``. Writes nothing."""
+        from strata.lineage import context_hash  # noqa: PLC0415 — lineage imports this module
+
+        (previous,) = self._conn.execute(
+            "SELECT MAX(version) FROM context_lines WHERE scope_id = ? AND version < ?",
+            (scope_id, version),
+        ).fetchone()
+        # a same-version rewrite (a hand edit) keeps ids from the rows it replaces
+        base = have or ([] if previous is None else self.context_lines_at(scope_id, previous))
+        pool: dict[str, list[ContextLine]] = {}
+        for line in base:
+            pool.setdefault(line.text, []).append(line)
+        lineage = self.context_lineage_for(scope_id, context_hash(context))
+        sources = {entry.line: list(entry.sources) for entry in lineage or []}
+        rows: list[ContextLine] = []
+        number = 0
+        for position, text in enumerate(texts):
+            number += bool(text.strip())
+            if pool.get(text):
+                old = pool[text].pop(0)
+                line_id, rests_on, since = old.line_id, old.rests_on, old.since_version
+            else:
+                line_id, since = "", version
+                rests_on = [UNKNOWN_SOURCE] if text.strip() else []
+            if rests_on == [UNKNOWN_SOURCE] and number in sources:
+                rests_on = sources[number]
+            rows.append(ContextLine(position, line_id, text, rests_on, since))
+        return rows, base
+
+    def read_context_lines(self, scope_id: str, version: int, context: str) -> list[ContextLine]:
+        """The rows :meth:`sync_context_lines` gives *context* at *version*, without writing them:
+        a line the store has no row for yet (a store from before 1.25, a hand edit) comes back
+        with the empty ``line_id``."""
+        texts = context.split("\n") if context else []
+        have = self.context_lines_at(scope_id, version)
+        if [line.text for line in have] == texts:
+            return have
+        return self._context_rows(scope_id, version, context, texts, have)[0]
 
     def sync_context_lines(
         self, scope_id: str, version: int, context: str, *, keep: int | None = None
@@ -2547,43 +2665,27 @@ class RecordStore:
         have = self.context_lines_at(scope_id, version)
         if [line.text for line in have] == texts and keep is None:
             return have
-        from strata.lineage import context_hash  # noqa: PLC0415 — lineage imports this module
-
         with self._own_or_nested_transaction():
             have = self.context_lines_at(scope_id, version)
             if [line.text for line in have] != texts:
-                (previous,) = self._conn.execute(
-                    "SELECT MAX(version) FROM context_lines WHERE scope_id = ? AND version < ?",
-                    (scope_id, version),
-                ).fetchone()
-                pool: dict[str, list[ContextLine]] = {}
-                # a same-version rewrite (a hand edit) keeps ids from the rows it replaces
-                base = have or (
-                    [] if previous is None else self.context_lines_at(scope_id, previous)
-                )
-                for line in base:
-                    pool.setdefault(line.text, []).append(line)
-                lineage = self.context_lineage_for(scope_id, context_hash(context))
-                sources = {entry.line: list(entry.sources) for entry in lineage or []}
+                rows, base = self._context_rows(scope_id, version, context, texts, have)
                 self._conn.execute(
                     "DELETE FROM context_lines WHERE scope_id = ? AND version = ?",
                     (scope_id, version),
                 )
-                number = 0
-                for position, text in enumerate(texts):
-                    number += bool(text.strip())
-                    if pool.get(text):
-                        old = pool[text].pop(0)
-                        line_id, rests_on, since = old.line_id, old.rests_on, old.since_version
-                    else:
-                        line_id, since = f"l_{secrets.token_hex(8)}", version
-                        rests_on = [UNKNOWN_SOURCE] if text.strip() else []
-                    if rests_on == [UNKNOWN_SOURCE] and number in sources:
-                        rests_on = sources[number]
+                for row in rows:
                     self._conn.execute(
                         "INSERT OR IGNORE INTO context_lines (scope_id, version, position, "
                         "line_id, text, rests_on, since_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (scope_id, version, position, line_id, text, json.dumps(rests_on), since),
+                        (
+                            scope_id,
+                            version,
+                            row.position,
+                            row.line_id or f"l_{secrets.token_hex(8)}",
+                            row.text,
+                            json.dumps(row.rests_on),
+                            row.since_version,
+                        ),
                     )
                 kept = {line.line_id for line in self.context_lines_at(scope_id, version)}
                 for line in base:
@@ -3083,12 +3185,14 @@ class RecordStore:
         for attempt in self.list_judgment_attempts(scope_id=scope_id):
             attempts_by_contribution.setdefault(attempt.contribution_id, []).append(attempt)
 
+        dismissed = self.dismissed_notes([c.id for c in contributions])
         return [
             _derive_contribution_state(
                 contribution.id,
                 judgments.get(contribution.id),
                 attempts_by_contribution.get(contribution.id, []),
                 subject=contribution.subject,
+                dismissed_reason=dismissed.get(contribution.id),
             )
             for contribution in contributions
         ]
@@ -3202,6 +3306,7 @@ class RecordStore:
         for attempt in judgment_attempts:
             attempts_by_contribution.setdefault(attempt.contribution_id, []).append(attempt)
 
+        dismissed = self.dismissed_notes([c.id for c in contributions])
         return RecordPage(
             contributions=contributions,
             judgments=judgments,
@@ -3212,6 +3317,7 @@ class RecordStore:
                     judgment_by_contribution.get(c.id),
                     attempts_by_contribution.get(c.id, []),
                     subject=c.subject,
+                    dismissed_reason=dismissed.get(c.id),
                 )
                 for c in contributions
             ],
@@ -3332,7 +3438,11 @@ class RecordStore:
         return RecordEntry(
             contribution=contribution,
             state=_derive_contribution_state(
-                contribution_id, judgment, judgment_attempts, subject=contribution.subject
+                contribution_id,
+                judgment,
+                judgment_attempts,
+                subject=contribution.subject,
+                dismissed_reason=self.dismissed_notes([contribution_id]).get(contribution_id),
             ),
             judgment=judgment,
             judgment_attempts=judgment_attempts,
@@ -3436,6 +3546,77 @@ class RecordStore:
         ).fetchall()
         return [JudgmentAttempt(**dict(row)) for row in rows]
 
+    def record_attention_act(
+        self,
+        *,
+        action: str,
+        kind: str,
+        scope_id: str | None,
+        ids: Sequence[str],
+        actor: str,
+        reason: str | None,
+    ) -> None:
+        """One act from the Needs-you list (#290)."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO attention_acts (action, kind, scope_id, ids_json, actor, reason, "
+                "created_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))",
+                (action, kind, scope_id, json.dumps(list(ids)), actor, reason),
+            )
+
+    def list_attention_acts(self, item_id: str | None = None) -> list[dict]:
+        """The acts from the Needs-you list, oldest first: all, or those that concern *item_id*."""
+        rows = self._conn.execute("SELECT * FROM attention_acts ORDER BY id").fetchall()
+        found = []
+        for row in rows:
+            ids = json.loads(row["ids_json"])
+            if item_id is None or item_id in ids:
+                found.append(
+                    {
+                        **{k: row[k] for k in ("action", "kind", "scope_id", "actor", "reason")},
+                        "ids": ids,
+                        "at": row["created_at"],
+                    }
+                )
+        return found
+
+    def dismissed_notes(self, contribution_ids: Collection[str]) -> dict[str, str]:
+        """``{id: reason}`` of those of *contribution_ids* that were dismissed unjudged (#280)."""
+        wanted = set(contribution_ids)
+        rows = self._conn.execute("SELECT contribution_id, reason FROM note_dismissals")
+        return {r["contribution_id"]: r["reason"] for r in rows if r["contribution_id"] in wanted}
+
+    def list_note_dismissals(self) -> list[dict[str, Any]]:
+        """Every note closed unjudged (#280): its id, why, by whom (``None`` for the operator)
+        and when."""
+        rows = self._conn.execute(
+            "SELECT contribution_id, reason, dismissed_by_scope, dismissed_at FROM note_dismissals"
+        )
+        return [dict(row) for row in rows]
+
+    def recorded_scope_ids(self) -> list[str]:
+        """The scopes that were ever sent something, also those no longer in the fleet."""
+        rows = self._conn.execute("SELECT DISTINCT scope_id FROM contributions ORDER BY scope_id")
+        return [row[0] for row in rows]
+
+    def dismiss_note(
+        self,
+        contribution_id: str,
+        reason: str,
+        *,
+        by_scope: str | None,
+        by_session: str | None,
+    ) -> bool:
+        """Close an unjudged note. ``False`` when it has a verdict or is already dismissed."""
+        with self._conn:
+            done = self._conn.execute(
+                "INSERT OR IGNORE INTO note_dismissals "
+                "SELECT ?, ?, ?, ?, datetime('now') "
+                "WHERE NOT EXISTS (SELECT 1 FROM judgments WHERE contribution_id = ?)",
+                (contribution_id, reason, by_scope, by_session, contribution_id),
+            ).rowcount
+        return done == 1
+
     def list_recent_contributions(
         self,
         *,
@@ -3479,7 +3660,8 @@ class RecordStore:
                      WHERE a.contribution_id = c.id AND a.outcome = ?) AS failed_marks
             FROM contributions c
             LEFT JOIN judgments j ON j.contribution_id = c.id
-            WHERE c.scope_id = ?
+            WHERE c.scope_id = ? AND NOT EXISTS
+                  (SELECT 1 FROM note_dismissals d WHERE d.contribution_id = c.id)
             ORDER BY c.created_at DESC, c.rowid DESC
             LIMIT ?
             """,
@@ -3795,6 +3977,29 @@ class RecordStore:
         )
         self._conn.commit()
 
+    def append_skill_edit(
+        self,
+        *,
+        skill: str,
+        action: str,
+        reason: str,
+        backup_path: str | None,
+        before_hash: str | None,
+        after_hash: str,
+    ) -> None:
+        """Record one saved skill file (``skill_edits``, migration 0052)."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO skill_edits (skill, action, reason, backup_path, before_hash, "
+                "after_hash) VALUES (?, ?, ?, ?, ?, ?)",
+                (skill, action, reason, backup_path, before_hash, after_hash),
+            )
+
+    def list_skill_edits(self) -> list[dict[str, Any]]:
+        """The saved skill files, oldest first."""
+        rows = self._conn.execute("SELECT * FROM skill_edits ORDER BY id").fetchall()
+        return [dict(row) for row in rows]
+
     def append_fleet_structure_act(
         self,
         *,
@@ -3807,6 +4012,7 @@ class RecordStore:
         before_topology: dict,
         after_topology: dict,
         proposal_id: str | None = None,
+        details: dict | None = None,
     ) -> FleetStructureAct:
         """Append the one operator-act record for an applied fleet change.
 
@@ -3822,8 +4028,8 @@ class RecordStore:
             INSERT INTO fleet_structure_acts (
                 id, proposal_id, change_type, proposer_position, approver_position,
                 widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                before_topology, after_topology
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                before_topology, after_topology, details_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 act_id,
@@ -3836,6 +4042,7 @@ class RecordStore:
                 owner_scope_id,
                 json.dumps(before_topology, sort_keys=True),
                 json.dumps(after_topology, sort_keys=True),
+                None if details is None else json.dumps(details, sort_keys=True),
             ),
         )
         self._conn.commit()
@@ -3851,7 +4058,7 @@ class RecordStore:
             """
             SELECT id, proposal_id, change_type, proposer_position, approver_position,
                    widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                   before_topology, after_topology, created_at
+                   before_topology, after_topology, created_at, details_json
             FROM fleet_structure_acts WHERE id = ?
             """,
             (act_id,),
@@ -3866,7 +4073,7 @@ class RecordStore:
             """
             SELECT id, proposal_id, change_type, proposer_position, approver_position,
                    widens_proposer_reach, changes_proposer_binding, owner_scope_id,
-                   before_topology, after_topology, created_at
+                   before_topology, after_topology, created_at, details_json
             FROM fleet_structure_acts
             ORDER BY created_at ASC, rowid ASC
             """
@@ -4579,6 +4786,12 @@ class RecordStore:
             (scope_id, *states),
         ).fetchall()
         return [RetirementCandidate(**dict(row)) for row in rows]
+
+    def close_retirement_candidates(self, *, scope_id: str, directive_id: str) -> None:
+        """Mark the open candidates on a directive that has just left memory as acted on."""
+        for candidate in self.list_retirement_candidates(scope_id=scope_id):
+            if candidate.directive_id == directive_id:
+                self.set_retirement_candidate_state(candidate.id, state="acted")
 
     def set_retirement_candidate_state(
         self,
@@ -5752,7 +5965,8 @@ def judge_queue(
     scope_ids: Collection[str] | None = None,
 ) -> list[sqlite3.Row]:
     """THE answer to "is this contribution waiting for a judge?" (1.24.1): contributions with no
-    judgment whose subject is neither an engine note nor ``manager-refresh``, oldest first.
+    judgment, not dismissed (#280), whose subject is neither an engine note nor ``manager-refresh``,
+    oldest first.
 
     A refresh row waits in the refresh queue (ADR 0014 pin 4: not a judge outage) or, once
     processed, never gets a verdict by design. *scope_ids*, when given, keeps only the scopes
@@ -5765,7 +5979,8 @@ def judge_queue(
         "(SELECT a.error_class FROM judgment_attempts a WHERE a.contribution_id = c.id "
         " ORDER BY a.attempted_at DESC, a.rowid DESC LIMIT 1) AS error_class "
         "FROM contributions c WHERE NOT EXISTS "
-        f"(SELECT 1 FROM judgments j WHERE j.contribution_id = c.id) {where} "
+        "(SELECT 1 FROM judgments j WHERE j.contribution_id = c.id) AND NOT EXISTS "
+        f"(SELECT 1 FROM note_dismissals d WHERE d.contribution_id = c.id) {where} "
         "ORDER BY c.created_at, c.rowid",
         (scope_id,) if scope_id else (),
     ).fetchall()
@@ -5792,6 +6007,7 @@ def _derive_contribution_state(
     attempts: list[JudgmentAttempt],
     *,
     subject: str | None = None,
+    dismissed_reason: str | None = None,
 ) -> ContributionState:
     """Derive one contribution's :class:`ContributionState` from its verdict and attempts.
 
@@ -5803,12 +6019,17 @@ def _derive_contribution_state(
     """
     # A verdict always wins: a contribution that failed twice and was then
     # re-judged successfully is judged, not judge_failed.
-    if judgment is not None:
-        state: Literal["judged", "judge_failed", "pending", "note", "held"] = (
-            "held" if judgment.disposition == "held" else "judged"
+    # a dismissal stands over a verdict nothing was applied from (#280)
+    if judgment is not None and dismissed_reason is not None and judgment.disposition == "lapsed":
+        state: Literal["judged", "judge_failed", "pending", "note", "held", "dismissed"] = (
+            "dismissed"
         )
+    elif judgment is not None:
+        state = "held" if judgment.disposition == "held" else "judged"
     elif is_engine_note(subject):
         state = "note"
+    elif dismissed_reason is not None:
+        state = "dismissed"
     elif any(a.outcome == JUDGE_FAILED for a in attempts):
         state = "judge_failed"
     else:
@@ -5831,6 +6052,9 @@ def _derive_contribution_state(
             and judgment.disposition in (None, "approved")
         ),
         disposition=judgment.disposition if judgment is not None else None,
+        dismissed_reason=(
+            dismissed_reason if judgment is None or judgment.disposition == "lapsed" else None
+        ),
     )
 
 
@@ -6146,6 +6370,8 @@ def _fleet_structure_act_from_row(row: sqlite3.Row) -> FleetStructureAct:
     data = dict(row)
     data["before_topology"] = json.loads(data["before_topology"])
     data["after_topology"] = json.loads(data["after_topology"])
+    details = data.pop("details_json", None)
+    data["details"] = None if details is None else json.loads(details)
     data["widens_proposer_reach"] = bool(data["widens_proposer_reach"])
     data["changes_proposer_binding"] = bool(data["changes_proposer_binding"])
     return FleetStructureAct(**data)

@@ -6,7 +6,8 @@ Strata judge reviews and may decline. Nothing from the transcript is copied into
 automatically, and Hermes's built-in memory (`MEMORY.md`, `USER.md`) is never touched.
 
 **Tested on:** Hermes Agent v0.23.3 (installed with Hermes's official installer), Linux/WSL2, a
-named profile, Strata 1.22.0, an existing Strata project. Other combinations are untested.
+named profile, Strata 1.22.0, an existing Strata project, on 2026-11-28. Other combinations are untested.
+For Strata 1.26.0 the plugin's own test suite passed (2026-12-26); no live Hermes session was run on it.
 
 ## Install
 
@@ -20,7 +21,7 @@ repository) whose fleet has the scope. Then:
 Answer the prompts (scope, project folder, optional skill, optional judge key) and `y` to "Use
 'strata' as the memory provider now?". The answers go into the profile's own `.env`.
 
-The Strata engine (`strata-mem` 1.25.1, pinned exactly) is downloaded from PyPI the first time the
+The Strata engine (`strata-mem` 1.26.0, pinned exactly) is downloaded from PyPI the first time the
 profile starts a chat, by Hermes's own package manager into a side environment under the profile's
 Hermes home. The plugin declares no Python dependencies and
 installs nothing into Hermes's environment.
@@ -106,4 +107,5 @@ it is not memory until it is judged, and `strata_rejudge` asks again.
   unbound.
 - **Tested once.** Hermes v0.23.3 (standard install), Linux/WSL2, 2026-11-28; `hermes pm repair`
   and `plugins.isolation: host` were tried and worked. `hermes update` was not run; Hermes's own
-  guide says the plugins directory survives it.
+  guide says the plugins directory survives it. On Strata 1.26.0 only the plugin's test suite was
+  run, not a live Hermes session.

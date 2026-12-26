@@ -43,6 +43,7 @@ DIRECTIVE_SIZE_ALERT = "directive_size_alert"
 #: The manager's in-process counter dicts that are persisted, row for row.
 COUNTER_DICTS: tuple[str, ...] = (
     "attribution_reask_counts",
+    "occurrence_reask_counts",
     "cited_decline_counts",
     "invented_attribution_counts",
     "admit_counts",

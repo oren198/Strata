@@ -1,4 +1,4 @@
-"""The engine this suite runs against is this checkout's (1.25.1).
+"""The engine this suite runs against is this checkout's.
 
 The plugin starts ``strata-mcp`` with a filtered environment, so ``PYTHONPATH`` never reaches the
 server: it imports whatever Strata its interpreter has installed. A venv with an older engine
