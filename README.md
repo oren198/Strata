@@ -12,6 +12,8 @@ It runs on your machine. The store is SQLite and markdown files, and nothing has
 background. The judge is a model at a provider you choose. Claude Code, Codex and Hermes Agent can
 use the same memory.
 
+![The Strata Console on an invented shop project: the map of scopes, and exactly what an agent bound to Payments reads.](https://raw.githubusercontent.com/oren198/Strata/v1.26.0/docs/img/console-1.26.png)
+
 New here? [Is Strata right for you?](https://github.com/oren198/Strata/blob/main/README.md#is-strata-right-for-you)
 says when it helps, when it doesn't and what it needs.
 
