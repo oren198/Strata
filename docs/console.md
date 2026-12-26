@@ -202,6 +202,10 @@ Retired directives stay visible in the scope's **Holds** tab, but that list
 is capped at the 50 most recent retirements for the scope — older ones stay
 in the record and are still retired, they just drop off this list.
 
+A retired directive has **Bring it back…** beside it, there and in History: it asks for a reason
+and does what `strata operator restore-directive` does. Where the engine would refuse, the page says
+why.
+
 ## Fleet changes
 
 "Needs you" lists structure changes that are waiting for the operator: a new scope, a re-parent, a
