@@ -8,6 +8,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- A note that was accepted and allowed to store nothing (a report on an item, a text memory already
+  had, or one filed as not stored) now reads "Accepted; nothing was added to memory." in History,
+  search and `strata history` / `left-memory`, and is no longer counted as removed or as a gap.
 - "Needs you" with many items: each section shows the first 10 with "Load more", a link at the top
   jumps to "Waiting for you", and chips filter by scope and by kind (#291).
 - With more than 8 scopes, the scope filter on "Needs you", History and Health is one

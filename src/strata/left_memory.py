@@ -10,7 +10,14 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from strata import history, memory_settings
-from strata.memory_search import MAX_LIMIT, LimitOutOfRange, SearchRefused, outside_memory
+from strata.memory_search import (
+    MAX_LIMIT,
+    NOT_ADDED,
+    LimitOutOfRange,
+    NotAdded,
+    SearchRefused,
+    outside_memory,
+)
 from strata.note_status import summary_membership
 from strata.record_store import is_engine_note, is_refresh_notice, verdict_admits
 from strata.scope_reads import CachedSummaries, UnknownScope
@@ -32,6 +39,7 @@ STATES = {
     "lapsed": "lapsed before it was decided",
     "judge_failed": "the judge failed on it",
     "dismissed": "closed unjudged",
+    "not_added": NOT_ADDED,
 }
 
 #: How many rows one page has, unless asked for another number up to the most.
@@ -94,6 +102,7 @@ def _notes(
         for old in supersedes_ids(notes[state.contribution_id].supersedes)
     }
 
+    never = NotAdded(scope_id, record_store=record_store, summary_store=summary_store)
     for state in states:
         note = notes[state.contribution_id]
         if is_engine_note(note.subject) or is_refresh_notice(note.subject):
@@ -117,7 +126,10 @@ def _notes(
             "reason": None,
             "at": None,
         }
-        if became == "declined":
+        said = never.of(note, judgment, membership) if became == "no_longer_held" else None
+        if said is not None:  # it never got in, so it has not left
+            row |= {"state": "not_added", "state_note": said, "at": judgment.created_at}
+        elif became == "declined":
             row |= {"at": judgment.created_at, "by": judgment.judged_by, "reason": judgment.notes}
         elif became in ("rejected", "lapsed"):
             row["at"] = judgment.created_at
@@ -263,6 +275,9 @@ def left_memory(
             "stands": any(d.id == row["id"] for d in summary.directives) if summary else False,
         }
 
+    # listed when there is one or it is asked for, so that other stores read as before
+    if not counts["not_added"] and "not_added" not in (states or ""):
+        del counts["not_added"]
     return {
         "scope_id": scope_id,
         "since": since,
@@ -278,11 +293,15 @@ def left_memory(
 
 def format_left_memory(report: dict[str, Any]) -> str:
     """*report* (what :func:`left_memory` gives) as the text ``strata left-memory`` prints."""
-    lines = [", ".join(f"{STATES[s]}: {report['counts'][s]}" for s in report["states"])]
+    counts = report["counts"]
+    named = (f"{STATES[s].rstrip('.')}: {counts[s]}" for s in report["states"] if s in counts)
+    lines = [", ".join(named)]
     for row in report["rows"]:
         why = STATES[row["state"]]
         if row["state"] == "removed":
             why += f", by {row['removed_by']}" if row["removed_by"] else "; no removal is on record"
+        if row.get("state_note"):
+            why += f" {row['state_note']}"
         if row["reason"]:
             why += f": {row['reason']}"
         text = row["text"] or f"text not recorded; the note as sent: {row.get('note_text')}"

@@ -85,7 +85,9 @@
           label="Show" active={became} onPick={setBecame}
           items={[
             { id: "all", label: "All", count: sum },
-            ...Object.entries(BECAME).map(([id, { label }]) => ({ id, label, count: counts[id] })),
+            // the last kind is offered only when there is one
+            ...Object.entries(BECAME).filter(([id]) => id !== "not_added" || counts[id] || became === id)
+              .map(([id, { label }]) => ({ id, label, count: counts[id] })),
           ]}
         />
         <div className="history-dates">
@@ -100,7 +102,7 @@
           {(pages) => {
             const rows = pages.flatMap((page) => page.rows);
             const [report] = pages;
-            const total = report.states.reduce((n, name) => n + report.counts[name], 0);
+            const total = report.states.reduce((n, name) => n + (report.counts[name] || 0), 0);
             return (
               <React.Fragment>
                 <DS.Table

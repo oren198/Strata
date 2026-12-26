@@ -259,7 +259,7 @@
   const STANDS = {
     waiting: "Waiting for the judge", judge_failed: "The judge failed on it", held: "Held for your review",
     rejected: "Turned down in review", lapsed: "Lapsed while it was held", declined: "Declined",
-    dismissed: "Closed unjudged",
+    dismissed: "Closed unjudged", not_added: "Accepted; nothing was added to memory.",
     no_longer_held: "Accepted, and no longer in memory", not_known: "Accepted, and the record can't say if it is still in memory",
   };
 
@@ -326,7 +326,7 @@
               ), ["received"])}
               {group("Only in the record: agents do not see these", all.record, (r) => row(
                 r,
-                <React.Fragment>{STANDS[r.state] || r.state} · {r.scope} · <When at={r.created_at} /></React.Fragment>,
+                <React.Fragment>{[STANDS[r.state] || r.state, r.state_note].filter(Boolean).join(" ")} · {r.scope} · <When at={r.created_at} /></React.Fragment>,
                 () => onOpen(r.scope_id, { tab: "record", entry: r.id }),
               ), ["record"])}
             </React.Fragment>
