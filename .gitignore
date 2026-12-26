@@ -55,5 +55,5 @@ fleet.yaml
 # Local agent review scratch (never committed or packaged)
 .superpowers/
 
-# Docs site build output (website/build.py); the site is built in CI, never committed here.
+# Docs site build output (website/docs_build.py); the site is built in CI, never committed here.
 /website/_build/
