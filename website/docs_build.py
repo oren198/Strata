@@ -85,9 +85,8 @@ _DESCRIPTION = re.compile(r"^<!-- description: (.+?) -->\s*$")
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 #: A picture the README loads from the repository on GitHub. The site serves its own copy: it
 #: loads nothing from another host.
-_REPO_IMAGE = re.compile(
-    r"https://raw\.githubusercontent\.com/oren198/Strata/[^/\s)]+/docs/img/([^/\s)]+)"
-)
+RAW = "https://raw.githubusercontent.com/oren198/Strata"
+_REPO_IMAGE = re.compile(re.escape(RAW) + r"/[^/\s)]+/docs/img/([^/\s)]+)")
 #: Where a page names its own copy (``img/<file>``, under the site's source folder).
 _SITE_IMAGE = re.compile(r"\]\((?:\.\./)*img/([^/\s)]+)\)")
 _VERSION_HEADING = re.compile(r"^(\d+)\.(\d+)\.(\d+)\b")
@@ -529,8 +528,8 @@ def plain_text(path: str, pages: dict[str, str], descriptions: dict[str, str], s
             return target
         file, _, anchor = target.partition("#")
         file = normpath(join(here, file)) if file else path
-        if file.startswith("img/"):  # Sphinx serves a page's pictures from _images/
-            file = "_images/" + file.removeprefix("img/")
+        if file.startswith("img/"):  # a picture: the README's own address, as on GitHub
+            return f"{RAW}/v{project_version()}/docs/{file}"
         full = f"{site}/{file}"
         return f"{full}#{anchor}" if anchor else full
 

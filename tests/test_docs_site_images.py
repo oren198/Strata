@@ -53,9 +53,14 @@ def test_the_home_page_shows_every_readme_picture_from_the_site(build, tmp_path:
     assert "raw.githubusercontent.com" not in pages["index.md"]
 
 
-def test_the_plain_text_names_the_copy_sphinx_serves(build, tmp_path: Path) -> None:
+def test_the_plain_text_keeps_the_readmes_address(build, tmp_path: Path) -> None:
+    """Plain text loads nothing, so a picture keeps the address the README gives it."""
     pages = build.generate(tmp_path)
     descriptions = dict.fromkeys(pages, "")
     text = build.plain_text("index.md", pages, descriptions, "https://site.example/1.26.0")
-    assert "](https://site.example/1.26.0/_images/demo-1.26.gif)" in text
-    assert "/img/" not in text
+    version = build.project_version()
+    assert (
+        f"](https://raw.githubusercontent.com/oren198/Strata/v{version}/docs/img/demo-1.26.gif)"
+        in text
+    )
+    assert "](https://site.example/1.26.0/img/" not in text
