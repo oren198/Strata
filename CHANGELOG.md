@@ -8,6 +8,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- "Needs you" with many items: each section shows the first 10 with "Load more", a link at the top
+  jumps to "Waiting for you", and chips filter by scope and by kind (#291).
 - "Bring it back…" on a retired directive, in the scope's panel and in History: it asks for a reason
   and does what `strata operator restore` does. Where the engine would refuse, the page says why
   (`GET /operator/restorable`, `POST /operator/scopes/{id}/directives/{id}/restore`) (#290).

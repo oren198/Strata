@@ -91,7 +91,7 @@ def test_the_chips_filter_by_scope_and_by_kind(shop: Shop) -> None:
         const held = page.all("[data-item]").map((n) => n.getAttribute("data-item"));
         return { scopes, kinds, api, held };"""
     )
-    assert out["scopes"] == ["All scopes", "Web408", "Api54"]
-    assert out["kinds"] == ["All kinds", "Judge failed454", "Held for review8"]
+    assert out["scopes"] == ["All scopes", "Web 408", "Api 54"]
+    assert out["kinds"] == ["All kinds", "Judge failed 454", "Held for review 8"]
     assert out["api"] == [["Faults54"], 10]
     assert out["held"] == ["held"] * 8
