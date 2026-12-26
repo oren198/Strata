@@ -83,7 +83,7 @@ def test_one_click_reaches_what_waits(shop: Shop) -> None:
 def test_the_chips_filter_by_scope_and_by_kind(shop: Shop) -> None:
     out = shop.page(
         OPEN
-        + """const scopes = chips("Scope").map((b) => b.textContent);
+        + r"""const scopes = chips("Scope").map((b) => b.textContent);
         const kinds = chips("Kind").map((b) => b.textContent);
         await pick("Scope", "Api");
         const api = [page.all(".ds-section-head").map((b) => b.textContent.replace(/[^\w]+$/, "")),
