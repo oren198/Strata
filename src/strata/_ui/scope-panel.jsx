@@ -141,6 +141,7 @@
                 <Holds
                   state={state} scope={scope} summary={held.summary} summaryFailed={held.failed} news={news}
                   onDirective={setDirective} onEntry={openEntry} onTab={pick}
+                  onChanged={() => setActs((n) => n + 1)}
                 />
               )}
               {tab === "sees" && <AgentsSee state={state} scope={scope} news={news} onDirective={setDirective} />}

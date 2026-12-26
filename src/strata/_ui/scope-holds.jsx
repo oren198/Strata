@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
-  const { useRead, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId, leftText, whoText, replacedBy } = window.SCOPE_PARTS;
+  const { useRead, Part, Long, plural, When, nameOf, endsText, DirectiveRow, EntryId, leftText, whoText, replacedBy, useRestores, BringBack } = window.SCOPE_PARTS;
 
   const items = (groups) => groups.flatMap((group) => group.items);
 
@@ -57,12 +57,15 @@
   // Removals are recorded since 1.25, so an older retirement is here only while it is among the
   // newest that the summary carries.
   function retiredRows(state, removals, retirements, standing) {
-    const said = new Map(retirements.map((r) => [r.directive_id, r]));
+    const said = new Map(retirements.map((r) => [r.id, r]));
     const gone = removals.filter((row) => row.kind === "directive").reverse();
-    const listed = new Set(gone.map((row) => row.id));
+    // each removal names the retirement it was, if it was one
+    const its = (row) => (row.retirement_id === undefined
+      ? retirements.find((r) => r.directive_id === row.id) : said.get(row.retirement_id));
+    const used = new Set(gone.map((row) => (its(row) || {}).id).filter(Boolean));
     return [
-      ...gone.map((row) => ({ ...said.get(row.id), row })),
-      ...retirements.filter((r) => !listed.has(r.directive_id)),
+      ...gone.map((row) => ({ ...its(row), row })),
+      ...retirements.filter((r) => !used.has(r.id)),
     ].map((r) => {
       const id = r.row ? r.row.id : r.directive_id;
       return {
@@ -77,6 +80,7 @@
         cause: r.cause,
         changed: r.changed_circumstance,
         back: standing.has(id),
+        byOperator: !!r.row && (r.row.removed_by === "operator" || r.row.replaced_by_scope === "operator"),
       };
     }).sort((a, b) => parseTime(b.at) - parseTime(a.at));
   }
@@ -85,10 +89,11 @@
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  function Holds({ state, scope, summary, summaryFailed, news, onDirective, onEntry, onTab }) {
+  function Holds({ state, scope, summary, summaryFailed, news, onDirective, onEntry, onTab, onChanged }) {
     const knowledge = useRead(() => STRATA_STORE.fetchScopeKnowledge(scope.id), [scope.id, news]);
     const removals = useRead(() => STRATA_STORE.fetchRemovals(scope.id), [scope.id, news]);
     const candidates = useRead(() => STRATA_STORE.fetchScopeCandidates(scope.id), [scope.id, news]);
+    const restores = useRestores(scope.id, [news]);
     const directives = knowledge.body ? items(knowledge.body.directives) : [];
     const above = scope.counts && scope.counts.inherited_directives.total;
     const open = (d) => onDirective({ id: d.id, subject: d.subject, text: d.text, scopeId: scope.id });
@@ -172,10 +177,13 @@
                             {row.cause && ` · ${row.cause}`}
                             {row.changed && ` · What changed: ${row.changed}`}
                           </p>
-                          {row.back && <p className="ds-muted">It is back since, and binds again.</p>}
+                          {row.back
+                            ? <p className="ds-muted">It is back since, and binds again.</p>
+                            : row === rows.find((one) => one.id === row.id) && <p><BringBack entry={restores.of(scope.id, row.id)} byOperator={row.byOperator} onDone={onChanged} /></p>}
                         </DirectiveRow>
                       )}
                     </Long>
+                    {restores.error && <p className="ds-tone-warn">Which of these can be brought back could not be read.</p>}
                     <DS.Explain>Removals are recorded since version 1.25. Of the older ones, only the newest retirements are listed.</DS.Explain>
                   </DS.Section>
                 )}

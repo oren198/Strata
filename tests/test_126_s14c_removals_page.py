@@ -46,6 +46,7 @@ def test_the_operators_replacement_is_named_linked_and_explained(shop: Shop) -> 
 
     assert _why(shop, "blue apron") == (
         f"Replaced by you, the operator{new}The blue ones are gone."
+        "c_apron was already restored. To bring the rule back, write it again."
     )
     opened = shop.history(
         f"""await chip("Counter");
@@ -62,7 +63,7 @@ def test_an_agents_replacement_names_its_scope_and_shows_no_reason(shop: Shop) -
 
 
 def test_a_retirement_reads_as_before(shop: Shop) -> None:
-    assert _why(shop, "Count the till") == "RetiredThe new till counts itself."
+    assert _why(shop, "Count the till") == "RetiredThe new till counts itself.Bring it back…"
 
 
 def test_months_bars_and_the_panel_say_the_same(shop: Shop) -> None:

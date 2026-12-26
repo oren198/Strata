@@ -154,14 +154,17 @@ ROWS = {
     "Rye bread costs five.": ("Counter", "Removed", "Directive",
                             "Replaced by an agent of Counter" "c_rye3"),
     "Keep one queue.": ("Counter", "Removed", "Directive",
-                        "Removed by you, the operator" "Two queues are faster."),
+                        "Removed by you, the operator" "Two queues are faster."
+                        "Bring it back…"),
     "Close at three on Sundays.": ("Counter", "Removed", "Directive",
-                                   "Lapsed on its end date" "Its end date has passed."),
+                                   "Lapsed on its end date" "Its end date has passed."
+                                   "Bring it back…"),
     "Offer a tasting plate until the fair.": ("Counter", "Removed", "Directive", "Fulfilled"),
     "Wear the blue apron.": ("Counter", "Removed", "Directive",
                              "Retired" "Nobody wears it." "It is back since, and binds again."),
     "Count the till at closing.": ("Counter", "Removed", "Directive",
-                                   "Retired" "The new till counts itself."),
+                                   "Retired" "The new till counts itself."
+                                   "Bring it back…"),
     # each `removed_by` of a line of context
     "The timer runs slow.": ("Oven", "Removed", "Context line", GAP),
     "A mouse was seen in May.": ("Oven", "Removed", "Context line", GAP),
@@ -179,7 +182,8 @@ ROWS = {
                             "Replaced by an agent of Counter" "c_rye2"),
     "Yeast keeps for a week.": ("Oven", "Removed", "Context line",
                                 "Shortened to fit the word budget"),
-    "Write prices in chalk.": ("Counter", "Removed", "Directive", "Retired" "It rains."),
+    "Write prices in chalk.": ("Counter", "Removed", "Directive", "Retired" "It rains."
+                               "Bring it back…"),
     "Wrap cakes in foil.": ("Counter", "Removed", "Directive",
                             "Replaced by an agent of Counter" "c_wrap2"),
     "The spare key hangs by the sink.": ("Oven", "Removed", "Context", GAP),
@@ -570,7 +574,7 @@ def test_nothing_is_written_and_no_judge_is_asked(shop: Shop) -> None:
         return page.asked.map((url) => url.replace("http://127.0.0.1:8000", ""));"""
     )
     allowed = re.compile(
-        r"/(scopes|attention|staleness|scope-starts|left-memory|history/\w+)(\?.*)?$"
+        r"/(scopes|attention|staleness|scope-starts|left-memory|history/\w+|operator/restorable)(\?.*)?$"
         r"|/scopes/\w+/(summary|declines|record|record/\w+|knowledge)(\?.*)?$|ds-words.json$"
     )
     assert [url for url in out if not allowed.match(url)] == []

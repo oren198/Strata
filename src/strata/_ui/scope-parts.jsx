@@ -230,8 +230,49 @@
   // The one wording of a replacement: History's table, months, bars and rows, and the scope panel.
   const replacedBy = (state, by) => `Replaced by ${whoIs(state, by)}`;
 
+  // Which directives that left can be brought back: of(scope_id, directive_id) is the engine's
+  // answer for one, or undefined while it is not known.
+  function useRestores(scopeId, keys) {
+    const read = useRead(() => STRATA_STORE.fetchRestorable(scopeId), [scopeId, ...keys]);
+    const rows = (read.body && read.body.directives) || [];
+    const of = (scope, id) => rows.find((r) => r.scope_id === scope && r.directive_id === id);
+    return { of, error: read.error };
+  }
+
+  // "Bring it back…" where the engine would accept it, and otherwise the engine's own sentence.
+  // byOperator: the operator removed or replaced it, which the page answers too.
+  function BringBack({ entry, byOperator, onDone }) {
+    const [asking, setAsking] = React.useState(false);
+    // what was replaced or fulfilled by others was never retired: there is nothing to say
+    if (!entry || (!entry.retired && !byOperator)) return null;
+    if (!entry.restorable) {
+      return (
+        <span className="ds-muted">
+          {entry.why_not}{byOperator && " To bring the rule back, write it again."}
+        </span>
+      );
+    }
+    const bring = (reason) => STRATA_STORE.restoreDirective(entry.scope_id, entry.directive_id, { reason })
+      .then(() => { setAsking(false); onDone(); });
+    return (
+      <React.Fragment>
+        <button type="button" className="ds-link" onClick={() => setAsking(true)}>Bring it back…</button>
+        {asking && (
+          <DS.ConfirmDialog
+            title="Bring this directive back?"
+            before="It is retired and binds no one."
+            after="It binds agents again, with the same id and words."
+            needsReason
+            confirmLabel="Bring it back"
+            onConfirm={bring} onCancel={() => setAsking(false)}
+          />
+        )}
+      </React.Fragment>
+    );
+  }
+
   window.SCOPE_PARTS = {
     useRead, useNews, useEscape, Safe, safeRow, Part, Long, plural, When, Stamp, nameOf, endsText, DirectiveRow, EntryId,
-    QuietSessions, Pairs, leftText, whoText, whoIs, replacedBy,
+    QuietSessions, Pairs, leftText, whoText, whoIs, replacedBy, useRestores, BringBack,
   };
 })();

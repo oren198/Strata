@@ -195,12 +195,46 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
   );
 }
 
+// The kinds of GET /attention in plain words, for the filter.
+const KIND_WORDS = {
+  fleet_file: "Fleet file", directive_missing: "Missing directives", text_differs: "Reworded directives",
+  not_stored: "Not stored", judge_failed: "Judge failed", alert: "Alerts", held: "Held for review",
+  correction_withdrawal: "Withdrawn publications", review_report: "Review findings", lost_rule: "Lost rules",
+  operator_report: "Reports about your directives", operator_candidate: "Retirement questions",
+  fleet_change: "Fleet changes", undelivered_notice: "Undelivered notices", decline_run: "Declines in a row",
+  unsourced_scope: "Scopes with no source",
+};
+const kindWords = (kind) => KIND_WORDS[kind] || kind.replace(/_/g, " ");
+const SHOWN = 10;
+const NO_SCOPE = "none";
+
+// "All" and one chip for each value the items have, with its count.
+function choices(items, of, label, all) {
+  const counts = new Map();
+  items.forEach((item) => counts.set(of(item), (counts.get(of(item)) || 0) + 1));
+  return [{ id: "all", label: all }, ...[...counts].map(([id, count]) => ({ id, label: label(id), count }))];
+}
+
 function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
   const { items, error, reload } = attention;
   const [picked, setPicked] = React.useState(null);
   const [days, setDays] = React.useState(0);
   const hasKey = useJudgeKey();
   const [reading, setReading] = React.useState(null);
+  const [scope, setScope] = React.useState("all");
+  const [kind, setKind] = React.useState("all");
+  const [more, setMore] = React.useState({ fault: SHOWN, waiting: SHOWN });
+  const waiting = React.useRef(null);
+
+  // another filter starts again at the first ones
+  const narrow = (set) => (value) => { set(value); setMore({ fault: SHOWN, waiting: SHOWN }); };
+  const scopeOf = (item) => item.scope_id || NO_SCOPE;
+  const nameOfScope = (id) => (id === NO_SCOPE ? "No one scope" : named(id, scopes));
+  const all = items || [];
+  const found = all.filter((i) => (scope === "all" || scopeOf(i) === scope) && (kind === "all" || i.kind === kind));
+  const scopeChips = choices(all, scopeOf, nameOfScope, "All scopes");
+  const kindChips = choices(all, (i) => i.kind, kindWords, "All kinds");
+  const toCome = found.filter((i) => i.group === "waiting").length;
 
   function pick(item, action) {
     setReading(null);
@@ -230,18 +264,33 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
       {error && <DS.MessageBar title="The list could not be read.">{error}</DS.MessageBar>}
       {!items && !error && <DS.Loading />}
       {items && items.length === 0 && <DS.EmptyState title="Nothing needs you" />}
-      {items && groups.map(([title, group]) => {
-        const inGroup = items.filter((i) => i.group === group);
+      {toCome > 0 && found.length > toCome && (
+        <button type="button" className="ds-link ds-needs-jump" onClick={() => waiting.current.scrollIntoView({ block: "start" })}>
+          Waiting for you {toCome}
+        </button>
+      )}
+      {scopeChips.length > 2 && <DS.FilterChips label="Scope" items={scopeChips} active={scope} onPick={narrow(setScope)} />}
+      {kindChips.length > 2 && <DS.FilterChips label="Kind" items={kindChips} active={kind} onPick={narrow(setKind)} />}
+      {all.length > 0 && found.length === 0 && <p className="ds-muted">Nothing of this scope and kind needs you.</p>}
+      {groups.map(([title, group]) => {
+        const inGroup = found.filter((i) => i.group === group);
         return inGroup.length > 0 && (
-          <DS.Section key={group} title={title} count={inGroup.length}>
-            {inGroup.map((item) => (
-              <NeedsYouEntry
-                key={item.fingerprint} item={item} scopes={scopes} hasKey={hasKey}
-                onPick={pick} onOpenRecord={onOpenRecord}
-                onRead={(entry, id) => setReading({ item: entry, id })}
-              />
-            ))}
-          </DS.Section>
+          <div key={group} ref={group === "waiting" ? waiting : undefined}>
+            <DS.Section title={title} count={inGroup.length}>
+              {inGroup.slice(0, more[group]).map((item) => (
+                <NeedsYouEntry
+                  key={item.fingerprint} item={item} scopes={scopes} hasKey={hasKey}
+                  onPick={pick} onOpenRecord={onOpenRecord}
+                  onRead={(entry, id) => setReading({ item: entry, id })}
+                />
+              ))}
+              {inGroup.length > more[group] && (
+                <button type="button" className="ds-btn" onClick={() => setMore((was) => ({ ...was, [group]: was[group] + SHOWN }))}>
+                  Load more
+                </button>
+              )}
+            </DS.Section>
+          </div>
         );
       })}
       {reading && (

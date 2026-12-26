@@ -168,6 +168,35 @@ def removal_rows(
     return sorted(rows, key=lambda r: (r["created_at"], r["scope_id"], r["version"]))
 
 
+#: How far apart the rows of one act can be stamped.
+_SAME_ACT_SECONDS = 60
+
+
+def _retirements_by_drop(record_store: RecordStore, scope_id: str, directive_id: str) -> dict:
+    """``{(drop's created_at, version): retirement}`` for a directive. With one retirement and one
+    removal they belong together whatever their times."""
+    retired = [
+        r
+        for r in record_store.list_retirements(scope_id=scope_id)
+        if r.directive_id == directive_id
+    ]
+    drops = record_store.list_directive_drops(scope_id=scope_id, directive_id=directive_id)
+    if len(retired) == 1 and len(drops) == 1:
+        return {(drops[0].created_at, drops[0].summary_version): retired[0]}
+    out = {}
+    # newest first, one retirement to one removal: two in the same second keep their order
+    for drop in reversed(drops):
+        if drop.path not in ("retire", "lapse", "operator", "fulfils"):
+            continue
+        at = datetime.fromisoformat(drop.created_at)
+        for n in range(len(retired) - 1, -1, -1):
+            away = abs((datetime.fromisoformat(retired[n].created_at) - at).total_seconds())
+            if away <= _SAME_ACT_SECONDS:
+                out[(drop.created_at, drop.summary_version)] = retired.pop(n)
+                break
+    return out
+
+
 class Replacements:
     """What replaced which directive, and the operator's reasons, for one answer: each scope's
     notes and the acts are read once, however many rows ask."""
@@ -176,6 +205,18 @@ class Replacements:
         self._store = record_store
         self._by_scope: dict[str, dict[str, list[tuple[Any, Any]]]] = {}
         self._acts: dict[str, list[dict[str, Any]]] | None = None
+        self._retired: dict[tuple[str, str], dict[tuple[str, int], Any]] = {}
+
+    def retirement_of(self, row: dict[str, Any]) -> Any:  # noqa: ANN401
+        """The retirement that removed directive row *row*, or ``None``. A directive brought back
+        and retired again has several: each removal takes the one of its own time."""
+        key = (row["scope_id"], row["id"])
+        if row["version"] is None:  # left before removals were recorded (1.25)
+            return self._store.retirement_for_directive(row["id"], scope_id=row["scope_id"])
+        matched = self._retired.get(key)
+        if matched is None:
+            matched = self._retired[key] = _retirements_by_drop(self._store, *key)
+        return matched.get((row.get("created_at", row.get("at")), row["version"]))
 
     def superseding(self, scope_id: str, item_id: str) -> list[tuple[Any, Any]]:
         """``(contribution, judgment)`` of every admitted note that replaced *item_id*, oldest
@@ -232,12 +273,14 @@ def with_text(
     the closest new sentences of a context line: *minimum* is ``closest_sentence_min``. A caller
     with several rows passes one *replacements*."""
     if row["kind"] == "directive":
-        retirement = record_store.retirement_for_directive(row["id"], scope_id=row["scope_id"])
+        replacements = replacements or Replacements(record_store)
+        retirement = replacements.retirement_of(row)
         return {
             **row,
             "text": _stored_directive(record_store, row["scope_id"], row["id"], row["version"]),
             "reason": None if retirement is None else retirement.reason,
-            **((replacements or Replacements(record_store)).of(row) or {}),
+            "retirement_id": None if retirement is None else retirement.id,
+            **(replacements.of(row) or {}),
         }
     text, more = row["text"], {}
     if row["before_125"]:
@@ -362,8 +405,9 @@ def history_of(
     for other, verdict in Replacements(record_store).superseding(scope_id, item_id):
         add("superseded", verdict.created_at, by=other.contributor.scope_id, ref=other.id)
 
-    retirement = record_store.retirement_for_directive(item_id, scope_id=scope_id)
-    if retirement is not None:
+    for retirement in record_store.list_retirements(scope_id=scope_id):
+        if retirement.directive_id != item_id:
+            continue
         add(
             "lapsed" if retirement.cause == "date_lapse" else "retired",
             retirement.created_at,

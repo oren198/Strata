@@ -8,6 +8,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- "Needs you" with many items: each section shows the first 10 with "Load more", a link at the top
+  jumps to "Waiting for you", and chips filter by scope and by kind (#291).
+- "Bring it back…" on a retired directive, in the scope's panel and in History: it asks for a reason
+  and does what `strata operator restore` does. Where the engine would refuse, the page says why
+  (`GET /operator/restorable`, `POST /operator/scopes/{id}/directives/{id}/restore`) (#290).
 - The "Earlier pages" menu is gone. Freshness and judge usage are on Health, which now writes each
   scope's state (Fresh, Stale or No memory yet) and reads when you open it or change the period;
   `strata stats judge` has the days before it (#288).
@@ -112,6 +117,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A search box in the Console's top bar looks through every scope at once (#288).
 
 ### Fixed
+- A directive retired, brought back and retired again shows each retirement's own person and reason
+  in History, `/removals` and the scope's Retired list, not one retirement's on both (#290).
 - A directive the operator replaces is no longer asked about: its retirement candidates close, and
   one left open by an earlier version is not listed anywhere.
 - `strata doctor` right after `strata register` passes: the database is made on first use. A
