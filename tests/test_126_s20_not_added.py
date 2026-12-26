@@ -230,7 +230,8 @@ def test_the_pages_say_it(
     for shop in _open(tmp_path, monkeypatch):
         history = shop.history(
             """const list_ = list(); const row_ = cells()[0]; await row(row_[3].slice(0, 20));
-            return { list: list_, row: row_, item: panel() };"""
+            const chips = page.all(".ds-chips button").map((b) => b.textContent);
+            return { chips, list: list_, row: row_, item: panel() };"""
         )
         found = shop.page(
             """await page.set(page.one(".shell-search"), "it worked");
@@ -240,7 +241,9 @@ def test_the_pages_say_it(
         )
     get_settings.cache_clear()
 
-    assert LABEL in history["row"][2] and f"It reports on {rule_id}." in history["row"][4]
+    assert "Nothing added 1" in history["chips"] and history["row"][2].startswith("Nothing added")
+    assert LABEL not in history["row"][2]
+    assert history["row"][4].startswith(f"{LABEL} It reports on {rule_id}.")
     assert "Removed" not in history["row"][2] and "no act records why" not in history["list"]
     assert LABEL in history["item"] and f"It reports on {rule_id}." in history["item"]
     assert "not recorded" not in history["item"]
