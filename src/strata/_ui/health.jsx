@@ -696,7 +696,7 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
               <>
                 <div className="ds-health-filters">
                   <div data-filter="judge-scope">
-                    <DS.FilterChips
+                    <DS.ScopeChips
                       label="Filter judge use by scope"
                       items={judgeScopeChips}
                       active={judgeScopeFilter}
@@ -757,7 +757,7 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
               <>
                 <div className="ds-health-filters">
                   <div data-filter="notes-scope">
-                    <DS.FilterChips
+                    <DS.ScopeChips
                       label="Filter notes by scope"
                       items={notesScopeChips}
                       active={notesScopeFilter}

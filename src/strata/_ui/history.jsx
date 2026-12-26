@@ -408,7 +408,7 @@
             <button type="submit" className="ds-btn">Full history</button>
           </form>
         </DS.PageHeader>
-        <DS.FilterChips
+        <DS.ScopeChips
           label="Scope" active={scope ? scope.id : "all"} onPick={(id) => setScopeId(id === "all" ? null : id)}
           items={[{ id: "all", label: "All scopes" }, ...state.scopes.map((s) => ({ id: s.id, label: s.name, color: s.color }))]}
         />

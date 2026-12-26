@@ -284,13 +284,15 @@ function NeedsYouScreen({ attention, scopes, onFlash, onOpenRecord }) {
           text="No faults, and nothing is waiting for your decision. This is the usual state; items appear here only when the judge fails or a change needs your review."
         />
       )}
-      {toCome > 0 && found.length > toCome && (
-        <button type="button" className="ds-link ds-needs-jump" onClick={() => waiting.current.scrollIntoView({ block: "start" })}>
-          Waiting for you {toCome}
-        </button>
-      )}
-      {scopeChips.length > 2 && <DS.FilterChips label="Scope" items={scopeChips} active={scope} onPick={narrow(setScope)} />}
-      {kindChips.length > 2 && <DS.FilterChips label="Kind" items={kindChips} active={kind} onPick={narrow(setKind)} />}
+      <div className="ds-needs-filters">
+        {toCome > 0 && found.length > toCome && (
+          <button type="button" className="ds-link ds-needs-jump" onClick={() => waiting.current.scrollIntoView({ block: "start" })}>
+            Waiting for you {toCome}
+          </button>
+        )}
+        {scopeChips.length > 2 && <DS.ScopeChips label="Scope" items={scopeChips} active={scope} onPick={narrow(setScope)} />}
+        {kindChips.length > 2 && <DS.FilterChips label="Kind" items={kindChips} active={kind} onPick={narrow(setKind)} />}
+      </div>
       {all.length > 0 && found.length === 0 && <p className="ds-muted">Nothing of this scope and kind needs you.</p>}
       {groups.map(([title, group]) => {
         const inGroup = found.filter((i) => i.group === group);

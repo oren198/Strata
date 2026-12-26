@@ -241,6 +241,7 @@
     placeholder = "Filter…",
     limit = 8,
     collapsible = true,
+    count,
   }) {
     const isMulti = multiple !== undefined ? !!multiple : Array.isArray(selected);
     const picked = isMulti ? (Array.isArray(selected) ? selected : []) : selected;
@@ -339,7 +340,7 @@
             aria-expanded={open}
             onClick={() => setOpen((was) => !was)}
           >
-            {`${buttonLabel} (${formatNumber(options.length)})`}
+            {`${buttonLabel} (${formatNumber(count ?? options.length)})`}
           </button>
           {isMulti && picked.length > 0 && (
             <React.Fragment>
@@ -353,6 +354,18 @@
         </div>
         {open && list}
       </div>
+    );
+  }
+
+  // A screen's filter by scope. items[0] is "all"; an item that stands for no scope is not
+  // counted. Up to 8 scopes are chips, more are the searchable list.
+  function ScopeChips({ items, active, onPick, label }) {
+    const scopes = items.slice(1).filter((c) => c.id !== "none" && c.id !== "__fleet__").length;
+    if (scopes <= 8) return <FilterChips label={label} items={items} active={active} onPick={onPick} />;
+    return (
+      <SearchablePicker
+        options={items} selected={active} onChange={onPick} label={label} limit={0} count={scopes}
+      />
     );
   }
 
@@ -700,6 +713,7 @@
     StateLabel,
     KindTag,
     FilterChips,
+    ScopeChips,
     SearchablePicker,
     LifeTimeline,
     Timeline,

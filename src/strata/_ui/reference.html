@@ -152,6 +152,19 @@
         )],
         ["source missing", () => <DS.KindTag kind="inherited" />],
       ]],
+      ["ScopeChips", "A screen's filter by scope. Up to 8 scopes are chips; more are one button that opens a searchable list.", [
+        ["more than 8", () => (
+          <Picked first="all">
+            {(active, pick) => (
+              <DS.ScopeChips label="Scope" active={active} onPick={pick} items={[
+                { id: "all", label: "All scopes" },
+                ...["Warehouse", "Dispatch", "Returns", "Loading", "Billing", "Intake", "Fleet", "Audit", "Night shift"]
+                  .map((name) => ({ id: name, label: name })),
+              ]} />
+            )}
+          </Picked>
+        )],
+      ]],
       ["FilterChips", "Narrows one list, one choice at a time. The first chip shows everything.", [
         ["with counts", () => (
           <Picked first="all">

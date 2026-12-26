@@ -5,8 +5,10 @@ from __future__ import annotations
 import shutil
 
 import pytest
+import yaml
 
 from strata.settings import get_settings
+from tests import test_126_s9_history_page as harness
 from tests.test_126_s6a_attention import _note
 from tests.test_126_s9_history_page import _open
 from tests.test_console_graph_shell import UI
@@ -24,6 +26,11 @@ def _shop(tmp_path_factory: pytest.TempPathFactory, scopes: list[str]):
     """One note the judge failed on in each scope."""
     root = tmp_path_factory.mktemp("chips")
     world = World(root)
+    fleet = yaml.safe_load((root / "fleet.yaml").read_text(encoding="utf-8"))
+    for scope in scopes:
+        fleet["scopes"].append({"id": scope, "name": scope, "stratum_id": "L1"})
+        fleet["edges"].append({"from": scope, "to": "g_org"})
+    (root / "fleet.yaml").write_text(yaml.safe_dump(fleet), encoding="utf-8")
     for n, scope in enumerate(scopes):
         _note(world, f"c_f{n}", f"failed {n}", scope=scope)
         world.store.record_judgment_attempt(
@@ -31,6 +38,10 @@ def _shop(tmp_path_factory: pytest.TempPathFactory, scopes: list[str]):
         )
     world.close()
     with pytest.MonkeyPatch.context() as monkeypatch:
+        # the shared harness waits for the three scopes of its own world
+        any_size = harness.PAGE.replace('".graph-node").length === 3', '".graph-node").length >= 3')
+        assert '".graph-node").length >= 3' in any_size
+        monkeypatch.setattr(harness, "PAGE", any_size)
         yield from _open(root, monkeypatch)
     get_settings.cache_clear()
 
