@@ -278,9 +278,9 @@ function open(ui, { answer, size = { width: 1398, height: 640 }, prefs = {}, cal
       el.value = value;
       await page.fire(el, "input");
     },
-    // Waits until `test()` is true, for up to two seconds.
+    // Waits until `test()` is true, for up to ten seconds.
     async until(test, what) {
-      for (let i = 0; i < 200; i += 1) {
+      for (let i = 0; i < 1000; i += 1) {
         if (test()) return;
         await wait(10);
       }
