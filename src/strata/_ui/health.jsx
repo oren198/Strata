@@ -13,6 +13,7 @@ const HEALTH_WINDOWS = [
 const HEALTH_PAGE_SIZE = 25;
 const FRESHNESS_STATES = {
   no_memory: ["No memory yet", "info"],
+  no_summary: ["No summary yet", "warn"],
   stale: ["Stale", "warn"],
   fresh: ["Fresh", "ok"],
 };
@@ -390,7 +391,8 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
         name: row.name || scopeLabel(row.scope_id),
         never,
         reads: never ? "—" : `${fmtInt(reads)} ${reads === 1 ? "session" : "sessions"}`,
-        state: row.state,
+        // the engine's "no memory" is "no summary"; a scope that has learned has lost its file
+        state: row.state === "no_memory" && !unlearned ? "no_summary" : row.state,
         learned: never
           ? "No memory yet"
           : unlearned
