@@ -162,7 +162,29 @@ def test_a_report_whose_line_later_left_is_still_removed(world: World) -> None:
     history = history_of(note_id, record_store=world.store, summary_store=world.summaries)
     assert "dropped" in [s["step"] for s in history["steps"]]
     assert LABEL not in format_history(history)
-    assert "not_added" not in [r["state"] for r in search("today", **world.kw())["record"]]
+
+
+_DROP_ROWS = {
+    "line": "INSERT INTO context_line_drops (id, scope_id, line_id, text, rests_on, dropped_ids, "
+    "version, removed_by, created_at) VALUES ('ld_1', 'g_web', 'l_1', 'x', '[]', "
+    "json_array(?), 1, 'judge', datetime('now'))",
+    "condensation": "INSERT INTO condensation_drops (id, scope_id, summary_version, "
+    "contribution_id, state_at_drop, words_before, words_after, budget) "
+    "VALUES ('cd_1', 'g_web', 1, ?, 'unexamined', 2, 1, 1)",
+}
+
+
+@pytest.mark.parametrize("table", _DROP_ROWS)
+def test_a_note_that_a_drop_row_names_is_not_called_never_added(world: World, table: str) -> None:
+    note_id = _report(world, _rule(world))
+    world.store._conn.execute(_DROP_ROWS[table], (note_id,))
+    world.store._conn.commit()
+    rows = left_memory(**world.kw())["rows"]
+    assert "not_added" not in [r["state"] for r in rows]
+    history = history_of(note_id, record_store=world.store, summary_store=world.summaries)
+    assert "not_added" not in [s["step"] for s in history["steps"]]
+    (result,) = [r for r in search("it worked", **world.kw())["record"] if r["id"] == note_id]
+    assert result["state"] == "no_longer_held"
 
 
 @pytest.mark.parametrize("seen", ["2999-01-01 00:00:00", None], ids=["judged before", "no row"])
