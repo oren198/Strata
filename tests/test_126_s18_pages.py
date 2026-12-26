@@ -687,12 +687,13 @@ def test_item8_graph_scroll_cue_and_add_scope_button(
 # ── Item 9 (S6): Held condense explains why Approve needs a judge key ────────────────────────────
 
 
-def test_item9_held_condense_explains_why_approve_needs_judge_key(
+def test_item9_held_condense_title_and_both_buttons_disabled_without_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Without a judge key, a held condense explains that approving/rejecting resumes judging."""
+    """Held condense uses a plain title (scope name, word counts, no raw IDs), and without a judge
+    key both Approve and Reject are disabled with a sentence explaining why both need the judge."""
 
-    def seed(_fleet: FleetConfig, store: RecordStore, _summaries: SummaryStore) -> None:
+    def seed(_fleet: FleetConfig, store: RecordStore, _summaries: SummaryStore) -> str:
         c = store.append_contribution(
             scope_id="g_dept_0",
             content="Waiting note.",
@@ -709,11 +710,12 @@ def test_item9_held_condense_explains_why_approve_needs_judge_key(
             new_context="Short context.",
             lineage=[],
             dropped_note_ids=[c.id],
-            old_words=800,
-            new_words=40,
+            old_words=820,
+            new_words=45,
             summary_version=1,
-            reason="800 -> 40 words (rule A)",
+            reason="820 -> 45 words (held by context-loss rule)",
         )
+        return c.id
 
     with _serve(tmp_path, monkeypatch, _big_fleet_doc(), seed=seed) as srv:
         out = _node(
@@ -724,21 +726,49 @@ def test_item9_held_condense_explains_why_approve_needs_judge_key(
             await page.click(page.one(".ds-needs-you"));
             await page.until(() => page.all('[data-item="held"]').length === 1
               && page.text('[data-item="held"]').includes("judge API key"), "condense reason");
+            const title = page.text('[data-item="held"] b');
             const listText = page.text('[data-item="held"]');
-            const approveBtn = page.one('[data-item="held"] button[data-run="held_approve"]');
-            const approveDisabled = approveBtn.hasAttribute("disabled");
+            const approveDisabled = page.one('[data-item="held"] button[data-run="held_approve"]')
+              .hasAttribute("disabled");
+            const rejectDisabled = page.one('[data-item="held"] button[data-run="held_reject"]')
+              .hasAttribute("disabled");
             await page.click(page.one('[data-item="held"] button[data-read]'));
             await page.until(() => page.all("dialog.ds-held-view").length === 1
               && page.text("dialog.ds-held-view").includes("judge API key"), "modal reason");
             const modalText = page.text("dialog.ds-held-view");
-            return { listText, approveDisabled, modalText };
+            const modalApproveDisabled = page.one(
+              'dialog.ds-held-view button[data-run="held_approve"]'
+            ).hasAttribute("disabled");
+            const modalRejectDisabled = page.one(
+              'dialog.ds-held-view button[data-run="held_reject"]'
+            ).hasAttribute("disabled");
+            return {
+              title,
+              listText,
+              approveDisabled,
+              rejectDisabled,
+              modalText,
+              modalApproveDisabled,
+              modalRejectDisabled,
+            };
             """,
             base=srv.base,
         )
 
+    assert (
+        out["title"] == "A shorter version of Department 00's context is held for review: "
+        "45 words instead of 820."
+    )
+    assert "g_dept_0" not in out["title"]
+    assert srv.extra not in out["title"]
     assert out["approveDisabled"] is True
-    assert "resumes judging the waiting note" in out["listText"]
-    assert "resumes judging the waiting note" in out["modalText"]
+    assert out["rejectDisabled"] is True
+    assert out["modalApproveDisabled"] is True
+    assert out["modalRejectDisabled"] is True
+    for text in (out["listText"], out["modalText"]):
+        assert "judges the waiting notes" in text
+        assert "rejecting it condenses and judges them again" in text
+        assert "environment or .env" in text
 
 
 # ── Item 10 (L2): Four specific polish items ─────────────────────────────────────────────────────

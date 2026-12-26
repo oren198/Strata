@@ -93,7 +93,13 @@ function named(text, scopes, { includeQuotes = false } = {}) {
 }
 
 // The engine's short form of a shrink, in plain words.
+const NO_KEY_CONDENSE = "Approving this shorter version judges the waiting notes, and rejecting it condenses and judges them again, so both need a judge API key (set it in the environment or .env).";
+
 function plain(text) {
+  const held = /^(A shorter version of .+'s context is held for review): "a condensed context of (\d+) words \(from (\d+)\).*$/.exec(text);
+  if (held) {
+    return `${held[1]}: ${formatNumber(Number(held[2]))} words instead of ${formatNumber(Number(held[3]))}.`;
+  }
   return text.replace(/(\d+) -> (\d+) words \(rule \w+\)/g, "The new version is much shorter: $2 words instead of $1.");
 }
 
@@ -137,7 +143,7 @@ function HeldView({ item, id, hasKey, onPick, onClose }) {
         </React.Fragment>
       )}
       {held && hasKey === false && item.actions.some((a) => a.spends) && (
-        <p className="ds-muted">Approving or rejecting this shortening resumes judging the waiting note, which needs a judge API key.</p>
+        <p className="ds-muted">{NO_KEY_CONDENSE}</p>
       )}
       <div className="ds-actions">
         {held && item.actions.filter((a) => a.run).map((action) => (
@@ -191,7 +197,7 @@ function NeedsYouEntry({ item, scopes, hasKey, onPick, onRead, onOpenRecord }) {
       {hasKey === false && item.actions.some((a) => a.spends) && (
         <p className="ds-muted">
           {condense
-            ? "Approving or rejecting this shortening resumes judging the waiting note, which needs a judge API key."
+            ? NO_KEY_CONDENSE
             : "The server has no judge API key, so it cannot judge from here."}
         </p>
       )}
