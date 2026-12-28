@@ -33,7 +33,7 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
 
 ![An invented fleet in three strata, where directives bind downward along chain edges and one scope references another to read its publication.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-scopes.svg)
 
-![An agent contributes to a scope, the scope's judge admits it as a directive or as context or declines it with a reason, and the record keeps every contribution and its judgment.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-contribution.svg)
+![An agent contributes to a scope, the scope's judge admits it as a directive or as context, declines it with a reason, holds it for the operator or sends it back to ask, and the record keeps every contribution and its judgment.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-contribution.svg)
 
 ## How the memory works
 
