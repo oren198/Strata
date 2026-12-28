@@ -243,6 +243,38 @@ def test_status_passes_and_findings_answer_with_the_engines_own_output_and_page(
     assert http.get("/review-pass/findings", params={"before": "rr_no"}).status_code == 422
 
 
+def test_findings_filter_by_kind_and_each_filter_is_counted_under_the_other(
+    world: World, http: TestClient
+) -> None:
+    first = _run(world, _judge({"g_org": ["c_suite", "c_tokens"]}))["pass_id"]
+    for item_id in ("c_old", "c_older"):
+        rp.add_operator_report(world.store, first, "stuck_item", [item_id], "g_org", "Waiting.")
+    stuck = _findings(http, kind="stuck_item")["findings"]
+    assert http.post(
+        f"/review-pass/findings/{stuck[0]['id']}/dismiss", json={"reason": "No."}
+    ).status_code == 200  # fmt: skip
+
+    everything = _findings(http)
+    page = _findings(http, kind="stuck_item", state="open", limit=1)
+
+    assert everything["kind_counts"] == {
+        "lost_rule": 0, "stuck_item": 2, "expiry_passed": 0, "contradiction": 0,
+        "stale_directive": 2, "stale_attribution": 0, "list_hit": 0, "all": 4,
+    }  # fmt: skip
+    assert [f["kind"] for f in page["findings"]] == ["stuck_item"] and page["next_before"] is None
+    # the states under the kind filter, the kinds under the state filter
+    assert (page["counts"]["open"], page["counts"]["dismissed"], page["counts"]["all"]) == (1, 1, 2)
+    kinds = page["kind_counts"]
+    assert (kinds["stuck_item"], kinds["stale_directive"], kinds["all"]) == (1, 2, 3)
+
+    one = _findings(http, kind="stale_directive", limit=1)
+    two = _findings(http, kind="stale_directive", limit=1, before=one["next_before"])
+    assert [f["kind"] for f in one["findings"] + two["findings"]] == ["stale_directive"] * 2
+    assert two["next_before"] is None
+    assert _findings(http, **{"pass": "rp_no"})["kind_counts"]["all"] == 0
+    assert http.get("/review-pass/findings", params={"kind": "nonsense"}).status_code == 422
+
+
 def test_run_says_the_expected_calls_and_starts_only_with_confirm(
     world: World, http: TestClient, config: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

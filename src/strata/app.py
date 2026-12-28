@@ -5842,6 +5842,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     @application.get("/review-pass/findings")
     def get_review_findings(
         state: Literal["all", "open", "acted", "dismissed", "suppressed"] = "all",
+        kind: str = "all",
         pass_id: str | None = Query(None, alias="pass"),
         limit: int = Query(10, ge=1, le=100),
         before: str | None = None,
@@ -5849,11 +5850,19 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         summary_store: SummaryStore = Depends(get_summary_store),
         fleet: FleetConfig = Depends(get_fleet_config),
     ) -> dict:
-        """The findings, newest first, with the count of each state."""
+        """The findings, newest first, with the count of each state and of each kind."""
+        if kind != "all" and kind not in review_pass_view.KINDS:
+            raise HTTPException(status_code=422, detail=f"There is no kind {kind!r}.")
         texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
         try:
             return review_pass_view.findings_page(
-                record_store, texts, state=state, pass_id=pass_id, limit=limit, before=before
+                record_store,
+                texts,
+                state=state,
+                kind=kind,
+                pass_id=pass_id,
+                limit=limit,
+                before=before,
             )
         except review_pass_view.UnknownCursor as exc:
             raise HTTPException(status_code=422, detail=f"No finding {before!r}.") from exc

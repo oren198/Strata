@@ -15,13 +15,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from strata import list_hit, review_pass
 from strata import memory_settings as _settings
-from strata import review_pass
 from strata.fingerprints import ItemTexts
 from strata.record_store import ACCEPTED_DECISIONS
 
 NOT_RECORDED = "not recorded"
 STATES = ("open", "acted", "dismissed", "suppressed")
+#: Every kind a report to the operator can have.
+KINDS = ("lost_rule", "stuck_item", *review_pass.JUDGE_KINDS, list_hit.KIND)
 
 
 class UnknownCursor(Exception):
@@ -268,26 +270,33 @@ def findings_page(
     texts: ItemTexts,
     *,
     state: str | None,
+    kind: str | None,
     pass_id: str | None,
     limit: int,
     before: str | None,
 ) -> dict[str, Any]:
-    """A page of the findings in *state* (``None`` or ``all``: open, acted on and dismissed) with
-    the count of each state, under the same pass filter."""
+    """A page of the findings in *state* (``None`` or ``all``: open, acted on and dismissed) and of
+    *kind* (``None`` or ``all``: any). ``counts`` has each state's number and ``kind_counts`` each
+    kind's: both under the pass filter, and each under the OTHER filter, not its own."""
     every = findings(store, texts, pass_id=pass_id)
-    counts = {s: sum(1 for f in every if f["state"] == s) for s in STATES}
-    counts["all"] = sum(counts[s] for s in STATES if s != "suppressed")
     wanted = STATES[:3] if state in (None, "all") else (state,)
+    of_kind = [f for f in every if kind in (None, "all", f["kind"])]
+    counts = {s: sum(1 for f in of_kind if f["state"] == s) for s in STATES}
+    counts["all"] = sum(counts[s] for s in STATES if s != "suppressed")
+    in_state = [f["kind"] for f in every if f["state"] in wanted]
+    kind_counts = {k: in_state.count(k) for k in KINDS}
+    kind_counts["all"] = len(in_state)
     if before is not None:
         # by position in the whole list: the cursor's own state may have changed since
         at = next((n for n, f in enumerate(every) if f["id"] == before), None)
         if at is None:
             raise UnknownCursor(before)
-        every = every[at + 1 :]
-    matching = [f for f in every if f["state"] in wanted]
+        of_kind = [f for f in every[at + 1 :] if kind in (None, "all", f["kind"])]
+    matching = [f for f in of_kind if f["state"] in wanted]
     shown = matching[:limit]
     return {
         "findings": shown,
         "counts": counts,
+        "kind_counts": kind_counts,
         "next_before": shown[-1]["id"] if len(matching) > limit else None,
     }
