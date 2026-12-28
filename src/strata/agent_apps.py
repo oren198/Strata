@@ -47,10 +47,30 @@ class AgentApp:
     next_step: Callable[[int, bool], str]
     #: Whether this project carries the app's wiring.
     wired: Callable[[Path], bool]
+    #: Per-app ``strata doctor`` checks; ``None``: doctor has none of the app's own.
+    doctor_checks: Callable[..., list] | None
+    #: ``strata launch``'s handoff, ``(env, exec_claude) -> exit code``; ``None``:
+    #: the app can't be launched and ``launch_refusal`` says why.
+    launch: Callable[..., int] | None
+    launch_refusal: str | None = None
     #: Whether ``register --bootstrap-venv`` wires the venv into this app.
     wires_venv: bool = False
     #: What ``--bootstrap-venv`` says for an app it cannot wire a venv into.
     venv_skip_notice: str | None = None
+
+
+def _hand_off(env: dict[str, str], exec_binary: Callable[[dict[str, str]], int]) -> int:
+    """Launch through the CLI's own ``exec_claude``, which it passes in."""
+    return exec_binary(env)
+
+
+_CODEX_LAUNCH_REFUSAL = (
+    "Codex launch is not wired yet: Codex hands its MCP server only the "
+    "[mcp_servers.strata.env] table from its own config, not your shell's "
+    "environment, so there is nothing for `strata launch` to export (see README, "
+    "'Using Strata with Codex CLI'). Start codex directly; its identity comes "
+    "from that table."
+)
 
 
 def _wiring(function: str) -> Callable[..., Any]:
@@ -81,6 +101,8 @@ APPS: dict[str, AgentApp] = {
             unregister=_wiring("unregister_claude_code"),
             next_step=_wiring("claude_code_next_step"),
             wired=_wiring("claude_code_wired"),
+            doctor_checks=None,
+            launch=_hand_off,
             wires_venv=True,
         ),
         AgentApp(
@@ -97,6 +119,9 @@ APPS: dict[str, AgentApp] = {
             unregister=_wiring("unregister_codex"),
             next_step=_wiring("codex_next_step"),
             wired=_wiring("codex_wired"),
+            doctor_checks=None,
+            launch=None,
+            launch_refusal=_CODEX_LAUNCH_REFUSAL,
             venv_skip_notice=(
                 # Accurate on a machine with both: the flag still runs for Claude Code.
                 "\n  --bootstrap-venv: codex has no venv-wiring equivalent yet — skipping "

@@ -4549,15 +4549,6 @@ def _run_manager_refresh(scope_id: str, *, skip: bool = False) -> None:
 #: `strata launch` does not launch Codex: its MCP server is handed only the config's
 #: env table, not the launching shell (verified, README "Using Strata with Codex CLI"),
 #: so there is nothing to bind by exporting. It refuses and says so.
-_CODEX_LAUNCH_NOT_WIRED_MESSAGE = (
-    "Codex launch is not wired yet: Codex hands its MCP server only the "
-    "[mcp_servers.strata.env] table from its own config, not your shell's "
-    "environment, so there is nothing for `strata launch` to export (see README, "
-    "'Using Strata with Codex CLI'). Start codex directly; its identity comes "
-    "from that table."
-)
-
-
 def _resolve_launch_harness(args: argparse.Namespace, project_root: Path | None) -> str:
     """Resolve which harness ``strata launch`` should start (Task 5).
 
@@ -4570,7 +4561,7 @@ def _resolve_launch_harness(args: argparse.Namespace, project_root: Path | None)
     3. Else, when exactly one harness is WIRED in this project (see
        :func:`_wired_harnesses` — the same marker check as ``strata
        unregister``'s default), that one.
-    4. Else ``"claude-code"`` — today's behavior, unchanged.
+    4. Else :data:`~strata.agent_apps.DEFAULT_APP` (Claude Code).
 
     *project_root* is ``None`` when the project isn't registered via
     ``.strata/config.toml`` (e.g. env-var-driven ``STRATA_FLEET_CONFIG``
@@ -4579,7 +4570,7 @@ def _resolve_launch_harness(args: argparse.Namespace, project_root: Path | None)
     when nothing is there, landing on claude-code exactly as before.
 
     A recorded default that names a harness outside
-    :data:`install.KNOWN_HARNESSES` (a hand-edited ``config.toml``, or one
+    :data:`~strata.agent_apps.APPS` (a hand-edited ``config.toml``, or one
     written by a future Strata version this one predates) is not silently
     treated as claude-code — it prints a one-line notice to stderr naming
     the bad value and falls back to claude-code explicitly, so a typo in
@@ -4596,20 +4587,20 @@ def _resolve_launch_harness(args: argparse.Namespace, project_root: Path | None)
 
     default = read_default_harness(effective_root)
     if default is not None:
-        if default in install.KNOWN_HARNESSES:
+        if default in APPS:
             return default
         print(
             f"default harness {default!r} in .strata/config.toml is not one of: "
-            f"{', '.join(install.KNOWN_HARNESSES)} — launching claude-code",
+            f"{', '.join(APPS)} — launching {DEFAULT_APP}",
             file=sys.stderr,
         )
-        return "claude-code"
+        return DEFAULT_APP
 
     wired = _wired_harnesses(effective_root)
     if len(wired) == 1:
         return wired[0]
 
-    return "claude-code"
+    return DEFAULT_APP
 
 
 def _unsafe_session_message(session_id: str) -> str | None:
@@ -4652,12 +4643,13 @@ def cmd_launch(args: argparse.Namespace) -> int:
 
     # -----------------------------------------------------------------------
     # Step 0: Resolve harness (Task 5). Computed before preflight/fleet load
-    # so an unwired codex refusal never depends on — or trips over — either.
+    # so an app that can't be launched never depends on — or trips over — either.
     # -----------------------------------------------------------------------
     paths = _storage_paths()
     harness = _resolve_launch_harness(args, paths.project_root)
-    if harness == "codex":
-        print(_CODEX_LAUNCH_NOT_WIRED_MESSAGE, file=sys.stderr)
+    app = APPS.get(harness, APPS[DEFAULT_APP])
+    if app.launch is None:
+        print(app.launch_refusal, file=sys.stderr)
         return 1
 
     # -----------------------------------------------------------------------
@@ -4810,7 +4802,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
     env["STRATA_AGENT_SESSION_ID"] = session_id
 
     try:
-        return exec_claude(env)
+        return app.launch(env, exec_claude)
     except FileNotFoundError:
         print(
             "Cannot find 'claude' on PATH. Install Claude Code and ensure it is on your PATH.",
@@ -6037,7 +6029,7 @@ def cmd_unregister(args: argparse.Namespace) -> int:
 def cmd_set_default_harness(args: argparse.Namespace) -> int:
     """Write ``default_harness`` under ``[launch]`` in ``.strata/config.toml``.
 
-    Validates *args.harness_name* against :data:`install.KNOWN_HARNESSES`
+    Validates *args.harness_name* against :data:`~strata.agent_apps.APPS`
     (exit 2 + the valid list otherwise) and requires a registered workspace
     (exit 1 + "run 'strata register' first" otherwise). The write is a
     textual read-modify-write (:func:`install.set_default_harness`): every
@@ -6046,9 +6038,9 @@ def cmd_set_default_harness(args: argparse.Namespace) -> int:
     in place rather than duplicating the table.
     """
     name: str = args.harness_name
-    if name not in install.KNOWN_HARNESSES:
+    if name not in APPS:
         print(
-            f"Unknown harness {name!r}. Valid harnesses: {', '.join(install.KNOWN_HARNESSES)}",
+            f"Unknown harness {name!r}. Valid harnesses: {', '.join(APPS)}",
             file=sys.stderr,
         )
         return 2
@@ -7101,7 +7093,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_launch.add_argument(
         "--harness",
         dest="harness",
-        choices=install.KNOWN_HARNESSES,
+        choices=tuple(APPS),
         default=None,
         help=(
             "Harness to start. Default: the project's recorded default "
@@ -7249,7 +7241,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--harness",
         dest="harness",
         action="append",
-        choices=install.KNOWN_HARNESSES,
+        choices=tuple(APPS),
         default=None,
         help=(
             "Harness to wire (repeatable). Default: every harness detected on "
@@ -7311,7 +7303,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--harness",
         dest="harness",
         action="append",
-        choices=install.KNOWN_HARNESSES,
+        choices=tuple(APPS),
         default=None,
         help=(
             "Harness to reverse (repeatable). Default: every harness that is "
@@ -7339,7 +7331,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_set_default_harness.add_argument(
         "harness_name",
         metavar="NAME",
-        help=f"Harness to make the default. One of: {', '.join(install.KNOWN_HARNESSES)}.",
+        help=f"Harness to make the default. One of: {', '.join(APPS)}.",
     )
     p_set_default_harness.add_argument(
         "path",

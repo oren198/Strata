@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from strata import install
+from strata.__main__ import _build_parser
 from strata.agent_apps import APPS, DEFAULT_APP, AgentApp
 from strata.session_state import classify_harness
 
@@ -76,3 +77,28 @@ def test_detect_harnesses(
 )
 def test_classify_harness_matches_1260(client_name: str | None, expected: str) -> None:
     assert classify_harness(client_name) == expected
+
+
+def test_a_new_entry_is_offered_and_detected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The B1 readiness proof: adding one entry to ``APPS`` is all it takes."""
+    fake = dataclasses.replace(
+        APPS["codex"],
+        name="fake-app",
+        display="Fake App",
+        binaries=("fake-app",),
+        home_dirs=(".fake-app",),
+        client_names=("fake-app",),
+    )
+    monkeypatch.setitem(APPS, fake.name, fake)
+    (tmp_path / ".fake-app").mkdir()
+
+    assert _detect_harnesses(home=tmp_path, path_env=str(tmp_path)) == ["fake-app"]
+    parser = _build_parser()
+    for command in ("launch", "register", "unregister"):
+        assert parser.parse_args([command, "--harness", "fake-app"]).harness in (
+            "fake-app",
+            ["fake-app"],
+        )
+    assert classify_harness("fake-app-client") == "fake-app"
