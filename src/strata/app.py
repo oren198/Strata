@@ -629,6 +629,23 @@ class DismissCandidateRequest(BaseModel):
         return value
 
 
+async def _refuse_actor_fields(request: Request) -> None:
+    """400 when an operator-only write names an actor, as the fleet routes refuse it. The
+    operator is the only actor on the local HTTP API; it is never a field of the request."""
+    message = "This is an operator action. A request cannot act as a scope."
+    if names_an_actor(request.query_params.keys()):
+        raise HTTPException(status_code=400, detail=message)
+    raw = await request.body()
+    if not raw.strip():
+        return
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return  # the body model answers a malformed body, as before
+    if isinstance(data, dict) and names_an_actor(data.keys()):
+        raise HTTPException(status_code=400, detail=message)
+
+
 class SettleAttentionRequest(BaseModel):
     """Mark an entry of ``GET /attention`` as handled."""
 
@@ -5461,7 +5478,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         path = _memory_settings.project_config_path()
         return {"config_path": None if path is None else str(path), "settings": view_settings()}
 
-    @application.post("/settings")
+    @application.post("/settings", dependencies=[Depends(_refuse_actor_fields)])
     def post_setting(body: SettingChange) -> dict:
         """Set, unset or copy from the environment one setting in the project's config file, by
         the engine functions ``strata config`` uses. Read-only settings are refused."""
@@ -5814,7 +5831,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         except attention.UnknownScope as exc:
             raise HTTPException(status_code=404, detail="Scope not found") from exc
 
-    @application.post("/attention/{item_id}/settle")
+    @application.post("/attention/{item_id}/settle", dependencies=[Depends(_refuse_actor_fields)])
     def settle_attention(
         item_id: str,
         body: SettleAttentionRequest,
