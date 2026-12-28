@@ -30,6 +30,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   learned, and each scope's summary, only after the count has been read, or after 2 seconds (#334).
 - A scope list opened from its button puts the cursor in its search field, so you can type at once
   (#334).
+- REFERENCE now documents `STRATA_CONSOLE_ALLOWED_HOSTS`, `STRATA_CONSOLE_TOKEN`, `STRATA_EVALUATOR_LOCK_TOKEN` and `COMSPEC` (#285).
 
 ## 1.26.0 (2026-12-26)
 

@@ -2128,6 +2128,10 @@ server (project config wins):
 | `XDG_STATE_HOME` | `~/.local/state` | The folder `strata judge-check` saves its report under, in `strata/judge-check`. Read from the environment only, not from `.env`. |
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
+| `STRATA_CONSOLE_ALLOWED_HOSTS` | (unset) | Further `Host` names the Console accepts, as a JSON list, for example `["strata.example.com"]`; a value that is not a JSON list is ignored. `strata start` sets it from `--allowed-host`, replacing any value you exported, so use the flag there. Set it yourself only when you run `uvicorn strata.console_server:app` directly. |
+| `STRATA_CONSOLE_TOKEN` | (unset) | The token every Console API route requires; unset or empty means none. `strata start --require-token` sets it to a new random token, and `strata start` without a required token removes it, so use the flag there. Set it yourself only when you run `uvicorn strata.console_server:app` directly. The server takes it out of its own environment once read. |
+| `STRATA_EVALUATOR_LOCK_TOKEN` | (unset) | Internal; you don't set it. The freshness `Stop` hook sets it for the background evaluator it starts, which releases its lock only if the lock file still holds this token. |
+| `COMSPEC` | `cmd.exe` | Windows' own variable, naming its command shell. On Windows, when `claude` resolves to a `.cmd` or `.bat` file, `strata launch` runs it through this shell. You don't normally set it. |
 
 One `.env` file is loaded automatically: the one in the working folder, or,
 inside a registered project, the project root's instead when the working folder
@@ -2136,8 +2140,9 @@ has none and the environment sets no judge key, token or address
 count). It is loaded for the names above, except these,
 which are read from the process environment only: `STRATA_AGENT_SCOPE`,
 `STRATA_AGENT_SKILL`, `STRATA_AGENT_SESSION_ID`, `STRATA_JUDGE_PRICE_TABLE`,
-`STRATA_FRESHNESS_STRICT`, `STRATA_EVALUATOR_MODEL` and `XDG_STATE_HOME` (the
-folder `strata judge-check` saves its report under).
+`STRATA_FRESHNESS_STRICT`, `STRATA_EVALUATOR_MODEL`, `STRATA_CONSOLE_ALLOWED_HOSTS`,
+`STRATA_CONSOLE_TOKEN`, `STRATA_EVALUATOR_LOCK_TOKEN`, `COMSPEC` and
+`XDG_STATE_HOME` (the folder `strata judge-check` saves its report under).
 
 > `STRATA_BACKEND_URL` was **removed in 1.5.0**. The CLI inspection commands
 > (`scopes` / `summary` / `record`) now read the record and summary stores

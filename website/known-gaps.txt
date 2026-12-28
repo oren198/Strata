@@ -6,7 +6,3 @@
 
 # Left out on purpose: internal, or belonging to the system. Not for a user to set.
 # COMSPEC is Windows' own. Strata sets the others for processes it starts itself.
-env: COMSPEC
-env: STRATA_CONSOLE_ALLOWED_HOSTS
-env: STRATA_CONSOLE_TOKEN
-env: STRATA_EVALUATOR_LOCK_TOKEN
