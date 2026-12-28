@@ -67,7 +67,7 @@ def _cfg(config_path: Path | None) -> Path | None:
 def _same_file(a: Path, b: Path) -> bool:
     try:
         return Path(a).resolve() == Path(b).resolve()
-    except OSError:
+    except (OSError, RuntimeError):  # RuntimeError: a symlink loop
         return False
 
 
@@ -91,6 +91,9 @@ def _push_cfg(config_path: Path | None, db_path: str | None) -> Path | None:
         project = load_project_config(found.parent.parent)
     except ProjectConfigError:
         return target
+    except Exception:  # noqa: BLE001 — opening an alert never fails on this check
+        _logger.warning("alert_command in %s not run: its store could not be checked", found)
+        return None
     if project is None or _same_file(Path(project.db), Path(db_path)):
         return target
     _logger.warning(

@@ -113,3 +113,13 @@ def test_a_trigger_for_the_projects_own_store_runs_its_push(
     fail_once(w)
     alerts.on_engine_event(w.rs, now=datetime.now(UTC) + timedelta(hours=25))
     assert _runs(log)
+
+
+def test_an_unreadable_project_config_never_fails_the_alert(
+    w: ArchWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = write_config(tmp_path / "proj", "")
+    cfg.write_bytes(b'db = "\xff\xfe"\n')  # not UTF-8
+    monkeypatch.chdir(tmp_path / "proj")
+    alert = alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3})
+    assert alert is not None
