@@ -419,6 +419,28 @@ def test_an_invalid_value_on_load_warns_and_is_ignored(
     w.close()
 
 
+@pytest.mark.parametrize("value", ["paranoid", 3, None])
+def test_load_alone_warns_once_about_an_invalid_value(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    value: object,
+) -> None:
+    from strata.scope_settings import problems
+
+    w = _world(tmp_path, "supervised", own={"g_org": value})
+    w.close()
+    monkeypatch.setattr("strata.scope_settings._warned", set())
+    with caplog.at_level(logging.WARNING, logger="strata.scope_settings"):
+        fleet = FleetConfig.load(tmp_path / "fleet.yaml")  # no mode is read here
+        FleetConfig.load(tmp_path / "fleet.yaml")
+    (sentence,) = problems(fleet.get_scope("g_org"))
+    said = [r.getMessage() for r in caplog.records if r.name == "strata.scope_settings"]
+    assert said == [f"fleet.yaml: {sentence}"]  # the same text, once
+    assert fleet.get_scope("g_org").settings == {"automation": value}  # kept as written
+    assert fleet.scope_automation("g_org") == ("supervised", "fleet")  # and ignored
+
+
 def test_unsetting_a_scope_without_one_is_accepted(tmp_path: Path) -> None:
     w = _world(tmp_path)
     assert apply_as_operator(w.fleet, w.store, _set(None)).status == "applied"
