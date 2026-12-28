@@ -47,7 +47,7 @@ except ImportError:  # pragma: no cover — Windows has no fcntl
 import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
-from strata.scope_settings import AUTOMATION_LEVELS, OVERRIDABLE, own_automation
+from strata.scope_settings import AUTOMATION_LEVELS, OVERRIDABLE, own_automation, warn_ignored
 
 # ---------------------------------------------------------------------------
 # Error
@@ -618,6 +618,8 @@ class FleetConfig(BaseModel):
             raise _schema_error_to_fleet_config_error(exc, raw) from exc
         _validate(config)
         _canonicalize(config)
+        for scope in config.scopes:  # a value that is ignored is said when the file loads
+            warn_ignored(scope)
         object.__setattr__(config, "_path", path)
         object.__setattr__(config, "_lock", threading.Lock())
         return config

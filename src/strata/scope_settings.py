@@ -119,15 +119,25 @@ def problems(scope: Scope) -> list[str]:
     return found
 
 
+def _warn_once(sentences: list[str]) -> None:
+    for sentence in sentences:
+        if sentence not in _warned:
+            _warned.add(sentence)
+            logger.warning("fleet.yaml: %s", sentence)
+
+
+def warn_ignored(scope: Scope) -> None:
+    """Log, once each, the entries on *scope* that are ignored. ``FleetConfig.load`` calls it,
+    so a bad value is warned about when the file loads, not only when the setting is read."""
+    _warn_once(problems(scope))
+
+
 def scope_setting(
     scope: Scope, key: str, fleet_value: object, *, fleet_set: bool = True
 ) -> tuple[object, Source]:
     """``(value, source)`` of *key* for *scope*. *fleet_set* is False when the fleet-wide value
     is only the built-in default."""
-    for sentence in problems(scope) + cautions(scope):
-        if sentence not in _warned:
-            _warned.add(sentence)
-            logger.warning("fleet.yaml: %s", sentence)
+    _warn_once(problems(scope) + cautions(scope))
     settings = scope.settings
     if isinstance(settings, dict) and key in settings and refusal(key, settings[key]) is None:
         return settings[key], "scope"
