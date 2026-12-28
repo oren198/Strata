@@ -7,7 +7,8 @@ launch` knows which harness to start without a --harness flag every time.
 Requires a registered workspace (`strata register` first).
 
 positional arguments:
-  NAME        Harness to make the default. One of: claude-code, codex.
+  NAME        Harness to make the default. One of: claude-code, codex,
+              opencode.
   path        Project root directory (default: current working directory).
 
 options:

@@ -900,7 +900,7 @@ def test_report_with_no_sessions_says_so_and_never_a_percentage(tmp_path: Path) 
     assert report.overall.n == 0
     assert report.overall.rate is None
     assert report.overall.rate_text == "no sessions"
-    assert [r.harness for r in report.rows] == ["claude-code", "codex", "unknown"]
+    assert [r.harness for r in report.rows] == ["claude-code", "codex", "opencode", "unknown"]
     assert all(r.rate is None and r.rate_text == "no sessions" for r in report.rows)
     assert report.include_open is True
 
