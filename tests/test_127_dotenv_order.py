@@ -1,5 +1,6 @@
-"""Which ``.env`` is read: the working folder's when it has one, else the registered project
-root's. The engine, the Stop hook and its evaluator take the same one.
+"""Which ``.env`` is read: the working folder's, except that the registered project root's is
+read when the working folder has none and the environment names no judge key or judge address.
+The engine, the Stop hook and its evaluator take the same one.
 
 Every key here is fake, and nothing is spawned: the spawn function or ``Popen`` is replaced.
 """
@@ -118,6 +119,82 @@ def test_no_project_the_engine_reads_the_working_folders_dotenv(
     # no project: the hook has no session to look at, so it starts no evaluator
     assert freshness.resolve_session_store(os.environ) is None
     assert _hook_spawns() == 0
+
+
+# -- a judge the environment already names keeps 1.26.0's answer --------------------------------
+
+ENV_KEY = "sk-ant-fake-env"
+ENV_OR_KEY = "sk-or-fake-env"
+GATEWAY = "http://127.0.0.1:9/api"
+_ROOT_EVERYTHING = (
+    f"JUDGE_API_KEY={ROOT_KEY}\nJUDGE_BASE_URL=https://gw.example/api\n"
+    "JUDGE_MODEL=root/model\nJUDGE_PROVIDER=RootCo\nSTRATA_SUMMARY_MAX_WORDS=77\n"
+)
+
+
+def _agreed_judge(monkeypatch: pytest.MonkeyPatch) -> tuple[tuple, int, object]:
+    """``((key, provider pin, model, address), spawns, the evaluator's start folder)``, after
+    checking that the engine, the hook and the evaluator it starts agree."""
+    get_settings.cache_clear()
+    engine = get_settings().resolved_judge
+    assert freshness._resolved_judge(os.environ) == engine
+    launched: list[dict] = []
+    monkeypatch.setattr(freshness.subprocess, "Popen", lambda argv, **kw: launched.append(kw))
+    assert freshness.run_stop_hook(_hook_stdin()) == 0
+    cwd = launched[0]["cwd"] if launched else None
+    with monkeypatch.context() as evaluator:  # the judge as the spawned evaluator resolves it
+        if cwd is not None:
+            evaluator.chdir(cwd)
+        assert freshness._resolved_judge(os.environ) == engine
+        drafter = freshness._resolve_draft_fn(os.environ, None).keywords
+    assert (drafter["api_key"], drafter["provider"], drafter["base_url"]) == (
+        engine.api_key,
+        engine.provider,
+        engine.base_url,
+    )
+    return (engine.api_key, engine.provider, engine.model, engine.base_url), len(launched), cwd
+
+
+# The expected values are what 1.26.0 resolves with no .env in the working folder.
+@pytest.mark.parametrize(
+    ("name", "key", "model", "address"),
+    [
+        ("ANTHROPIC_API_KEY", ENV_KEY, "claude-haiku-4-5", None),
+        ("JUDGE_API_KEY", ENV_OR_KEY, "qwen/qwen3-235b-a22b-2507", "https://openrouter.ai/api"),
+    ],
+)
+def test_an_exported_key_keeps_the_roots_dotenv_unread(
+    project: Path, monkeypatch: pytest.MonkeyPatch, name: str, key: str, model: str, address: str
+) -> None:
+    (project / ".env").write_text(_ROOT_EVERYTHING)
+    monkeypatch.setenv(name, key)
+    assert _agreed_judge(monkeypatch) == ((key, None, model, address), 1, None)
+    assert get_settings().summary_max_words == 500
+
+
+def test_an_exported_address_alone_gets_no_fallback(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The root's key is never paired with an address the environment names."""
+    (project / ".env").write_text(f"JUDGE_API_KEY={ROOT_KEY}\n")
+    monkeypatch.setenv("JUDGE_BASE_URL", GATEWAY)
+    assert _agreed_judge(monkeypatch) == (
+        (None, None, "qwen/qwen3-235b-a22b-2507", GATEWAY),
+        0,
+        None,
+    )
+
+
+def test_with_no_judge_in_the_environment_the_whole_root_file_applies(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (project / ".env").write_text(_ROOT_EVERYTHING)
+    monkeypatch.setenv("JUDGE_MODEL", "env/model")  # a model alone names no judge
+    judge, spawns, cwd = _agreed_judge(monkeypatch)
+    assert judge == (ROOT_KEY, "RootCo", "env/model", "https://gw.example/api")
+    assert spawns == 1
+    assert Path(cwd) == project.resolve()
+    assert get_settings().summary_max_words == 77
 
 
 # -- the other readers of .env -------------------------------------------------------------------

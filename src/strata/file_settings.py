@@ -203,17 +203,21 @@ def environment_value(
     return None
 
 
+def names_a_judge(env: Mapping[str, str], dotenv: Mapping[str, str]) -> bool:
+    """Whether the environment or ``.env`` names a judge key or a judge address."""
+    names = {k.upper() for source in (env, dotenv) for k, v in source.items() if v}
+    return not names.isdisjoint((*KEY_ENV_NAMES, *BY_NAME["judge_base_url"].env))
+
+
 def base_url_from_file(
     config_path: Path | None, env: Mapping[str, str], dotenv: Mapping[str, str]
 ) -> str | None:
     """The file's ``[judge] base_url``, only when nothing else names a judge address and no judge
     key is set anywhere. Otherwise ``None``, with one warning naming the ignored address."""
-    spec = BY_NAME["judge_base_url"]
-    present, address = file_value(spec, config_path)
+    present, address = file_value(BY_NAME["judge_base_url"], config_path)
     if not present:
         return None
-    names = {k.upper() for source in (env, dotenv) for k, v in source.items() if v}
-    if names.isdisjoint(KEY_ENV_NAMES) and environment_value(spec, env, dotenv) is None:
+    if not names_a_judge(env, dotenv):
         return address
     memory_settings._warn_once(  # noqa: SLF001
         str(config_path),

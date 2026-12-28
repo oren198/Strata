@@ -19,6 +19,7 @@ settings table lists every one (a test keeps the table and :data:`REGISTRY` in s
 from __future__ import annotations
 
 import logging
+import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,8 +69,9 @@ def find_config(start: Path | None = None, *, stop_at: Path | None = None) -> Pa
 
 
 def resolve_env_file(project_root: Path | None = None) -> Path:
-    """The one place that decides which ``.env`` is read: the working folder's when it has one,
-    else the registered project root's. With no project it is the working folder's.
+    """The one place that decides which ``.env`` is read: the working folder's, except that the
+    registered project root's is read when the working folder has none and the environment names
+    no judge key or judge address.
 
     *project_root* names a project (``register``, ``doctor``); a working folder that isn't in that
     project is ignored. By default it is the project the working folder is in. The path returned
@@ -83,8 +85,10 @@ def resolve_env_file(project_root: Path | None = None) -> Path:
     local = cwd / ".env"
     if cwd_root is None or local.is_file():
         return local
+    from strata.file_settings import names_a_judge  # noqa: PLC0415 — it imports this module
+
     root_env = cwd_root / ".env"
-    return root_env if root_env.is_file() else local
+    return root_env if root_env.is_file() and not names_a_judge(os.environ, {}) else local
 
 
 #: path -> ((mtime_ns, size), parsed table). One entry per config file.

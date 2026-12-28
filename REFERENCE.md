@@ -543,10 +543,11 @@ happens then depends on the mode:
   yourself; if not, it records a mechanical decline. Either outcome resets the
   session's counters, so you are nudged at most once per stale stretch, never
   per turn. The judge key may be exported or in a `.env` file: the hook, the
-  evaluator and the rest of Strata read the `.env` in the working folder if it
-  has one, and otherwise, inside a registered project, the one at the project
-  root; only that one file is read, and a variable set in the environment wins
-  over it. In background mode
+  evaluator and the rest of Strata read the `.env` in the working folder, or,
+  inside a registered project, the project root's instead when the working
+  folder has none and the environment sets no judge key and no judge address,
+  and a variable set in the environment wins over the same one in the file.
+  In background mode
   `strata doctor` says when no key is found, so the check can't start. The
   evaluator is best-effort: no `.strata` project, no session
   state, no API key, or any error all degrade to a silent no-op. It never writes
@@ -2121,9 +2122,10 @@ server (project config wins):
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
 
-One `.env` file is loaded automatically: the one in the working folder if it has
-one, and otherwise, inside a registered project, the one at the project root. It
-is loaded for the names above, except these,
+One `.env` file is loaded automatically: the one in the working folder, or,
+inside a registered project, the project root's instead when the working folder
+has none and the environment sets no judge key and no judge address. It is
+loaded for the names above, except these,
 which are read from the process environment only: `STRATA_AGENT_SCOPE`,
 `STRATA_AGENT_SKILL`, `STRATA_AGENT_SESSION_ID`, `STRATA_JUDGE_PRICE_TABLE`,
 `STRATA_FRESHNESS_STRICT`, `STRATA_EVALUATOR_MODEL` and `XDG_STATE_HOME` (the

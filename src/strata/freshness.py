@@ -540,9 +540,10 @@ def _default_spawn(session_id: str, transcript_path: str, env: dict[str, str]) -
 
 
 def _evaluator_cwd() -> Path | None:
-    """The folder of the ``.env`` in effect, else the project root."""
+    """The folder of the ``.env`` in effect, else None: the evaluator stays in the hook's folder.
+    Starting it in the project root otherwise would make the root's ``.env`` its own."""
     env_file = _memory_settings.resolve_env_file()
-    return env_file.parent if env_file.is_file() else resolve_project_root()
+    return env_file.parent if env_file.is_file() else None
 
 
 def run_stop_hook(
