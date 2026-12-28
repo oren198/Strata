@@ -2090,6 +2090,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         incomplete, unmeasured, report not understood, or could not read
         the report). Soft and always passing: it never calls the judge and
         never changes the exit status.
+    15. Summaries — soft. Warns of an active scope with accepted notes on record
+        and no summary file; no line when there is none.
     """
     from strata.bootstrap import load_fleet_config
     from strata.fleet_config import FleetConfigError
@@ -3144,6 +3146,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # 14. Amendment intents recovery marked suspect (a summary version ahead of the expected one).
     # only, like the line above.
     checks.append(_check_suspect_intents(paths))
+
+    # 15. A scope whose record holds accepted notes but that has no summary file: the summaries
+    # were lost, or a database was restored without them (#334).
+    lost = _check_lost_summaries(paths)
+    if lost is not None:
+        checks.append(lost)
     if paths is not None:
         from strata.config_report import file_key_notes  # noqa: PLC0415
 
@@ -3194,6 +3202,50 @@ def _check_suspect_intents(paths: object) -> Check:
             f"{len(suspect)} amendment intents are suspect: {listed}. Each was found with the "
             "summary ahead of its expected version and was not replayed. Report only: nothing "
             "was changed, and this line does not change doctor's exit status."
+        ),
+    )
+
+
+def _check_lost_summaries(paths: object) -> Check | None:
+    """A warning naming the active scopes that have accepted notes on record and no summary file,
+    else ``None``. ``None`` too with no database; when the reading fails, a line that says so."""
+    if paths is None or not Path(paths.db_path).exists():
+        return None
+    from strata.fleet_config import FleetConfig  # noqa: PLC0415
+    from strata.record_store import RecordStore  # noqa: PLC0415
+    from strata.summary_store import SummaryStore  # noqa: PLC0415
+
+    store: RecordStore | None = None
+    try:
+        store = RecordStore(str(paths.db_path))
+        fleet = FleetConfig.load(Path(paths.fleet_yaml_path))
+        summaries = SummaryStore(str(paths.summaries_dir))
+        lost = [
+            scope.id
+            for scope in fleet.active_scopes()
+            if not summaries.path_for(scope.id).exists()
+            and any(state.accepted for state in store.list_contribution_states(scope_id=scope.id))
+        ]
+    except Exception as exc:  # noqa: BLE001 — this line must not abort doctor
+        return Check(
+            name="Summaries",
+            kind="soft",
+            passed=True,
+            message=f"could not check ({type(exc).__name__}); nothing was changed.",
+        )
+    finally:
+        if store is not None:
+            store.close()
+    if not lost:
+        return None
+    return Check(
+        name="Summaries",
+        kind="soft",
+        passed=False,
+        message=(
+            f"accepted notes on record but no summary file in {paths.summaries_dir} for: "
+            f"{', '.join(lost)}. What these scopes remember may be lost: restore their summaries "
+            "from a backup before an agent writes to them."
         ),
     )
 
@@ -8472,20 +8524,21 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # -------------------------------------------------------------------
     # Hidden engine subcommands for the freshness Stop-hook (issue #112).
-    # help=SUPPRESS: invoked by the installed hook wrapper and its spawned
+    # No help=, which keeps a command out of the list (help=SUPPRESS printed it
+    # as "==SUPPRESS=="): invoked by the installed hook wrapper and its spawned
     # evaluator, not by users. Kept on the `strata` CLI so PATH resolution
     # matches the installed engine (`strata-mcp`) and there is one shipped
     # implementation for every installer to point at.
     # -------------------------------------------------------------------
-    p_fresh_hook = sub.add_parser("freshness-hook", help=argparse.SUPPRESS)
+    p_fresh_hook = sub.add_parser("freshness-hook")
     p_fresh_hook.set_defaults(func=cmd_freshness_hook)
 
-    p_fresh_eval = sub.add_parser("freshness-evaluator", help=argparse.SUPPRESS)
+    p_fresh_eval = sub.add_parser("freshness-evaluator")
     p_fresh_eval.add_argument("--session-id", dest="session_id", required=True)
     p_fresh_eval.add_argument("--transcript-path", dest="transcript_path", required=True)
     p_fresh_eval.set_defaults(func=cmd_freshness_evaluator)
 
-    p_session_start_hook = sub.add_parser("session-start-hook", help=argparse.SUPPRESS)
+    p_session_start_hook = sub.add_parser("session-start-hook")
     p_session_start_hook.set_defaults(func=cmd_session_start_hook)
 
     return parser

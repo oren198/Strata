@@ -298,7 +298,11 @@ def format_left_memory(report: dict[str, Any]) -> str:
     lines = [", ".join(named)]
     for row in report["rows"]:
         why = STATES[row["state"]]
-        if row["state"] == "removed":
+        # a note from before 1.25 that replaced context gives its id as ``ref`` only
+        new = row.get("replaced_by") or (row.get("removed_by") == "supersede" and row["ref"])
+        if row["state"] == "removed" and new and new != row["id"]:
+            why = f"Replaced by {new}"
+        elif row["state"] == "removed":
             why += f", by {row['removed_by']}" if row["removed_by"] else "; no removal is on record"
         if row.get("state_note"):
             why += f" {row['state_note']}"

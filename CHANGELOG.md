@@ -14,6 +14,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
 - A contribution that leaves the scope summary's directives and context as they were now reports `summary_updated: false` (#334).
 - How following a rule or note went (an `acted_on` report's `held`, `failed`, `failed_corrected` or `failed_superseded`) is now kept in the record, in the verdict's notes (#334).
+- The MCP server reports Strata's version as its own, not the MCP library's (#334).
+- A session with a scope but no skill, on a scope that needs one, is asked for the skill: the
+  not-bound message and the question to the user name it and list the permitted ones (#334).
+- `strata --help` no longer lists three internal hook commands as `==SUPPRESS==` (#334).
+- `strata doctor` warns when a scope has accepted notes on record but no summary file (#334).
+- `strata left-memory` says "Replaced by" and the new id for what was replaced (#334).
 
 ## 1.26.0 (2026-12-26)
 
