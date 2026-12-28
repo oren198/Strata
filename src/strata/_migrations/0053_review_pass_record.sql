@@ -7,14 +7,19 @@
 --   skip_reasons_json  {scope id: reason} for each scope the pass got to: cap_reached,
 --                      judge_failed or none.
 --   stopped_early      1 when the pass did not run to its end, 0 when it did.
--- judge_usage gains pass_id, written only for the calls a review pass makes.
+-- review_pass_usage  which judge_usage rows are a pass's own calls. A table of its own, so this
+--                    file does not depend on judge_usage's shape.
 --
--- Additive: every column is nullable, no row is changed. NULL on an older row means "not recorded".
+-- Additive: the new columns are nullable, no row is changed. NULL on an older row means
+-- "not recorded".
 
 ALTER TABLE review_passes ADD COLUMN at_decision INTEGER;
 ALTER TABLE review_passes ADD COLUMN no_judge INTEGER;
 ALTER TABLE review_passes ADD COLUMN skip_reasons_json TEXT;
 ALTER TABLE review_passes ADD COLUMN stopped_early INTEGER;
 
-ALTER TABLE judge_usage ADD COLUMN pass_id TEXT;
-CREATE INDEX idx_judge_usage_pass ON judge_usage(pass_id) WHERE pass_id IS NOT NULL;
+CREATE TABLE review_pass_usage (
+    usage_id TEXT PRIMARY KEY,
+    pass_id  TEXT NOT NULL
+);
+CREATE INDEX idx_review_pass_usage_pass ON review_pass_usage(pass_id);

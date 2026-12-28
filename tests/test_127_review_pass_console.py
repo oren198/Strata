@@ -203,7 +203,8 @@ def test_tokens_are_the_passes_own_calls_and_nothing_else(world: World, http: Te
     (shown,) = _passes(http)["passes"]
     assert shown["tokens"] == {"input": 300, "output": 30}
     rows = world.store._conn.execute(  # noqa: SLF001
-        "SELECT pass_id, COUNT(*) FROM judge_usage GROUP BY pass_id ORDER BY pass_id"
+        "SELECT p.pass_id, COUNT(*) FROM judge_usage u LEFT JOIN review_pass_usage p "
+        "ON p.usage_id = u.id GROUP BY p.pass_id ORDER BY p.pass_id"
     ).fetchall()
     assert [tuple(r) for r in rows] == [(None, 7), (mine, 3)]
 

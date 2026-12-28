@@ -39,8 +39,8 @@ def _noted(out: dict[str, Any], field: str, value: Any) -> None:  # noqa: ANN401
 def _tokens(conn: Any, row: Any, unfinished: bool) -> dict[str, int] | None:  # noqa: ANN401
     """The sum of the pass's own usage rows. 0 only for a finished pass that made no call."""
     calls, sent, received = conn.execute(
-        "SELECT COUNT(*), COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0) "
-        "FROM judge_usage WHERE pass_id = ?",
+        "SELECT COUNT(*), COALESCE(SUM(u.input_tokens), 0), COALESCE(SUM(u.output_tokens), 0) "
+        "FROM review_pass_usage p JOIN judge_usage u ON u.id = p.usage_id WHERE p.pass_id = ?",
         (row["id"],),
     ).fetchone()
     if calls:

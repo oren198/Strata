@@ -175,7 +175,7 @@ def unbind_usage_db(previous: str | None) -> None:
     _bound_db = previous
 
 
-#: The review pass whose judge calls are being made now (its ``judge_usage.pass_id``).
+#: The review pass whose judge calls are being made now (recorded in ``review_pass_usage``).
 _review_pass_id: ContextVar[str | None] = ContextVar("strata_review_pass_id", default=None)
 
 
@@ -702,7 +702,9 @@ def _insert(
             ),
         )
         if pass_id is not None:
-            conn.execute("UPDATE judge_usage SET pass_id = ? WHERE id = ?", (pass_id, row_id))
+            conn.execute(
+                "INSERT INTO review_pass_usage (usage_id, pass_id) VALUES (?, ?)", (row_id, pass_id)
+            )
         conn.commit()
     finally:
         conn.close()
