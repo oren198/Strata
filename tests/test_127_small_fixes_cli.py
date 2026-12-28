@@ -275,30 +275,39 @@ def _roundtrip_script():
     return module
 
 
+class _Clock:
+    """``time``, as far as the wait uses it: ``sleep`` moves ``monotonic`` on."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
 def test_the_round_trip_waits_for_a_server_that_stops_late(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     script = _roundtrip_script()
-    clock = [0.0]
-    monkeypatch.setattr(script.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(script.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
-    monkeypatch.setattr(script, "_pid_alive", lambda pid: pid == 7 and clock[0] < 3)
+    clock = _Clock()
+    monkeypatch.setattr(script, "_pid_alive", lambda pid: pid == 7 and clock.now < 3)
 
-    assert script._still_running({7, 8}) == []
-    assert 3 <= clock[0] < 4
+    assert script._still_running({7, 8}, clock=clock) == []
+    assert 3 <= clock.now < 4
 
 
 def test_the_round_trip_gives_up_on_a_server_after_ten_seconds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     script = _roundtrip_script()
-    clock = [0.0]
-    monkeypatch.setattr(script.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(script.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    clock = _Clock()
     monkeypatch.setattr(script, "_pid_alive", lambda pid: True)
 
-    assert script._still_running({9, 7}) == [7, 9]
-    assert 10 <= clock[0] < 11
+    assert script._still_running({9, 7}, clock=clock) == [7, 9]
+    assert 10 <= clock.now < 11
 
 
 # ---------------------------------------------------------------------------

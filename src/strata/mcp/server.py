@@ -2333,6 +2333,8 @@ mcp = FastMCP(
 
 
 # FastMCP takes no version, and left alone it answers `initialize` with the MCP library's.
+# A private attribute of the SDK: guarded by test_the_initialize_answer_names_stratas_version
+# (tests/test_127_small_fixes_cli.py).
 mcp._mcp_server.version = _strata_version
 
 _install_connect_hook(mcp)

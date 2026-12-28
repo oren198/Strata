@@ -242,15 +242,16 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
-def _still_running(pids: set[int], timeout: float = 10.0) -> list[int]:
+def _still_running(pids: set[int], timeout: float = 10.0, *, clock=time) -> list[int]:
     """The *pids* still alive after waiting up to *timeout* seconds for them to stop. Windows
-    can report a process as running for a moment after its client has exited."""
-    deadline = time.monotonic() + timeout
+    can report a process as running for a moment after its client has exited. *clock* gives
+    ``monotonic`` and ``sleep``."""
+    deadline = clock.monotonic() + timeout
     while True:
         still = sorted(pid for pid in pids if _pid_alive(pid))
-        if not still or time.monotonic() >= deadline:
+        if not still or clock.monotonic() >= deadline:
             return still
-        time.sleep(0.2)
+        clock.sleep(0.2)
 
 
 def _act_count(db_path: Path) -> int:
