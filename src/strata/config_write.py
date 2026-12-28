@@ -316,16 +316,19 @@ def switch_write(
 ) -> Iterator[None]:
     """Around a write that can change ``[review_pass] enabled``: read the switch, write, and record
     the operator's act if it changed, all under the config file's lock (#319). Two writers at once
-    then record one act for each real change. *open_store* is used only when there is an act."""
+    then record one act for each real change.
+
+    *open_store* is called and entered before the lock is taken: opening can migrate the store,
+    which can be slow. Inside the lock the switch is read, the file written and the act recorded."""
     path = _config_path()
     try:
-        with fleet_file_lock(path):  # the write inside enters the same lock again
+        # the write inside enters the same lock again
+        with open_store() as store, fleet_file_lock(path):
             was_on = review_pass.switch_is_on()
             yield
             on = review_pass.switch_is_on()
             if on != was_on:
-                with open_store() as store:
-                    review_pass.record_act(store, "enable" if on else "disable", None)
+                review_pass.record_act(store, "enable" if on else "disable", None)
     except FleetFileLockUnavailable as exc:
         raise ConfigWriteError(f"{path} cannot be locked here; edit it by hand.") from exc
 

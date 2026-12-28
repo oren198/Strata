@@ -6,6 +6,7 @@ that without the lock every writer reads the old value before any of them writes
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import os
 import subprocess
 import sys
@@ -15,8 +16,11 @@ from pathlib import Path
 
 import pytest
 
+from strata import migrator, stores
 from strata import review_pass as rp
 from strata.__main__ import main
+from strata.fleet_config import fleet_file_lock
+from strata.migrator import run_migrations
 from strata.record_store import RecordStore
 from tests.test_126_settings_engine import _client, project  # noqa: F401
 from tests.test_127_review_pass_enable_act import KEY, _acts, store  # noqa: F401
@@ -153,3 +157,58 @@ def test_the_command_and_a_console_write_at_once_keep_the_acts_in_the_files_orde
     words = {True: "enable", False: "disable"}
     before = ["enable"] if command == "disable" else []
     assert _acts(store) == [*before, command, words[other]]
+
+
+def _lock_is_free(config: Path) -> bool:
+    """Whether another thread can take the config file's lock now."""
+    free: list[bool] = []
+
+    def attempt() -> None:
+        with config.with_name(config.name + ".lock").open("a") as handle:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                free.append(False)
+            else:
+                free.append(True)
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+    other = threading.Thread(target=attempt)
+    other.start()
+    other.join(timeout=60)
+    return free[0]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["config", "set", KEY, "true"],
+        ["config", "unset", KEY],
+        ["review-pass", "enable"],
+        ["review-pass", "disable"],
+    ],
+    ids=lambda argv: " ".join(argv[:2]),
+)
+def test_the_config_lock_is_not_held_while_the_store_is_migrated(
+    project: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    argv: list[str],
+) -> None:
+    free: list[bool] = []
+
+    def migrate(*args: object, **kwargs: object) -> list[str]:
+        free.append(_lock_is_free(project))
+        return run_migrations(*args, **kwargs)
+
+    monkeypatch.setattr(migrator, "run_migrations", migrate)  # `config` imports it when it runs
+    monkeypatch.setattr(stores, "run_migrations", migrate)  # `review-pass` has it bound already
+
+    assert main(argv) == 0
+
+    assert free and all(free), free
+
+
+def test_the_lock_probe_sees_a_held_lock(project: Path) -> None:  # noqa: F811
+    with fleet_file_lock(project):
+        assert _lock_is_free(project) is False
+    assert _lock_is_free(project) is True
