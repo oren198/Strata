@@ -63,11 +63,6 @@ positional arguments:
     set-default-harness
                        Record which harness `strata launch` starts by default.
     fleet              Apply or review fleet structure changes (operator).
-    freshness-hook     ==SUPPRESS==
-    freshness-evaluator
-                       ==SUPPRESS==
-    session-start-hook
-                       ==SUPPRESS==
 
 options:
   -h, --help           show this help message and exit
