@@ -135,7 +135,8 @@ def deploy(site: Path, pages: Path, version: str, base_url: str) -> list[str]:
     target = pages / version
     if target.exists():
         shutil.rmtree(target)
-    shutil.copytree(site, target)
+    # A crawler reads robots.txt only at a domain's root, never in a version's folder.
+    shutil.copytree(site, target, ignore=shutil.ignore_patterns("robots.txt"))
 
     base = base_url.rstrip("/")
     versions = versions_in(pages)
