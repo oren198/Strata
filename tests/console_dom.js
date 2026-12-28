@@ -174,6 +174,8 @@ class Element extends Node {
       },
     };
   }
+  get selectionStart() { return this.caret || 0; }
+  get selectionEnd() { return this.caret || 0; }
   // <dialog>
   showModal() { this.open = true; }
   close() {

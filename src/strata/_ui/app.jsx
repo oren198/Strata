@@ -86,6 +86,8 @@ function formatConsoleHash(tab, scopeId, part) {
   return `#${tab}`;
 }
 
+const COUNT_WAIT_MS = 2000; // the longest the graph's reads wait for the "Needs you" count
+
 function App() {
   const initial = React.useMemo(() => parseConsoleHash(window.location.hash), []);
   const [state, dispatch] = React.useReducer(reducer, undefined, makeInitialState);
@@ -227,6 +229,11 @@ function App() {
 
   function flash(text) { setToast(text ? { text, id: Date.now() } : null); }
   const attention = useAttention();
+  const [countLate, setCountLate] = React.useState(false); // the count has taken too long to wait for
+  React.useEffect(() => {
+    const timer = setTimeout(() => setCountLate(true), COUNT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const needs = {};
   (attention.items || []).forEach((i) => {
     if (i.scope_id) needs[i.scope_id] = (needs[i.scope_id] || 0) + 1;
@@ -266,6 +273,7 @@ function App() {
             key={visit}
             state={state}
             needs={needs}
+            countRead={attention.items !== null || !!attention.error || countLate}
             onOption={(key, value) => dispatch({ type: "set_option", key, value })}
             start={openScopeId}
             startPart={openPart}

@@ -25,6 +25,10 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   is shown the note. A subject that names no note is still allowed; the judge is now told it is an
   unchecked label. A `c_...` anchor that names no directive and no note is refused before the judge,
   with the list of usable anchors.
+- The count on "Needs you" appears sooner in a large project: the graph reads when each scope last
+  learned, and each scope's summary, only after the count has been read, or after 2 seconds (#334).
+- A scope list opened from its button puts the cursor in its search field, so you can type at once
+  (#334).
 
 ## 1.26.0 (2026-12-26)
 

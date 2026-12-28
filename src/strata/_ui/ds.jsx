@@ -301,6 +301,7 @@
       <div className={collapsible ? "ds-pick ds-pick-panel" : "ds-pick"} onKeyDown={onKeyDown}>
         <input
           type="search"
+          autoFocus={collapsible} // a list that was just opened takes what is typed
           aria-label={`Search ${label}`}
           placeholder={placeholder}
           value={find}
