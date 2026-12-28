@@ -14,8 +14,8 @@ virtual environment:
     pip install -e .
     python website/docs_build.py
 
-The site is in website/_build/html. Every page is there as HTML and as plain Markdown (.md), and
-llms.txt lists them.
+The site is in website/_build/html. Every docs page is there as HTML and as plain Markdown (.md),
+and llms.txt lists them. search.html and genindex.html are Sphinx's own pages and have no .md.
 
 Read the version's section of CHANGELOG.md (## X.Y.Z, or ## Unreleased if it has not been renamed
 yet). Then read the site, and check:

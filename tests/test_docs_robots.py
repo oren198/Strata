@@ -48,9 +48,23 @@ def test_no_robots_txt_is_among_the_files_the_site_is_built_from(build) -> None:
     assert found == []
 
 
-def test_neither_the_build_nor_the_publish_step_adds_a_robots_txt(build, tmp_path) -> None:
+def test_the_build_adds_no_robots_txt(build, tmp_path) -> None:
     build.finish(tmp_path, *build.make_pages(), "https://example.test/Strata/9.9.9")
     assert list(tmp_path.rglob("robots.txt")) == []
-    assert "robots.txt" not in _load("docs_versions").ROOT_COPIES
+
+
+def test_deploy_publishes_no_robots_txt_even_from_a_build_that_has_one(tmp_path) -> None:
+    site = tmp_path / "site"
+    (site / "reference").mkdir(parents=True)
+    for name in ("index.html", "robots.txt", "reference/robots.txt"):
+        (site / name).write_text("<html><head></head></html>", encoding="utf-8")
+    pages = tmp_path / "pages"
+    _load("docs_versions").deploy(site, pages, "9.9.9", "https://example.test/Strata")
+    assert (pages / "9.9.9" / "index.html").is_file()
+    assert list(pages.rglob("robots.txt")) == []
+
+
+def test_the_docs_workflow_text_does_not_name_robots_txt(build) -> None:
+    """The publish job runs shell steps around deploy; those can't run here, so read their text."""
     workflow = ROOT / ".github" / "workflows" / "docs.yml"
     assert "robots.txt" not in workflow.read_text(encoding="utf-8")
