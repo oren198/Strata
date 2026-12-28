@@ -1,0 +1,75 @@
+exit 0
+--- stdout
+usage: strata [-h] [--version] <command> ...
+
+Strata — shared memory for agent fleets.
+
+positional arguments:
+  <command>
+    start              Migrate, auto-seed fleet.yaml, and run the backend.
+    migrate            Apply pending SQLite migrations.
+    bootstrap          Validate fleet.yaml (no DB writes).
+    scopes             List the fleet's active scopes.
+    summary            Print a scope's curated summary.
+    record             Print a page of a scope's record (contributions +
+                       judgments).
+    contribution       Print one contribution by id: its state, verdict and
+                       note status.
+    attention          List what needs you: faults, and decisions that wait
+                       for you.
+    knowledge          What a scope holds, grouped by subject.
+    search             Search what scopes hold, what they read from others,
+                       and the record.
+    binds              The scopes that receive a directive.
+    perspective        How big what a scope's agents read is.
+    removals           List what left memory: directives and context lines,
+                       with the cause.
+    left-memory        List what left memory or never got in, newest first,
+                       with the cause.
+    history            What happened to one note or directive.
+    scope-starts       When each scope started.
+    config             The settings in effect.
+    status             Show per-scope memory-freshness (read-vs-contribute
+                       staleness).
+    stats              Engine metrics computed from session state.
+    review-pass        Audit the store and report (never deletes); 'enable',
+                       'disable', 'status' switch it.
+    skills             Show or edit a skill's text (operator).
+    health             Notes, judge use and sessions per day, and since when
+                       each scope learned nothing.
+    digest             One read-only report for the operator: what changed,
+                       what waits, scope health.
+    doctor             Diagnose a project's Strata wiring: config, DB, fleet,
+                       install, binding.
+    judge-check        Measure the configured judge against the frozen judge-
+                       check set. Prints the engine's cost estimate and asks
+                       y/N unless --yes.
+    operator           Operator stratum: publish/supersede/retire operator
+                       memory, or correct a scope's native memory in person.
+    publication        Show a scope's publication artifact, or bootstrap its
+                       initial publication.
+    launch             Resolve scope/skill binding and exec claude with
+                       STRATA_AGENT_* set.
+    refresh            Judge a scope's pending input changes now (normally
+                       drained by the MCP server on bind or read).
+    export-fleet       Export V1 fleet tables to fleet.yaml for V1.2 upgrade.
+    register           Idempotent brownfield installer — create
+                       .strata/config.toml, seed fleet.yaml, copy skills,
+                       merge MCP entry.
+    unregister         Reverse `strata register` — remove the .gitignore
+                       block, the mcpServers.strata entry, and the vendored
+                       skills (only when unmodified). Leaves .strata/ data
+                       unless --purge-data.
+    set-default-harness
+                       Record which harness `strata launch` starts by default.
+    fleet              Apply or review fleet structure changes (operator).
+    freshness-hook     ==SUPPRESS==
+    freshness-evaluator
+                       ==SUPPRESS==
+    session-start-hook
+                       ==SUPPRESS==
+
+options:
+  -h, --help           show this help message and exit
+  --version            show program's version number and exit
+--- stderr
