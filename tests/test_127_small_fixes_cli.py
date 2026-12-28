@@ -35,3 +35,79 @@ async def test_the_initialize_answer_names_stratas_version(tmp_path: Path) -> No
 
     assert answer.serverInfo.name == "strata"
     assert answer.serverInfo.version == strata.__version__
+
+
+# ---------------------------------------------------------------------------
+# A scope with no skill on a scope that needs one
+# ---------------------------------------------------------------------------
+
+
+def _skill_fleet(tmp_path: Path) -> Path:
+    path = tmp_path / "fleet.yaml"
+    path.write_text(
+        "strata:\n  - {id: L0, name: team, ordinal: 0}\n"
+        "scopes:\n"
+        "  - {id: g_dev, name: Dev, stratum_id: L0, permitted_skills: [builder, reviewer]}\n"
+        "  - {id: g_ops, name: Ops, stratum_id: L0}\n"
+        "edges: []\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _started_without_skill(tmp_path: Path):
+    """The server module as main() leaves it for g_dev with no STRATA_AGENT_SKILL."""
+    (tmp_path / "summaries").mkdir()
+    mod = _load_mcp_module(
+        _make_db(tmp_path), str(tmp_path / "summaries"), str(_skill_fleet(tmp_path))
+    )
+    fleet = mod._load_fleet()
+    (mod._AGENT_SCOPE, mod._AGENT_SKILL, config, binding) = mod._validate_binding(
+        fleet, "g_dev", None, project_config_found=True
+    )
+    mod._STARTUP_ERRORS_CONFIG, mod._STARTUP_ERRORS_BINDING = config, binding
+    mod._UNRESOLVED = True
+    return mod, fleet
+
+
+def test_the_not_bound_message_names_the_missing_skill_and_the_permitted_ones(
+    tmp_path: Path,
+) -> None:
+    mod, fleet = _started_without_skill(tmp_path)
+
+    message = mod._unresolved_message(fleet)
+
+    first_paragraph = message.split("\n\n")[0]
+    assert "which skill" in first_paragraph
+    assert "'g_dev'" in first_paragraph
+    assert "builder, reviewer" in first_paragraph
+    assert "which scope should this session act as?" not in first_paragraph
+    [failure] = mod._STARTUP_ERRORS_BINDING
+    assert failure.startswith("STRATA_AGENT_SKILL is not set")
+    assert "'g_dev'" in failure
+    assert "builder, reviewer" in failure
+    assert "strata_bind(scope_id='g_dev', skill=" in failure
+
+
+async def test_the_question_to_the_user_names_the_skills_and_takes_one(tmp_path: Path) -> None:
+    from mcp.shared.memory import create_connected_server_and_client_session
+    from mcp.types import ElicitResult
+
+    mod, _ = _started_without_skill(tmp_path)
+    asked = []
+
+    async def answer(context, params):
+        asked.append(params)
+        return ElicitResult(action="accept", content={"scope_id": "g_dev", "skill": "reviewer"})
+
+    async with create_connected_server_and_client_session(
+        mod.mcp, elicitation_callback=answer
+    ) as session:
+        result = await session.call_tool("strata_read_perspective", {})
+
+    [params] = asked
+    assert "'g_dev'" in params.message
+    assert "builder, reviewer" in params.message
+    assert "skill" in params.requestedSchema["properties"]
+    assert not result.isError, result.content
+    assert (mod._AGENT_SCOPE, mod._AGENT_SKILL) == ("g_dev", "reviewer")

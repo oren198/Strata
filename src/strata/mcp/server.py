@@ -1466,6 +1466,14 @@ def _scope_waives_skill(scope_obj: Scope) -> bool:
     return not (scope_obj.default_skill or scope_obj.permitted_skills)
 
 
+def _skills_to_choose(scope_obj: Scope | None, skill: str | None) -> list[str]:
+    """The permitted skills of *scope_obj* when one of them has to be named: no *skill* was
+    given and the scope has no ``default_skill``. Else empty."""
+    if scope_obj is None or skill or scope_obj.default_skill:
+        return []
+    return list(scope_obj.permitted_skills or [])
+
+
 def _resolve_skill_default(scope_obj: Scope, skill: str | None) -> str | None:
     """Return *skill*, or *scope_obj*'s ``default_skill`` when *skill* is unset.
 
@@ -1713,8 +1721,17 @@ def _validate_binding(
     #    one pass, just classified). binding-class.
     scope_waives_skill = scope_obj is not None and _scope_waives_skill(scope_obj)
     if not resolved_skill and not scope_waives_skill:
+        choices = _skills_to_choose(scope_obj, resolved_skill)
         binding_errors.append(
-            "STRATA_AGENT_SKILL is not set.\n"
+            f"STRATA_AGENT_SKILL is not set, and scope {resolved_scope!r} needs a skill "
+            "(it has no default_skill).\n"
+            f"  Permitted skills for {resolved_scope!r}: {', '.join(choices)}\n"
+            "  Ask the user which of these this session should use, then call "
+            f"strata_bind(scope_id={resolved_scope!r}, skill=<their answer>) — do not pick "
+            "one yourself. (Alternatively the server can be restarted with "
+            "STRATA_AGENT_SKILL set in its environment — read once, at process start.)"
+            if choices
+            else "STRATA_AGENT_SKILL is not set.\n"
             "  Ask the user which scope (and skill, if they have one in mind) this "
             "session should act as, then call strata_bind with their choice — do "
             "not pick one yourself. (Alternatively the server can be restarted "
@@ -1822,7 +1839,19 @@ def _unresolved_message(fleet: FleetConfig | None) -> str:
     all_errors = _STARTUP_ERRORS_CONFIG + _STARTUP_ERRORS_BINDING
     scope_ids = [s.id for s in fleet.active_scopes()] if fleet is not None else []
 
-    if _STARTUP_ERRORS_BINDING:
+    scope_obj = fleet.get_scope(_AGENT_SCOPE) if fleet is not None and _AGENT_SCOPE else None
+    skills = _skills_to_choose(scope_obj, _AGENT_SKILL)
+
+    if _STARTUP_ERRORS_BINDING and skills and scope_obj.status == "active":
+        stop_line = (
+            "STOP — do not answer the user's request yet. This project keeps "
+            "shared memory your answer should draw on, but this session is not "
+            f"bound: scope {_AGENT_SCOPE!r} needs a skill and none is set. Ask the "
+            "user now: which skill should this session use? (Permitted: "
+            f"{', '.join(skills)}.) Then call strata_bind(scope_id={_AGENT_SCOPE!r}, "
+            "skill=<their choice>) and retry this read.\n\n"
+        )
+    elif _STARTUP_ERRORS_BINDING:
         scopes_paren = f" (Available: {', '.join(scope_ids)}.)" if scope_ids else ""
         stop_line = (
             "STOP — do not answer the user's request yet. This project keeps "
@@ -1897,6 +1926,7 @@ class _ScopePick(BaseModel):
     """Elicitation response schema (Change 2): the scope id the caller picked."""
 
     scope_id: str = Field(description="The scope_id to bind this session to.")
+    skill: str = Field(default="", description="The skill to act as; blank for the default.")
 
 
 class _SwitchConfirm(BaseModel):
@@ -2014,6 +2044,7 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
     docstring for why a non-accept must never be read as "the user
     declined." Never raises.
     """
+    global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
     global _ELICIT_UNAVAILABLE
 
     if _ELICIT_UNAVAILABLE:
@@ -2034,6 +2065,13 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
         "scope it should act as (binding decides whose memory this session "
         "reads and writes). Choices:\n" + listing
     )
+    current = fleet.get_scope(_AGENT_SCOPE) if _AGENT_SCOPE else None
+    skills = _skills_to_choose(current, _AGENT_SKILL)
+    if skills:
+        message += (
+            f"\nNo skill is set, and scope {_AGENT_SCOPE!r} needs one. Permitted skills "
+            f"for {_AGENT_SCOPE!r}: {', '.join(skills)}."
+        )
 
     try:
         result = await _send_elicitation(session, message, _ScopePick, ctx.request_id)
@@ -2058,11 +2096,10 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
         return False
 
     picked_scope_id = result.data.scope_id
-    resolved_skill, errors = _resolve_bind(fleet, picked_scope_id, None)
+    resolved_skill, errors = _resolve_bind(fleet, picked_scope_id, result.data.skill or None)
     if errors:
         return False
 
-    global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
     with _binding_lock:
         _AGENT_SCOPE = picked_scope_id
         _AGENT_SKILL = resolved_skill
