@@ -15,7 +15,9 @@ has an owner. The operator's steps are approvals on GitHub; nobody uploads to Py
    limits. Built from `CHANGELOG.md`'s "Unreleased" section, which is cleared
    once the release ships. The repository ruleset requires an approving
    review; the operator approves, then the PR is merged.
-4. **Tag.** A lightweight tag `vX.Y.Z` on main's merge commit, then push it.
+4. **Wait for CI on `main`, then tag.** After the merge, wait for the CI run on main's merge
+   commit to finish green (`gh run list --branch main --limit 3`); the PR's CI is not enough.
+   Then put a lightweight tag `vX.Y.Z` on that commit and push it.
 5. **GitHub Release** for the tag, marked Latest, with the same factual notes.
    Link only to public pages.
 6. **Publish is triggered by the Release.** Publishing the Release starts
@@ -26,8 +28,11 @@ has an owner. The operator's steps are approvals on GitHub; nobody uploads to Py
    the Release, check that the run exists and tell the operator it's waiting:
    `gh run list --workflow publish.yml --limit 3`.
 7. **Verify on PyPI** once the run succeeds: `pipx install strata-mem==X.Y.Z`
-   from a clean `HOME`, then `strata --version` prints `X.Y.Z`.
-8. **Sync branches.** Fast-forward `dev` (and the version branch, if kept) to `main`.
+   from a clean `HOME`, then `strata --version` prints `X.Y.Z`. Then republish `server.json`
+   to the MCP registry with `mcp-publisher publish`; it needs the operator's login.
+8. **Close what shipped, and sync branches.** Compare every open issue in the version's
+   milestone with its "Done when": close the shipped ones with a link to the release, and move
+   the rest to a later milestone. Fast-forward `dev` (and the version branch, if kept) to `main`.
 
 9. **Lint the merged tree, not only the suite.** CI runs `ruff check src tests` and
    `ruff format --check src tests` over the whole tree; a branch that is clean on its own can
