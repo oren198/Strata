@@ -1,8 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 664" width="600" height="664" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17">
   <title id="t">What a perspective is made of</title>
   <desc id="d">The perspective of an invented scope, Payments, has five parts: the operator's directives and the ancestors' directives, root first, which bind; the scope's own summary, split into its directives, which bind, and its context, which does not bind and stays in the scope; and the parent's publication and the referenced scopes' publications, which do not bind.</desc>
+  <style>
+    /* Dark: a lighter grey on a dark ground of its own, so it reads on any page behind it. */
+    @media (prefers-color-scheme: dark) {
+      .ground { fill: #0d1117; }
+      [fill="#6e7781"] { fill: #9da7b3; }
+      [stroke="#6e7781"] { stroke: #9da7b3; }
+    }
+  </style>
+  <rect class="ground" width="100%" height="100%" fill="none"/>
 
-  <g fill="#747c86">
+  <g fill="#6e7781">
     <text x="4" y="24" font-size="20" font-weight="600">The perspective of an agent bound to Payments</text>
     <text x="4" y="50">Each part is labelled with the scope it came from.</text>
   </g>
@@ -13,7 +22,7 @@
       <rect x="4" y="154" width="592" height="76" rx="10"/>
       <rect x="4" y="242" width="592" height="76" rx="10"/>
     </g>
-    <rect x="4" y="322" width="592" height="76" rx="10" fill="#f1f3f5" stroke="none"/>
+    <rect x="4" y="322" width="592" height="76" rx="10" fill="#f1f3f5" stroke="#4b525c" stroke-width="3.5" stroke-dasharray="0.1 7" stroke-linecap="round"/>
     <g fill="#fff1d6" stroke="#b45309" stroke-dasharray="8 6">
       <rect x="4" y="410" width="592" height="76" rx="10"/>
       <rect x="4" y="498" width="592" height="76" rx="10"/>
@@ -45,7 +54,7 @@
     </g>
   </g>
 
-  <g fill="#747c86">
+  <g fill="#6e7781">
     <text x="4" y="602">Solid border: layers that carry directives.</text>
     <text x="4" y="626">Their directives bind; the scope's own context does not.</text>
     <text x="4" y="650">Dashed border: publications, which inform and never bind.</text>
