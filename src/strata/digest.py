@@ -57,6 +57,7 @@ def build_digest(
             "days": (now - start).days if since else days,
         },
         "automation": fleet.automation,
+        "automation_line": fleet.automation_line(),
         "needs_you": len(
             _attention.attention_items(
                 record_store, summary_store, fleet, config_path=config_path, now=now
@@ -256,7 +257,7 @@ def format_digest(report: dict[str, Any]) -> str:
     w = report["window"]
     lines = [
         f"Strata digest, {w['since'][:10]} to {w['until'][:10]} ({w['days']} days)",
-        f"automation: {report['automation']}",
+        f"automation: {report.get('automation_line', report['automation'])}",
         f"Needs you: {report['needs_you']} (strata attention lists them)",
         "",
     ]

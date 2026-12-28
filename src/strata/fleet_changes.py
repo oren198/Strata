@@ -321,6 +321,13 @@ def propose(
                 f"Only the operator makes a {change.change_type.replace('_', ' ')} change "
                 "(`strata fleet`, or the Console). Nothing was written; ask the operator.",
             )
+        if _is_scope_automation(change):
+            raise FleetChangeError(
+                "operator_only",
+                "Only the operator sets a scope's automation mode "
+                "(`strata fleet set <scope> automation <mode>`). Nothing was written; "
+                "ask the operator.",
+            )
         preview = _preview(fleet, change, proposer)
         if actor_qualifies(fleet, proposer, preview.owner):
             return _apply(
@@ -558,8 +565,8 @@ def _normalize_payload(change_type: str, payload: dict) -> dict:
         if "value" not in payload:
             raise FleetChangeError("invalid_change", "set_setting requires value (null unsets).")
         value = payload["value"]
-        # an unset names a real setting too; the limit stands in for a value
-        why = refusal(key, 1 if value is None and key in OVERRIDABLE else value)
+        # an unset names a real setting too; it has no value to check
+        why = None if value is None and key in OVERRIDABLE else refusal(key, value)
         if why is not None:
             raise FleetChangeError("invalid_change", f"{why}.")
         return {"scope_id": _require_str(payload, "scope_id"), "key": key, "value": value}
@@ -698,6 +705,7 @@ def _apply(
 ) -> FleetChangeResult:
     touched = _touched_scope_ids(fleet, change)
     before = _topology(fleet, touched, change)
+    replaced = _replaces_human_review(fleet, change)
     details = None
     if change.change_type == "set_automation":  # no scope holds it, so no snapshot can
         details = {"automation": {"from": fleet.automation, "to": change.payload["level"]}}
@@ -727,7 +735,7 @@ def _apply(
     # caller of _apply already holds. StructureEmissionError does not roll
     # the file or the act back: those are the truth, and the core records
     # the failure.
-    labels = _label_notices(change)
+    labels = (*_label_notices(change), *([replaced] if replaced else []))
     notices: tuple[str, ...] = (*preview.warnings, *labels)
     try:
         change_events.emit_structure_change(act.id, record_store=record_store)
@@ -750,6 +758,35 @@ def _apply(
         changes_proposer_binding=preview.binds,
         notices=notices,
         backup=str(backup),
+    )
+
+
+def _is_scope_automation(change: FleetChange) -> bool:
+    """A scope's own automation mode (#318): what is held there, so the operator's alone."""
+    return change.change_type == "set_setting" and change.payload.get("key") == "automation"
+
+
+def _replaces_human_review(fleet: FleetConfig, change: FleetChange) -> str | None:
+    """The sentence for setting a mode on a scope whose ``human_review: 1`` decided until now."""
+    if not _is_scope_automation(change) or change.payload["value"] is None:
+        return None
+    scope = fleet.get_scope(change.payload["scope_id"])
+    if scope is None or scope.human_review < 1:
+        return None
+    mode = change.payload["value"]
+    lead = f"scope {scope.id}: automation {mode} replaces its human_review: 1"
+    if mode == "auto":  # looser than the manual human_review gave: say what a person loses
+        return (
+            f"{lead}; directive changes in this scope no longer wait for a person "
+            "(unset automation to go back)."
+        )
+    if mode == "supervised":
+        return (
+            f"{lead}; new directives in this scope no longer wait for a person, only retires "
+            "and supersedes do (unset automation to go back)."
+        )
+    return (
+        f"{lead}, which no longer decides what is held there (unset automation to go back to it)."
     )
 
 
@@ -1301,9 +1338,10 @@ def _show(fleet: FleetConfig) -> int:
             f"{', '.join(AUTOMATION_LEVELS)}; the fleet runs as 'auto' (nothing is held). "
             "Fix the value."
         )
-    print(f"automation: {fleet.automation}")
+    print(f"automation: {fleet.automation_line()}")
     for scope in fleet.scopes:
-        print(f"  {scope.id}: {fleet.effective_automation(scope.id)}")
+        mode, source = fleet.scope_automation(scope.id)
+        print(f"  {scope.id}: {mode} ({source})")
     settings = get_settings()
     fleet_set = "summary_max_words" in settings.model_fields_set
     print("summary_max_words:")
@@ -1558,6 +1596,11 @@ def act_sentence(act: Any, fleet: FleetConfig | None) -> str:  # noqa: ANN401
         layers = {} if fleet is None else {s.id: s.name for s in fleet.strata}
         layer = now.get("stratum_id")
         return f"{name} moved to layer {layers.get(layer, layer)}"
+    if kind == "set_setting" and (now.get("setting") or {}).get("key") == "automation":
+        value = now["setting"].get("value")
+        if value is None:
+            return f"{name}: its own automation mode removed"
+        return f"{name}: automation set to {value}"
     if kind == "set_setting":
         value = (now.get("setting") or {}).get("value")
         if value is None:
