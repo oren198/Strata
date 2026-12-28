@@ -31,6 +31,10 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
 - **Judge:** the LLM that decides whether a contribution is admitted, and as what.
 - **Record:** the append-only history of every contribution and its judgment.
 
+![An invented fleet in three strata, where directives bind downward along chain edges and one scope references another to read its publication.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-scopes.svg)
+
+![An agent contributes to a scope, the scope's judge admits it as a directive or as context or declines it with a reason, and the record keeps every contribution and its judgment.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-contribution.svg)
+
 ## How the memory works
 
 - **Directives bind downward.** A directive binds its scope and every scope below it. Context stays in
@@ -41,6 +45,8 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
 - **Agents read a short summary.** The judge rewrites its context to keep it short, so detail can be lost
   or reworded. Directives are not part of that rewriting. The record keeps every contribution as
   written, so never put a secret in one.
+
+![A scope's perspective is made of the operator's and the ancestors' directives and its own summary, plus the publications of its parent and referenced scopes, which do not bind.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-perspective.svg)
 
 [`docs/philosophy.md`](https://github.com/oren198/Strata/blob/main/docs/philosophy.md) explains why Strata exists, and
 [`CONTEXT.md`](https://github.com/oren198/Strata/blob/main/CONTEXT.md) is the glossary.

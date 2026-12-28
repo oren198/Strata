@@ -1190,6 +1190,8 @@ readers are its chain children and the scopes that reference it. They see the
 items in their perspective, attributed to the scope that published them. A
 published item never binds a reader, even when its kind is `directive`.
 
+![A scope publishes judged items, and a scope that references it and a scope directly below it read them as non-binding, with their source named.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-publication.svg)
+
 **From a session.** Both tools act on the scope the session is bound to, and
 neither takes a scope id. Each call is a proposal that the scope's judge accepts
 or declines, and the act stays in the scope's record either way.

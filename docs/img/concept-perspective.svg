@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 590" width="600" height="590" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17">
+  <title id="t">What a perspective is made of</title>
+  <desc id="d">The perspective of an invented scope, Payments, has five parts: the operator's directives and the ancestors' directives, root first, which bind; the scope's own summary, whose directives bind and whose context does not; and the parent's publication and the referenced scopes' publications, which do not bind.</desc>
+
+  <g fill="#747c86">
+    <text x="4" y="24" font-size="20" font-weight="600">The perspective of an agent bound to Payments</text>
+    <text x="4" y="50">Each part is labelled with the scope it came from.</text>
+  </g>
+
+  <g stroke-width="2">
+    <g fill="#dbeafe" stroke="#2563eb">
+      <rect x="4" y="66" width="592" height="76" rx="10"/>
+      <rect x="4" y="154" width="592" height="76" rx="10"/>
+      <rect x="4" y="242" width="592" height="102" rx="10"/>
+    </g>
+    <g fill="#fff1d6" stroke="#b45309" stroke-dasharray="8 6">
+      <rect x="4" y="356" width="592" height="76" rx="10"/>
+      <rect x="4" y="444" width="592" height="76" rx="10"/>
+    </g>
+  </g>
+
+  <g fill="#1f2328">
+    <g font-weight="600">
+      <text x="20" y="98">The operator's directives</text>
+      <text x="20" y="186">The ancestors' directives, root first</text>
+      <text x="20" y="274">The scope's own summary</text>
+      <text x="20" y="388">The parent's publication</text>
+      <text x="20" y="476">Referenced scopes' publications</text>
+    </g>
+    <text x="20" y="124">from you, attached to Payments or above it</text>
+    <text x="20" y="212">from Shop: its directives, never its context</text>
+    <text x="20" y="300">Payments: its directives (binding) and</text>
+    <text x="20" y="324">its context (not binding)</text>
+    <text x="20" y="414">from Shop: the items it chose to publish</text>
+    <text x="20" y="502">from Catalog, which Payments references</text>
+    <g text-anchor="end" font-weight="700">
+      <text x="580" y="98" fill="#1d4ed8">binds</text>
+      <text x="580" y="186" fill="#1d4ed8">binds</text>
+      <text x="580" y="388" fill="#8a3f06">does not bind</text>
+      <text x="580" y="476" fill="#8a3f06">does not bind</text>
+    </g>
+  </g>
+
+  <g fill="#747c86">
+    <text x="4" y="552">Solid border: layers with directives, which bind.</text>
+    <text x="4" y="576">Dashed border: publications, which inform and never bind.</text>
+  </g>
+</svg>
