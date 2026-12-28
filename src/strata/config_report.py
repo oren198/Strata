@@ -33,7 +33,7 @@ _KEY_SHAPE = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}")
 
 def is_key_like(text: str) -> bool:
     """Whether *text* has the shape of an API key, or holds a key set in the environment or .env."""
-    dotenv = file_settings.read_dotenv(".env")
+    dotenv = file_settings.read_dotenv(memory_settings.resolve_env_file())
     keys = [
         source.get(name) for source in (os.environ, dotenv) for name in file_settings.KEY_ENV_NAMES
     ]
@@ -106,7 +106,7 @@ def rows() -> list[dict[str, Any]]:
     path = memory_settings.project_config_path()
     project = load_project_config()
     settings = Settings()
-    dotenv = file_settings.read_dotenv(".env")
+    dotenv = file_settings.read_dotenv(memory_settings.resolve_env_file())
     out = [_file_key_row(spec, settings, path, dotenv) for spec in file_settings.FILE_KEYS]
 
     paths = resolve_storage_paths(settings, project=project)

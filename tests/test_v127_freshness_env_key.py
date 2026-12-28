@@ -15,6 +15,7 @@ import pytest
 
 from strata import freshness
 from strata.__main__ import cmd_doctor, cmd_register
+from strata.file_settings import JUDGE_ENV_NAMES
 from strata.migrator import run_migrations
 from strata.session_state import NUDGE_MIN_READS
 from strata.settings import get_settings
@@ -40,9 +41,7 @@ _KEY_VARS = (
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch):
     for var in (
-        *_KEY_VARS,
-        "JUDGE_BASE_URL",
-        "STRATA_JUDGE_BASE_URL",
+        *JUDGE_ENV_NAMES,
         "JUDGE_MODEL",
         "STRATA_MANAGER_MODEL",
         "JUDGE_PROVIDER",
@@ -104,13 +103,13 @@ def test_hook_reads_the_projects_dotenv_from_a_subfolder(
     assert len(_run_hook()) == 1
 
 
-def test_hook_ignores_the_dotenv_of_another_folder(
+def test_hook_uses_a_subfolders_own_dotenv(
     stale_session: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (stale_session / "sub").mkdir()
     (stale_session / "sub" / ".env").write_text(f"JUDGE_API_KEY={FAKE_KEY}\n")
     monkeypatch.chdir(stale_session / "sub")
-    assert _run_hook() == []
+    assert len(_run_hook()) == 1
 
 
 def test_hook_stays_silent_when_the_settings_cannot_be_read(stale_session: Path) -> None:

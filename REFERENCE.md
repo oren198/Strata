@@ -542,8 +542,13 @@ happens then depends on the mode:
   scope-manager gates admission exactly as it does for a contribution you write
   yourself; if not, it records a mechanical decline. Either outcome resets the
   session's counters, so you are nudged at most once per stale stretch, never
-  per turn. The judge key may be exported or in the project's `.env`; the hook
-  and the evaluator resolve it as the rest of Strata does. In background mode
+  per turn. The judge key may be exported or in a `.env` file: the hook, the
+  evaluator and the rest of Strata read the `.env` in the working folder, or,
+  inside a registered project, the project root's instead when the working
+  folder has none and the environment sets no judge key, token or address
+  (`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`
+  count), and a variable set in the environment wins over the same one in the file.
+  In background mode
   `strata doctor` says when no key is found, so the check can't start. The
   evaluator is best-effort: no `.strata` project, no session
   state, no API key, or any error all degrade to a silent no-op. It never writes
@@ -1436,7 +1441,8 @@ it's only set in a `.env` file Strata can't find, you'll see:
 
 `strata start` still starts in that case — memory *reads* work fine, only
 live scope-manager judgments fail. Fix it by exporting `JUDGE_API_KEY` or
-adding it to a `.env` file in the current directory (the older
+adding it to a `.env` file in the current directory, or at the project root
+([which `.env` is read](#environment-variables)) (the older
 `ANTHROPIC_API_KEY` / `STRATA_ANTHROPIC_API_KEY` names still work too — see
 [Environment variables](#environment-variables)); no restart needed beyond
 running `strata start` again.
@@ -2123,7 +2129,11 @@ server (project config wins):
 | `STRATA_FRESHNESS_STRICT` | (unset) | `1`/`0` forces the freshness `Stop`-hook strict (blocking) or background; unset defers to the project's `[freshness] strict`, default on ([details](#memory-freshness-stop-hook)) |
 | `STRATA_EVALUATOR_MODEL` | `claude-haiku-4-5-20251001` on the Anthropic API, otherwise the judge's model | Model the freshness evaluator drafts with (the judge is unaffected) |
 
-A local `.env` file is loaded automatically for the names above, except these,
+One `.env` file is loaded automatically: the one in the working folder, or,
+inside a registered project, the project root's instead when the working folder
+has none and the environment sets no judge key, token or address
+(`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`
+count). It is loaded for the names above, except these,
 which are read from the process environment only: `STRATA_AGENT_SCOPE`,
 `STRATA_AGENT_SKILL`, `STRATA_AGENT_SESSION_ID`, `STRATA_JUDGE_PRICE_TABLE`,
 `STRATA_FRESHNESS_STRICT`, `STRATA_EVALUATOR_MODEL` and `XDG_STATE_HOME` (the

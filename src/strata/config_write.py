@@ -271,7 +271,8 @@ def copy_from_environment(key: str) -> Path:
     _, _, spec = _writable(key)
     if not isinstance(spec, file_settings.FileKey):
         raise ConfigWriteError(f"{key} has no environment variable to copy.")
-    found = file_settings.environment_value(spec, os.environ, file_settings.read_dotenv(".env"))
+    dotenv = file_settings.read_dotenv(memory_settings.resolve_env_file())
+    found = file_settings.environment_value(spec, os.environ, dotenv)
     if found is None:
         raise ConfigWriteError(f"Neither the environment nor .env sets {key}.")
     return set_setting(key, found[0])
