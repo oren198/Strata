@@ -64,41 +64,42 @@ def _cfg(config_path: Path | None) -> Path | None:
     return config_path if config_path is not None else _settings.project_config_path()
 
 
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return Path(a).resolve() == Path(b).resolve()
+    except OSError:
+        return False
+
+
 def _push_cfg(config_path: Path | None, db_path: str | None) -> Path | None:
     """The config whose ``alert_command`` may run for an alert in the store at *db_path*.
 
-    An explicit *config_path* is the caller's choice. A config found from the working directory
-    counts only when its project's store is this store: a script run inside one project against
-    another store must never run the first project's push command. ``None`` means no push."""
-    if config_path is not None:
-        return config_path
+    The config found from the working directory is refused only when its project names a
+    DIFFERENT store file than this one, however it reached here (the triggers resolve it first and
+    pass it on): a script run inside one project against another store must never run the first
+    project's push command. Anything else behaves as in 1.26: any other explicit *config_path*,
+    a config without storage fields, and a store that is not a file (in memory)."""
     found = _settings.project_config_path()
-    if found is None or not db_path:
-        return None
+    target = config_path if config_path is not None else found
+    if target is None or found is None or not _same_file(target, found):
+        return target
+    if not db_path:
+        return target
     from strata.project_config import ProjectConfigError, load_project_config  # noqa: PLC0415
 
     try:
         project = load_project_config(found.parent.parent)
     except ProjectConfigError:
-        return None
-    if project is None:
-        return None
-    try:
-        same = Path(project.db).resolve() == Path(db_path).resolve()
-    except OSError:
-        return None
-    if not same:
-        _logger.warning(
-            "alert_command in %s not run: that project's store is %s, not this store (%s)",
-            found,
-            project.db,
-            db_path,
-        )
-        return None
-    return found
-
-
-# -- the rows -------------------------------------------------------------------------------------
+        return target
+    if project is None or _same_file(Path(project.db), Path(db_path)):
+        return target
+    _logger.warning(
+        "alert_command in %s not run: that project's store is %s, not this store (%s)",
+        found,
+        project.db,
+        db_path,
+    )
+    return None
 
 
 def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:

@@ -83,3 +83,33 @@ def test_a_store_named_in_the_environment_still_pushes_for_its_project(
     monkeypatch.chdir(tmp_path / "proj")
     alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3})
     assert len(_runs(log)) == 1
+
+
+def test_a_trigger_for_another_store_never_runs_this_projects_push(
+    w: ArchWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Through a real trigger, which resolves the working directory's config and passes it on."""
+    from datetime import UTC, datetime, timedelta
+
+    from tests.v124_s6_support import fail_once
+
+    log = _project(tmp_path / "proj", tmp_path / "real" / "strata.db", tmp_path)
+    monkeypatch.chdir(tmp_path / "proj")
+    fail_once(w)
+    alerts.on_engine_event(w.rs, now=datetime.now(UTC) + timedelta(hours=25))
+    assert alerts.list_alerts(w.rs)  # the alerts are still raised in their own store
+    assert _runs(log) == []
+
+
+def test_a_trigger_for_the_projects_own_store_runs_its_push(
+    w: ArchWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from tests.v124_s6_support import fail_once
+
+    log = _project(tmp_path / "proj", _store(w), tmp_path)
+    monkeypatch.chdir(tmp_path / "proj")
+    fail_once(w)
+    alerts.on_engine_event(w.rs, now=datetime.now(UTC) + timedelta(hours=25))
+    assert _runs(log)
