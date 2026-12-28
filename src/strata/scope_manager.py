@@ -15983,7 +15983,11 @@ class ScopeManager:
             "protocol_notes": [
                 *first.protocol_notes,
                 f"inherited relation: {outcome['verdict']}, {outcome['reason']}",
-                *([set_aside.protocol_note(checked)] if checked is not None else []),
+                *(
+                    [set_aside.protocol_note(checked)]
+                    if checked is not None and checked["effect"] != set_aside.NO_EFFECT
+                    else []
+                ),
             ],
         }
         if outcome["verdict"] in _INHERITED_DECLINES:

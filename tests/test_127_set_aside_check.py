@@ -596,3 +596,18 @@ def test_the_reference_calls_the_threshold_defaults_provisional() -> None:
     text = (Path(__file__).parent.parent / "REFERENCE.md").read_text(encoding="utf-8")
     section = text.split("set_aside_fine_threshold", 1)[1][:3000]
     assert "provisional" in section
+
+
+def test_alert_list_hit_also_switches_the_set_aside_alert(world, tmp_path) -> None:  # noqa: ANN001, F811
+    config = _config(tmp_path, "[alerts]\nalert_list_hit = false\n")
+    outcome = _contribute(world, HIDDEN, _Judge(HIDDEN, _check("sets_aside", "")), config)
+    assert outcome.decision == "accept_as_context"
+    assert _label(set_aside.AUTO_HEAD) + HIDDEN in _context(world).split("\n")
+    assert _alerts(world) == []
+
+
+def test_the_record_names_the_checks_effect(world) -> None:  # noqa: ANN001, F811
+    _contribute(world, HIDDEN, _Judge(HIDDEN, _check("sets_aside", "")))
+    (contribution,) = world[1].list_contributions(scope_id="g_web")
+    judgment = world[1].get_judgment(contribution.id)
+    assert "set-aside check: sets_aside, marked" in (judgment.notes or "")
