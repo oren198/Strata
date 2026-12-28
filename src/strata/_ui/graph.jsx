@@ -21,8 +21,9 @@
 
   // ── What each scope holds ──────────────────────────────────────────
   // GET /scopes has no counts, so each scope's summary is read once, a few at a time, and kept for as
-  // long as the page is open. It is read again only when /staleness names a newer version. The first
-  // reads wait for the "Needs you" count, so that they don't slow it down, but not for long (app.jsx).
+  // long as the page is open. It is read again only when /staleness names a newer version. These
+  // reads and /staleness wait for the "Needs you" count, so that they don't slow it down, but not for
+  // long (app.jsx).
   const READS_AT_ONCE = 4;
   const summaries = new Map(); // id → { summary, version, failed, wanted }
   const queue = [];
@@ -91,9 +92,10 @@
   }
 
   // ── When each scope last learned ───────────────────────────────────
-  function useLearned() {
+  function useLearned(countRead) {
     const [state, setState] = React.useState({ byId: null, error: null });
     React.useEffect(() => {
+      if (!countRead) return;
       let cancelled = false, timer = null;
       async function refresh() {
         try {
@@ -108,7 +110,7 @@
       }
       refresh();
       return () => { cancelled = true; clearTimeout(timer); };
-    }, []);
+    }, [countRead]);
     return state;
   }
 
@@ -582,7 +584,7 @@
     const [bound, setBound] = React.useState(null); // the scopes the open directive binds
     const side = React.useRef(null);
     const card = React.useRef(null);
-    const { byId: learned, error } = useLearned();
+    const { byId: learned, error } = useLearned(countRead);
     const holdings = useHoldings(state.scopes, learned, countRead);
     const found = useSearch(state, query);
     const selectedId = opened && opened.id;

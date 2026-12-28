@@ -86,7 +86,7 @@ function formatConsoleHash(tab, scopeId, part) {
   return `#${tab}`;
 }
 
-const COUNT_WAIT_MS = 2000; // the longest the graph's summary reads wait for the "Needs you" count
+const COUNT_WAIT_MS = 2000; // the longest the graph's reads wait for the "Needs you" count
 
 function App() {
   const initial = React.useMemo(() => parseConsoleHash(window.location.hash), []);

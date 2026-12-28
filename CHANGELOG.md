@@ -8,8 +8,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Fixed
-- The count on "Needs you" appears sooner in a large project: the graph reads each scope's summary
-  only after the count has been read, or after 2 seconds (#334).
+- The count on "Needs you" appears sooner in a large project: the graph reads when each scope last
+  learned, and each scope's summary, only after the count has been read, or after 2 seconds (#334).
 - A scope list opened from its button puts the cursor in its search field, so you can type at once
   (#334).
 
