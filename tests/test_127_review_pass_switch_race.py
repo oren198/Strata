@@ -10,11 +10,13 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
 
 from strata import review_pass as rp
+from strata.__main__ import main
 from strata.record_store import RecordStore
 from tests.test_126_settings_engine import _client, project  # noqa: F401
 from tests.test_127_review_pass_enable_act import KEY, _acts, store  # noqa: F401
@@ -118,3 +120,36 @@ def test_the_two_console_routes_at_once_record_one_enable(
             writer.join(timeout=60)
 
     assert answers == [200, 200] and _acts(store) == ["enable"]
+
+
+@pytest.mark.parametrize("command", ["enable", "disable"])
+def test_the_command_and_a_console_write_at_once_keep_the_acts_in_the_files_order(
+    project: Path,  # noqa: F811
+    store: RecordStore,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+) -> None:
+    other = command == "disable"  # the Console asks for the opposite
+    if command == "disable":
+        assert main(["review-pass", "enable"]) == 0
+    write, wrote = rp.set_switch, threading.Event()
+
+    def slow(*args: object, **kwargs: object) -> None:
+        write(*args, **kwargs)
+        wrote.set()  # the file is written, the act is not yet
+        time.sleep(0.5)
+
+    monkeypatch.setattr(rp, "set_switch", slow)
+    codes: list[int] = []
+    with _client(project) as client:
+        running = threading.Thread(target=lambda: codes.append(main(["review-pass", command])))
+        running.start()
+        assert wrote.wait(timeout=60)
+        answer = client.post("/review-pass/settings", json={"enabled": other})
+        running.join(timeout=60)
+
+    assert codes == [0] and answer.status_code == 200, answer.text
+    assert rp.switch_is_on(project) is other
+    words = {True: "enable", False: "disable"}
+    before = ["enable"] if command == "disable" else []
+    assert _acts(store) == [*before, command, words[other]]

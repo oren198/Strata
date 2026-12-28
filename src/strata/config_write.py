@@ -294,6 +294,23 @@ def set_settings(values: dict[str, str]) -> Path:
 
 
 @contextlib.contextmanager
+def switch_lock(path: Path) -> Iterator[None]:
+    """The config file's lock around ``review-pass enable|disable``'s write and act, so that their
+    order and the other writers' agree (#319). Where no file lock exists the command runs as it
+    did before, without one."""
+    lock = fleet_file_lock(path)
+    try:
+        lock.__enter__()
+    except FleetFileLockUnavailable:
+        yield
+        return
+    try:
+        yield
+    finally:
+        lock.__exit__(None, None, None)
+
+
+@contextlib.contextmanager
 def switch_write(
     open_store: Callable[[], contextlib.AbstractContextManager[Any]],
 ) -> Iterator[None]:

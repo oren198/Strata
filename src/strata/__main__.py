@@ -1180,8 +1180,11 @@ def cmd_review_pass(args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            _rp.set_switch(path, enabled=sub_cmd == "enable", every=every)
-            _rp.record_act(stores.record_store, sub_cmd, every if sub_cmd == "enable" else None)
+            from strata.config_write import switch_lock  # noqa: PLC0415
+
+            with switch_lock(path):
+                _rp.set_switch(path, enabled=sub_cmd == "enable", every=every)
+                _rp.record_act(stores.record_store, sub_cmd, every if sub_cmd == "enable" else None)
             print(f"Review pass {sub_cmd}d in {path}.")
             return 0
         if sub_cmd == "reports":
