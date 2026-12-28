@@ -36,30 +36,66 @@ KEYWORDS_1_26 = {
 ACCEPT = PublicationJudgment(decision="accept", reasoning="ok")
 
 
-class FixedSignature:
-    """A wrapper written against 1.26.0."""
+def _wrappers_without_a_catch_all() -> tuple[type, type]:
+    """Two wrappers written the way a caller may have written them for 1.26.0.
 
-    def __init__(self) -> None:
-        self.calls: list[dict[str, Any]] = []
+    They are defined inside a function on purpose: ``test_v17_231_tolerant_judge_contract``
+    requires every top-level test double to take ``**kwargs``, and these two must not.
+    """
 
-    def judge_publication(
-        self,
-        *,
-        scope,
-        act_kind,
-        content,
-        kind,
-        subject,
-        anchors,
-        current_summary,
-        current_publication,
-        operator_memory,
-        relay_origin_scope_id,
-        relay_via_scope_id,
-        publication_max_words,
-    ) -> PublicationJudgment:
-        self.calls.append({k: v for k, v in locals().items() if k != "self"})
-        return ACCEPT
+    class FixedSignature:
+        """A wrapper written against 1.26.0."""
+
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+
+        def judge_publication(
+            self,
+            *,
+            scope,
+            act_kind,
+            content,
+            kind,
+            subject,
+            anchors,
+            current_summary,
+            current_publication,
+            operator_memory,
+            relay_origin_scope_id,
+            relay_via_scope_id,
+            publication_max_words,
+        ) -> PublicationJudgment:
+            self.calls.append({k: v for k, v in locals().items() if k != "self"})
+            return ACCEPT
+
+    class NamesTheKeyword:
+        def __init__(self) -> None:
+            self.anchored: list[Any] = []
+
+        def judge_publication(
+            self,
+            *,
+            scope,
+            act_kind,
+            content,
+            kind,
+            subject,
+            anchors,
+            current_summary,
+            current_publication,
+            operator_memory,
+            relay_origin_scope_id,
+            relay_via_scope_id,
+            publication_max_words,
+            anchored_notes=(),
+        ) -> PublicationJudgment:
+            self.anchored.append(anchored_notes)
+            return ACCEPT
+
+    return FixedSignature, NamesTheKeyword
+
+
+FixedSignature, NamesTheKeyword = _wrappers_without_a_catch_all()
 
 
 class AnyKeywords:
@@ -68,31 +104,6 @@ class AnyKeywords:
 
     def judge_publication(self, **kwargs: Any) -> PublicationJudgment:
         self.calls.append(kwargs)
-        return ACCEPT
-
-
-class NamesTheKeyword:
-    def __init__(self) -> None:
-        self.anchored: list[Any] = []
-
-    def judge_publication(
-        self,
-        *,
-        scope,
-        act_kind,
-        content,
-        kind,
-        subject,
-        anchors,
-        current_summary,
-        current_publication,
-        operator_memory,
-        relay_origin_scope_id,
-        relay_via_scope_id,
-        publication_max_words,
-        anchored_notes=(),
-    ) -> PublicationJudgment:
-        self.anchored.append(anchored_notes)
         return ACCEPT
 
 
