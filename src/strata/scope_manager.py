@@ -16203,8 +16203,9 @@ class ScopeManager:
         operator_memory: Sequence[tuple[str, Sequence[OperatorItem]]] | None,
     ) -> ScopeManagerJudgment:
         """#321: the comparison, once the relation is final. Called only from :meth:`judge`."""
+        on = self._checks_weaker()  # read on every judgment, like every judge setting
         relation = judgment.directive_relation
-        if not relation or "compare" not in relation:
+        if not on or not relation or "compare" not in relation:
             return judgment
         relation = dict(relation)
         pairs = relation.pop("compare")
