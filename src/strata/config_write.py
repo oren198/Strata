@@ -11,7 +11,6 @@ import copy
 import json
 import os
 import re
-import sqlite3
 import tempfile
 import tomllib
 from collections.abc import Callable, Iterator
@@ -22,7 +21,6 @@ from typing import Any
 from strata import file_settings, memory_settings, review_pass
 from strata.config_report import is_key_like
 from strata.fleet_config import FleetFileLockUnavailable, fleet_file_lock, replace_fleet_bytes
-from strata.migrator import MigrationLockTimeout
 from strata.settings_view import READ_ONLY
 
 _ABSENT = object()
@@ -322,12 +320,11 @@ class SwitchWrite:
 
 
 def _why(exc: Exception) -> str:
-    """One line for a store failure. Only messages of the database and the file system are
-    repeated: they name no setting's value."""
+    """A store failure for a warning: the error's class, and the system's ``strerror`` where there
+    is one. Never the message or a file name, which can carry paths."""
     name = type(exc).__name__
-    if not isinstance(exc, (sqlite3.Error, OSError, MigrationLockTimeout)):
-        return name
-    return f"{name}: {' '.join(str(exc).split())}"
+    strerror = exc.strerror if isinstance(exc, OSError) else None
+    return f"{name}: {strerror}" if strerror else name
 
 
 @contextlib.contextmanager

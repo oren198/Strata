@@ -5949,7 +5949,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 status = review_pass_view.status(
                     record_store, config_path=_memory_settings.project_config_path()
                 )
-        except sqlite3.Error:  # saved; there is no status to give
+        except (sqlite3.Error, OSError):  # saved; there is no status to give
             return unrecorded or {"saved": True}
         return {**status, **unrecorded}
 

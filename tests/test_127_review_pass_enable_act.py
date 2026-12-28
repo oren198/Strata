@@ -184,9 +184,39 @@ def test_an_act_that_cannot_be_written_does_not_refuse_the_setting(
     monkeypatch.setattr(rp, "record_act", locked)
 
     assert main(["config", "set", KEY, "true"]) == 0
-    assert "OperationalError: database is locked" in capsys.readouterr().err
+    warned = capsys.readouterr().err
+    assert "(OperationalError)" in warned and "locked" not in warned
     with _client(project) as client:
         answer = client.post("/review-pass/settings", json={"enabled": False})
         assert answer.status_code == 200, answer.text
         assert (answer.json()["recorded"], answer.json()["enabled"]) == (False, False)
     assert _acts(store) == []
+
+
+def test_the_warning_and_the_answers_name_no_path(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret = "sk-live-9f3c2a71d0"
+
+    def missing(*_args: object) -> None:
+        raise FileNotFoundError(2, "No such file or directory", f"/home/x/{secret}/strata.db")
+
+    with _client(project) as client:
+        monkeypatch.setattr(rp, "record_act", missing)
+        one = client.post("/settings", json={"action": "set", "key": KEY, "value": "true"})
+        two = client.post("/review-pass/settings", json={"enabled": False})
+    assert one.json()["recorded"] is False and two.json()["recorded"] is False
+    assert secret not in one.text + two.text + caplog.text
+
+    assert main(["config", "set", KEY, "true"]) == 0
+    at_act = capsys.readouterr()
+    monkeypatch.setattr("strata.migrator.run_migrations", missing)  # the store does not open
+    assert main(["config", "unset", KEY]) == 0
+    at_open = capsys.readouterr()
+
+    for said in (at_act, at_open):
+        assert "(FileNotFoundError: No such file or directory)" in said.err
+        assert secret not in said.out + said.err and "/home/x" not in said.err
