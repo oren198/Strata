@@ -22,7 +22,7 @@
   // ── What each scope holds ──────────────────────────────────────────
   // GET /scopes has no counts, so each scope's summary is read once, a few at a time, and kept for as
   // long as the page is open. It is read again only when /staleness names a newer version. The first
-  // reads wait for the "Needs you" count, so that they don't slow it down.
+  // reads wait for the "Needs you" count, so that they don't slow it down, but not for long (app.jsx).
   const READS_AT_ONCE = 4;
   const summaries = new Map(); // id → { summary, version, failed, wanted }
   const queue = [];

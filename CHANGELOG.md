@@ -9,7 +9,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Fixed
 - The count on "Needs you" appears sooner in a large project: the graph reads each scope's summary
-  only after the count has been read (#334).
+  only after the count has been read, or after 2 seconds (#334).
 
 ## 1.26.0 (2026-12-26)
 
