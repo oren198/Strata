@@ -5500,7 +5500,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             else nullcontext()
         )
         try:
-            with guard:
+            with guard as switch:
                 if body.action == "set":
                     if body.value is None:
                         raise ConfigWriteError("set needs a value.")
@@ -5513,7 +5513,11 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=exc.message) from exc
         get_settings.cache_clear()
         row = next(r for r in view_settings() if r["key"] == key)
-        return {"setting": row, "restart": row["restart"]}
+        answer = {"setting": row, "restart": row["restart"]}
+        if switch is not None and switch.unrecorded:
+            _logger.warning("%s was saved with no act on record: %s", key, switch.unrecorded)
+            answer["recorded"] = False
+        return answer
 
     @application.post("/fleet/validate")
     def validate_fleet(body: FleetYamlBody, request: Request) -> dict:
@@ -5913,9 +5917,10 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     async def post_review_pass_settings(
         body: ReviewPassSettings,
         request: Request,
-        record_store: RecordStore = Depends(get_record_store),
+        paths: StoragePaths = Depends(get_storage_paths),
     ) -> dict:
-        """Save the review pass's settings in one write. Turning it on or off records the act."""
+        """Save the review pass's settings in one write. Turning it on or off records the act;
+        where the store can't record it, the settings are saved and ``recorded`` is false."""
         await _refuse_scoped_fleet_actor(request, _REVIEW_OPERATOR_ONLY)
         keys = {
             "enabled": _review_pass.SWITCH_KEY,
@@ -5930,14 +5935,23 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         if not values:
             raise HTTPException(status_code=400, detail="There is nothing to save.")
         try:
-            with switch_write(lambda: nullcontext(record_store)):
+            with switch_write(lambda: closing(RecordStore(paths.db_path))) as switch:
                 set_settings(values)
         except ConfigWriteError as exc:
             raise HTTPException(status_code=400, detail=exc.message) from exc
         get_settings.cache_clear()
-        return review_pass_view.status(
-            record_store, config_path=_memory_settings.project_config_path()
-        )
+        unrecorded = {}
+        if switch.unrecorded:
+            _logger.warning("review pass switch saved with no act on record: %s", switch.unrecorded)
+            unrecorded = {"recorded": False}
+        try:
+            with closing(RecordStore(paths.db_path)) as record_store:
+                status = review_pass_view.status(
+                    record_store, config_path=_memory_settings.project_config_path()
+                )
+        except sqlite3.Error:  # saved; there is no status to give
+            return unrecorded or {"saved": True}
+        return {**status, **unrecorded}
 
     @application.post("/review-pass/findings/{finding_id}/dismiss")
     async def post_review_finding_dismiss(

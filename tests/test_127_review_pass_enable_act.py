@@ -4,6 +4,7 @@ starts no catch-up pass. Fake spawn; no judge is called."""
 # ruff: noqa: F811 (pytest fixtures imported from another test file)
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -115,3 +116,77 @@ def test_setting_it_on_while_it_is_on_records_nothing_and_keeps_a_due_pass(
 
     rp.maybe_trigger(store, config_path=project)
     assert len(started) == 1
+
+
+def _break(project: Path, how: str) -> None:
+    """Make the store unopenable: a file that is no database, or a directory in its place."""
+    db = project.parent / "strata.db"
+    for path in (db, db.with_name("strata.db-wal"), db.with_name("strata.db-shm")):
+        path.unlink(missing_ok=True)
+    if how == "garbage":
+        db.write_bytes(b"not a database " * 300)
+    else:
+        db.mkdir()
+
+
+@pytest.mark.parametrize("how", ["garbage", "directory"])
+def test_config_writes_the_switch_and_warns_when_the_store_cannot_be_opened(
+    project: Path,
+    capsys: pytest.CaptureFixture[str],
+    how: str,
+) -> None:
+    assert main(["config", "set", KEY, "true"]) == 0
+    opened = capsys.readouterr()
+    assert opened.err == ""
+    assert main(["config", "set", KEY, "false"]) == 0
+    capsys.readouterr()
+    _break(project, how)
+
+    assert main(["config", "set", KEY, "true"]) == 0
+    broken = capsys.readouterr()
+
+    assert broken.out == opened.out  # what 1.26 prints, and nothing more
+    assert broken.err.startswith("Warning: the setting was saved, but")
+    assert "could not be recorded" in broken.err and "catch-up" in broken.err
+    assert len(broken.err.strip().splitlines()) == 1
+    assert rp.switch_is_on(project)
+
+    assert main(["config", "unset", KEY]) == 0
+    unset = capsys.readouterr()
+    assert "could not be recorded" in unset.err and "catch-up" not in unset.err
+    assert not rp.switch_is_on(project)
+
+    assert main(["config", "unset", KEY]) == 0  # nothing changes: nothing to warn of
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("how", ["garbage", "directory"])
+def test_the_console_saves_the_switch_and_says_it_was_not_recorded(project: Path, how: str) -> None:
+    with _client(project) as client:
+        _break(project, how)
+        one = client.post("/settings", json={"action": "set", "key": KEY, "value": "true"})
+        assert one.status_code == 200 and one.json()["recorded"] is False, one.text
+        assert rp.switch_is_on(project)
+        two = client.post("/review-pass/settings", json={"enabled": False, "every": 7})
+        assert two.status_code == 200 and two.json() == {"recorded": False}, two.text
+        assert not rp.switch_is_on(project) and "every = 7" in project.read_text()
+
+
+def test_an_act_that_cannot_be_written_does_not_refuse_the_setting(
+    project: Path,
+    store: RecordStore,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def locked(*_args: object) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(rp, "record_act", locked)
+
+    assert main(["config", "set", KEY, "true"]) == 0
+    assert "OperationalError: database is locked" in capsys.readouterr().err
+    with _client(project) as client:
+        answer = client.post("/review-pass/settings", json={"enabled": False})
+        assert answer.status_code == 200, answer.text
+        assert (answer.json()["recorded"], answer.json()["enabled"]) == (False, False)
+    assert _acts(store) == []

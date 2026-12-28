@@ -11,15 +11,18 @@ import copy
 import json
 import os
 import re
+import sqlite3
 import tempfile
 import tomllib
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from strata import file_settings, memory_settings, review_pass
 from strata.config_report import is_key_like
 from strata.fleet_config import FleetFileLockUnavailable, fleet_file_lock, replace_fleet_bytes
+from strata.migrator import MigrationLockTimeout
 from strata.settings_view import READ_ONLY
 
 _ABSENT = object()
@@ -310,27 +313,56 @@ def switch_lock(path: Path) -> Iterator[None]:
         lock.__exit__(None, None, None)
 
 
+@dataclass
+class SwitchWrite:
+    """What :func:`switch_write` could record."""
+
+    #: Why the change of the switch has no act, or ``None``. Set only when the switch changed.
+    unrecorded: str | None = None
+
+
+def _why(exc: Exception) -> str:
+    """One line for a store failure. Only messages of the database and the file system are
+    repeated: they name no setting's value."""
+    name = type(exc).__name__
+    if not isinstance(exc, (sqlite3.Error, OSError, MigrationLockTimeout)):
+        return name
+    return f"{name}: {' '.join(str(exc).split())}"
+
+
 @contextlib.contextmanager
 def switch_write(
     open_store: Callable[[], contextlib.AbstractContextManager[Any]],
-) -> Iterator[None]:
+) -> Iterator[SwitchWrite]:
     """Around a write that can change ``[review_pass] enabled``: read the switch, write, and record
     the operator's act if it changed, all under the config file's lock (#319). Two writers at once
     then record one act for each real change.
 
     *open_store* is called and entered before the lock is taken: opening can migrate the store,
-    which can be slow. Inside the lock the switch is read, the file written and the act recorded."""
+    which can be slow. A store that can't be opened or written never refuses the setting: the file
+    is written, no act is recorded and the result says why."""
     path = _config_path()
-    try:
-        # the write inside enters the same lock again
-        with open_store() as store, fleet_file_lock(path):
-            was_on = review_pass.switch_is_on()
-            yield
-            on = review_pass.switch_is_on()
-            if on != was_on:
-                review_pass.record_act(store, "enable" if on else "disable", None)
-    except FleetFileLockUnavailable as exc:
-        raise ConfigWriteError(f"{path} cannot be locked here; edit it by hand.") from exc
+    result = SwitchWrite()
+    with contextlib.ExitStack() as opened:
+        store, failed = None, None
+        try:
+            store = opened.enter_context(open_store())
+        except Exception as exc:  # noqa: BLE001
+            failed = _why(exc)
+        try:
+            with fleet_file_lock(path):  # the write inside enters the same lock again
+                was_on = review_pass.switch_is_on()
+                yield result
+                on = review_pass.switch_is_on()
+                if on != was_on:
+                    if failed is None:
+                        try:
+                            review_pass.record_act(store, "enable" if on else "disable", None)
+                        except Exception as exc:  # noqa: BLE001
+                            failed = _why(exc)
+                    result.unrecorded = failed
+        except FleetFileLockUnavailable as exc:
+            raise ConfigWriteError(f"{path} cannot be locked here; edit it by hand.") from exc
 
 
 def unset_setting(key: str) -> Path:

@@ -7255,7 +7255,7 @@ def _config_written(args: argparse.Namespace, write) -> int:  # noqa: ANN001
 
     key = normalise_key(args.key)
     try:
-        with switch_write(_switch_store) if key == _rp.SWITCH_KEY else nullcontext():
+        with switch_write(_switch_store) if key == _rp.SWITCH_KEY else nullcontext() as switch:
             path = write(key)
     except ConfigWriteError as exc:
         print(exc.message, file=sys.stderr)
@@ -7263,7 +7263,24 @@ def _config_written(args: argparse.Namespace, write) -> int:  # noqa: ANN001
     get_settings.cache_clear()
     row = next(r for r in view() if r["key"] == key)
     print(f"{path}: {_setting_line(row).replace('a change takes', 'takes')}")
+    if switch is not None and switch.unrecorded:
+        print(_unrecorded_switch(switch.unrecorded), file=sys.stderr)
     return 0
+
+
+def _unrecorded_switch(why: str) -> str:
+    """The warning for a saved review pass switch that has no act on record (#319)."""
+    from strata import review_pass as _rp  # noqa: PLC0415
+
+    after = (
+        " With no enable act, the next judgment may start one catch-up review pass."
+        if _rp.switch_is_on()
+        else ""
+    )
+    return (
+        "Warning: the setting was saved, but the change of the review pass switch could not be "
+        f"recorded ({why}).{after}"
+    )
 
 
 def _switch_store():  # noqa: ANN202
