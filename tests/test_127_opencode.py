@@ -599,3 +599,72 @@ def test_plugin_uses_an_explicit_session_id(tmp_path: Path) -> None:
     got = _run_plugin(tmp_path, [_SUCCEEDED], _BLOCK, explicit="launch-1")
     assert got["hook"][0]["id"] == "launch-1"
     assert got["calls"][0]["sessionID"] == "ses_A1"  # the reminder goes to OpenCode's session
+
+
+# ---------------------------------------------------------------------------
+# Plain register only names a detected OpenCode (CEO, 12-28)
+# ---------------------------------------------------------------------------
+
+
+def _plain_register(root: Path, bin_dir: Path):
+    """``strata register --yes`` with only *bin_dir* and the interpreter on PATH."""
+    return subprocess.run(
+        [sys.executable, "-m", "strata", "register", "--yes"],
+        cwd=root / "project",
+        env={**_env(root), "PATH": f"{bin_dir}{os.pathsep}{Path(sys.executable).parent}"},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        timeout=120,
+    )
+
+
+_HINT = (
+    "OpenCode found on this machine — not wired; add it with: strata register --harness opencode"
+)
+
+
+@_posix_only
+def test_plain_register_names_a_found_opencode_and_writes_nothing_for_it(root: Path) -> None:
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "opencode").write_text("#!/bin/sh\n", encoding="utf-8")
+    (bin_dir / "opencode").chmod(0o755)
+
+    done = _plain_register(root, bin_dir)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.count(_HINT) == 1
+    assert "== opencode ==" not in done.stdout
+    assert "== claude-code ==" in done.stdout  # the default, as before
+    project = root / "project"
+    assert not (project / "opencode.json").exists()
+    assert not (project / ".opencode").exists()
+
+
+@_posix_only
+def test_plain_register_says_nothing_about_opencode_when_it_is_not_found(root: Path) -> None:
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    done = _plain_register(root, bin_dir)
+    assert done.returncode == 0, done.stderr
+    assert "OpenCode" not in done.stdout + done.stderr
+    assert "opencode" not in done.stdout + done.stderr
+    assert not (root / "project" / "opencode.json").exists()
+
+
+def test_doctor_on_an_opencode_only_project_names_the_app_of_each_failed_check(
+    root: Path,
+) -> None:
+    assert _strata(root, "register", "--yes", "--harness", "opencode").returncode == 0
+    done = _strata(root, "doctor")
+    out = done.stdout + done.stderr
+    assert "MCP server entry (Claude Code):" in out
+    assert "Skills (Claude Code):" in out
+    assert "[Claude Code only — this project is wired for OpenCode, not Claude Code]" in out
+    assert "OpenCode MCP entry: present in opencode.json" in out
+
+    # wired for Claude Code too: the checks read as before
+    assert _strata(root, "register", "--yes", "--harness", "claude-code").returncode == 0
+    done = _strata(root, "doctor")
+    assert "(Claude Code)" not in done.stdout + done.stderr
