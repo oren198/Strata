@@ -8,9 +8,15 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
+  and dismiss (`/review-pass...`, #319).
+- A pass now records why each scope was skipped, whether it ran without the judge, the decision
+  count the counter started it at, and its own token use. Older passes read "not recorded".
+- A scope can set its own automation mode, `auto`, `supervised` or `manual`, under `settings.automation` in `fleet.yaml`, looser or stricter than the fleet: `strata fleet set <scope> automation <mode>` (or `--unset`), as the operator only. On that scope it replaces `human_review`; a fleet that sets none behaves as before. `strata fleet show`, `strata status`, `strata stats memory`, the digest and `GET /scopes` give each scope's mode and where it comes from, and the fleet's mode is shown with its exceptions ("manual, except 2 scopes"). (#318)
 - OpenCode (2.6.x) as an agent app: `strata register --harness opencode` (OpenCode is wired only when named; plain `register` prints a one-line hint when it finds it) wires the project's `opencode.json`, a write-back reminder plugin in `.opencode/plugins/strata/` and `AGENTS.md`; `strata launch --harness opencode` starts `opencode --standalone` with the binding; `strata doctor` checks the wiring and `strata unregister` removes it. Each OpenCode session gets its own session id from its tool calls, and its sessions are counted under `opencode` (#301).
 
 ### Changed
+- The fleet automation line (`strata fleet show`, `strata stats memory`, the digest) now also names the scopes whose `human_review: 1` gives them a different mode than the fleet's, for example `supervised, except 1 scope (g_api: manual)`. (#318)
 - The background evaluator now starts in the project's root folder when it is the root's `.env` that is read, and otherwise in the folder the hook ran from, as before; this matters only for setups that relied on the old start folder. (#315)
 - A docs review before each release PR, and the reason the docs site has no robots.txt (#285).
 
@@ -33,6 +39,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   learned, and each scope's summary, only after the count has been read, or after 2 seconds (#334).
 - A scope list opened from its button puts the cursor in its search field, so you can type at once
   (#334).
+- If you turned the review pass on from the Console's Settings page or with `strata config set`, and
+  the store had already passed `every` judgments, the next judgment started one extra review pass:
+  one judge call per scope (fewer under `max_judge_calls`). Memory was never changed. Both now record
+  the act as `strata review-pass enable` does, and turning it off records the disable act (#319).
+- REFERENCE now documents `STRATA_CONSOLE_ALLOWED_HOSTS`, `STRATA_CONSOLE_TOKEN`, `STRATA_EVALUATOR_LOCK_TOKEN` and `COMSPEC` (#285).
 
 ## 1.26.0 (2026-12-26)
 

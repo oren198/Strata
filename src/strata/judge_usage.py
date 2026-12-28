@@ -175,6 +175,20 @@ def unbind_usage_db(previous: str | None) -> None:
     _bound_db = previous
 
 
+#: The review pass whose judge calls are being made now (recorded in ``review_pass_usage``).
+_review_pass_id: ContextVar[str | None] = ContextVar("strata_review_pass_id", default=None)
+
+
+@contextlib.contextmanager
+def review_pass_usage(pass_id: str) -> Iterator[None]:
+    """Record the review calls made inside this block as *pass_id*'s own."""
+    token = _review_pass_id.set(pass_id)
+    try:
+        yield
+    finally:
+        _review_pass_id.reset(token)
+
+
 def current_usage_db() -> str | None:
     """The database usage rows are written to, or ``None`` when there is no store yet."""
     if _bound_db and Path(_bound_db).is_file():
@@ -662,9 +676,11 @@ def _insert(
     usage = getattr(response, "usage", None) if response is not None else None
     model = _response_model(response) or _request_model(kwargs)
     provider = _response_provider(response)
+    pass_id = _review_pass_id.get() if kind == "review_pass" else None
     conn = sqlite3.connect(db_path)
     try:
         conn.execute("PRAGMA busy_timeout = 5000")
+        row_id = f"jus_{secrets.token_hex(8)}"
         conn.execute(
             """
             INSERT INTO judge_usage (
@@ -673,7 +689,7 @@ def _insert(
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                f"jus_{secrets.token_hex(8)}",
+                row_id,
                 datetime.now(UTC).strftime(_STAMP),
                 scope_id,
                 kind,
@@ -685,6 +701,10 @@ def _insert(
                 _token_count(usage, "output_tokens"),
             ),
         )
+        if pass_id is not None:
+            conn.execute(
+                "INSERT INTO review_pass_usage (usage_id, pass_id) VALUES (?, ?)", (row_id, pass_id)
+            )
         conn.commit()
     finally:
         conn.close()

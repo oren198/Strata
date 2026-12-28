@@ -332,7 +332,7 @@ def _counts(
 
 
 def _description_fields(
-    scope: Scope, summaries: CachedSummaries, settings: Settings
+    scope: Scope, summaries: CachedSummaries, settings: Settings, fleet: FleetConfig
 ) -> dict[str, Any]:
     """A scope's Console row plus, only when the scope has no description of its own, a
     report-only suggestion from its own memory."""
@@ -350,7 +350,11 @@ def _description_fields(
         settings.summary_max_words,
         fleet_set="summary_max_words" in settings.model_fields_set,
     )
-    row["effective_settings"] = {"summary_max_words": {"value": value, "source": source}}
+    mode, mode_source = fleet.scope_automation(scope.id)
+    row["effective_settings"] = {
+        "summary_max_words": {"value": value, "source": source},
+        "automation": {"value": mode, "source": mode_source},
+    }
     return row
 
 
@@ -380,7 +384,7 @@ def scopes_report(
         "strata": [s.model_dump() for s in fleet.strata],
         "scopes": [
             {
-                **_description_fields(scope, summaries, settings),
+                **_description_fields(scope, summaries, settings, fleet),
                 "counts": _counts(scope, fleet, summaries, record_store, states, window_days, now),
             }
             for scope in active
@@ -395,4 +399,5 @@ def scopes_report(
         ],
         "fleet_file_warning": fleet_file_warning,
         "automation": fleet.automation,
+        "automation_line": fleet.automation_line(),
     }
