@@ -46,7 +46,7 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
   or reworded. Directives are not part of that rewriting. The record keeps every contribution as
   written, so never put a secret in one.
 
-![A scope's perspective is made of the operator's and the ancestors' directives and its own summary, plus the publications of its parent and referenced scopes, which do not bind.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-perspective.svg)
+![A scope's perspective is made of the operator's and the ancestors' directives and its own summary (its directives bind, its context does not), plus the publications of its parent and referenced scopes, which do not bind.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-perspective.svg)
 
 [`docs/philosophy.md`](https://github.com/oren198/Strata/blob/main/docs/philosophy.md) explains why Strata exists, and
 [`CONTEXT.md`](https://github.com/oren198/Strata/blob/main/CONTEXT.md) is the glossary.
