@@ -6,16 +6,19 @@ and written only when the one key is the only difference. An API key is never wr
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
 import re
 import tempfile
 import tomllib
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from strata import file_settings, memory_settings
+from strata import file_settings, memory_settings, review_pass
 from strata.config_report import is_key_like
 from strata.fleet_config import FleetFileLockUnavailable, fleet_file_lock, replace_fleet_bytes
 from strata.settings_view import READ_ONLY
@@ -205,8 +208,48 @@ def _check_together(path: Path, data: dict) -> None:
         )
 
 
+def _apply(
+    path: Path,
+    data: dict,
+    text: str,
+    section: str,
+    name: str,
+    value: Any,  # noqa: ANN401
+) -> tuple[dict, str]:
+    """*data* and *text* with one key changed, checked to be the only difference."""
+    wanted = copy.deepcopy(data)
+    table = wanted.get(section)
+    if value is _ABSENT:
+        if not isinstance(table, dict) or name not in table:
+            return data, text
+        del table[name]
+    else:
+        if table is None:
+            table = wanted[section] = {}
+        if isinstance(table, dict):
+            table[name] = value
+    edited = _edit(text, section, name, value)
+    try:
+        result = tomllib.loads(edited)
+    except tomllib.TOMLDecodeError:
+        result = None
+    if result != wanted:
+        raise ConfigWriteError(
+            f"{path} is written in a way this command cannot edit safely (an inline "
+            f"table or a dotted key for [{section}]). Edit it by hand."
+        )
+    if value is not _ABSENT and name.startswith("directive_"):
+        _check_together(path, wanted)
+    return wanted, edited
+
+
 def _write(key: str, value: Any) -> Path:  # noqa: ANN401
-    section, name, _ = _writable(key)
+    return _write_all({key: value})
+
+
+def _write_all(values: dict[str, Any]) -> Path:
+    """Write every ``key: value`` in one replace of the file, or none of them."""
+    changes = [(*_writable(key)[:2], value) for key, value in values.items()]
     path = _config_path()
     try:
         with fleet_file_lock(path):  # read, edit and replace as one step
@@ -216,29 +259,11 @@ def _write(key: str, value: Any) -> Path:  # noqa: ANN401
                 data = tomllib.loads(text)
             except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
                 raise ConfigWriteError(f"{path} cannot be read ({exc}); fix it by hand.") from exc
-            wanted = copy.deepcopy(data)
-            table = wanted.get(section)
-            if value is _ABSENT:
-                if not isinstance(table, dict) or name not in table:
-                    return path
-                del table[name]
-            else:
-                if table is None:
-                    table = wanted[section] = {}
-                if isinstance(table, dict):
-                    table[name] = value
-            edited = _edit(text, section, name, value)
-            try:
-                result = tomllib.loads(edited)
-            except tomllib.TOMLDecodeError:
-                result = None
-            if result != wanted:
-                raise ConfigWriteError(
-                    f"{path} is written in a way this command cannot edit safely (an inline "
-                    f"table or a dotted key for [{section}]). Edit it by hand."
-                )
-            if value is not _ABSENT and name.startswith("directive_"):
-                _check_together(path, wanted)
+            wanted, edited = data, text
+            for section, name, value in changes:
+                wanted, edited = _apply(path, wanted, edited, section, name, value)
+            if edited == text:
+                return path
             _backup(path, before)
             replace_fleet_bytes(path, edited.encode("utf-8"))
     except FleetFileLockUnavailable as exc:
@@ -258,6 +283,85 @@ def set_setting(key: str, text: str) -> Path:
     key = normalise_key(key)
     _, _, spec = _writable(key)
     return _write(key, _parse(key, spec, text))
+
+
+def set_settings(values: dict[str, str]) -> Path:
+    """Write several ``key = text`` together: every value is checked first, then one write."""
+    parsed = {}
+    for key, text in values.items():
+        key = normalise_key(key)
+        parsed[key] = _parse(key, _writable(key)[2], text)
+    return _write_all(parsed)
+
+
+@contextlib.contextmanager
+def switch_lock(path: Path) -> Iterator[None]:
+    """The config file's lock around ``review-pass enable|disable``'s write and act, so that their
+    order and the other writers' agree (#319). Where no file lock exists the command runs as it
+    did before, without one."""
+    lock = fleet_file_lock(path)
+    try:
+        lock.__enter__()
+    except FleetFileLockUnavailable:
+        yield
+        return
+    try:
+        yield
+    finally:
+        lock.__exit__(None, None, None)
+
+
+@dataclass
+class SwitchWrite:
+    """What :func:`switch_write` could record."""
+
+    #: Why the change of the switch has no act, or ``None``. Set only when the switch changed.
+    unrecorded: str | None = None
+
+
+def _why(exc: Exception) -> str:
+    """A store failure for a warning: the error's class, and the system's text for its error
+    number where there is one. Never the error's own message, ``strerror`` or file name: any
+    code can set those, and they can carry paths."""
+    name = type(exc).__name__
+    if isinstance(exc, OSError) and isinstance(exc.errno, int):
+        return f"{name}: {os.strerror(exc.errno)}"
+    return name
+
+
+@contextlib.contextmanager
+def switch_write(
+    open_store: Callable[[], contextlib.AbstractContextManager[Any]],
+) -> Iterator[SwitchWrite]:
+    """Around a write that can change ``[review_pass] enabled``: read the switch, write, and record
+    the operator's act if it changed, all under the config file's lock (#319). Two writers at once
+    then record one act for each real change.
+
+    *open_store* is called and entered before the lock is taken: opening can migrate the store,
+    which can be slow. A store that can't be opened or written never refuses the setting: the file
+    is written, no act is recorded and the result says why."""
+    path = _config_path()
+    result = SwitchWrite()
+    with contextlib.ExitStack() as opened:
+        store, failed = None, None
+        try:
+            store = opened.enter_context(open_store())
+        except Exception as exc:  # noqa: BLE001
+            failed = _why(exc)
+        try:
+            with fleet_file_lock(path):  # the write inside enters the same lock again
+                was_on = review_pass.switch_is_on()
+                yield result
+                on = review_pass.switch_is_on()
+                if on != was_on:
+                    if failed is None:
+                        try:
+                            review_pass.record_act(store, "enable" if on else "disable", None)
+                        except Exception as exc:  # noqa: BLE001
+                            failed = _why(exc)
+                    result.unrecorded = failed
+        except FleetFileLockUnavailable as exc:
+            raise ConfigWriteError(f"{path} cannot be locked here; edit it by hand.") from exc
 
 
 def unset_setting(key: str) -> Path:

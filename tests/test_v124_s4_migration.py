@@ -125,6 +125,7 @@ def test_0036_keeps_every_change_event_and_retirement_and_adds_null_columns(tmp_
         "0050_fleet_structure_act_details.sql",
         "0051_engine_versions.sql",
         "0052_skill_edits.sql",
+        "0053_review_pass_record.sql",
     ]
 
     assert _columns(db, "change_events") == ev_cols  # same columns, same order

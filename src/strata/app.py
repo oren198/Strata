@@ -99,7 +99,7 @@ import secrets
 import sqlite3
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequence
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, closing, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -124,6 +124,7 @@ from strata import (
     memory_search,
     perspective_view,
     relations,
+    review_pass_view,
     scope_reads,
     skill_edit,
 )
@@ -149,6 +150,8 @@ from strata.config_write import (
     copy_from_environment,
     normalise_key,
     set_setting,
+    set_settings,
+    switch_write,
     unset_setting,
 )
 from strata.console_marks import TOKEN_VERIFIED_KEY
@@ -351,6 +354,28 @@ class SkillSave(SkillText):
 
     reason: str
     base_hash: str
+
+
+class ReviewPassRun(BaseModel):
+    """The body of ``POST /review-pass/run``. Without ``confirm`` it only says what would run."""
+
+    no_judge: bool = False
+    confirm: bool = False
+
+
+class ReviewPassSettings(BaseModel):
+    """The body of ``POST /review-pass/settings``: what is left out stays as it is."""
+
+    enabled: bool | None = None
+    every: int | None = None
+    max_judge_calls: int | None = None
+    alert_review_findings: bool | None = None
+
+
+class ReviewFindingDismiss(BaseModel):
+    """The body of ``POST /review-pass/findings/{id}/dismiss``."""
+
+    reason: str
 
 
 class SettingChange(BaseModel):
@@ -5488,27 +5513,37 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         return {"config_path": None if path is None else str(path), "settings": view_settings()}
 
     @application.post("/settings", dependencies=[Depends(_refuse_actor_fields)])
-    def post_setting(body: SettingChange) -> dict:
+    def post_setting(body: SettingChange, paths: StoragePaths = Depends(get_storage_paths)) -> dict:
         """Set, unset or copy from the environment one setting in the project's config file, by
         the engine functions ``strata config`` uses. Read-only settings are refused."""
         key = normalise_key(body.key)
         # looked up before writing, so a refusal leaves the file as it was
         if all(r["key"] != key for r in view_settings()):
             raise HTTPException(status_code=400, detail=f"There is no setting {key!r}.")
+        guard = (
+            switch_write(lambda: closing(RecordStore(paths.db_path)))
+            if key == _review_pass.SWITCH_KEY
+            else nullcontext()
+        )
         try:
-            if body.action == "set":
-                if body.value is None:
-                    raise ConfigWriteError("set needs a value.")
-                set_setting(key, body.value)
-            elif body.action == "unset":
-                unset_setting(key)
-            else:
-                copy_from_environment(key)
+            with guard as switch:
+                if body.action == "set":
+                    if body.value is None:
+                        raise ConfigWriteError("set needs a value.")
+                    set_setting(key, body.value)
+                elif body.action == "unset":
+                    unset_setting(key)
+                else:
+                    copy_from_environment(key)
         except ConfigWriteError as exc:
             raise HTTPException(status_code=400, detail=exc.message) from exc
         get_settings.cache_clear()
         row = next(r for r in view_settings() if r["key"] == key)
-        return {"setting": row, "restart": row["restart"]}
+        answer = {"setting": row, "restart": row["restart"]}
+        if switch is not None and switch.unrecorded:
+            _logger.warning("%s was saved with no act on record: %s", key, switch.unrecorded)
+            answer["recorded"] = False
+        return answer
 
     @application.post("/fleet/validate")
     def validate_fleet(body: FleetYamlBody, request: Request) -> dict:
@@ -5635,15 +5670,13 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             "backup": result.backup,
         }
 
-    async def _refuse_scoped_fleet_actor(request: Request) -> None:
+    async def _refuse_scoped_fleet_actor(
+        request: Request,
+        why: str = "Fleet apply is operator-only. A request cannot propose or approve as a scope.",
+    ) -> None:
         """400 when the request tries to act as a scope. The operator is the only actor."""
         if names_an_actor(request.query_params.keys()):
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "Fleet apply is operator-only. A request cannot propose or approve as a scope."
-                ),
-            )
+            raise HTTPException(status_code=400, detail=why)
         raw = await request.body()
         if not raw.strip():
             return
@@ -5652,12 +5685,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=400, detail="Request body is not valid JSON.") from exc
         if isinstance(data, dict) and names_an_actor(data.keys()):
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "Fleet apply is operator-only. A request cannot propose or approve as a scope."
-                ),
-            )
+            raise HTTPException(status_code=400, detail=why)
 
     def _raise_fleet_change(exc: FleetChangeError) -> None:
         status = 422
@@ -5812,6 +5840,167 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     # GET /review/held: read-only (ADR 0018 D4). The held count, the age of the oldest, and each
     # held item across scopes. There is no write route for review; approve and reject are CLI only.
     # -----------------------------------------------------------------------
+
+    # -----------------------------------------------------------------------
+    # The review pass (#319). The writes are the operator's: no actor field.
+    # -----------------------------------------------------------------------
+
+    _REVIEW_OPERATOR_ONLY = "The review pass is operator-only. A request cannot act as a scope."
+
+    @application.get("/review-pass")
+    def get_review_pass(record_store: RecordStore = Depends(get_record_store)) -> dict:
+        """On or off, the settings, the pass running now, the last one and the next one."""
+        return review_pass_view.status(
+            record_store, config_path=_memory_settings.project_config_path()
+        )
+
+    @application.get("/review-pass/passes")
+    def get_review_passes(
+        limit: int = Query(5, ge=1, le=100),
+        before: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """The passes, newest first."""
+        try:
+            return review_pass_view.passes(
+                record_store,
+                limit=limit,
+                before=before,
+                config_path=_memory_settings.project_config_path(),
+            )
+        except review_pass_view.UnknownCursor as exc:
+            raise HTTPException(status_code=422, detail=f"No pass {before!r}.") from exc
+
+    @application.get("/review-pass/findings")
+    def get_review_findings(
+        state: Literal["all", "open", "acted", "dismissed", "suppressed"] = "all",
+        kind: str = "all",
+        pass_id: str | None = Query(None, alias="pass"),
+        limit: int = Query(10, ge=1, le=100),
+        before: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+        fleet: FleetConfig = Depends(get_fleet_config),
+    ) -> dict:
+        """The findings, newest first, with the count of each state and of each kind."""
+        if kind != "all" and kind not in review_pass_view.REPORT_KINDS:
+            raise HTTPException(status_code=422, detail=f"There is no kind {kind!r}.")
+        texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+        try:
+            return review_pass_view.findings_page(
+                record_store,
+                texts,
+                state=state,
+                kind=kind,
+                pass_id=pass_id,
+                limit=limit,
+                before=before,
+            )
+        except review_pass_view.UnknownCursor as exc:
+            raise HTTPException(status_code=422, detail=f"No finding {before!r}.") from exc
+
+    @application.post("/review-pass/run")
+    async def post_review_pass_run(
+        body: ReviewPassRun,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        fleet: FleetConfig = Depends(get_fleet_config),
+        settings: Settings = Depends(get_settings),
+    ) -> dict:
+        """With ``confirm``, start a pass as ``strata review-pass`` does, in its own process.
+        Without it, only the judge calls to expect: nothing is written."""
+        await _refuse_scoped_fleet_actor(request, _REVIEW_OPERATOR_ONLY)
+        config_path = _memory_settings.project_config_path()
+        cap = _memory_settings.read(config_path, _memory_settings.REVIEW_PASS_MAX_JUDGE_CALLS)
+        total = len(fleet.scopes)
+        judged = 0 if body.no_judge else min(total, cap or total)
+        expected = {
+            "expected_calls": judged,
+            "scopes": total,
+            "scopes_skipped": 0 if body.no_judge else total - judged,
+            "max_judge_calls": cap,
+            "no_judge": body.no_judge,
+        }
+        if not body.confirm:
+            return {"started": False, **expected}
+        if not body.no_judge:
+            try:  # found out here, not by a process nobody reads, which would hold the lock
+                settings.build_judge_client()
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(status_code=400, detail=f"No judge: {exc}") from exc
+        pass_id = _review_pass.claim_pass(record_store, trigger="manual", config_path=config_path)
+        if pass_id is None:
+            raise HTTPException(status_code=409, detail="A review pass is already running.")
+        try:
+            _review_pass.spawn_detached(pass_id, trigger="manual", no_judge=body.no_judge)
+        except Exception as exc:  # noqa: BLE001
+            why = f"could not start: {type(exc).__name__}: {exc}"
+            _review_pass.finish_pass(record_store, pass_id, error=why, stopped_early=True)
+            raise HTTPException(status_code=500, detail=why) from exc
+        return {"started": True, "pass_id": pass_id, **expected}
+
+    @application.post("/review-pass/settings")
+    async def post_review_pass_settings(
+        body: ReviewPassSettings,
+        request: Request,
+        paths: StoragePaths = Depends(get_storage_paths),
+    ) -> dict:
+        """Save the review pass's settings in one write. Turning it on or off records the act;
+        where the store can't record it, the settings are saved and ``recorded`` is false."""
+        await _refuse_scoped_fleet_actor(request, _REVIEW_OPERATOR_ONLY)
+        keys = {
+            "enabled": _review_pass.SWITCH_KEY,
+            "every": "[review_pass] every",
+            "max_judge_calls": "[review_pass] max_judge_calls",
+            "alert_review_findings": "[alerts] alert_review_findings",
+        }
+        values = {
+            keys[name]: str(value).lower()
+            for name, value in body.model_dump(exclude_none=True).items()
+        }
+        if not values:
+            raise HTTPException(status_code=400, detail="There is nothing to save.")
+        try:
+            with switch_write(lambda: closing(RecordStore(paths.db_path))) as switch:
+                set_settings(values)
+        except ConfigWriteError as exc:
+            raise HTTPException(status_code=400, detail=exc.message) from exc
+        get_settings.cache_clear()
+        unrecorded = {}
+        if switch.unrecorded:
+            _logger.warning("review pass switch saved with no act on record: %s", switch.unrecorded)
+            unrecorded = {"recorded": False}
+        try:
+            with closing(RecordStore(paths.db_path)) as record_store:
+                status = review_pass_view.status(
+                    record_store, config_path=_memory_settings.project_config_path()
+                )
+        except (sqlite3.Error, OSError):  # saved; there is no status to give
+            return unrecorded or {"saved": True}
+        return {**status, **unrecorded}
+
+    @application.post("/review-pass/findings/{finding_id}/dismiss")
+    async def post_review_finding_dismiss(
+        finding_id: str,
+        body: ReviewFindingDismiss,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+        fleet: FleetConfig = Depends(get_fleet_config),
+    ) -> dict:
+        """Dismiss an open finding with a reason: the same report Needs you shows."""
+        await _refuse_scoped_fleet_actor(request, _REVIEW_OPERATOR_ONLY)
+        texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+        found = {f["id"]: f for f in review_pass_view.findings(record_store, texts)}
+        if finding_id not in found:
+            raise HTTPException(status_code=404, detail=f"No finding {finding_id!r}.")
+        if not body.reason.strip():
+            raise HTTPException(status_code=400, detail="This needs a reason.")
+        if found[finding_id]["state"] != "open" or not _review_pass.dismiss_report(
+            record_store, finding_id, reason=body.reason, texts=texts
+        ):
+            raise HTTPException(status_code=409, detail="This finding is no longer open.")
+        return {"done": True}
 
     @application.get("/attention")
     def get_attention(
