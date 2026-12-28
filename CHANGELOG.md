@@ -40,6 +40,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   the store had already passed `every` judgments, the next judgment started one extra review pass:
   one judge call per scope (fewer under `max_judge_calls`). Memory was never changed. Both now record
   the act as `strata review-pass enable` does, and turning it off records the disable act (#319).
+- REFERENCE now documents `STRATA_CONSOLE_ALLOWED_HOSTS`, `STRATA_CONSOLE_TOKEN`, `STRATA_EVALUATOR_LOCK_TOKEN` and `COMSPEC` (#285).
 
 ## 1.26.0 (2026-12-26)
 
