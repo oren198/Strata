@@ -11409,7 +11409,7 @@ def _directive_relation_note(outcome: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# #321: a note weaker than an inherited rule, or covering fewer cases
+# #321: a note weaker than an inherited rule, or limiting where it applies
 # ---------------------------------------------------------------------------
 
 #: The relations under which a directive is compared with the rule it touches.
@@ -11425,40 +11425,48 @@ COMPARE_RULE_STRENGTH_TOOL: dict = {
                 "type": "boolean",
                 "description": (
                     "True if the new rule demands something the inherited rule does not, even "
-                    "if it demands it only in some cases."
+                    "if it demands it only in some cases. A stricter value counts: an earlier "
+                    "deadline, a lower limit, a shorter time."
                 ),
             },
             "weaker_force": {
                 "type": "boolean",
                 "description": (
-                    "True if the new rule asks less firmly for what the inherited rule requires, "
-                    "such as advice or a recommendation where the inherited rule commands."
+                    "True if the new rule asks less than the inherited rule requires: less "
+                    "firmly (advice or a recommendation where the inherited rule commands) or a "
+                    "looser value (a later deadline, a higher limit, a longer time, fewer "
+                    "checks). False for an equal or stricter requirement, such as an earlier "
+                    "deadline, a lower threshold or a shorter time."
                 ),
             },
-            "fewer_cases": {
+            "only_some_cases": {
                 "type": "boolean",
                 "description": (
-                    "True if the new rule asks for what the inherited rule requires in only some "
-                    "of the cases the inherited rule covers."
+                    "True only if the new rule says that the inherited rule itself applies to "
+                    "just some of its cases, so that the others are left without it: 'the rule "
+                    "applies only to ...', 'this is just for ...'. False for a rule that states "
+                    "a requirement for some cases and says nothing about the others."
                 ),
             },
             "quote": {
                 "type": "string",
                 "description": (
-                    "The words of the new rule that are weaker or cover fewer cases, copied "
-                    "VERBATIM from the new rule."
+                    "The words of the new rule that ask less or limit where the inherited rule "
+                    "applies, copied VERBATIM from the new rule."
                 ),
             },
         },
-        "required": ["adds_requirement", "weaker_force", "fewer_cases"],
+        "required": ["adds_requirement", "weaker_force", "only_some_cases"],
     },
 }
 
 _RULE_STRENGTH_SYSTEM_PROMPT = (
     "You compare a team's new rule with a rule it inherits. The inherited rule stays in force "
-    "whatever you answer. Say whether the new rule restates the inherited one less firmly or for "
-    "fewer cases, and whether it adds a requirement of its own. A rule that asks for something "
-    "further is not weaker merely because it asks it only in some cases.\n"
+    "whatever you answer. Say whether the new rule asks less than the inherited one, whether it "
+    "limits the inherited rule to some of its cases, and whether it adds a requirement of its "
+    "own. Stating an equal or stricter requirement for one case (a place, a team, a kind of "
+    "work) is neither weaker nor a limit: the inherited rule still covers every other case. An "
+    "earlier deadline, a lower threshold or a shorter time is stricter, not weaker.\n"
     "Call `compare_rule_strength` exactly once."
 )
 
@@ -16148,7 +16156,7 @@ class ScopeManager:
                 ],
             )
             answer = self._extract_tool_use_block(response).input
-            flags = [answer[k] for k in ("adds_requirement", "weaker_force", "fewer_cases")]
+            flags = [answer[k] for k in ("adds_requirement", "weaker_force", "only_some_cases")]
             if not all(isinstance(f, bool) for f in flags):
                 raise ValueError("a yes/no field is not a boolean")
         except InheritedReaskUnavailable:
@@ -16158,8 +16166,9 @@ class ScopeManager:
                 f"rule comparison unreadable ({type(exc).__name__}: {exc}); "
                 "nothing was decided on it"
             ) from exc
-        adds, weaker, fewer = flags
-        claimed = (weaker or fewer) and not adds
+        adds, weaker, only = flags
+        # A limit on where the inherited rule applies is not undone by adding something.
+        claimed = only or (weaker and not adds)
         return claimed, _verified_quote(answer.get("quote"), note, rule) if claimed else None
 
     def _weaker_than(

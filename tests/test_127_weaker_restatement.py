@@ -1,4 +1,4 @@
-"""#321: a note weaker than an inherited rule, or covering fewer cases, is not stored as a rule.
+"""#321: a weaker note, or one limiting where an inherited rule applies, is not stored as a rule.
 
 What happens instead follows the scope's effective automation mode. Offline: the real
 ``ScopeManager`` on a scripted client.
