@@ -7,6 +7,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Fixed
+- Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
+
 ## 1.26.0 (2026-12-26)
 
 ### Added

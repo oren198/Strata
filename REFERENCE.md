@@ -542,7 +542,10 @@ happens then depends on the mode:
   scope-manager gates admission exactly as it does for a contribution you write
   yourself; if not, it records a mechanical decline. Either outcome resets the
   session's counters, so you are nudged at most once per stale stretch, never
-  per turn. The evaluator is best-effort: no `.strata` project, no session
+  per turn. The judge key may be exported or in the project's `.env`; the hook
+  and the evaluator resolve it as the rest of Strata does. In background mode
+  `strata doctor` says when no key is found, so the check can't start. The
+  evaluator is best-effort: no `.strata` project, no session
   state, no API key, or any error all degrade to a silent no-op. It never writes
   memory without judgment — only the decline is mechanical.
 
