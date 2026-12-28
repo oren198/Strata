@@ -885,17 +885,20 @@ server process, so every OpenCode session in that directory shares it.
 
 **Sessions that share one server have one scope.** This holds for any app whose
 sessions share a Strata server; OpenCode, with one server per folder, is the case
-today: one scope per folder at a time. When one session switches the scope (or
-skill) with `strata_bind`, every other session on that server is stopped on its
-next strata tool call: the answer says the scope changed, names the old and the new
-one, and nothing is read or written for that call. The session goes on once it
-confirms with `strata_bind(scope_id=<the new scope>)`, or binds itself, which stops
-the others in turn. A session opened after the switch is asked too. A call with no
-usable session id is stopped the same way until such a call confirms; all of them
-count as one session. After an MCP reconnect the session that switched is asked as
-well. Strata knows that sessions share a server from the session ids on their
-calls, so a server whose calls name none (Claude Code and Codex, which run one per
-session) stops nobody.
+today: one scope per folder at a time. When one session sets or switches the scope
+(or skill) with `strata_bind`, a first bind of an unbound server included, every
+other session on that server is stopped on its next strata tool call: the answer
+says the scope changed, names the old one (`none` if there was none) and the new
+one, and nothing is read or written for that call. A session that had already
+called goes on once it confirms with `strata_bind(scope_id=<the new scope>)`, or
+binds itself, which stops the others in turn. A session whose first call comes
+after the bind is told once and goes on with its next call. A binding that comes
+from the launch config or environment stops nobody. A call with no usable session
+id is stopped until such a call confirms; all of them count as one session. After
+an MCP reconnect every session has to confirm, the one that switched too. Strata
+knows that sessions share a server from the session ids on their calls, so a server
+whose calls name none (Claude Code and Codex, which run one per session) stops
+nobody.
 
 **Write-back reminder.** OpenCode has no Stop hook. The plugin waits for
 `session.execution.succeeded` and asks `strata freshness-hook` (the engine behind the

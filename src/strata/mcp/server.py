@@ -389,7 +389,7 @@ def _restore_persisted_binding(fleet: FleetConfig | None) -> None:
     ``_resolve_bind``, a config-class failure blocks it, and a binding that no longer holds
     leaves the session NOT bound with the reason, never on a stale scope."""
     global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
-    global _RESTORED_NOTICE, _RESTORED_SCOPE, _SESSIONS_NAMED
+    global _RESTORED_NOTICE, _RESTORED_SCOPE, _SESSIONS_NAMED, _REBINDS_RESTORED
     if not _HARNESS_TOKEN or not _sessions_dir:
         return
     binding_persist.delete_stale(_sessions_dir)
@@ -409,6 +409,7 @@ def _restore_persisted_binding(fleet: FleetConfig | None) -> None:
             # #301: the rebind outlives the reconnect. Who has confirmed it does not,
             # so every session is asked, the one that made it too.
             _REBINDS.append(result.rebound_from)
+            _REBINDS_RESTORED = len(_REBINDS)
             _SESSIONS_NAMED = True  # it is only kept for a server that sessions share
         _AGENT_SCOPE = result.scope_id
         _AGENT_SKILL = result.skill
@@ -745,14 +746,20 @@ def _stale_read_scopes() -> list[str]:
 
 # ---------------------------------------------------------------------------
 # The rebind guard (#301). Where several sessions share one Strata server (one
-# that runs per folder, not per session), one session's strata_bind changes the
-# binding under all the others. Each of them is stopped until it confirms with
-# strata_bind. A server that shares nothing (no call ever named a session) or
-# has had no rebind never stops anyone.
+# that runs per folder, not per session), one session's strata_bind sets the
+# binding for all the others. Each of them that was already there is stopped
+# until it confirms with strata_bind; one first seen afterwards is told once. A
+# server that shares nothing (no call ever named a session), or whose binding
+# comes from its launch config alone, never stops anyone.
 # ---------------------------------------------------------------------------
 
-#: The (scope, skill) that each rebind of this process replaced, oldest first.
-_REBINDS: list[tuple[str, str | None]] = []
+#: The (scope, skill) that each binding made by a session replaced, oldest
+#: first; (None, None) where the server had no binding.
+_REBINDS: list[tuple[str | None, str | None]] = []
+#: How many of :data:`_REBINDS` were carried over a reconnect.
+_REBINDS_RESTORED: int = 0
+#: The session ids that have made a guarded call to this process.
+_SESSIONS_SEEN: set[str] = set()
 #: Session id -> how many of :data:`_REBINDS` it has confirmed. ``""`` is the
 #: one slot shared by all calls that name no session.
 _REBINDS_CONFIRMED: dict[str, int] = {}
@@ -785,14 +792,33 @@ def _behind_a_rebind(caller: str | None) -> bool:
     return caller is not None and _REBINDS_CONFIRMED.get(caller, 0) < len(_REBINDS)
 
 
+def _note_bind(
+    caller: str | None, replaced: tuple[str | None, str | None], bound: tuple[str, str | None]
+) -> None:
+    """Keep that *caller* bound the server to *bound*; call under ``_binding_lock``."""
+    changed = replaced != bound
+    if changed:
+        _REBINDS.append(replaced)
+    if caller:
+        _SESSIONS_SEEN.add(caller)
+    # The session that binds knows the binding. A call with no session id that
+    # changes it proves nothing about the next one: it has to confirm too.
+    if caller or (caller == "" and not changed):
+        _REBINDS_CONFIRMED[caller] = len(_REBINDS)
+
+
 def _refuse_after_rebind() -> None:
     """Raise, before the tool does anything, for a session the binding changed under."""
     caller = _guarded_caller()
+    first_seen = bool(caller) and caller not in _SESSIONS_SEEN
+    if caller:
+        _SESSIONS_SEEN.add(caller)
     if not _behind_a_rebind(caller):
         return
     old_scope, old_skill = _REBINDS[_REBINDS_CONFIRMED.get(caller, 0)]
-    old, new = repr(old_scope), repr(_AGENT_SCOPE)
-    if old_skill != _AGENT_SKILL:
+    old = "none" if old_scope is None else repr(old_scope)
+    new = repr(_AGENT_SCOPE)
+    if old_scope is not None and old_skill != _AGENT_SKILL:
         old += f" (skill {old_skill!r})"
         new += f" (skill {_AGENT_SKILL!r})"
     unknown = (
@@ -800,13 +826,21 @@ def _refuse_after_rebind() -> None:
         if caller
         else " This call named no session id, so Strata cannot tell which session it is from."
     )
+    # A session that appears after the bind never worked under the old scope:
+    # being told is enough. After a reconnect nobody can be told apart.
+    if first_seen and len(_REBINDS) > _REBINDS_RESTORED:
+        _REBINDS_CONFIRMED[caller] = len(_REBINDS)
+        confirm = f"Repeat the call to go on as {_AGENT_SCOPE!r}."
+    else:
+        confirm = (
+            f"To carry on as {_AGENT_SCOPE!r}, call strata_bind(scope_id={_AGENT_SCOPE!r}), "
+            "then repeat the call."
+        )
     raise RuntimeError(
         f"STOP: the scope changed from {old} to {new}. Nothing was read or written for "
         "this call. Several sessions share this Strata server, so a strata_bind in "
-        f"another session changes yours too.{unknown} Tell the user. To "
-        f"carry on as {_AGENT_SCOPE!r}, call strata_bind(scope_id={_AGENT_SCOPE!r}), then "
-        "repeat the call. Switching to another scope changes it for every session on "
-        "this server."
+        f"another session changes yours too.{unknown} Tell the user. {confirm} "
+        "Switching to another scope changes it for every session on this server."
     )
 
 
@@ -2256,7 +2290,9 @@ async def _attempt_elicit_bind(fleet: FleetConfig, refused: list[str]) -> bool:
         refused.extend(errors)
         return False
 
+    caller = _guarded_caller()
     with _binding_lock:
+        _note_bind(caller, (None, None), (picked_scope_id, resolved_skill))
         _AGENT_SCOPE = picked_scope_id
         _AGENT_SKILL = resolved_skill
         _STARTUP_ERRORS_BINDING = []
@@ -2624,6 +2660,8 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
     # #301: a session the binding changed under confirms it by naming the current
     # scope. That must not move the skill, which would be another rebind.
     caller = _guarded_caller()
+    if caller:
+        _SESSIONS_SEEN.add(caller)
     if skill is None and scope_id == _AGENT_SCOPE and _behind_a_rebind(caller):
         skill = _AGENT_SKILL
 
@@ -2730,14 +2768,9 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
         # is cleared below, along with every other successful-bind path.
 
     with _binding_lock:
-        replaced = (_AGENT_SCOPE, _AGENT_SKILL)
-        rebound = not _UNRESOLVED and bool(replaced[0]) and replaced != (scope_id, resolved_skill)
-        if rebound:
-            _REBINDS.append(replaced)
-        # The session that binds knows the binding. A call with no session id
-        # that rebinds proves nothing about the next one: it has to confirm too.
-        if caller or (caller == "" and not rebound):
-            _REBINDS_CONFIRMED[caller] = len(_REBINDS)
+        unbound = bool(_STARTUP_ERRORS_BINDING) or not _AGENT_SCOPE
+        replaced = (None, None) if unbound else (_AGENT_SCOPE, _AGENT_SKILL)
+        _note_bind(caller, replaced, (scope_id, resolved_skill))
         _AGENT_SCOPE = scope_id
         _AGENT_SKILL = resolved_skill
         # Clears ONLY the binding-class failures — see the docstring above

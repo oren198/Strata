@@ -29,7 +29,7 @@ B = {"ai.opencode/sessionID": "ses_B"}
 STOP = "STOP: the scope changed from 'g_a' to 'g_b'. Nothing was read or written"
 
 
-def _params(root: Path, session_id: str = "") -> StdioServerParameters:
+def _params(root: Path, session_id: str = "", scope: str = "g_a") -> StdioServerParameters:
     strata_dir = root / ".strata"
     (strata_dir / "summaries").mkdir(parents=True)
     (strata_dir / "config.toml").write_text(
@@ -56,7 +56,7 @@ def _params(root: Path, session_id: str = "") -> StdioServerParameters:
         "PATH": os.environ.get("PATH", ""),
         "PYTHONPATH": str(_SRC),
         "HOME": str(root),
-        "STRATA_AGENT_SCOPE": "g_a",
+        "STRATA_AGENT_SCOPE": scope,
         "STRATA_AGENT_SESSION_ID": session_id,
     }
     return StdioServerParameters(
@@ -219,6 +219,77 @@ def test_one_explicit_session_id_still_tells_the_sessions_apart(tmp_path: Path) 
     asyncio.run(run())
 
 
+FIRST = "STOP: the scope changed from none to 'g_b'. Nothing was read or written"
+C = {"ai.opencode/sessionID": "ses_C"}
+
+
+def test_a_first_bind_by_one_session_stops_the_other_until_it_confirms(tmp_path: Path) -> None:
+    async def run() -> None:
+        async with _server(_params(tmp_path, scope="")) as call:
+            refused, text = await call("strata_read_perspective", B)
+            assert refused and "STOP: the scope changed" not in text  # unbound
+
+            assert not (await call("strata_bind", A, scope_id="g_b"))[0]
+            before = _store(tmp_path)
+            for _ in range(2):
+                refused, text = await call("strata_read_perspective", B)
+                assert refused and FIRST in text
+                refused, text = await call(
+                    "strata_contribute",
+                    B,
+                    scope_id="g_b",
+                    content="x",
+                    proposed_classification="context",
+                )
+                assert refused and FIRST in text
+            assert _store(tmp_path) == before
+            assert not (await call("strata_read_perspective", A))[0]
+
+            assert not (await call("strata_bind", B, scope_id="g_b"))[0]
+            assert not (await call("strata_read_perspective", B))[0]
+            assert not (await call("strata_read_perspective", A))[0]
+
+    asyncio.run(run())
+
+
+def test_a_session_first_seen_after_a_bind_is_told_once(tmp_path: Path) -> None:
+    async def run() -> None:
+        async with _server(_params(tmp_path, scope="")) as call:
+            assert not (await call("strata_bind", A, scope_id="g_b"))[0]
+            before = _store(tmp_path)
+            refused, text = await call("strata_session_closeout", C, reason="nothing")
+            assert refused and FIRST in text and "Repeat the call" in text
+            assert _store(tmp_path) == before
+            assert not (await call("strata_session_closeout", C, reason="nothing"))[0]
+
+            # now it is a session that was there: the next switch needs its confirmation
+            await _rebind(call, A, "g_a")
+            for _ in range(2):
+                assert (await call("strata_read_perspective", C))[0]
+
+    asyncio.run(run())
+
+
+def test_a_binding_from_the_launch_config_stops_nobody(tmp_path: Path) -> None:
+    async def run() -> None:
+        async with _server(_params(tmp_path)) as call:
+            assert not (await call("strata_read_perspective", A))[0]
+            assert not (await call("strata_bind", A, scope_id="g_a"))[0]
+            for meta in (B, C, None):
+                assert not (await call("strata_read_perspective", meta))[0]
+
+    asyncio.run(run())
+
+
+def test_a_first_bind_on_a_server_no_call_names_a_session_on_stops_nobody(tmp_path: Path) -> None:
+    async def run() -> None:
+        async with _server(_params(tmp_path, scope=""), "claude-code") as call:
+            assert not (await call("strata_bind", None, scope_id="g_b"))[0]
+            assert not (await call("strata_read_perspective", None))[0]
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("client", ["claude-code", "codex-mcp-client"])
 def test_a_server_no_call_names_a_session_on_stops_nobody(tmp_path: Path, client: str) -> None:
     """One server per session: the session rebinds and goes straight on."""
@@ -232,9 +303,12 @@ def test_a_server_no_call_names_a_session_on_stops_nobody(tmp_path: Path, client
     asyncio.run(run())
 
 
-def test_a_reconnect_keeps_the_stop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("before", "named"), [("g_a", "'g_a'"), (None, "none")])
+def test_a_reconnect_keeps_the_stop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str | None, named: str
+) -> None:
     server = importlib.import_module("strata.mcp.server")
-    bp.write_binding(tmp_path, "sess_auto_1", "1:2", "g_b", None, rebound_from=("g_a", None))
+    bp.write_binding(tmp_path, "sess_auto_1", "1:2", "g_b", None, rebound_from=(before, None))
     for name, value in {
         "_sessions_dir": str(tmp_path),
         "_AGENT_SESSION_ID": "sess_auto_1",
@@ -249,6 +323,8 @@ def test_a_reconnect_keeps_the_stop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         "_RESTORED_SCOPE": "",
         "_REBINDS": [],
         "_REBINDS_CONFIRMED": {},
+        "_REBINDS_RESTORED": 0,
+        "_SESSIONS_SEEN": set(),
         "_SESSIONS_NAMED": False,
     }.items():
         monkeypatch.setattr(server, name, value)
@@ -256,5 +332,5 @@ def test_a_reconnect_keeps_the_stop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     server._restore_persisted_binding(object())  # noqa: SLF001
 
-    with pytest.raises(RuntimeError, match="from 'g_a' to 'g_b'"):
+    with pytest.raises(RuntimeError, match=f"from {named} to 'g_b'"):
         server._refuse_after_rebind()  # noqa: SLF001

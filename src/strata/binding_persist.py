@@ -74,7 +74,7 @@ def write_binding(
     scope_id: str,
     skill: str | None,
     *,
-    rebound_from: tuple[str, str | None] | None = None,
+    rebound_from: tuple[str | None, str | None] | None = None,
 ) -> bool:
     """Persist a confirmed binding (atomic, mode 0600). ``False`` when persistence is off for
     this session (empty token) or the write failed; a failed write never fails a bind."""
@@ -139,7 +139,7 @@ class Restore:
     skill: str | None = None
     message: str = ""
     bound_at: str = ""
-    rebound_from: tuple[str, str | None] | None = None
+    rebound_from: tuple[str | None, str | None] | None = None
 
 
 NONE = Restore("none")
@@ -205,8 +205,7 @@ def restore_binding(
         (before[0], before[1])
         if isinstance(before, list)
         and len(before) == 2
-        and isinstance(before[0], str)
-        and (before[1] is None or isinstance(before[1], str))
+        and all(part is None or isinstance(part, str) for part in before)
         else None
     )
     return Restore(
