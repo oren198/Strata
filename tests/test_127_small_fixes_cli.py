@@ -258,3 +258,44 @@ def test_left_memory_says_what_replaced_a_directive(tmp_path: Path) -> None:
     assert "by supersede" not in printed
     # what left otherwise is told as before
     assert "directive c_till  left memory, by retire: The new till counts itself." in printed
+
+
+# ---------------------------------------------------------------------------
+# The CI round trip waits for the server to stop
+# ---------------------------------------------------------------------------
+
+
+def _roundtrip_script():
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "scripts" / "ci_mcp_roundtrip.py"
+    spec = importlib.util.spec_from_file_location("ci_mcp_roundtrip_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_round_trip_waits_for_a_server_that_stops_late(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = _roundtrip_script()
+    clock = [0.0]
+    monkeypatch.setattr(script.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(script.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(script, "_pid_alive", lambda pid: pid == 7 and clock[0] < 3)
+
+    assert script._still_running({7, 8}) == []
+    assert 3 <= clock[0] < 4
+
+
+def test_the_round_trip_gives_up_on_a_server_after_ten_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = _roundtrip_script()
+    clock = [0.0]
+    monkeypatch.setattr(script.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(script.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(script, "_pid_alive", lambda pid: True)
+
+    assert script._still_running({9, 7}) == [7, 9]
+    assert 10 <= clock[0] < 11

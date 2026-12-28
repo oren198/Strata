@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import TextIO
 
@@ -239,6 +240,17 @@ def _pid_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def _still_running(pids: set[int], timeout: float = 10.0) -> list[int]:
+    """The *pids* still alive after waiting up to *timeout* seconds for them to stop. Windows
+    can report a process as running for a moment after its client has exited."""
+    deadline = time.monotonic() + timeout
+    while True:
+        still = sorted(pid for pid in pids if _pid_alive(pid))
+        if not still or time.monotonic() >= deadline:
+            return still
+        time.sleep(0.2)
 
 
 def _act_count(db_path: Path) -> int:
@@ -623,7 +635,7 @@ def _step_cleanup(state: _Roundtrip) -> None:
         thread.join(timeout=30)
         if thread.is_alive():
             _fail(5, "MCP client did not exit")
-    still = sorted(pid for pid in pids if _pid_alive(pid))
+    still = _still_running(pids)
     if still:
         _fail(5, f"strata-mcp still running: {still}")
     shutil.rmtree(state.root, ignore_errors=True)
