@@ -59,6 +59,8 @@ If `strata` clashes with another tool on your PATH, the same command is also ins
 If you install into a virtual environment instead of with `pipx`, keep that environment's `bin/` on
 your `PATH` so registered hooks and MCP entries can find `strata`.
 
+Strata is also listed on [Glama](https://glama.ai/mcp/servers/oren198/Strata), where you can browse its tools.
+
 ## Quick start: two agents, one memory
 
 <!-- description: Install Strata, connect Claude Code, Codex or Hermes Agent, set the judge's key and share a first note. -->
