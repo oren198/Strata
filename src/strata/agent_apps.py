@@ -39,8 +39,16 @@ class AgentApp:
     write_back: str
     #: Where ``register`` copies the skills, or ``None`` when the app has none.
     skills_dir: str | None
+    #: ``register``'s wiring for this app (``agent_wiring.RegisterContext``).
+    register: Callable[..., None]
+    #: ``register``'s closing "open the app" line: ``(step number, single scope)``.
+    next_step: Callable[[int, bool], str]
     #: Whether this project carries the app's wiring.
     wired: Callable[[Path], bool]
+    #: Whether ``register --bootstrap-venv`` wires the venv into this app.
+    wires_venv: bool = False
+    #: What ``--bootstrap-venv`` says for an app it cannot wire a venv into.
+    venv_skip_notice: str | None = None
 
 
 def _wiring(function: str) -> Callable[..., Any]:
@@ -67,7 +75,10 @@ APPS: dict[str, AgentApp] = {
             session_id_source="hook-parent",
             write_back="stop-hook",
             skills_dir=".claude/skills",
+            register=_wiring("register_claude_code"),
+            next_step=_wiring("claude_code_next_step"),
             wired=_wiring("claude_code_wired"),
+            wires_venv=True,
         ),
         AgentApp(
             name=HARNESS_CODEX,
@@ -79,7 +90,18 @@ APPS: dict[str, AgentApp] = {
             session_id_source="hook-parent",
             write_back="stop-hook",
             skills_dir=None,
+            register=_wiring("register_codex"),
+            next_step=_wiring("codex_next_step"),
             wired=_wiring("codex_wired"),
+            venv_skip_notice=(
+                # Accurate on a machine with both: the flag still runs for Claude Code.
+                "\n  --bootstrap-venv: codex has no venv-wiring equivalent yet — skipping "
+                "that step for codex only (not the rest of --bootstrap-venv). It only "
+                "wires .mcp.json for\n"
+                "  Claude Code; install strata normally (pipx/pip) so `strata-mcp` and "
+                "`strata` are on PATH for\n"
+                "  the Codex config register wrote."
+            ),
         ),
     )
 }
