@@ -48,7 +48,7 @@ def test_a_note_named_by_subject_is_quoted_to_the_judge(world: ContextOnlyWorld)
     world.publish([MATCHED])
 
     _, user = world.request()
-    assert f"subject:{MATCHED} -> note {world.id_of(0)}: {NOTES[0][1]}" in user
+    assert f"subject:{MATCHED} -> note {world.id_of(0)}, subject {MATCHED}: {NOTES[0][1]}" in user
     assert "free labels" not in user
 
 

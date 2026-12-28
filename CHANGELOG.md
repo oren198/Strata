@@ -7,6 +7,12 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Fixed
+- A fresh accepted context note can anchor a publication, by its id or its subject (#326): the judge
+  is shown the note. A subject that names no note is still allowed; the judge is now told it is an
+  unchecked label. A `c_...` anchor that names no directive and no note is refused before the judge,
+  with the list of usable anchors.
+
 ## 1.26.0 (2026-12-26)
 
 ### Added
