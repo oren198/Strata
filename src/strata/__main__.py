@@ -3004,7 +3004,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         )
 
         refused = (
-            Settings(_env_file=project_root / ".env").resolved_judge.reason == JUDGE_REASON_REFUSED
+            Settings(
+                _env_file=_memory_settings.resolve_env_file(project_root)
+            ).resolved_judge.reason
+            == JUDGE_REASON_REFUSED
         )
         checks.append(
             Check(
@@ -4955,11 +4958,12 @@ _JUDGE_KEY_LATER_NOTE = (
 )
 
 
-def _judge_key_visible(project_root: Path) -> bool:
+def _judge_key_visible(project_root: Path, *, env_file: Path | None = None) -> bool:
     """Return ``True`` if a judge/Anthropic API key already resolves for *project_root*.
 
-    Builds a throwaway :class:`~strata.settings.Settings` scoped to this
-    project's own ``.env`` rather than calling the cached
+    Builds a throwaway :class:`~strata.settings.Settings` for this
+    project's ``.env`` (:func:`~strata.memory_settings.resolve_env_file`, or
+    *env_file*) rather than calling the cached
     ``get_settings()`` singleton directly: that singleton is constructed
     once per process and resolves its ``.env`` file relative to the
     process's cwd, which is wrong whenever `register --path` targets a
@@ -4970,7 +4974,7 @@ def _judge_key_visible(project_root: Path) -> bool:
     """
     from strata.settings import Settings  # noqa: PLC0415
 
-    settings = Settings(_env_file=project_root / ".env")
+    settings = Settings(_env_file=env_file or _memory_settings.resolve_env_file(project_root))
     return bool(settings.effective_judge_key)
 
 
@@ -4985,7 +4989,7 @@ def _check_background_key(project_root: Path) -> Check:
         Settings,
     )
 
-    resolved = Settings(_env_file=project_root / ".env").resolved_judge
+    resolved = Settings(_env_file=_memory_settings.resolve_env_file(project_root)).resolved_judge
     why = (
         REFUSED_KEY_MESSAGE
         if resolved.reason == JUDGE_REASON_REFUSED
@@ -5130,7 +5134,7 @@ def _check_judge(project_root: Path) -> Check:
         _is_openrouter_host,
     )
 
-    settings = Settings(_env_file=project_root / ".env")
+    settings = Settings(_env_file=_memory_settings.resolve_env_file(project_root))
     resolved = settings.resolved_judge
     try:
         db_path = resolve_storage_paths(settings, start=project_root).db_path
@@ -5222,7 +5226,8 @@ def _offer_judge_key_capture(project_root: Path, *, skip_prompt: bool) -> None:
     this warns loudly on stderr and still writes the key — skipping the
     write would strand the operator worse than the warning does.
     """
-    if _judge_key_visible(project_root):
+    # Capture writes the root's .env, so it asks about that file and no other.
+    if _judge_key_visible(project_root, env_file=project_root / ".env"):
         print("judge key: found")
         return
 

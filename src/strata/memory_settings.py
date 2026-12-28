@@ -67,6 +67,26 @@ def find_config(start: Path | None = None, *, stop_at: Path | None = None) -> Pa
         current = current.parent
 
 
+def resolve_env_file(project_root: Path | None = None) -> Path:
+    """The one place that decides which ``.env`` is read: the working folder's when it has one,
+    else the registered project root's. With no project it is the working folder's.
+
+    *project_root* names a project (``register``, ``doctor``); a working folder that isn't in that
+    project is ignored. By default it is the project the working folder is in. The path returned
+    may not exist.
+    """
+    cwd = Path.cwd()
+    config = find_config(cwd)
+    cwd_root = None if config is None else config.parents[1]
+    if project_root is not None and project_root.resolve() != cwd_root:
+        return project_root / ".env"
+    local = cwd / ".env"
+    if cwd_root is None or local.is_file():
+        return local
+    root_env = cwd_root / ".env"
+    return root_env if root_env.is_file() else local
+
+
 #: path -> ((mtime_ns, size), parsed table). One entry per config file.
 _CACHE: dict[str, tuple[tuple[int, int], dict[str, Any]]] = {}
 #: Warnings already given, so a bad value warns once and not on every read.

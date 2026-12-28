@@ -187,7 +187,7 @@ _REREAD = frozenset(k.name for k in file_settings.FILE_KEYS if k.field and not k
 
 
 def _config_for(env_file: object) -> Path | None:
-    """The project file of the project whose ``.env`` is *env_file* (the working directory's)."""
+    """The project file of the project whose ``.env`` is *env_file*."""
     start = Path(env_file).parent if isinstance(env_file, str | Path) else None
     return memory_settings.project_config_path(start)
 
@@ -250,7 +250,6 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="STRATA_",
-        env_file=".env",
         extra="ignore",
         # Allow fields with an explicit validation_alias (fleet_yaml_path ←
         # STRATA_FLEET_CONFIG) to still be set by their Python name in code
@@ -382,9 +381,11 @@ class Settings(BaseSettings):
     _config_path: Path | None = PrivateAttr(default=None)
 
     def __init__(self, **data: Any) -> None:  # noqa: ANN401
+        # An explicit ``_env_file`` (None included) is the caller's own choice.
+        data.setdefault("_env_file", memory_settings.resolve_env_file())
         super().__init__(**data)
         self._given = frozenset(data)
-        self._config_path = _config_for(data.get("_env_file", self.model_config.get("env_file")))
+        self._config_path = _config_for(data["_env_file"])
 
     def __getattribute__(self, name: str) -> Any:  # noqa: ANN401
         if name in _REREAD:

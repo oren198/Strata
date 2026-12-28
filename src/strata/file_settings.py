@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import contextlib
 import math
-import os
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -259,7 +258,7 @@ def overlay_env(env: Mapping[str, str], config_path: Path | None = None) -> dict
         present, value = file_value(spec, path)
         if present:
             out[spec.env[0]] = value
-    address = base_url_from_file(path, env, read_dotenv(Path(os.curdir) / ".env"))
+    address = base_url_from_file(path, env, read_dotenv(memory_settings.resolve_env_file()))
     if address is not None:
         out[BY_NAME["judge_base_url"].env[0]] = address
     return out

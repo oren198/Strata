@@ -534,9 +534,15 @@ def _default_spawn(session_id: str, transcript_path: str, env: dict[str, str]) -
         stderr=subprocess.DEVNULL,
         start_new_session=True,
         env=env,
-        # From the project root, so the evaluator's settings read this project's .env (#315).
-        cwd=resolve_project_root(),
+        # Where the hook's .env is, so the evaluator's settings read the same one (#315).
+        cwd=_evaluator_cwd(),
     )
+
+
+def _evaluator_cwd() -> Path | None:
+    """The folder of the ``.env`` in effect, else the project root."""
+    env_file = _memory_settings.resolve_env_file()
+    return env_file.parent if env_file.is_file() else resolve_project_root()
 
 
 def run_stop_hook(
@@ -697,14 +703,13 @@ def _resolved_judge(env: dict[str, str]) -> ResolvedJudge:
     """The judge the hook and its evaluator use.
 
     For the process environment in a project, this is what the engine's own
-    :class:`~strata.settings.Settings` resolves with the project's ``.env``
-    (#315). A mapping a caller passes in is taken as the whole configuration.
+    :class:`~strata.settings.Settings` resolves, ``.env`` included (#315). A mapping
+    a caller passes in is taken as the whole configuration.
     """
     from strata.settings import Settings, resolve_judge_from_env  # noqa: PLC0415
 
-    root = resolve_project_root()
-    if env is os.environ and root is not None:
-        return Settings(_env_file=root / ".env").resolved_judge
+    if env is os.environ and resolve_project_root() is not None:
+        return Settings().resolved_judge
     return resolve_judge_from_env(env)
 
 
