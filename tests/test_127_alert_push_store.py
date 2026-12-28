@@ -123,3 +123,18 @@ def test_an_unreadable_project_config_never_fails_the_alert(
     monkeypatch.chdir(tmp_path / "proj")
     alert = alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3})
     assert alert is not None
+
+
+@pytest.mark.parametrize("error", [OSError, RuntimeError])
+def test_a_working_folder_that_cannot_be_found_never_fails_the_alert(
+    w: ArchWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    def gone() -> Path:
+        raise error("the working directory is gone")
+
+    monkeypatch.setattr(alerts._settings, "project_config_path", gone)
+    command, log = hook_command(tmp_path / "hook")
+    explicit = write_config(tmp_path / "other", f"[alerts]\n{command}")
+    assert alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3}) is not None
+    # An explicit config is still the caller's choice, as in 1.26.
+    assert alerts._push_cfg(explicit, str(_store(w))) == explicit
