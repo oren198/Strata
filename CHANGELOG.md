@@ -7,6 +7,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Changed
+- A docs review before each release PR, and the reason the docs site has no robots.txt (#285).
+
 ## 1.26.0 (2026-12-26)
 
 ### Added

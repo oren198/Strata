@@ -12,6 +12,8 @@ Beside the HTML, ``finish`` writes the same pages for agents and search engines:
 Markdown at its own address with ``.md``, ``llms.txt`` (one line per page), ``llms-full.txt`` (every
 page in one file) and ``sitemap.xml``. A page's description is the ``<!-- description: ... -->``
 comment under its heading in the source file, which GitHub and PyPI don't show.
+There is no ``robots.txt``: a crawler reads one only at a domain's root, and this is a project site
+under ``/Strata/``, so one here would never be read.
 """
 
 from __future__ import annotations
