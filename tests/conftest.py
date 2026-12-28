@@ -43,6 +43,7 @@ from strata import install
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "weaker_cases(*ids): cases that use no_weaker_claim")
     config.addinivalue_line(
         "markers",
         "real_machine: opt this test out of the autouse harness/CODEX_HOME isolation guard "
@@ -135,6 +136,24 @@ def relation_stub(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
 
     monkeypatch.setattr(scope_manager.ScopeManager, "_reask_create", stubbed)
     return per_rule
+
+
+@pytest.fixture
+def no_weaker_claim(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answers #321's new question, ``compare_rule_strength``, with "no weakness claimed".
+
+    For tests written before that question whose scripted judge cannot answer it: without an
+    answer the note waits, and the test's own point is never reached. Only that question is
+    stubbed; every other call reaches the test's own judge. ``weaker_cases`` names the parameter
+    cases that need it, so the other cases keep the real path. Not autouse, on purpose."""
+    marker = request.node.get_closest_marker("weaker_cases")
+    if marker is not None and request.node.callspec.id not in marker.args:
+        return
+    from strata import scope_manager  # noqa: PLC0415
+
+    monkeypatch.setattr(
+        scope_manager.ScopeManager, "_compare_strength", lambda self, note, rule: (False, None)
+    )
 
 
 @pytest.fixture

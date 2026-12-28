@@ -97,6 +97,13 @@ def _memory(world) -> str:  # noqa: ANN001, F811
     return summary.context + " ".join(d.content for d in summary.directives)
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
+@pytest.mark.weaker_cases(
+    "follows-directive-supervised",
+    "follows-directive-manual",
+    "tightens-directive-supervised",
+    "tightens-directive-manual",
+)
 @pytest.mark.parametrize("level", ["supervised", "manual"])
 @pytest.mark.parametrize("kind", ["context", "directive"])
 @pytest.mark.parametrize("relation", ["unrelated", "follows", "tightens"])
@@ -113,6 +120,8 @@ def test_a_flagged_note_is_held_then_entered_on_approval(world, level, relation,
     assert FLAGGED in _memory(world)
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
+@pytest.mark.weaker_cases("follows-directive", "tightens-directive")
 @pytest.mark.parametrize("kind", ["context", "directive"])
 @pytest.mark.parametrize("relation", ["unrelated", "follows", "tightens"])
 def test_at_auto_a_flagged_note_is_admitted_with_an_alert_and_a_review_item(
@@ -300,6 +309,7 @@ def test_a_later_time_behind_a_leading_condition_is_flagged_not_declined(note: s
     assert judgment.directive_relation["list_hit"]
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
 def test_a_stricter_time_behind_a_leading_condition_is_not_flagged() -> None:
     note = (
         "When the fleet is late, night-shift switches the fuel dock pumps off at or before 19:00."

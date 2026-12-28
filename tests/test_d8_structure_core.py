@@ -128,6 +128,7 @@ def test_0025_keeps_rows_and_admits_both_kinds(tmp_path: Path) -> None:
         "0051_engine_versions.sql",
         "0052_skill_edits.sql",
         "0053_review_pass_record.sql",
+        "0054_keep_context.sql",
     ]
 
     conn = sqlite3.connect(db)

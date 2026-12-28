@@ -434,6 +434,7 @@ def test_migration_0022_applies_on_a_populated_0021_database(tmp_path: Path) -> 
         "0051_engine_versions.sql",
         "0052_skill_edits.sql",
         "0053_review_pass_record.sql",
+        "0054_keep_context.sql",
     ]
 
     conn = sqlite3.connect(db_path)
