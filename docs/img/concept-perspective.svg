@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 664" width="600" height="664" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 688" width="600" height="688" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17">
   <title id="t">What a perspective is made of</title>
-  <desc id="d">The perspective of an invented scope, Payments, has five parts: the operator's directives and the ancestors' directives, root first, which bind; the scope's own summary, split into its directives, which bind, and its context, which does not bind and stays in the scope; and the parent's publication and the referenced scopes' publications, which do not bind.</desc>
+  <desc id="d">The perspective of an invented scope, Payments, has five parts: the operator's directives and the ancestors' directives, root first, which bind; the scope's own summary, split into its directives, which bind, and its context, which does not bind and stays in the scope; and the parent's publication and the referenced scopes' publications, which do not bind. A solid border marks a layer that carries directives, a dashed border a publication, and a dotted border the scope's own context, which doesn't bind.</desc>
   <style>
     /* Dark: a lighter grey on a dark ground of its own, so it reads on any page behind it. */
     @media (prefers-color-scheme: dark) {
@@ -58,5 +58,6 @@
     <text x="4" y="602">Solid border: layers that carry directives.</text>
     <text x="4" y="626">Their directives bind; the scope's own context does not.</text>
     <text x="4" y="650">Dashed border: publications, which inform and never bind.</text>
+    <text x="4" y="674">Dotted border: the scope's own context, which doesn't bind.</text>
   </g>
 </svg>
