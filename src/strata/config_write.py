@@ -320,11 +320,13 @@ class SwitchWrite:
 
 
 def _why(exc: Exception) -> str:
-    """A store failure for a warning: the error's class, and the system's ``strerror`` where there
-    is one. Never the message or a file name, which can carry paths."""
+    """A store failure for a warning: the error's class, and the system's text for its error
+    number where there is one. Never the error's own message, ``strerror`` or file name: any
+    code can set those, and they can carry paths."""
     name = type(exc).__name__
-    strerror = exc.strerror if isinstance(exc, OSError) else None
-    return f"{name}: {strerror}" if strerror else name
+    if isinstance(exc, OSError) and isinstance(exc.errno, int):
+        return f"{name}: {os.strerror(exc.errno)}"
+    return name
 
 
 @contextlib.contextmanager

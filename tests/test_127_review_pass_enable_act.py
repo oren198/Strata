@@ -193,7 +193,21 @@ def test_an_act_that_cannot_be_written_does_not_refuse_the_setting(
     assert _acts(store) == []
 
 
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        (
+            (2, "No such file or directory", "/home/x/{secret}/strata.db"),
+            "(FileNotFoundError: No such file or directory)",
+        ),
+        ((2, "failure at /home/x/{secret}"), "(FileNotFoundError: No such file or directory)"),
+        (("failure at /home/x/{secret}",), "(FileNotFoundError)"),
+    ],
+    ids=["filename", "strerror", "message"],
+)
 def test_the_warning_and_the_answers_name_no_path(
+    args: tuple,
+    said: str,
     project: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -202,7 +216,9 @@ def test_the_warning_and_the_answers_name_no_path(
     secret = "sk-live-9f3c2a71d0"
 
     def missing(*_args: object) -> None:
-        raise FileNotFoundError(2, "No such file or directory", f"/home/x/{secret}/strata.db")
+        raise FileNotFoundError(
+            *(a.format(secret=secret) if isinstance(a, str) else a for a in args)
+        )
 
     with _client(project) as client:
         monkeypatch.setattr(rp, "record_act", missing)
@@ -217,6 +233,6 @@ def test_the_warning_and_the_answers_name_no_path(
     assert main(["config", "unset", KEY]) == 0
     at_open = capsys.readouterr()
 
-    for said in (at_act, at_open):
-        assert "(FileNotFoundError: No such file or directory)" in said.err
-        assert secret not in said.out + said.err and "/home/x" not in said.err
+    for printed in (at_act, at_open):
+        assert said in printed.err
+        assert secret not in printed.out + printed.err and "/home/x" not in printed.err
