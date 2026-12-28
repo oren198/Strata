@@ -8,10 +8,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Changed
-- The background evaluator now starts in the project's root folder, not the folder the hook ran from, so that it reads the project's `.env`; this matters only for setups that relied on the old start folder. (#315)
+- The background evaluator now starts in the folder of the `.env` it reads (the project root, unless the folder the hook ran from has its own), not always in the folder the hook ran from; this matters only for setups that relied on the old start folder. (#315)
 
 ### Fixed
 - Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
+- Strata started in a subfolder of a project with no `.env` of its own now finds the project root's `.env`; a `.env` in the working folder still wins. The engine, the Stop hook and the background evaluator read the same file. (#315)
 
 ## 1.26.0 (2026-12-26)
 
