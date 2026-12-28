@@ -1134,7 +1134,8 @@ can't decline off-purpose notes. A script is never asked.
 
 `strata fleet show` prints the fleet and each scope's settings, `strata fleet set-automation` says who
 decides directive changes, `strata fleet set <scope> summary_max_words <words>` sets a scope's word
-budget, and `strata fleet reemit <act_id>` re-runs an applied act's change events.
+budget, `strata fleet set <scope> automation <mode>` sets one scope's automation mode (1.27), and
+`strata fleet reemit <act_id>` re-runs an applied act's change events.
 
 Three changes are the operator's alone, and `strata_fleet_propose` refuses them.
 `strata fleet rename <scope> --name NAME` renames a scope. `strata fleet set-skills
@@ -1642,7 +1643,21 @@ scopes:
 
 At level 1 the judge still judges every contribution and its verdict is recorded as it was given, but nothing that would change the scope's directives is applied: a judged add, supersede or retire, an end-condition confirmation, and a bound session's own `strata_retire`. A held retirement leaves the directive binding for everyone, the requester included; a held addition stays out. Context and declines land as before. Your own acts (`strata operator publish`, `supersede`, `retire`, `retire-item`) and date lapses go through directly.
 
-**The fleet automation level (1.24.0).** `fleet.yaml` takes one top-level key, `automation: auto | supervised | manual`. Absent means `auto` (today's behaviour). An unknown value logs a warning, opens an `automation_invalid` operator alert (1.25; it closes when the value is fixed) and means `auto`; the file still loads. A scope's effective level is the STRICTER of the fleet's level and its own `human_review` (1 means `manual`). `auto`: nothing is held. `supervised`: a retire or a supersede (a judge op that passed the gate, or a bound session's `strata_retire`) is held for you, exactly as at level 1; an addition still applies. `manual`: as `human_review: 1`, every directive change is held. Change it with the fleet-change flow, as the operator: `strata fleet set-automation <level>` (or propose `set_automation` with `{"level": ...}`; only the operator applies it). `strata fleet show` prints the fleet level and each scope's effective level, and `strata stats memory` prints the fleet level. No automatic path ever writes the operator stratum. The automation level governs rules only; a scope's publications (publish, withdraw, restore) are judged as before and don't wait for the operator.
+**The fleet automation level (1.24.0).** `fleet.yaml` takes one top-level key, `automation: auto | supervised | manual`. Absent means `auto` (today's behaviour). An unknown value logs a warning, opens an `automation_invalid` operator alert (1.25; it closes when the value is fixed) and means `auto`; the file still loads. A scope without its own `automation` (below) has the STRICTER of the fleet's level and its own `human_review` (1 means `manual`). `auto`: nothing is held. `supervised`: a retire or a supersede (a judge op that passed the gate, or a bound session's `strata_retire`) is held for you, exactly as at level 1; an addition still applies. `manual`: as `human_review: 1`, every directive change is held. Change it with the fleet-change flow, as the operator: `strata fleet set-automation <level>` (or propose `set_automation` with `{"level": ...}`; only the operator applies it). `strata fleet show` prints the fleet level and each scope's effective level, and `strata stats memory` prints the fleet level. No automatic path ever writes the operator stratum. The automation level governs rules only; a scope's publications (publish, withdraw, restore) are judged as before and don't wait for the operator.
+
+**A mode for one scope (1.27).** A scope can set its own automation mode under `settings:` in `fleet.yaml`, for example `manual` on the top scope while the rest of the fleet runs `auto`:
+
+```yaml
+automation: auto
+scopes:
+  - id: g_org
+    name: Org
+    stratum_id: L0
+    settings:
+      automation: manual
+```
+
+It takes the fleet's values, `auto`, `supervised` or `manual`, and holds exactly what that mode holds fleet-wide, for that scope only. It may be looser than the fleet as well as stricter. On one scope its own `automation` decides: it replaces `human_review` there, so a scope with `human_review: 1` and `automation: auto` holds nothing. Without it, `human_review: 1` still means `manual`, and a scope with neither follows the fleet: a fleet that sets none of this behaves as in 1.26. Only the operator sets it, in either direction: `strata fleet set <scope> automation <mode>` and `strata fleet set <scope> automation --unset` (or `set_setting` with `{"scope_id": ..., "key": "automation", "value": ...}` through `POST /fleet/apply`). Each is recorded as a fleet act. `strata_fleet_propose` refuses it, as does a request that names a scope. When the scope has `human_review: 1`, the set says that its mode now replaces it; unsetting the mode goes back to `human_review`. A value that is not a mode is refused when you set it; in `fleet.yaml` it is warned about (the log and `strata doctor`) and ignored, and the fleet still loads. `strata fleet show` gives each scope's mode and where it comes from: `scope`, `human_review`, `fleet` or `default` (the fleet sets no `automation`). So does `GET /scopes`, under each scope's `effective_settings.automation`, with the fleet line in `automation_line`; `strata stats memory --json` gives them in `automation_by_scope`. The fleet line never shows alone when scopes differ: `strata fleet show`, `strata status`, `strata stats memory` and the digest print it as `manual, except 2 scopes (g_web: auto, g_api: supervised)`. Integrity notices go out at every mode; a scope cannot turn them off. An engine older than 1.27 ignores a scope's `automation`, with a warning.
 
 **A word budget for one scope (1.26).** A scope may override the fleet-wide word budget in `fleet.yaml`:
 
@@ -1655,7 +1670,14 @@ scopes:
       summary_max_words: 1200
 ```
 
-Without it the scope uses the fleet-wide value (`[memory] summary_max_words` or `STRATA_SUMMARY_MAX_WORDS`), and that uses the default, 500. A scope's own value is a whole number of at least 1, with no maximum, like the fleet-wide one. Above 5000 it is saved with a warning (from `strata fleet set`, the log and `strata doctor`): every session in the scope reads up to that many words each time it starts, and a condensed memory above about 5000 words may not fit the judge's answer limit (`[judge] condense_max_tokens`, 8192 tokens by default), so condensing can fail. Set or remove it as the operator: `strata fleet set <scope> summary_max_words <words>`, `strata fleet set <scope> summary_max_words --unset` (or propose `set_setting` with `{"scope_id": ..., "key": "summary_max_words", "value": ...}`; only the operator applies it, because a larger budget makes each judgment cost more). `strata fleet show`, `strata config show` and `GET /scopes` give each scope's value and where it comes from: `scope`, `fleet` or `default`. In the Console, a scope's **About** tab shows it, and **Change**, then **Word budget**, on the Fleet page sets it. A value in `fleet.yaml` that is not accepted, or `summary_max_words:` written on the scope outside `settings:`, is ignored: the fleet still loads, the fleet-wide value is used, a warning is logged and `strata doctor` reports it. The summary budget is the only setting a scope can override. An engine older than 1.26 ignores `settings:`.
+Without it the scope uses the fleet-wide value (`[memory] summary_max_words` or `STRATA_SUMMARY_MAX_WORDS`), and that uses the default, 500. A scope's own value is a whole number of at least 1, with no maximum, like the fleet-wide one. Above 5000 it is saved with a warning (from `strata fleet set`, the log and `strata doctor`): every session in the scope reads up to that many words each time it starts, and a condensed memory above about 5000 words may not fit the judge's answer limit (`[judge] condense_max_tokens`, 8192 tokens by default), so condensing can fail. Set or remove it as the operator: `strata fleet set <scope> summary_max_words <words>`, `strata fleet set <scope> summary_max_words --unset` (or propose `set_setting` with `{"scope_id": ..., "key": "summary_max_words", "value": ...}`; only the operator applies it, because a larger budget makes each judgment cost more). `strata fleet show`, `strata config show` and `GET /scopes` give each scope's value and where it comes from: `scope`, `fleet` or `default`. In the Console, a scope's **About** tab shows it, and **Change**, then **Word budget**, on the Fleet page sets it. A value in `fleet.yaml` that is not accepted, or `summary_max_words:` written on the scope outside `settings:`, is ignored: the fleet still loads, the fleet-wide value is used, a warning is logged and `strata doctor` reports it. An engine older than 1.26 ignores `settings:`.
+
+The settings a scope can override under `settings:`:
+
+| Setting | Values | Default (without it) | Set it with |
+|---|---|---|---|
+| `summary_max_words` | a whole number, at least 1 | the fleet-wide `[memory] summary_max_words`, 500 | `strata fleet set <scope> summary_max_words <words>` |
+| `automation` (1.27) | `auto`, `supervised`, `manual` | `manual` with `human_review: 1`, else the fleet's `automation`, else `auto` | `strata fleet set <scope> automation <mode>` |
 
 Approving a held item writes one `rule_change` metrics row per op it applies, naming the scope that asked (`requester`) and who approved (`approved_by`). A lapse, a refused approval and a reject write none.
 

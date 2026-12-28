@@ -1075,11 +1075,17 @@ def cmd_stats_memory(args: argparse.Namespace) -> int:
             fleet=stores.fleet_config,
             summaries=stores.summary_store,
         )
-        report["automation"] = stores.fleet_config.automation
+        fleet = stores.fleet_config
+        report["automation"] = fleet.automation
+        report["automation_by_scope"] = {
+            scope.id: dict(zip(("value", "source"), fleet.scope_automation(scope.id), strict=True))
+            for scope in fleet.active_scopes()
+        }
+        line = fleet.automation_line()
     print(
         json.dumps(report, indent=2)
         if args.json
-        else f"{format_memory_report(report)}\n\nFleet automation level: {report['automation']}"
+        else f"{format_memory_report(report)}\n\nFleet automation level: {line}"
     )
     return 0
 
@@ -1853,6 +1859,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         for m in metrics:
             last = m.last_accepted_contribution_at or "(none)"
             print(f"  {m.scope_id:{id_width}}  {m.reads_since_last_contribution:<19}  {last}")
+        print()
+        print(f"Automation: {stores.fleet_config.automation_line()}")
     return 0
 
 
@@ -7510,7 +7518,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fleet_automation.add_argument("level", choices=["auto", "supervised", "manual"])
     p_fleet_automation.set_defaults(func=cmd_fleet)
     p_fleet_set = fleet_sub.add_parser(
-        "set", help="Set a setting for one scope (summary_max_words)."
+        "set", help="Set a setting for one scope (summary_max_words, automation)."
     )
     p_fleet_set.add_argument("scope_id")
     p_fleet_set.add_argument("key")
