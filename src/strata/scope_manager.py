@@ -4402,6 +4402,56 @@ class ActedOnTarget:
         )
 
 
+def _not_own_item(target: ActedOnTarget, scope_id: str) -> bool:
+    """True unless *target* is this scope's own item: an operator item, or any item another
+    scope holds (an ancestor's directive or context, or any other scope's id), whatever its
+    kind. Only a report on the scope's own item may carry a directive change."""
+    if target.operator_item is not None or target.contribution is None:
+        return True
+    return target.contribution.scope_id != scope_id
+
+
+def _outcome_report_on_inherited_rule(
+    judgment: ScopeManagerJudgment,
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    acted_on_target: ActedOnTarget | None,
+) -> ScopeManagerJudgment:
+    """An outcome report on an item this scope does not own is stored as the report only.
+
+    Runs on the judge's answer, after the judge call, so no request changes. The answer the
+    contributor gets back says a rule change is proposed separately, without ``acted_on``.
+    Reports on the scope's own items, and every other contribution, are returned unchanged.
+    """
+    if (
+        acted_on_target is None
+        or not judgment.directive_ops
+        or not verdict_admits(judgment.decision)
+        or not _not_own_item(acted_on_target, scope.id)
+    ):
+        return judgment
+    dropped = ", ".join(op.describe() for op in judgment.directive_ops)
+    note = (
+        f"[Stored as the outcome report only: a report on an item this scope does not own "
+        f"({acted_on_target.target_id}) changes no directive of this scope, so the directive "
+        f"change in this answer was not applied ({dropped}). To propose a rule change, "
+        "contribute it separately without acted_on.]"
+    )
+    update: dict = {
+        "decision": "accept_as_context",
+        "directive_ops": [],
+        "reasoning": f"{judgment.reasoning} {note}",
+    }
+    if judgment.new_summary is not None:
+        update["new_summary"] = judgment.new_summary.model_copy(
+            update={
+                "directives": list(current_summary.directives) if current_summary else [],
+            }
+        )
+    return judgment.model_copy(update=update)
+
+
 @dataclass(frozen=True)
 class ExaminedContextItem:
     """One accepted context item this scope holds that an outcome has TESTED
@@ -13248,6 +13298,12 @@ class ScopeManager:
             judgment = judgment.model_copy(
                 update={"reasoning": _drop_false_hearsay(judgment.reasoning)}
             )
+        judgment = _outcome_report_on_inherited_rule(
+            judgment,
+            scope=scope,
+            current_summary=current_summary,
+            acted_on_target=acted_on_target,
+        )
         if acted_on_target is None and mode == "ordinary":
             judgment = _apply_answers(
                 judgment,
