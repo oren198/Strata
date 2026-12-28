@@ -7,6 +7,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Changed
+- The background evaluator now starts in the project's root folder, not the folder the hook ran from, so that it reads the project's `.env`; this matters only for setups that relied on the old start folder. (#315)
+
 ### Fixed
 - Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
 
