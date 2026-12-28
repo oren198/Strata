@@ -83,9 +83,26 @@ def test_the_route_can_be_narrowed_to_a_scope(world: World) -> None:
 # -- read-only: nothing in the Console can approve, reject or write ------------------------------
 
 
+#: The review pass's routes (#319): other routes than held review, named one by one, so that a new
+#: route with "review" in its path fails this test until someone adds it here.
+REVIEW_PASS_ROUTES = {
+    ("GET", "/review-pass"),
+    ("GET", "/review-pass/passes"),
+    ("GET", "/review-pass/findings"),
+    ("POST", "/review-pass/run"),
+    ("POST", "/review-pass/settings"),
+    ("POST", "/review-pass/findings/{finding_id}/dismiss"),
+}
+
+
 def test_no_review_route_accepts_anything_but_a_read(world: World) -> None:
     app = _client(world).app
-    review_routes = [r for r in app.routes if "review" in getattr(r, "path", "")]
+    review_routes = [
+        r
+        for r in app.routes
+        if "review" in getattr(r, "path", "")
+        and not {(method, r.path) for method in r.methods} <= REVIEW_PASS_ROUTES
+    ]
     assert [r.path for r in review_routes] == ["/review/held", "/scopes/{scope_id}/review-reports"]
     for route in review_routes:
         assert route.methods <= {"GET", "HEAD"}, route.methods
