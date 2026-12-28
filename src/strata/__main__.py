@@ -78,6 +78,7 @@ if TYPE_CHECKING:
     from strata.summary_store import SummaryStore
 
 from strata import DISTRIBUTION_NAME, __version__, install
+from strata.agent_apps import APPS
 from strata.install import (
     CONFIG_TOML as _CONFIG_TOML,
 )
@@ -6373,7 +6374,7 @@ def cmd_register(args: argparse.Namespace) -> int:
 
 
 def _wired_harnesses(project_root: Path) -> list[str]:
-    """Return every harness in :data:`install.KNOWN_HARNESSES` order that is
+    """Return every harness in :data:`~strata.agent_apps.APPS` order that is
     currently WIRED in *project_root* — i.e. its markers are present in the
     files ``strata register`` writes, not merely installed on this machine.
 
@@ -6386,75 +6387,9 @@ def _wired_harnesses(project_root: Path) -> list[str]:
     counts as WIRED here only when the machine config tables are present
     *and* this project's ``AGENTS.md`` carries the strata marker block
     (controller ruling, harness-parity final fix wave — see
-    ``_codex_wired`` below).
+    :func:`strata.agent_wiring.codex_wired`).
     """
-    import json  # noqa: PLC0415
-
-    def _claude_code_wired() -> bool:
-        mcp_json = project_root / ".mcp.json"
-        if mcp_json.exists():
-            try:
-                mcp_data = json.loads(mcp_json.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                # Corrupt JSON is not proof there's nothing wired — treat it as
-                # conservatively "possibly wired".
-                return True
-            if not isinstance(mcp_data, dict):
-                # Valid JSON but not an object (`[]`, `null`, ...) — same
-                # "possibly wired" conservatism as corrupt JSON; the actual
-                # unregister step below reports this properly instead of
-                # crashing.
-                return True
-            if _mcp_server_present(mcp_data):
-                return True
-
-        settings_json = project_root / ".claude" / "settings.json"
-        if not settings_json.exists():
-            return False
-        try:
-            data = json.loads(settings_json.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            # Corrupt JSON is not proof there's nothing wired — treat it as
-            # conservatively "possibly wired".
-            return True
-        if not isinstance(data, dict):
-            # Valid JSON but not an object (`[]`, `null`, ...) — same
-            # "possibly wired" conservatism as corrupt JSON; the actual
-            # unregister step below reports this properly instead of
-            # crashing.
-            return True
-        # `_mcp_server_present` here also catches a not-yet-migrated legacy
-        # entry (earlier releases wrote mcpServers.strata into settings.json).
-        return (
-            _mcp_server_present(data)
-            or _stop_hook_present(data)
-            or _session_start_hook_present(data)
-        )
-
-    def _codex_wired() -> bool:
-        # Codex "wiredness" must be project-scoped, not machine-scoped
-        # (controller ruling, harness-parity final fix wave): config.toml
-        # lives under $CODEX_HOME — a machine-level file shared by every
-        # project on the box — so its presence alone is not evidence THIS
-        # project registered codex. Require the project-local AGENTS.md
-        # marker block too, the project-side evidence register wrote here.
-        # This gate applies only to the no-flags default resolution shared
-        # by unregister and launch's single-wired fallback; an explicit
-        # `--harness codex` bypasses _wired_harnesses entirely and keeps
-        # its unconditional-cleanup behavior (Task 3).
-        codex_config = _codex_config_path()
-        if not codex_config.exists():
-            return False
-        text = codex_config.read_text(encoding="utf-8")
-        if not (_codex_mcp_present(text) or _codex_hook_present(text)):
-            return False
-        agents_md = project_root / "AGENTS.md"
-        if not agents_md.exists():
-            return False
-        return _agents_md_present(agents_md.read_text(encoding="utf-8"))
-
-    checks = {"claude-code": _claude_code_wired, "codex": _codex_wired}
-    return [h for h in install.KNOWN_HARNESSES if checks[h]()]
+    return [name for name, app in APPS.items() if app.wired(project_root)]
 
 
 def cmd_unregister(args: argparse.Namespace) -> int:
