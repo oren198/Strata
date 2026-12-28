@@ -241,6 +241,40 @@ def test_setting_automation_on_a_human_review_scope_replaces_it_and_says_so(
     w.close()
 
 
+@pytest.mark.parametrize(
+    ("mode", "says"),
+    [
+        ("auto", "directive changes in this scope no longer wait for a person"),
+        ("supervised", "new directives in this scope no longer wait for a person, only retires"),
+    ],
+)
+def test_a_looser_mode_says_plainly_that_notes_no_longer_wait(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mode: str, says: str
+) -> None:
+    w = _world(tmp_path, review={"g_org": 1})
+    capsys.readouterr()
+    assert _cli(tmp_path, "set", "g_org", "automation", mode) == 0
+    out = capsys.readouterr().out
+    assert f"scope g_org: automation {mode} replaces its human_review: 1; {says}" in out
+    assert "unset automation to go back" in out
+    w.close()
+
+
+def test_a_stricter_or_equal_mode_keeps_the_plain_replace_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    w = _world(tmp_path, review={"g_org": 1})
+    capsys.readouterr()
+    assert _cli(tmp_path, "set", "g_org", "automation", "manual") == 0
+    out = capsys.readouterr().out
+    assert (
+        "scope g_org: automation manual replaces its human_review: 1, which no longer decides "
+        "what is held there (unset automation to go back to it)." in out
+    )
+    assert "no longer wait for a person" not in out
+    w.close()
+
+
 def test_a_scope_without_human_review_gets_no_replace_line(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
