@@ -7,6 +7,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Fixed
+- Turning the review pass on from the Console's Settings page or with `strata config set` now records
+  the operator's act, as `strata review-pass enable` does, so the next judgment no longer starts a
+  catch-up pass. Turning it off records the disable act (#319).
+
 ## 1.26.0 (2026-12-26)
 
 ### Added

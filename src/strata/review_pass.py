@@ -46,6 +46,7 @@ from strata.single_line import collapse
 _logger = logging.getLogger(__name__)
 
 REVIEW_TOOL_NAME = "submit_review_findings"
+SWITCH_KEY = "[review_pass] enabled"
 JUDGE_KINDS = ("contradiction", "stale_attribution", "expiry_passed", "stale_directive")
 _STAMP = "%Y-%m-%d %H:%M:%S"
 #: Context notes shown to the judge for the stale-directive check (newest first).
@@ -346,6 +347,20 @@ def record_act(store: Any, action: str, every: int | None) -> None:  # noqa: ANN
             "INSERT INTO review_pass_acts (id, action, every) VALUES (?, ?, ?)",
             (f"ra_{uuid.uuid4().hex[:12]}", action, every),
         )
+
+
+def switch_is_on(config_path: Path | None = None) -> bool:
+    """Whether the counter is enabled now."""
+    return bool(_settings.read(_cfg(config_path), _settings.REVIEW_PASS_ENABLED))
+
+
+def record_switch_write(store: Any, *, action: str, was_on: bool) -> None:  # noqa: ANN401
+    """The operator's act after a settings write (``config set``/``unset``, ``POST /settings``) of
+    ``[review_pass] enabled`` (#319): a set records as ``review-pass enable`` or ``disable`` does,
+    any other write only when it changed the switch."""
+    on = switch_is_on()
+    if action == "set" or on != was_on:
+        record_act(store, "enable" if on else "disable", None)
 
 
 def status(store: Any, *, config_path: Path | None = None) -> dict[str, Any]:  # noqa: ANN401

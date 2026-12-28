@@ -99,7 +99,7 @@ import secrets
 import sqlite3
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequence
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, closing, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -5462,13 +5462,15 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         return {"config_path": None if path is None else str(path), "settings": view_settings()}
 
     @application.post("/settings")
-    def post_setting(body: SettingChange) -> dict:
+    def post_setting(body: SettingChange, paths: StoragePaths = Depends(get_storage_paths)) -> dict:
         """Set, unset or copy from the environment one setting in the project's config file, by
         the engine functions ``strata config`` uses. Read-only settings are refused."""
         key = normalise_key(body.key)
         # looked up before writing, so a refusal leaves the file as it was
         if all(r["key"] != key for r in view_settings()):
             raise HTTPException(status_code=400, detail=f"There is no setting {key!r}.")
+        switch = key == _review_pass.SWITCH_KEY
+        was_on = switch and _review_pass.switch_is_on()
         try:
             if body.action == "set":
                 if body.value is None:
@@ -5481,6 +5483,9 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         except ConfigWriteError as exc:
             raise HTTPException(status_code=400, detail=exc.message) from exc
         get_settings.cache_clear()
+        if switch:
+            with closing(RecordStore(paths.db_path)) as store:
+                _review_pass.record_switch_write(store, action=body.action, was_on=was_on)
         row = next(r for r in view_settings() if r["key"] == key)
         return {"setting": row, "restart": row["restart"]}
 
