@@ -773,9 +773,20 @@ def _replaces_human_review(fleet: FleetConfig, change: FleetChange) -> str | Non
     scope = fleet.get_scope(change.payload["scope_id"])
     if scope is None or scope.human_review < 1:
         return None
+    mode = change.payload["value"]
+    lead = f"scope {scope.id}: automation {mode} replaces its human_review: 1"
+    if mode == "auto":  # looser than the manual human_review gave: say what a person loses
+        return (
+            f"{lead}; directive changes in this scope no longer wait for a person "
+            "(unset automation to go back)."
+        )
+    if mode == "supervised":
+        return (
+            f"{lead}; new directives in this scope no longer wait for a person, only retires "
+            "and supersedes do (unset automation to go back)."
+        )
     return (
-        f"scope {scope.id}: automation {change.payload['value']} replaces its human_review: 1, "
-        "which no longer decides what is held there (unset automation to go back to it)."
+        f"{lead}, which no longer decides what is held there (unset automation to go back to it)."
     )
 
 
