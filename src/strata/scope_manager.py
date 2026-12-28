@@ -17796,7 +17796,7 @@ class ScopeManager:
         kind: Literal["directive", "context"] | None = None,
         subject: str | None = None,
         anchors: Sequence[str] | None = None,
-        anchored_notes: Sequence[AnchoredNote] = (),
+        anchored_notes: Sequence[AnchoredNote] | None = None,
         withdraw_item: _PublishedItemLike | None = None,
         restore_item: _PublishedItemLike | None = None,
         corrected_claim_content: str | None = None,
@@ -17829,7 +17829,9 @@ class ScopeManager:
                 already-tagged anchor strings.
             anchored_notes: For ``act_kind='publish'`` — the accepted notes the
                 ``subject:`` anchors name (#326), quoted to the judge. A ``subject:``
-                anchor with none is a free label, and the judge is told so.
+                anchor with none is a free label, and the judge is told so. ``None``
+                means not supplied (a caller written before the argument): nothing is
+                known about the anchors, and the request is the 1.26.0 one.
             withdraw_item: Required for ``act_kind='withdraw'`` — the
                 published item being proposed for removal.
             restore_item: Required for ``act_kind='restore'`` (restore act
@@ -17919,12 +17921,15 @@ class ScopeManager:
                     ),
                 )
 
+            anchor_checks = (
+                "" if anchored_notes is None else _render_anchor_checks(anchors, anchored_notes)
+            )
             proposal_block = (
                 "PROPOSED ACT: publish\n"
                 f"- kind: {kind}\n"
                 f"- subject: {collapse(subject) or '(none)'}\n"
                 f"- anchors: {list(anchors)}\n"
-                f"{_render_anchor_checks(anchors, anchored_notes)}"
+                f"{anchor_checks}"
                 f"- word budget: {current_words} published + {new_words} this item = "
                 f"{prospective_words} / {publication_max_words}\n"
                 "- content:\n"
@@ -17964,7 +17969,11 @@ class ScopeManager:
             )
 
         system_prompt = _PUBLICATION_SYSTEM_PROMPT
-        if act_kind == "publish" and any(a.startswith("subject:") for a in anchors or ()):
+        if (
+            act_kind == "publish"
+            and anchored_notes is not None
+            and any(a.startswith("subject:") for a in anchors or ())
+        ):
             system_prompt = system_prompt.replace(
                 _PUBLICATION_ANCHORS_CHECKED, _PUBLICATION_ANCHORS_MIXED
             )

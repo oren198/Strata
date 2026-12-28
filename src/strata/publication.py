@@ -90,6 +90,7 @@ import json
 import logging
 import os
 import re
+import threading
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -595,6 +596,7 @@ def _usable_anchors(directive_ids: Collection[str], notes: Sequence[Contribution
 
 
 _warned_anchored_notes_unsupported = False
+_anchored_notes_warning_lock = threading.Lock()
 
 
 def _accepts_anchored_notes(judge_publication: Callable[..., object]) -> bool:
@@ -602,13 +604,16 @@ def _accepts_anchored_notes(judge_publication: Callable[..., object]) -> bool:
 
     A caller's own scope-manager may have a fixed signature from before the keyword
     existed. Decided from the signature, never by catching ``TypeError``. A signature
-    that cannot be inspected counts as accepting.
+    that cannot be inspected counts as accepting. Known limit: a ``MagicMock(wraps=old)``
+    reports ``**kwargs``, so it looks accepting although what it wraps is not.
     """
     try:
         parameters = inspect.signature(judge_publication).parameters
     except (ValueError, TypeError):
         return True
-    return "anchored_notes" in parameters or any(
+    named = parameters.get("anchored_notes")
+    by_name = (inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    return (named is not None and named.kind in by_name) or any(
         p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()
     )
 
@@ -616,20 +621,21 @@ def _accepts_anchored_notes(judge_publication: Callable[..., object]) -> bool:
 def _anchored_notes_kwargs(
     judge_publication: Callable[..., object], anchored: list[AnchoredNote]
 ) -> dict[str, list[AnchoredNote]]:
-    """The extra keywords for *judge_publication*: the anchored notes, when there are any
-    and it takes them; otherwise none, with one warning per process if they were dropped."""
+    """The extra keywords for *judge_publication*. One that takes ``anchored_notes`` always
+    gets it, empty when no anchor names a note. One that does not gets nothing, with one
+    warning per process if notes were dropped."""
     global _warned_anchored_notes_unsupported
-    if not anchored:
-        return {}
     if _accepts_anchored_notes(judge_publication):
         return {"anchored_notes": anchored}
-    if not _warned_anchored_notes_unsupported:
-        _warned_anchored_notes_unsupported = True
-        _logger.warning(
-            "The scope-manager in use does not accept anchored_notes, so the notes a "
-            "publication's anchors name were not shown to the judge; update it to accept "
-            "that keyword."
-        )
+    if anchored:
+        with _anchored_notes_warning_lock:
+            if not _warned_anchored_notes_unsupported:
+                _warned_anchored_notes_unsupported = True
+                _logger.warning(
+                    "The scope-manager in use does not accept anchored_notes, so the notes "
+                    "a publication's anchors name were not shown to the judge; update it to "
+                    "accept that keyword."
+                )
     return {}
 
 
