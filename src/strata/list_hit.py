@@ -7,8 +7,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from strata.report_kinds import LIST_HIT
+
 #: the review item's kind, and the pass id of an item no review pass filed
-KIND = "list_hit"
+KIND = LIST_HIT
 
 
 def flag(

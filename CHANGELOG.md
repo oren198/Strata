@@ -8,6 +8,10 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
+  and dismiss (`/review-pass...`, #319).
+- A pass now records why each scope was skipped, whether it ran without the judge, the decision
+  count the counter started it at, and its own token use. Older passes read "not recorded".
 - A scope can set its own automation mode, `auto`, `supervised` or `manual`, under `settings.automation` in `fleet.yaml`, looser or stricter than the fleet: `strata fleet set <scope> automation <mode>` (or `--unset`), as the operator only. On that scope it replaces `human_review`; a fleet that sets none behaves as before. `strata fleet show`, `strata status`, `strata stats memory`, the digest and `GET /scopes` give each scope's mode and where it comes from, and the fleet's mode is shown with its exceptions ("manual, except 2 scopes"). (#318)
 
 ### Changed
@@ -34,6 +38,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   learned, and each scope's summary, only after the count has been read, or after 2 seconds (#334).
 - A scope list opened from its button puts the cursor in its search field, so you can type at once
   (#334).
+- If you turned the review pass on from the Console's Settings page or with `strata config set`, and
+  the store had already passed `every` judgments, the next judgment started one extra review pass:
+  one judge call per scope (fewer under `max_judge_calls`). Memory was never changed. Both now record
+  the act as `strata review-pass enable` does, and turning it off records the disable act (#319).
+- REFERENCE now documents `STRATA_CONSOLE_ALLOWED_HOSTS`, `STRATA_CONSOLE_TOKEN`, `STRATA_EVALUATOR_LOCK_TOKEN` and `COMSPEC` (#285).
 
 ## 1.26.0 (2026-12-26)
 

@@ -1,0 +1,12 @@
+strata:
+- id: L0
+  name: company
+  ordinal: 0
+scopes:
+- id: g_shop
+  name: Shop
+  stratum_id: L0
+- id: g_yard
+  name: Yard
+  stratum_id: L0
+edges: []
