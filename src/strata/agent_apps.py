@@ -41,6 +41,8 @@ class AgentApp:
     skills_dir: str | None
     #: ``register``'s wiring for this app (``agent_wiring.RegisterContext``).
     register: Callable[..., None]
+    #: The reverse of ``register`` (``agent_wiring.UnregisterContext``).
+    unregister: Callable[..., None]
     #: ``register``'s closing "open the app" line: ``(step number, single scope)``.
     next_step: Callable[[int, bool], str]
     #: Whether this project carries the app's wiring.
@@ -76,6 +78,7 @@ APPS: dict[str, AgentApp] = {
             write_back="stop-hook",
             skills_dir=".claude/skills",
             register=_wiring("register_claude_code"),
+            unregister=_wiring("unregister_claude_code"),
             next_step=_wiring("claude_code_next_step"),
             wired=_wiring("claude_code_wired"),
             wires_venv=True,
@@ -91,6 +94,7 @@ APPS: dict[str, AgentApp] = {
             write_back="stop-hook",
             skills_dir=None,
             register=_wiring("register_codex"),
+            unregister=_wiring("unregister_codex"),
             next_step=_wiring("codex_next_step"),
             wired=_wiring("codex_wired"),
             venv_skip_notice=(
