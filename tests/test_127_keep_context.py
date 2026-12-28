@@ -90,7 +90,7 @@ def test_decline(tmp_path: Path) -> None:
 
 def test_only_a_weaker_note_can_be_kept_as_context(tmp_path: Path) -> None:
     world = WeakerWorld(tmp_path, "manual")
-    world.strength = [{"adds_requirement": False, "weaker_force": False, "fewer_cases": False}]
+    world.strength = [{"adds_requirement": False, "weaker_force": False, "only_some_cases": False}]
     world.contribute()
     (item,) = review.list_held(record_store=world.records).items
 

@@ -106,7 +106,7 @@ def test_the_scopes_own_mode_decides(tmp_path: Path, fleet_level: str, scope_set
     "answer",
     [
         strength(None, weaker=False),
-        strength("larger migrations", weaker=False, fewer=True, adds=True),  # "also"
+        strength(None, weaker=False, adds=True),  # "also"
     ],
     ids=["no claim", "adds a requirement"],
 )

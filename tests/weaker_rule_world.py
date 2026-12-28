@@ -39,9 +39,9 @@ def rows(*pairs: tuple[str, str]) -> dict:
 
 
 def strength(
-    quote: str | None = QUOTE, *, weaker: bool = True, fewer: bool = False, adds: bool = False
+    quote: str | None = QUOTE, *, weaker: bool = True, only: bool = False, adds: bool = False
 ) -> dict:
-    answer = {"adds_requirement": adds, "weaker_force": weaker, "fewer_cases": fewer}
+    answer = {"adds_requirement": adds, "weaker_force": weaker, "only_some_cases": only}
     if quote is not None:
         answer["quote"] = quote
     return answer
