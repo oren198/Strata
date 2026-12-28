@@ -137,13 +137,13 @@ def _valid(spec: SettingSpec, value: Any) -> bool:  # noqa: ANN401
             isinstance(value, int | float)
             and not isinstance(value, bool)
             and (spec.minimum is None or value >= spec.minimum)
-            and (spec.maximum is None or value <= spec.maximum)
         )
     if spec.kind == "int":
         return (
             isinstance(value, int)
             and not isinstance(value, bool)
             and (spec.minimum is None or value >= spec.minimum)
+            and (spec.maximum is None or value <= spec.maximum)
         )
     if spec.kind == "strlist":
         return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
@@ -223,6 +223,22 @@ FOLLOW_REPORT_ADMIT = register(SettingSpec("follow_report_admit", "judge", 1, "i
 NEAR_COPY_THRESHOLD = register(
     SettingSpec("near_copy_threshold", "judge", 0.8, "float", minimum=0.1, maximum=1.0)
 )
+#: #322: ask whether an admitted context note sets aside part of a rule. ``on`` declines and
+#: holds by the zones, ``mark`` stores every outcome with a mark, ``off`` asks nothing.
+SET_ASIDE_CHECK = register(
+    SettingSpec("set_aside_check", "judge", "on", "str", choices=("on", "mark", "off"))
+)
+#: #322 zones (provisional until measured): a score at or below this is clearly fine...
+SET_ASIDE_FINE_THRESHOLD = register(
+    SettingSpec("set_aside_fine_threshold", "judge", 0, "int", minimum=0)
+)
+#: ...and at or above this, with a verified quote, clearly sets aside. Between: inconclusive.
+#: The pair must keep 0 <= fine < decline <= 3, or both fall back to these defaults.
+SET_ASIDE_DECLINE_THRESHOLD = register(
+    SettingSpec("set_aside_decline_threshold", "judge", 3, "int", minimum=0)
+)
+#: #322: ask once more when the check's quote is not in the note. 0 is off.
+SET_ASIDE_QUOTE_REASK = register(SettingSpec("set_aside_quote_reask", "judge", 1, "int", minimum=0))
 
 
 # -- the 1.24.0 settings (slice 3): the pending list --------------------------------------------
@@ -350,6 +366,8 @@ REVIEW_PASS_STUCK_AFTER_MINUTES = register(
 )
 ALERT_REVIEW_FINDINGS = register(SettingSpec("alert_review_findings", "alerts", True, "bool"))
 ALERT_LIST_HIT = register(SettingSpec("alert_list_hit", "alerts", True, "bool"))
+#: #322: a note the set-aside check stored with a mark, or declined at ``auto``.
+ALERT_SET_ASIDE = register(SettingSpec("alert_set_aside", "alerts", True, "bool"))
 
 # -- slice 5: the digest ----------------------------------------------------------------------
 

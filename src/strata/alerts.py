@@ -45,6 +45,7 @@ DAILY_TOKEN_CAP = "daily_token_cap"
 CONDENSE_PARTIAL_STREAK = "condense_partial_streak"
 REVIEW_FINDINGS = "review_findings"
 LIST_HIT = "list_hit"  # 1.25 B5: a word list flagged a note the judge passed
+SET_ASIDE = "set_aside"  # 1.27 #322: the set-aside check marked a note, or declined it at auto
 AUTOMATION_INVALID = "automation_invalid"  # 1.25 A3: fleet.yaml automation is not a level
 
 _COLUMNS = (
@@ -141,6 +142,8 @@ def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
     if trigger == LIST_HIT:
         what = "is held for review" if detail.get("held") else "was admitted; please check it"
         return f"{who}: {detail.get('item', '?')} {what}: {detail.get('reason', '?')}."
+    if trigger == SET_ASIDE:
+        return f"{who}: {detail.get('item', '?')} {detail.get('reason', '?')}."
     if trigger == REVIEW_FINDINGS:
         found = detail.get("findings", "?")
         things = "thing" if found == 1 else "things"
@@ -439,6 +442,27 @@ def on_list_hit(
             )
 
     _guarded("the list-hit trigger", run)
+
+
+def on_set_aside(
+    store: Any,  # noqa: ANN401
+    scope_id: str,
+    item_id: str,
+    reason: str,
+    *,
+    config_path: Path | None = None,
+) -> None:
+    """The set-aside check stored a note with a mark, or declined it at ``auto`` (#322): one
+    alert per scope, updated per item."""
+    cfg = _cfg(config_path)
+
+    def run() -> None:
+        if _settings.read(cfg, _settings.ALERT_SET_ASIDE):
+            raise_alert(
+                store, scope_id, SET_ASIDE, {"item": item_id, "reason": reason}, config_path=cfg
+            )
+
+    _guarded("the set-aside trigger", run)
 
 
 def on_review_findings(

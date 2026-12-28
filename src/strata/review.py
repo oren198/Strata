@@ -73,6 +73,36 @@ def _decode_held(raw: str) -> tuple[str, int | None]:
     return raw, None  # a bare judgment (no version recorded)
 
 
+def operator_accepted_set_aside(
+    record_store: RecordStore, scope_id: str, rule_id: str, text: str, context: str
+) -> str | None:
+    """#322: the operator-accepted label for *text* under *rule_id*, when the operator approved a
+    note of *scope_id* with that same text that the set-aside check held for that rule, and the
+    note's marked line is still in *context*; else ``None``. The record decides, never a label a
+    text carries: only an approval writes this mark."""
+    from strata import set_aside  # noqa: PLC0415
+    from strata.scope_manager import marked_line, operator_accepted_label  # noqa: PLC0415
+
+    body = " ".join(text.split())
+    lines = set(context.split("\n"))
+    for act in record_store.list_review_acts():
+        if act.action != "approve" or act.scope_id != scope_id:
+            continue
+        stored = record_store.get_held_payload(act.item_id)
+        contribution = record_store.get_contribution(act.item_id)
+        if stored is None or contribution is None:
+            continue
+        held = json.loads(_decode_held(stored)[0]).get("inherited_relation")
+        if not set_aside.is_held(held) or held.get("inherited_id") != rule_id:
+            continue
+        if " ".join(contribution.content.split()) != body:
+            continue
+        label = operator_accepted_label(held)
+        if marked_line(contribution.content, label) in lines:
+            return label
+    return None
+
+
 # -- the held list ----------------------------------------------------------------------------
 
 
@@ -521,7 +551,7 @@ def _approve_judgment(
     summary_store: SummaryStore,
     summary_max_words: int,
 ) -> ReviewAct:
-    from strata import relations  # noqa: PLC0415
+    from strata import relations, set_aside  # noqa: PLC0415
     from strata.app import (  # noqa: PLC0415
         _read_judge_inputs,
         _write_amendment,
@@ -529,12 +559,15 @@ def _approve_judgment(
     )
     from strata.scope_manager import (  # noqa: PLC0415
         ScopeManagerJudgment,
+        _append_line,
         _apply_amendment,
         _first_inherited_conflict,
         _follows_sets_aside,
         _inherited_directive_texts,
         append_member_line,
         inherited_word_list_hit,
+        marked_line,
+        operator_accepted_label,
     )
 
     held_row, contribution = _held_judgment(item_id, record_store)
@@ -623,20 +656,35 @@ def _approve_judgment(
         apply_context = held_version is not None and current_version == held_version
         new_context = payload.new_context if apply_context else None
         listed = relations.flagged(payload.inherited_relation, payload.directive_relation)
-        if listed and not admits and new_context is None:
+        aside = set_aside.is_held(payload.inherited_relation) and not admits
+        if aside:
+            # #322: held by the set-aside check. Approving enters the note's own text under the
+            # operator's mark, on the context as it is now (moved or not): the Needs-you line the
+            # hold carried is never written, and no unmarked copy of the note enters.
+            new_context = _append_line(
+                current.context if current is not None else "",
+                marked_line(
+                    contribution.content, operator_accepted_label(payload.inherited_relation)
+                ),
+            )
+            payload = payload.model_copy(update={"new_context": new_context})
+            apply_context = True
+        elif listed and not admits and new_context is None:
             # held for a word-list hit: approving must still enter the note itself
             new_context = append_member_line(
                 current.context if current is not None else "", contribution
             )
             payload = payload.model_copy(update={"new_context": new_context})
             apply_context = True
-        if payload.new_context is None:
+        if aside:
+            how = "entered the note with the operator's mark"
+        elif payload.new_context is None:
             how = None
         elif apply_context:
             how = "applied the judge's context rewrite"
         else:
             how = "kept the current context: the scope's summary changed since the hold"
-        if payload.new_summary is not None or (listed and new_context is not None):
+        if payload.new_summary is not None or ((listed or aside) and new_context is not None):
             fresh = payload.model_copy(
                 update={
                     "new_summary": _apply_amendment(

@@ -61,6 +61,8 @@ class _AdmitClient:
             payload = {"kind": "unrelated", "inherited_id": first, "reasoning": "probe"}
         elif tool == "classify_directive_relation":
             payload = {"relation": "unrelated", "parent_id": first, "reasoning": "probe"}
+        elif tool == "check_set_aside":
+            payload = {"rules": []}
         else:
             return SimpleNamespace(
                 content=[SimpleNamespace(type="text", text="no")],

@@ -69,6 +69,7 @@ _ALERT_WHY = {
     alerts.CONDENSE_PARTIAL_STREAK: "The context stays over its budget.",
     alerts.REVIEW_FINDINGS: "The review pass found something in memory that may be wrong.",
     alerts.LIST_HIT: "The note may conflict with a directive from above.",
+    alerts.SET_ASIDE: "A clause of the note may set aside part of a directive from above.",
     alerts.AUTOMATION_INVALID: "Changes you meant to approve yourself may take effect without you.",
 }
 
