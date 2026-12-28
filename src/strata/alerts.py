@@ -64,6 +64,40 @@ def _cfg(config_path: Path | None) -> Path | None:
     return config_path if config_path is not None else _settings.project_config_path()
 
 
+def _push_cfg(config_path: Path | None, db_path: str | None) -> Path | None:
+    """The config whose ``alert_command`` may run for an alert in the store at *db_path*.
+
+    An explicit *config_path* is the caller's choice. A config found from the working directory
+    counts only when its project's store is this store: a script run inside one project against
+    another store must never run the first project's push command. ``None`` means no push."""
+    if config_path is not None:
+        return config_path
+    found = _settings.project_config_path()
+    if found is None or not db_path:
+        return None
+    from strata.project_config import ProjectConfigError, load_project_config  # noqa: PLC0415
+
+    try:
+        project = load_project_config(found.parent.parent)
+    except ProjectConfigError:
+        return None
+    if project is None:
+        return None
+    try:
+        same = Path(project.db).resolve() == Path(db_path).resolve()
+    except OSError:
+        return None
+    if not same:
+        _logger.warning(
+            "alert_command in %s not run: that project's store is %s, not this store (%s)",
+            found,
+            project.db,
+            db_path,
+        )
+        return None
+    return found
+
+
 # -- the rows -------------------------------------------------------------------------------------
 
 
@@ -181,7 +215,8 @@ def raise_alert_conn(
         )  # noqa: S608
     alert["opened"] = opened
     if opened:
-        _push(alert, _db_path(conn), _cfg(config_path))
+        db = _db_path(conn)
+        _push(alert, db, _push_cfg(config_path, db))
     return alert
 
 

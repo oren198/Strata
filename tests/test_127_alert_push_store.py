@@ -1,0 +1,72 @@
+"""A push command found from the working directory runs only for that project's own store."""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+
+import pytest
+
+from strata import alerts
+from tests.v124_s6_support import ArchWorld, _no_condense, hook_command, write_config
+
+pytestmark = pytest.mark.usefixtures("relation_stub")
+
+
+@pytest.fixture
+def w(tmp_path: Path):  # noqa: ANN201
+    world = ArchWorld(tmp_path / "w")
+    world.seed()
+    world.manager.config_path = _no_condense(tmp_path)
+    yield world
+    alerts.wait_for_commands()
+    world.close()
+
+
+def _store(w: ArchWorld) -> Path:
+    (db,) = [Path(row[2]) for row in w.rs._conn.execute("PRAGMA database_list") if row[1] == "main"]
+    return db
+
+
+def _project(root: Path, db: Path, tmp_path: Path) -> Path:
+    command, log = hook_command(tmp_path / "hook")
+    write_config(
+        root,
+        f'db = "{db.as_posix()}"\nfleet_yaml = "fleet.yaml"\nsummaries_dir = "summaries"\n'
+        f"[alerts]\n{command}",
+    )
+    return log
+
+
+def _runs(log: Path) -> list[dict]:
+    alerts.wait_for_commands()
+    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_the_projects_own_store_runs_the_push(
+    w: ArchWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = _project(tmp_path / "proj", _store(w), tmp_path)
+    monkeypatch.chdir(tmp_path / "proj")
+    alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3})
+    assert len(_runs(log)) == 1
+
+
+def test_another_store_never_runs_this_projects_push(
+    w: ArchWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    log = _project(tmp_path / "proj", tmp_path / "real" / "strata.db", tmp_path)
+    monkeypatch.chdir(tmp_path / "proj")
+    with caplog.at_level(logging.WARNING, logger="strata.alerts"):
+        alert = alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3})
+    assert alert is not None  # the alert itself is still recorded in its own store
+    assert _runs(log) == []
+    assert "not run" in caplog.text
+
+
+def test_an_explicit_config_is_the_callers_choice(w: ArchWorld, tmp_path: Path) -> None:
+    command, log = hook_command(tmp_path / "hook")
+    cfg = write_config(tmp_path / "cfg", f"[alerts]\n{command}")
+    alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3}, config_path=cfg)
+    assert len(_runs(log)) == 1
