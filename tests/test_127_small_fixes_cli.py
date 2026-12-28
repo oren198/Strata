@@ -137,3 +137,95 @@ def test_help_hides_an_internal_command_that_still_parses(
     assert "==SUPPRESS==" not in printed
     assert argv[0] not in printed
     assert callable(parser.parse_args(argv).func)
+
+
+# ---------------------------------------------------------------------------
+# Doctor: accepted notes and no summary file
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> Path:
+    """A registered project with a migrated database, in a temporary folder."""
+    import argparse
+
+    from strata.__main__ import cmd_register
+    from strata.migrator import run_migrations
+
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
+    args = argparse.Namespace(path=str(tmp_path), diff=False, bootstrap_venv=False)
+    assert cmd_register(args) == 0
+    run_migrations(str(tmp_path / ".strata" / "strata.db"))
+    capsys.readouterr()
+    return tmp_path
+
+
+def _add_judged_note(project: Path, decision: str) -> None:
+    from strata.record_store import ContributorRef, RecordStore
+
+    with RecordStore(str(project / ".strata" / "strata.db")) as store:
+        note = store.append_contribution(
+            scope_id="g_root",
+            content="We bake at five.",
+            proposed_classification="context",
+            subject="baking",
+            supersedes=None,
+            contributor=ContributorRef(
+                scope_id="g_root", skill="strata-worker", session_id="s1", ts="2026-12-01T08:00:00Z"
+            ),
+        )
+        store.record_judgment(
+            contribution_id=note.id, decision=decision, judged_by="scope-manager", notes=""
+        )
+
+
+def _doctor(capsys: pytest.CaptureFixture) -> str:
+    import argparse
+
+    from strata.__main__ import cmd_doctor
+
+    cmd_doctor(argparse.Namespace())
+    captured = capsys.readouterr()
+    return captured.out + captured.err
+
+
+def test_doctor_warns_of_accepted_notes_with_no_summary_file(
+    project: Path, capsys: pytest.CaptureFixture
+) -> None:
+    _add_judged_note(project, "accept_as_context")
+
+    output = _doctor(capsys)
+
+    [line] = [one for one in output.splitlines() if "Summaries:" in one]
+    assert "no summary file" in line
+    assert "g_root" in line
+
+
+@pytest.mark.parametrize("decision", ["decline", None])
+def test_doctor_says_nothing_of_summaries_when_nothing_was_accepted(
+    decision: str | None, project: Path, capsys: pytest.CaptureFixture
+) -> None:
+    if decision:
+        _add_judged_note(project, decision)
+
+    assert "Summaries:" not in _doctor(capsys)
+
+
+def test_doctor_says_nothing_of_summaries_when_the_file_is_there(
+    project: Path, capsys: pytest.CaptureFixture
+) -> None:
+    from strata.summary_store import ScopeSummary, SummaryStore
+
+    _add_judged_note(project, "accept_as_context")
+    SummaryStore(str(project / ".strata" / "summaries")).write(
+        "g_root",
+        ScopeSummary(
+            scope_id="g_root",
+            directives=[],
+            context="We bake at five.",
+            updated_at="2026-12-01T08:00:00Z",
+        ),
+    )
+
+    assert "Summaries:" not in _doctor(capsys)

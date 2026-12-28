@@ -2088,6 +2088,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         incomplete, unmeasured, report not understood, or could not read
         the report). Soft and always passing: it never calls the judge and
         never changes the exit status.
+    15. Summaries — soft. Warns of a scope with accepted notes on record and
+        no summary file; no line when there is none.
     """
     from strata.bootstrap import load_fleet_config
     from strata.fleet_config import FleetConfigError
@@ -3134,6 +3136,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # 14. Amendment intents recovery marked suspect (a summary version ahead of the expected one).
     # only, like the line above.
     checks.append(_check_suspect_intents(paths))
+
+    # 15. A scope whose record holds accepted notes but that has no summary file: the summaries
+    # were lost, or a database was restored without them (#334).
+    lost = _check_lost_summaries(paths)
+    if lost is not None:
+        checks.append(lost)
     if paths is not None:
         from strata.config_report import file_key_notes  # noqa: PLC0415
 
@@ -3184,6 +3192,45 @@ def _check_suspect_intents(paths: object) -> Check:
             f"{len(suspect)} amendment intents are suspect: {listed}. Each was found with the "
             "summary ahead of its expected version and was not replayed. Report only: nothing "
             "was changed, and this line does not change doctor's exit status."
+        ),
+    )
+
+
+def _check_lost_summaries(paths: object) -> Check | None:
+    """A warning naming the scopes that have accepted notes on record and no summary file, else
+    ``None``. Also ``None`` where it can't be read: the checks above report that."""
+    if paths is None or not Path(paths.db_path).exists():
+        return None
+    from strata.fleet_config import FleetConfig  # noqa: PLC0415
+    from strata.record_store import RecordStore  # noqa: PLC0415
+    from strata.summary_store import SummaryStore  # noqa: PLC0415
+
+    store: RecordStore | None = None
+    try:
+        store = RecordStore(str(paths.db_path))
+        fleet = FleetConfig.load(Path(paths.fleet_yaml_path))
+        summaries = SummaryStore(str(paths.summaries_dir))
+        lost = [
+            scope.id
+            for scope in fleet.scopes
+            if not summaries.path_for(scope.id).exists()
+            and any(state.accepted for state in store.list_contribution_states(scope_id=scope.id))
+        ]
+    except Exception:  # noqa: BLE001 — this line must not abort doctor
+        return None
+    finally:
+        if store is not None:
+            store.close()
+    if not lost:
+        return None
+    return Check(
+        name="Summaries",
+        kind="soft",
+        passed=False,
+        message=(
+            f"accepted notes on record but no summary file in {paths.summaries_dir} for: "
+            f"{', '.join(lost)}. What these scopes remember may be lost: restore their summaries "
+            "from a backup before an agent writes to them."
         ),
     )
 
