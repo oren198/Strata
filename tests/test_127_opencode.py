@@ -260,8 +260,8 @@ def test_doctor_checks_opencode_when_it_is_wired(root: Path) -> None:
     assert "OpenCode AGENTS.md" in out
 
     (project / ".opencode" / "plugins" / "strata" / "index.js").write_text("// mine\n")
-    out = _strata(root, "doctor").stdout
-    assert ".opencode/plugins/strata/ differs from the shipped version" in out
+    done = _strata(root, "doctor")
+    assert ".opencode/plugins/strata/ differs from the shipped version" in done.stdout + done.stderr
 
 
 # ---------------------------------------------------------------------------

@@ -2011,6 +2011,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         Codex's sandbox config cannot deny a workspace path; the check says
         so instead of pretending a rule was seeded.
     7. Skills present in ``.claude/skills/``.
+    7b. Each wired agent app's own checks (``AgentApp.doctor_checks``): for
+        OpenCode, ``opencode.json``'s strata entry, the write-back plugin and the
+        ``AGENTS.md`` block.
     8. Binding env vars (``STRATA_AGENT_SCOPE`` / ``_SKILL`` / ``_SESSION_ID``)
        set and valid against the fleet.
     9. Judge key (``JUDGE_API_KEY`` / ``ANTHROPIC_API_KEY``) resolvable —
@@ -2701,6 +2704,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                     message=f"all {len(SKILL_NAMES)} present and match the shipped version",
                 )
             )
+
+        # -------------------------------------------------------------------
+        # 7b. The checks of each agent app wired in this project that has its
+        # own (``AgentApp.doctor_checks``; Claude Code's are the ones above).
+        # -------------------------------------------------------------------
+        for app in APPS.values():
+            if app.doctor_checks is not None and app.wired(project_root):
+                checks.extend(app.doctor_checks(project_root))
 
         # -------------------------------------------------------------------
         # 8. Binding env vars set and valid against the fleet.
@@ -4690,8 +4701,8 @@ def cmd_launch(args: argparse.Namespace) -> int:
     Task 5 — added as Step 0):
     0. Resolve which harness to start (see :func:`_resolve_launch_harness`).
        ``codex`` refuses honestly (exit 1) rather than handing off to a
-       binding that isn't live-verified; ``claude-code`` continues below,
-       unchanged.
+       binding that isn't live-verified; ``claude-code`` and ``opencode``
+       continue below (each app's ``launch`` does the handoff).
     1. Preflight — prerequisite hygiene checks, reported in the same pass as
        fleet-resolution failures (all problems in one run, matching the MCP
        server's refuse-to-start style).
@@ -5892,14 +5903,17 @@ def cmd_register(args: argparse.Namespace) -> int:
     # settings.json merge failure below means this run didn't fully
     # succeed, so neither is "the end of a successful register".
     # -----------------------------------------------------------------------
-    if not diff_mode and not settings_unreadable and not mcp_json_unreadable:
+    other_unreadable = wiring.unreadable
+    unmerged = settings_unreadable or mcp_json_unreadable or bool(other_unreadable)
+    if not diff_mode and not unmerged:
         print()
         _offer_judge_key_capture(project_root, skip_prompt=getattr(args, "yes", False))
 
-    if settings_unreadable or mcp_json_unreadable:
+    if unmerged:
         broken_paths = (
             (".claude/settings.json", settings_unreadable),
             (".mcp.json", mcp_json_unreadable),
+            *((path, True) for path in other_unreadable),
         )
         broken = ", ".join(p for p, bad in broken_paths if bad)
         print(
@@ -6078,7 +6092,12 @@ def cmd_unregister(args: argparse.Namespace) -> int:
     # which is what satisfies a named-but-unwired harness's "skip line".
     # -----------------------------------------------------------------------
     wiring = agent_wiring.UnregisterContext(
-        project_root=project_root, dry_run=dry_run, ok=_ok, left=_left, would=_would
+        project_root=project_root,
+        dry_run=dry_run,
+        ok=_ok,
+        left=_left,
+        would=_would,
+        harnesses=tuple(resolved_harnesses),
     )
     for _harness in resolved_harnesses:
         print(f"\n== {_harness} ==")
@@ -6182,7 +6201,7 @@ def cmd_freshness_hook(args: argparse.Namespace) -> int:
 
     stdin_text = sys.stdin.read() if not sys.stdin.isatty() else ""
     try:
-        run_stop_hook(stdin_text, out=sys.stdout)
+        run_stop_hook(stdin_text, out=sys.stdout, background=getattr(args, "background", True))
     except UnsafeIdError as exc:
         # never break or block the session: say why nothing was recorded, and exit 0
         print(
@@ -7192,7 +7211,9 @@ def _build_parser() -> argparse.ArgumentParser:
             "(`strata set-default-harness`); else the single harness wired in "
             "this project, if exactly one is; else claude-code. 'codex' "
             "currently exits 1 — `strata launch` cannot bind Codex, whose MCP server "
-            "does not inherit your shell (see README 'Using Strata with Codex CLI')."
+            "does not inherit your shell (see README 'Using Strata with Codex CLI'). "
+            "'opencode' runs `opencode --standalone`, whose private server passes "
+            "the binding on to its MCP server."
         ),
     )
     p_launch.set_defaults(func=cmd_launch)
@@ -7337,12 +7358,15 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Harness to wire (repeatable). Default: every harness detected on "
-            "this machine (claude-code and/or codex); if none are detected, "
+            "this machine (claude-code, codex and/or opencode); if none are detected, "
             "claude-code is wired anyway with a one-line notice. 'codex' merges "
             "Strata's [mcp_servers.strata] table and freshness Stop-hook block "
             "into the Codex CLI's own config.toml instead of "
             ".mcp.json; the Stop-hook wiring is schema-verified "
-            "only (see README 'Using Strata with Codex CLI')."
+            "only (see README 'Using Strata with Codex CLI'). 'opencode' merges "
+            "strata into the project's opencode.json, copies the write-back "
+            "plugin into .opencode/plugins/strata/ and adds the Strata block to "
+            "AGENTS.md."
         ),
     )
     p_register.set_defaults(func=cmd_register)
@@ -7405,7 +7429,8 @@ def _build_parser() -> argparse.ArgumentParser:
             "removes the [mcp_servers.strata] table and freshness Stop-hook "
             "block from the Codex CLI's config.toml instead of "
             ".mcp.json — only when they still byte-match what "
-            "`strata register --harness codex` wrote."
+            "`strata register --harness codex` wrote. 'opencode' does the same for "
+            "opencode.json's mcp.servers.strata entry and .opencode/plugins/strata/."
         ),
     )
     p_unregister.set_defaults(func=cmd_unregister)
@@ -7566,6 +7591,10 @@ def _build_parser() -> argparse.ArgumentParser:
     # implementation for every installer to point at.
     # -------------------------------------------------------------------
     p_fresh_hook = sub.add_parser("freshness-hook")
+    # OpenCode's write-back plugin (#301) has no transcript for the background evaluator.
+    p_fresh_hook.add_argument(
+        "--no-background", dest="background", action="store_false", help=argparse.SUPPRESS
+    )
     p_fresh_hook.set_defaults(func=cmd_freshness_hook)
 
     p_fresh_eval = sub.add_parser("freshness-evaluator")

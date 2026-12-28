@@ -63,6 +63,7 @@ from typing import Any, Literal
 import yaml
 from mcp.server.elicitation import AcceptedElicitation, CancelledElicitation, DeclinedElicitation
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.lowlevel.server import request_ctx
 from mcp.server.session import ServerSession
 from mcp.shared.message import ServerMessageMetadata
 from mcp.types import (
@@ -89,6 +90,7 @@ from strata import notices as _notices
 from strata import pending as _pending
 from strata import perspective_view as _perspective_view
 from strata import review_pass as _review_pass
+from strata.agent_apps import APPS
 from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
 from strata.locks import configure_lock_dir
@@ -128,6 +130,7 @@ from strata.session_state import (
     SessionStateStore,
     classify_harness,
     compute_nudge,
+    meta_session_id,
     resolve_agent_session_id,
     session_id_is_auto,
     sessions_dir_for,
@@ -427,6 +430,49 @@ def _take_restored_notice(result: dict) -> dict:
     return result
 
 
+def _session_id() -> str:
+    """The session the request in flight belongs to.
+
+    :data:`_AGENT_SESSION_ID`, unless the client is an app that names its session
+    on each tool call (``session_id_source="tool-meta"``, #301): OpenCode runs one
+    MCP server for every session in a directory, so the process's own id would
+    merge them. Outside a request (or with no usable ``_meta`` id) it is the
+    process's id, as before.
+    """
+    try:
+        meta = request_ctx.get().meta
+    except LookupError:
+        return _AGENT_SESSION_ID
+    return meta_session_id(meta, _HARNESS) or _AGENT_SESSION_ID
+
+
+def _names_sessions_per_call() -> bool:
+    """Whether the connected client names its session on each tool call (:func:`_session_id`)."""
+    app = APPS.get(_HARNESS or "")
+    return app is not None and app.session_id_source == "tool-meta" and session_id_is_auto()
+
+
+#: The sessions this process has recorded a connect for, when the client names
+#: them per call: each is recorded on its first tool call.
+_CONNECTED_SESSIONS: set[str] = set()
+
+
+def _record_connect_of(session_id: str) -> None:
+    """Record *session_id*'s connect (the write-back denominator); see :func:`_record_connect`."""
+    if _session_store is None or not _sessions_dir:
+        return
+    try:
+        _session_store.record_connect(
+            session_id,
+            harness=_HARNESS,
+            pid=os.getpid(),
+            strict=_strict_now(),
+            harness_token=_HARNESS_TOKEN,
+        )
+    except OSError as exc:  # pragma: no cover - defensive; disk failure only
+        _logger.warning("failed to record connect for session %r: %s", session_id, exc)
+
+
 def _record_connect(session: object) -> None:
     """Record this session's connect — the write-back denominator (M2).
 
@@ -434,6 +480,10 @@ def _record_connect(session: object) -> None:
     any tool call, so a session that then does nothing is still counted. Reads
     the harness from the session's own ``initialize`` params. Best-effort like
     every session-state write: never fails the connection.
+
+    A client that names its session on each tool call (OpenCode, #301) gets no
+    record here: the process serves many of its sessions, and each is recorded
+    on its first tool call instead (:func:`_record_tool_call`).
     """
     global _HARNESS  # noqa: PLW0603
     try:
@@ -442,32 +492,31 @@ def _record_connect(session: object) -> None:
     except Exception:  # noqa: BLE001 - no client info: unknown, never a guess
         name = None
     _HARNESS = classify_harness(name)
-    if _session_store is None or not _sessions_dir:
+    if _names_sessions_per_call():
         return
-    try:
-        _session_store.record_connect(
-            _AGENT_SESSION_ID,
-            harness=_HARNESS,
-            pid=os.getpid(),
-            strict=_strict_now(),
-            harness_token=_HARNESS_TOKEN,
-        )
-    except OSError as exc:  # pragma: no cover - defensive; disk failure only
-        _logger.warning("failed to record connect for session %r: %s", _AGENT_SESSION_ID, exc)
+    _record_connect_of(_AGENT_SESSION_ID)
 
 
-def _record_tool_call() -> None:
+def _record_tool_call(meta: object = None) -> None:
     """Count one strata tool call for this session (best effort, M3b).
 
     The strict Stop hook's second block fires only if the agent made no strata
     call after the first, so every ``tools/call`` is counted, whatever it does.
+    *meta* is the call's ``_meta``: with a client that names its session there,
+    the call counts for that session, and its first call records its connect.
     """
+    session_id = _AGENT_SESSION_ID
+    if _names_sessions_per_call():
+        session_id = meta_session_id(meta, _HARNESS) or _AGENT_SESSION_ID
+        if session_id not in _CONNECTED_SESSIONS:
+            _CONNECTED_SESSIONS.add(session_id)
+            _record_connect_of(session_id)
     if _session_store is None or not _sessions_dir:
         return
     try:
-        _session_store.record_tool_call(_AGENT_SESSION_ID)
+        _session_store.record_tool_call(session_id)
     except Exception as exc:  # noqa: BLE001 - never fail the call over a counter
-        _logger.warning("failed to count tool call for session %r: %s", _AGENT_SESSION_ID, exc)
+        _logger.warning("failed to count tool call for session %r: %s", session_id, exc)
 
 
 def _record_end() -> None:
@@ -564,7 +613,7 @@ def _install_connect_hook(server: FastMCP) -> bool:
             _record_connect(session)
         request = getattr(getattr(message, "request", None), "root", None)
         if isinstance(request, CallToolRequest):
-            _record_tool_call()
+            _record_tool_call(getattr(request.params, "meta", None))
         return await original(message, session, *args, **kwargs)
 
     lowlevel._handle_message = handle_message  # noqa: SLF001
@@ -635,10 +684,10 @@ def _record_read(scope_id: str, *, fleet: FleetConfig | None = None) -> None:
     watermark = None if fleet is None else _perspective_watermark_for(scope_id, fleet=fleet)
     try:
         _session_store.record_read(
-            _AGENT_SESSION_ID, scope_id, harness=_client_harness(), watermark=watermark
+            _session_id(), scope_id, harness=_client_harness(), watermark=watermark
         )
     except OSError as exc:  # pragma: no cover - defensive; disk failure only
-        _logger.warning("failed to record read receipt for session %r: %s", _AGENT_SESSION_ID, exc)
+        _logger.warning("failed to record read receipt for session %r: %s", _session_id(), exc)
 
 
 def _stale_read_scopes() -> list[str]:
@@ -655,7 +704,7 @@ def _stale_read_scopes() -> list[str]:
     """
     if _session_store is None:
         return []
-    state = _session_store.read(_AGENT_SESSION_ID)
+    state = _session_store.read(_session_id())
     if state is None:
         return []
     receipts = state.reads_by_scope
@@ -785,10 +834,10 @@ def _record_accepted_contribution(decision: str) -> None:
     if _session_store is None or not verdict_admits(decision):
         return
     try:
-        _session_store.record_contribution(_AGENT_SESSION_ID, harness=_client_harness())
+        _session_store.record_contribution(_session_id(), harness=_client_harness())
     except OSError as exc:  # pragma: no cover - defensive; disk failure only
         _logger.warning(
-            "failed to record contribution counter for session %r: %s", _AGENT_SESSION_ID, exc
+            "failed to record contribution counter for session %r: %s", _session_id(), exc
         )
 
 
@@ -801,9 +850,9 @@ def _record_submitted_contribution() -> None:
     if _session_store is None:
         return
     try:
-        _session_store.record_submission(_AGENT_SESSION_ID, harness=_client_harness())
+        _session_store.record_submission(_session_id(), harness=_client_harness())
     except OSError as exc:  # pragma: no cover - defensive; disk failure only
-        _logger.warning("failed to record submission for session %r: %s", _AGENT_SESSION_ID, exc)
+        _logger.warning("failed to record submission for session %r: %s", _session_id(), exc)
 
 
 def _record_decline() -> SessionState | None:
@@ -820,9 +869,9 @@ def _record_decline() -> SessionState | None:
     if _session_store is None:
         return None
     try:
-        return _session_store.record_decline(_AGENT_SESSION_ID, harness=_client_harness())
+        return _session_store.record_decline(_session_id(), harness=_client_harness())
     except OSError as exc:  # pragma: no cover - defensive; disk failure only
-        _logger.warning("failed to record decline for session %r: %s", _AGENT_SESSION_ID, exc)
+        _logger.warning("failed to record decline for session %r: %s", _session_id(), exc)
         return None
 
 
@@ -849,7 +898,7 @@ def _attach_nudge(result: dict, *, context_items: list[dict] | None = None) -> d
     on for reads.
     """
     if _session_store is not None:
-        nudge = compute_nudge(_session_store.read(_AGENT_SESSION_ID), context_items=context_items)
+        nudge = compute_nudge(_session_store.read(_session_id()), context_items=context_items)
         if nudge is not None:
             result["nudge"] = nudge
     return _attach_fleet_notice(result)
@@ -2298,7 +2347,7 @@ def _switch_pending_result(previous_scope_id: str, requested_scope_id: str) -> d
     return {
         "scope_id": _AGENT_SCOPE,
         "skill": _AGENT_SKILL,
-        "session_id": _AGENT_SESSION_ID,
+        "session_id": _session_id(),
         "switch_pending": True,
         "message": (
             f"This session is bound to {previous_scope_id!r}; switching to "
@@ -2615,13 +2664,13 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
             f"Switched from {previous_scope_id!r} to {_AGENT_SCOPE!r}"
             f"{f' with skill {_AGENT_SKILL!r}' if _AGENT_SKILL else ''}. "
             f"This session now reads and writes {_AGENT_SCOPE!r}'s memory, not "
-            f"{previous_scope_id!r}'s. Session id unchanged ({_AGENT_SESSION_ID!r})."
+            f"{previous_scope_id!r}'s. Session id unchanged ({_session_id()!r})."
         )
     else:
         message = (
             f"Bound to {_AGENT_SCOPE!r}"
             f"{f' with skill {_AGENT_SKILL!r}' if _AGENT_SKILL else ''}. "
-            f"Session id unchanged ({_AGENT_SESSION_ID!r})."
+            f"Session id unchanged ({_session_id()!r})."
         )
 
     # ADR 0014 D6: the scope this session just bound to is drained here, so
@@ -2634,7 +2683,7 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
     result = {
         "scope_id": _AGENT_SCOPE,
         "skill": _AGENT_SKILL,
-        "session_id": _AGENT_SESSION_ID,
+        "session_id": _session_id(),
         "message": message,
     }
     if drained:
@@ -2785,7 +2834,7 @@ async def strata_contribute(
     # rebind landing between the two (a future async server, a concurrent
     # request) could authorize against one scope and stamp the contribution
     # as a different one.
-    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _AGENT_SESSION_ID
+    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _session_id()
 
     fleet = _load_fleet()
 
@@ -2917,15 +2966,13 @@ async def strata_contribute(
     if _session_store is not None:
         try:
             _session_store.advance_watermark_if_matched(
-                _AGENT_SESSION_ID,
+                _session_id(),
                 scope_id,
                 expected_before=outcome.watermark_before,
                 new_after=outcome.watermark_after,
             )
         except OSError as exc:  # pragma: no cover - defensive; disk failure only
-            _logger.warning(
-                "failed to advance read receipt for session %r: %s", _AGENT_SESSION_ID, exc
-            )
+            _logger.warning("failed to advance read receipt for session %r: %s", _session_id(), exc)
 
     result = {
         "contribution_id": outcome.contribution_id,
@@ -2975,7 +3022,7 @@ async def strata_dismiss_pending(item_id: str, reason: str) -> dict:
             that is already handled, or a kind this tool does not handle.
     """
     await _require_bound_or_elicit()
-    agent_scope, agent_session_id = _AGENT_SCOPE, _AGENT_SESSION_ID
+    agent_scope, agent_session_id = _AGENT_SCOPE, _session_id()
     try:
         return _pending.dismiss_pending(
             _record_store,
@@ -3022,7 +3069,7 @@ def _bound_actor() -> ContributorRef:
     agent_scope, agent_skill, agent_session_id = (
         _AGENT_SCOPE,
         _AGENT_SKILL,
-        _AGENT_SESSION_ID,
+        _session_id(),
     )
     return ContributorRef(
         scope_id=agent_scope,
@@ -3287,7 +3334,7 @@ async def strata_rejudge(contribution_id: str) -> dict:
         _AGENT_SCOPE,
         contribution.scope_id,
         agent_skill=_AGENT_SKILL,
-        agent_session_id=_AGENT_SESSION_ID,
+        agent_session_id=_session_id(),
     )
 
     from strata.app import JudgeUnavailable, rejudge_contribution  # noqa: PLC0415
@@ -3328,15 +3375,13 @@ async def strata_rejudge(contribution_id: str) -> dict:
     if _session_store is not None:
         try:
             _session_store.advance_watermark_if_matched(
-                _AGENT_SESSION_ID,
+                _session_id(),
                 contribution.scope_id,
                 expected_before=outcome.watermark_before,
                 new_after=outcome.watermark_after,
             )
         except OSError as exc:  # pragma: no cover - defensive; disk failure only
-            _logger.warning(
-                "failed to advance read receipt for session %r: %s", _AGENT_SESSION_ID, exc
-            )
+            _logger.warning("failed to advance read receipt for session %r: %s", _session_id(), exc)
 
     return _attach_fleet_notice(
         {
@@ -3462,7 +3507,7 @@ async def strata_publish(
 
     # Snapshot the binding ONCE — see strata_contribute for why (authorize
     # and stamp must use the identical value, never two separate global reads).
-    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _AGENT_SESSION_ID
+    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _session_id()
 
     fleet = _load_fleet()
 
@@ -3549,7 +3594,7 @@ async def strata_withdraw(item_id: str) -> dict:
     await _require_bound_or_elicit()
 
     # Snapshot the binding ONCE — see strata_contribute for why.
-    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _AGENT_SESSION_ID
+    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _session_id()
 
     fleet = _load_fleet()
 
@@ -3634,7 +3679,7 @@ async def strata_restore(item_id: str, reason: str | None = None) -> dict:
     """
     await _require_bound_or_elicit()
 
-    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _AGENT_SESSION_ID
+    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _session_id()
 
     fleet = _load_fleet()
 
@@ -3807,7 +3852,7 @@ _FULL_READ_SERVED: set[tuple[str, str]] = set()
 def _delta_or_full(full: dict, scope_id: str, since_version: int | None) -> dict:
     """Serve *full* as asked: untouched without ``since_version``; a delta when the session holds a
     full view and a snapshot of that version exists; else the full view with ``delta: false``."""
-    key = (_AGENT_SESSION_ID, scope_id)
+    key = (_session_id(), scope_id)
     if since_version is None:
         _FULL_READ_SERVED.add(key)
         return full
@@ -3832,7 +3877,7 @@ def _delta_or_full(full: dict, scope_id: str, since_version: int | None) -> dict
                     _metrics.MetricEvent(
                         _metrics.DELTA_READ_SERVED,
                         scope_id=scope_id,
-                        session_id=_AGENT_SESSION_ID,
+                        session_id=_session_id(),
                         detail={"base_version": since_version, "version": served["version"]},
                     )
                 ],
@@ -4011,7 +4056,7 @@ async def strata_read_perspective(
         _record_store,
         perspective,
         scope_id=scope_id,
-        session_id=_AGENT_SESSION_ID,
+        session_id=_session_id(),
         config_path=_memory_settings.project_config_path(),
     )
     # Issue #197: a self-notice — the scope's own retraction — is composed
@@ -4031,7 +4076,7 @@ async def strata_read_perspective(
             _record_store,
             perspective,
             scope_id=scope_id,
-            session_id=_AGENT_SESSION_ID,
+            session_id=_session_id(),
             config_path=_memory_settings.project_config_path(),
         )
     # What the drain could NOT bring up to date (ADR 0014 D6). Present only
@@ -4057,7 +4102,7 @@ async def strata_read_perspective(
         block = _pending.build_pending(
             _record_store,
             scope_id,
-            session_id=_AGENT_SESSION_ID,
+            session_id=_session_id(),
             config_path=_memory_settings.project_config_path(),
             directive_content=_pending.self_directive_content(result),
         )
@@ -4424,7 +4469,7 @@ async def strata_session_stats() -> dict:
     await _require_bound_or_elicit()
 
     if _session_store is not None:
-        state = _session_store.read(_AGENT_SESSION_ID)
+        state = _session_store.read(_session_id())
         if state is not None:
             stats = state.model_dump()
             nudge = compute_nudge(state)
@@ -4432,7 +4477,7 @@ async def strata_session_stats() -> dict:
                 stats["nudge"] = nudge
             return stats
     return {
-        "session_id": _AGENT_SESSION_ID,
+        "session_id": _session_id(),
         "reads": 0,
         "contributions": 0,
         "declines": 0,
@@ -4481,14 +4526,14 @@ async def strata_session_closeout(reason: str) -> dict:
     """
     await _require_bound_or_elicit()
 
-    _logger.info("session %r closeout: %s", _AGENT_SESSION_ID, reason)
+    _logger.info("session %r closeout: %s", _session_id(), reason)
     state = _record_decline()
     if state is not None:
         return state.model_dump()
     # Store unavailable or the write failed (best-effort, like the read
     # receipts): report zeroed counters rather than failing the closeout.
     return {
-        "session_id": _AGENT_SESSION_ID,
+        "session_id": _session_id(),
         "reads": 0,
         "contributions": 0,
         "declines": 0,

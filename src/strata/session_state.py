@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -168,11 +169,43 @@ def session_id_is_auto(env: dict[str, str] | None = None) -> bool:
     return not collapse(env.get("STRATA_AGENT_SESSION_ID", ""))
 
 
+#: A session id an agent app sends in a tool call's ``_meta``: a plain id that names one file.
+_META_SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+
+
+def meta_session_id(
+    meta: object, harness: str | None, env: dict[str, str] | None = None
+) -> str | None:
+    """The session id *harness* put in a tool call's ``_meta``, or ``None`` (#301).
+
+    Only for an app whose ``session_id_source`` is ``"tool-meta"`` (OpenCode 2.6.7
+    sends ``_meta["ai.opencode/sessionID"]`` on every ``tools/call``), and only
+    while no explicit ``STRATA_AGENT_SESSION_ID`` is set: an explicit id still
+    names the session. *meta* is the request's ``_meta`` (a pydantic model with
+    extra fields, or a dict). An id that is not a plain file name is ignored.
+    """
+    if not session_id_is_auto(env):
+        return None
+    from strata.agent_apps import APPS  # agent_apps imports this module
+
+    app = APPS.get(harness or "")
+    if app is None or app.session_id_source != "tool-meta" or not app.session_meta_key:
+        return None
+    if meta is None:
+        return None
+    values = meta if isinstance(meta, dict) else (getattr(meta, "model_extra", None) or {})
+    value = values.get(app.session_meta_key)
+    if isinstance(value, str) and _META_SESSION_ID.fullmatch(value):
+        return value
+    return None
+
+
 #: The harnesses a session's state can name. ``unknown`` is a client that
 #: identified itself as something else (or not at all); ``""`` on a
 #: :class:`SessionState` means the file predates harness recording.
 HARNESS_CLAUDE_CODE = "claude-code"
 HARNESS_CODEX = "codex"
+HARNESS_OPENCODE = "opencode"
 HARNESS_UNKNOWN = "unknown"
 
 
@@ -181,7 +214,8 @@ def classify_harness(client_name: str | None) -> str:
 
     The name comes from the client's own ``initialize`` handshake, so it is
     per-connection evidence rather than configuration: Codex (codex-cli 0.153.4,
-    verified live) sends ``codex-mcp-client``; Claude Code sends ``claude-code``.
+    verified live) sends ``codex-mcp-client``; Claude Code sends ``claude-code``;
+    OpenCode (2.6.7, verified live) sends ``opencode``.
     Anything else — or no client info — is ``unknown``, never a guess.
 
     The substrings are each app's ``client_names``. Later entries are tried
