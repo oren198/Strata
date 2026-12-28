@@ -70,3 +70,16 @@ def test_an_explicit_config_is_the_callers_choice(w: ArchWorld, tmp_path: Path) 
     cfg = write_config(tmp_path / "cfg", f"[alerts]\n{command}")
     alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3}, config_path=cfg)
     assert len(_runs(log)) == 1
+
+
+def test_a_store_named_in_the_environment_still_pushes_for_its_project(
+    w: ArchWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A store variable in the environment doesn't matter: the project config wins over it (ADR
+    0005), so an engine started here writes to the config's store, and that store's alerts push.
+    (A config without storage fields already stops the engine in 1.26: `missing_field`.)"""
+    log = _project(tmp_path / "proj", _store(w), tmp_path)
+    monkeypatch.setenv("STRATA_DB_PATH", str(tmp_path / "elsewhere.db"))
+    monkeypatch.chdir(tmp_path / "proj")
+    alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3})
+    assert len(_runs(log)) == 1
