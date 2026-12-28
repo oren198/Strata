@@ -85,11 +85,12 @@ retirement, ratification.
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -593,6 +594,45 @@ def _usable_anchors(directive_ids: Collection[str], notes: Sequence[Contribution
     )
 
 
+_warned_anchored_notes_unsupported = False
+
+
+def _accepts_anchored_notes(judge_publication: Callable[..., object]) -> bool:
+    """Whether *judge_publication* takes the ``anchored_notes`` keyword (#326).
+
+    A caller's own scope-manager may have a fixed signature from before the keyword
+    existed. Decided from the signature, never by catching ``TypeError``. A signature
+    that cannot be inspected counts as accepting.
+    """
+    try:
+        parameters = inspect.signature(judge_publication).parameters
+    except (ValueError, TypeError):
+        return True
+    return "anchored_notes" in parameters or any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()
+    )
+
+
+def _anchored_notes_kwargs(
+    judge_publication: Callable[..., object], anchored: list[AnchoredNote]
+) -> dict[str, list[AnchoredNote]]:
+    """The extra keywords for *judge_publication*: the anchored notes, when there are any
+    and it takes them; otherwise none, with one warning per process if they were dropped."""
+    global _warned_anchored_notes_unsupported
+    if not anchored:
+        return {}
+    if _accepts_anchored_notes(judge_publication):
+        return {"anchored_notes": anchored}
+    if not _warned_anchored_notes_unsupported:
+        _warned_anchored_notes_unsupported = True
+        _logger.warning(
+            "The scope-manager in use does not accept anchored_notes, so the notes a "
+            "publication's anchors name were not shown to the judge; update it to accept "
+            "that keyword."
+        )
+    return {}
+
+
 def _is_directive_only_anchor_set(anchors: Sequence[str]) -> bool:
     """Return True when every anchor in *anchors* is a ``directive:`` anchor (and there is ≥1)."""
     return bool(anchors) and all(a.startswith(_DIRECTIVE_ANCHOR_PREFIX) for a in anchors)
@@ -965,8 +1005,7 @@ def propose_publish(
                 relay_origin_scope_id=origin_scope_id,
                 relay_via_scope_id=relay_scope_id,
                 publication_max_words=publication_max_words,
-                # Only when there is one, so a stand-in judge without the argument still works.
-                **({"anchored_notes": anchored} if anchored else {}),
+                **_anchored_notes_kwargs(scope_manager.judge_publication, anchored),
             )
         except Exception as exc:
             # Record the failure as an event against the act — never as a
