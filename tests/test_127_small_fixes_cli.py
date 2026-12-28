@@ -229,3 +229,32 @@ def test_doctor_says_nothing_of_summaries_when_the_file_is_there(
     )
 
     assert "Summaries:" not in _doctor(capsys)
+
+
+# ---------------------------------------------------------------------------
+# `strata left-memory` on a replaced directive
+# ---------------------------------------------------------------------------
+
+
+def test_left_memory_says_what_replaced_a_directive(tmp_path: Path) -> None:
+    from strata.left_memory import format_left_memory, left_memory
+    from strata.record_store import RecordStore
+    from strata.summary_store import SummaryStore
+    from tests import v126_s9_support as bakery
+
+    bakery.build(tmp_path)
+    with RecordStore(str(tmp_path / "strata.db")) as store:
+        printed = format_left_memory(
+            left_memory(
+                fleet=bakery.fleet_of(tmp_path),
+                record_store=store,
+                summary_store=SummaryStore(str(tmp_path / "summaries")),
+            )
+        )
+
+    lines = printed.splitlines()
+    assert "2026-10-02 08:00:05  Counter  directive c_rye1  Replaced by c_rye2" in lines
+    assert "2026-11-02 08:00:05  Counter  directive c_rye2  Replaced by c_rye3" in lines
+    assert "by supersede" not in printed
+    # what left otherwise is told as before
+    assert "directive c_till  left memory, by retire: The new till counts itself." in printed
