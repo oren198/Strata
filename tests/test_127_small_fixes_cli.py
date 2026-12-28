@@ -299,3 +299,82 @@ def test_the_round_trip_gives_up_on_a_server_after_ten_seconds(
 
     assert script._still_running({9, 7}) == [7, 9]
     assert 10 <= clock[0] < 11
+
+
+# ---------------------------------------------------------------------------
+# What the user answers to the question
+# ---------------------------------------------------------------------------
+
+
+async def _answer_the_question(mod, content: dict):
+    """Read the perspective and answer the question with *content*: ``(result, asked)``."""
+    from mcp.shared.memory import create_connected_server_and_client_session
+    from mcp.types import ElicitResult
+
+    asked = []
+
+    async def answer(context, params):
+        asked.append(params)
+        return ElicitResult(action="accept", content=content)
+
+    async with create_connected_server_and_client_session(
+        mod.mcp, elicitation_callback=answer
+    ) as session:
+        result = await session.call_tool("strata_read_perspective", {})
+    return result, asked
+
+
+@pytest.mark.parametrize(
+    ("content", "why"),
+    [
+        ({"scope_id": "g_dev", "skill": "cook"}, "skill 'cook' is not in the permitted skills"),
+        ({"scope_id": "g_dev", "skill": "  "}, "no skill was given"),
+        ({"scope_id": "g_dev"}, "no skill was given"),
+    ],
+)
+async def test_a_refused_answer_says_why(content: dict, why: str, tmp_path: Path) -> None:
+    mod, _ = _started_without_skill(tmp_path)
+
+    result, asked = await _answer_the_question(mod, content)
+
+    assert len(asked) == 1
+    assert result.isError
+    [said] = [block.text for block in result.content]
+    assert "was refused, so nothing was bound" in said
+    assert why in said
+    assert "builder, reviewer" in said
+    assert said.index("STOP") < said.index("was refused")
+    assert mod._UNRESOLVED
+
+
+async def test_a_scope_that_waives_skills_takes_the_one_typed(tmp_path: Path) -> None:
+    mod, _ = _started_without_skill(tmp_path)
+
+    result, _ = await _answer_the_question(mod, {"scope_id": "g_ops", "skill": "cook"})
+
+    assert not result.isError, result.content
+    assert (mod._AGENT_SCOPE, mod._AGENT_SKILL) == ("g_ops", "cook")
+
+
+async def test_the_question_lists_each_scopes_own_skills(tmp_path: Path) -> None:
+    mod, _ = _started_without_skill(tmp_path)
+    (tmp_path / "fleet.yaml").write_text(
+        (tmp_path / "fleet.yaml")
+        .read_text(encoding="utf-8")
+        .replace(
+            "edges: []",
+            "  - {id: g_qa, name: QA, stratum_id: L0, permitted_skills: [tester, lead],"
+            " default_skill: tester}\nedges: []",
+        ),
+        encoding="utf-8",
+    )
+
+    _, [params] = await _answer_the_question(mod, {"scope_id": "g_ops"})
+
+    lines = params.message.splitlines()
+    assert "- g_dev: Dev (needs a skill: builder, reviewer)" in lines
+    assert "- g_ops: Ops" in lines
+    assert "- g_qa: QA (skills: tester, lead; default tester)" in lines
+    field = params.requestedSchema["properties"]["skill"]
+    assert field["title"] == "A permitted skill of the scope you pick"
+    assert field["description"] == "Leave blank unless asked for one"

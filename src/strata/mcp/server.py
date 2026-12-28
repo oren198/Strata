@@ -54,6 +54,7 @@ import sqlite3
 import sys
 import threading
 import time
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1805,12 +1806,14 @@ def _resolve_bind(
             "permitted_skills) but no skill was given.\n"
             "  Pass skill=<one of its permitted skills>, or omit skill only "
             "for an unrestricted scope."
+            f"\n  Permitted skills for {scope_id!r}: "
+            f"{', '.join(scope_obj.permitted_skills or [])}"
         )
 
     return resolved_skill, errors
 
 
-def _unresolved_message(fleet: FleetConfig | None) -> str:
+def _unresolved_message(fleet: FleetConfig | None, refused: Sequence[str] = ()) -> str:
     """Build the error text a memory tool returns while the session is unbound.
 
     Live-replay finding: an agent hit this exact error on its very first
@@ -1872,6 +1875,12 @@ def _unresolved_message(fleet: FleetConfig | None) -> str:
             "restart the server.\n\n"
         )
 
+    if refused:
+        stop_line += (
+            "The answer to the question just put to the user was refused, so nothing "
+            "was bound:\n  " + "\n  ".join(refused) + "\n\n"
+        )
+
     header = (
         "Strata MCP server started but this session is not yet bound — "
         f"{len(all_errors)} startup validation "
@@ -1926,7 +1935,11 @@ class _ScopePick(BaseModel):
     """Elicitation response schema (Change 2): the scope id the caller picked."""
 
     scope_id: str = Field(description="The scope_id to bind this session to.")
-    skill: str = Field(default="", description="The skill to act as; blank for the default.")
+    skill: str = Field(
+        default="",
+        title="A permitted skill of the scope you pick",
+        description="Leave blank unless asked for one",
+    )
 
 
 class _SwitchConfirm(BaseModel):
@@ -2020,7 +2033,18 @@ def _elicitation_session_if_capable() -> tuple[Context, ServerSession] | None:
         return None
 
 
-async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
+def _scope_choice_line(scope: Scope) -> str:
+    """One scope in the question to the user, with its own skills."""
+    line = f"- {scope.id}: {scope.name}"
+    skills = ", ".join(scope.permitted_skills or [])
+    if not skills:
+        return line
+    if scope.default_skill:
+        return f"{line} (skills: {skills}; default {scope.default_skill})"
+    return f"{line} (needs a skill: {skills})"
+
+
+async def _attempt_elicit_bind(fleet: FleetConfig, refused: list[str]) -> bool:
     """Try once to resolve the unbound session via server-initiated elicitation.
 
     Change 2. Offers the caller a pick of the fleet's active scopes; an
@@ -2059,7 +2083,7 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
         return False
     ctx, session = capable
 
-    listing = "\n".join(f"- {s.id}: {s.name}" for s in sorted(scopes, key=lambda s: s.id))
+    listing = "\n".join(_scope_choice_line(s) for s in sorted(scopes, key=lambda s: s.id))
     message = (
         "This session needs a scope binding to continue — ask the user which "
         "scope it should act as (binding decides whose memory this session "
@@ -2068,10 +2092,7 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
     current = fleet.get_scope(_AGENT_SCOPE) if _AGENT_SCOPE else None
     skills = _skills_to_choose(current, _AGENT_SKILL)
     if skills:
-        message += (
-            f"\nNo skill is set, and scope {_AGENT_SCOPE!r} needs one. Permitted skills "
-            f"for {_AGENT_SCOPE!r}: {', '.join(skills)}."
-        )
+        message += f"\nNo skill is set, and scope {_AGENT_SCOPE!r} needs one."
 
     try:
         result = await _send_elicitation(session, message, _ScopePick, ctx.request_id)
@@ -2096,8 +2117,10 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
         return False
 
     picked_scope_id = result.data.scope_id
-    resolved_skill, errors = _resolve_bind(fleet, picked_scope_id, result.data.skill or None)
+    typed = result.data.skill.strip() or None
+    resolved_skill, errors = _resolve_bind(fleet, picked_scope_id, typed)
     if errors:
+        refused.extend(errors)
         return False
 
     with _binding_lock:
@@ -2160,10 +2183,12 @@ async def _require_bound_or_elicit() -> None:
     if not _UNRESOLVED:
         return
 
-    if not _STARTUP_ERRORS_CONFIG and fleet is not None and await _attempt_elicit_bind(fleet):
+    refused: list[str] = []
+    ask = not _STARTUP_ERRORS_CONFIG and fleet is not None
+    if ask and await _attempt_elicit_bind(fleet, refused):
         return
 
-    raise RuntimeError(_unresolved_message(fleet))
+    raise RuntimeError(_unresolved_message(fleet, refused))
 
 
 async def _attempt_elicit_switch_confirm(previous_scope_id: str, requested_scope_id: str) -> bool:
