@@ -7239,40 +7239,41 @@ def cmd_config_get(args: argparse.Namespace) -> int:
 
 
 def _config_written(args: argparse.Namespace, write) -> int:  # noqa: ANN001
+    from contextlib import nullcontext  # noqa: PLC0415
+
     from strata import review_pass as _rp  # noqa: PLC0415
-    from strata.config_write import ConfigWriteError, normalise_key  # noqa: PLC0415
+    from strata.config_write import (  # noqa: PLC0415
+        ConfigWriteError,
+        normalise_key,
+        switch_write,
+    )
     from strata.settings import get_settings  # noqa: PLC0415
     from strata.settings_view import view  # noqa: PLC0415
 
     key = normalise_key(args.key)
-    switch = key == _rp.SWITCH_KEY
     try:
-        was_on = switch and _rp.switch_is_on()
-        path = write(key)
+        with switch_write(_switch_store) if key == _rp.SWITCH_KEY else nullcontext():
+            path = write(key)
     except ConfigWriteError as exc:
         print(exc.message, file=sys.stderr)
         return 1
     get_settings.cache_clear()
-    if switch:
-        _record_review_switch(was_on=was_on)
     row = next(r for r in view() if r["key"] == key)
     print(f"{path}: {_setting_line(row).replace('a change takes', 'takes')}")
     return 0
 
 
-def _record_review_switch(*, was_on: bool) -> None:
-    """The review pass act for a ``config set``/``unset`` of its switch (#319)."""
+def _switch_store():  # noqa: ANN202
+    """The record store of this project, for the review pass act of a ``config`` write (#319)."""
     from contextlib import closing  # noqa: PLC0415
 
-    from strata import review_pass as _rp  # noqa: PLC0415
     from strata.migrator import run_migrations  # noqa: PLC0415
     from strata.project_config import resolve_storage_paths  # noqa: PLC0415
     from strata.record_store import RecordStore  # noqa: PLC0415
 
     db_path = resolve_storage_paths().db_path
     run_migrations(db_path)
-    with closing(RecordStore(db_path)) as store:
-        _rp.record_switch_write(store, was_on=was_on)
+    return closing(RecordStore(db_path))
 
 
 def cmd_config_set(args: argparse.Namespace) -> int:

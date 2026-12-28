@@ -1,0 +1,120 @@
+"""#319: several writers of ``[review_pass] enabled`` at once record one act for each real change.
+
+Each writer is its own process running ``strata config set``. The read of the switch is slowed, so
+that without the lock every writer reads the old value before any of them writes."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from strata import review_pass as rp
+from strata.record_store import RecordStore
+from tests.test_126_settings_engine import _client, project  # noqa: F401
+from tests.test_127_review_pass_enable_act import KEY, _acts, store  # noqa: F401
+
+SRC = str(Path(__file__).resolve().parents[1] / "src")
+_WRITER = """
+import sys, time
+from pathlib import Path
+from strata import review_pass
+from strata.__main__ import main
+read = review_pass.switch_is_on
+def slow(*args):
+    on = read(*args)
+    time.sleep(0.2)
+    return on
+review_pass.switch_is_on = slow
+Path(sys.argv[2]).write_text("")
+while not Path(sys.argv[1]).exists():
+    time.sleep(0.001)
+sys.exit(main(["config", "set", "[review_pass] enabled", sys.argv[3]]))
+"""
+
+
+def _at_once(root: Path, values: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PYTHONPATH", SRC + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    go = root / "go"
+    ready = [root / f"ready{i}" for i in range(len(values))]
+    for flag in [go, *ready]:
+        flag.unlink(missing_ok=True)
+    running = [
+        subprocess.Popen(  # noqa: S603
+            [sys.executable, "-c", _WRITER, str(go), str(flag), value],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for flag, value in zip(ready, values, strict=True)
+    ]
+    while not all(flag.exists() for flag in ready):
+        assert all(p.poll() is None for p in running), "a writer died before the start"
+    go.write_text("")
+    done = [(p, *p.communicate(timeout=60)) for p in running]
+    assert [p.returncode for p, _o, _e in done] == [0] * len(values), [e[-300:] for *_, e in done]
+
+
+def test_writers_that_turn_it_on_at_once_record_one_enable(
+    project: Path,  # noqa: F811
+    store: RecordStore,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _at_once(project.parent, ["true"] * 4, monkeypatch)
+
+    assert _acts(store) == ["enable"]
+
+
+def test_writers_that_turn_it_on_and_off_at_once_record_every_change(
+    project: Path,  # noqa: F811
+    store: RecordStore,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for _round in range(3):
+        _at_once(project.parent, ["true", "false", "true", "false"], monkeypatch)
+
+        acts = _acts(store)
+        # a change for every act, and the last one is what the file says
+        assert acts == ["enable", "disable"] * (len(acts) // 2) + ["enable"] * (len(acts) % 2)
+        assert rp.switch_is_on(project) == (len(acts) % 2 == 1)
+
+
+def test_the_two_console_routes_at_once_record_one_enable(
+    project: Path,  # noqa: F811
+    store: RecordStore,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read = rp.switch_is_on
+    first = threading.Barrier(2)
+
+    def slow(*args: object) -> bool:
+        on = read(*args)
+        if not on:
+            # without the lock both writers get here, both having read "off"
+            with contextlib.suppress(threading.BrokenBarrierError):
+                first.wait(timeout=1)
+        return on
+
+    monkeypatch.setattr(rp, "switch_is_on", slow)
+    answers: list[int] = []
+    with _client(project) as one, _client(project) as two:
+        posts = (
+            (one, "/settings", {"action": "set", "key": KEY, "value": "true"}),
+            (two, "/review-pass/settings", {"enabled": True}),
+        )
+
+        def post(client: object, path: str, body: dict) -> None:
+            answers.append(client.post(path, json=body).status_code)
+
+        writers = [threading.Thread(target=post, args=args) for args in posts]
+        for writer in writers:
+            writer.start()
+        for writer in writers:
+            writer.join(timeout=60)
+
+    assert answers == [200, 200] and _acts(store) == ["enable"]

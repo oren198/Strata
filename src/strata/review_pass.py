@@ -42,13 +42,19 @@ from strata import metrics as _metrics
 from strata.fingerprints import ItemTexts, fingerprint
 from strata.perspective import ancestor_directives
 from strata.publication import read_publication
+from strata.report_kinds import (
+    JUDGE_KINDS,
+    LOST_RULE,
+    REPORT_KINDS,
+    SIBLING_CLASH,
+    STUCK_ITEM,
+)
 from strata.single_line import collapse
 
 _logger = logging.getLogger(__name__)
 
 REVIEW_TOOL_NAME = "submit_review_findings"
 SWITCH_KEY = "[review_pass] enabled"
-JUDGE_KINDS = ("contradiction", "stale_attribution", "expiry_passed", "stale_directive")
 _STAMP = "%Y-%m-%d %H:%M:%S"
 #: Context notes shown to the judge for the stale-directive check (newest first).
 _NOTE_LIMIT = 30
@@ -389,15 +395,6 @@ def switch_is_on(config_path: Path | None = None) -> bool:
     return bool(_settings.read(_cfg(config_path), _settings.REVIEW_PASS_ENABLED))
 
 
-def record_switch_write(store: Any, *, was_on: bool) -> None:  # noqa: ANN401
-    """The operator's act after a settings write (``config set``/``unset``, the Console) of
-    ``[review_pass] enabled`` (#319), only when it changed the switch: setting it on while it is on
-    records nothing, so a pass that is due is not put off."""
-    on = switch_is_on()
-    if on != was_on:
-        record_act(store, "enable" if on else "disable", None)
-
-
 def status(store: Any, *, config_path: Path | None = None) -> dict[str, Any]:  # noqa: ANN401
     cfg = _cfg(config_path)
     conn = store._conn  # noqa: SLF001
@@ -512,7 +509,7 @@ def lost_rules(store: Any, fleet: Any, summary_store: Any) -> list[dict[str, Any
             "admitted by the record, but in no summary and with no retirement, "
             "supersede, lapse or restore row"
         )
-        finding = _finding("lost_rule", scope_id, ids, reason)
+        finding = _finding(LOST_RULE, scope_id, ids, reason)
         finding["count"] = len(ids)
         # 1.25 B3: the write that lost it left an unexplained directive_drops row; name it
         unexplained = _unexplained_drop_ids(conn, scope_id, ids)
@@ -558,7 +555,7 @@ def stuck_items(
             continue  # it has an attempt (a failure, not a stuck row), or it is not old enough
         out.append(
             _finding(
-                "stuck_item",
+                STUCK_ITEM,
                 row["scope_id"],
                 [row["id"]],
                 f"contribution waiting with no attempt since {row['created_at']}",
@@ -570,15 +567,13 @@ def stuck_items(
         "AND created_at <= ? ORDER BY rowid",
         (cutoff,),
     ).fetchall():
-        out.append(
-            _finding("stuck_item", scope_id, [hid], f"held condense waiting since {created}")
-        )
+        out.append(_finding(STUCK_ITEM, scope_id, [hid], f"held condense waiting since {created}"))
     for nid, scope_id, created in conn.execute(
         "SELECT id, scope_id, created_at FROM pending_notices WHERE state = 'open' "
         "AND created_at <= ? ORDER BY rowid",
         (cutoff,),
     ).fetchall():
-        out.append(_finding("stuck_item", scope_id, [nid], f"pending item open since {created}"))
+        out.append(_finding(STUCK_ITEM, scope_id, [nid], f"pending item open since {created}"))
     return out
 
 
@@ -829,7 +824,7 @@ def _classify(
         parent = _closest_common_parent(fleet, sorted(owners))
         ancestors = [i for i in ids if rel[i] == "ancestor"]
         payload = {
-            "kind": "sibling_clash",
+            "kind": SIBLING_CLASH,
             "rules": [
                 {"id": i, "scope_id": universe[i]["scope"], "text": universe[i]["text"]}
                 for i in rules
@@ -953,6 +948,8 @@ def _add_report(
     state: str = "open",
     fingerprint: str | None = None,
 ) -> None:
+    if kind not in REPORT_KINDS:  # a kind the findings route would not know
+        raise ValueError(f"unknown review report kind {kind!r}: add it to strata.report_kinds")
     conn.execute(
         "INSERT INTO review_reports (id, pass_id, recipient_scope, kind, item_ids_json, "
         "finding_scope, reason, payload_json, state, fingerprint) "
@@ -1000,7 +997,7 @@ def report_fingerprint(row: Any, texts: ItemTexts) -> str:  # noqa: ANN401
         payload = json.loads(row["payload_json"])
         filed = [*payload.get("rules", []), *payload.get("ancestor", [])]
         involved.update({r["id"]: r["text"] for r in filed if r["id"] in involved})
-        kind = "contradiction" if kind == "sibling_clash" else kind  # the parent's copy of one
+        kind = "contradiction" if kind == SIBLING_CLASH else kind  # the parent's copy of one
     return fingerprint(kind, involved)
 
 
@@ -1064,7 +1061,7 @@ def _file(
             )  # fmt: skip
             if route["parent"]:
                 _add_report(
-                    conn, pass_id, route["parent"], "sibling_clash", f["item_ids"],
+                    conn, pass_id, route["parent"], SIBLING_CLASH, f["item_ids"],
                     finding_scope=route["parent"], reason=None, payload=payload,
                     state=state(route["parent"]), fingerprint=mark,
                 )  # fmt: skip

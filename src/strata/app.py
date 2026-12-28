@@ -99,7 +99,7 @@ import secrets
 import sqlite3
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequence
-from contextlib import asynccontextmanager, closing, suppress
+from contextlib import asynccontextmanager, closing, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -151,6 +151,7 @@ from strata.config_write import (
     normalise_key,
     set_setting,
     set_settings,
+    switch_write,
     unset_setting,
 )
 from strata.console_marks import TOKEN_VERIFIED_KEY
@@ -5493,23 +5494,24 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         # looked up before writing, so a refusal leaves the file as it was
         if all(r["key"] != key for r in view_settings()):
             raise HTTPException(status_code=400, detail=f"There is no setting {key!r}.")
-        switch = key == _review_pass.SWITCH_KEY
-        was_on = switch and _review_pass.switch_is_on()
+        guard = (
+            switch_write(lambda: closing(RecordStore(paths.db_path)))
+            if key == _review_pass.SWITCH_KEY
+            else nullcontext()
+        )
         try:
-            if body.action == "set":
-                if body.value is None:
-                    raise ConfigWriteError("set needs a value.")
-                set_setting(key, body.value)
-            elif body.action == "unset":
-                unset_setting(key)
-            else:
-                copy_from_environment(key)
+            with guard:
+                if body.action == "set":
+                    if body.value is None:
+                        raise ConfigWriteError("set needs a value.")
+                    set_setting(key, body.value)
+                elif body.action == "unset":
+                    unset_setting(key)
+                else:
+                    copy_from_environment(key)
         except ConfigWriteError as exc:
             raise HTTPException(status_code=400, detail=exc.message) from exc
         get_settings.cache_clear()
-        if switch:
-            with closing(RecordStore(paths.db_path)) as store:
-                _review_pass.record_switch_write(store, was_on=was_on)
         row = next(r for r in view_settings() if r["key"] == key)
         return {"setting": row, "restart": row["restart"]}
 
@@ -5851,7 +5853,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         fleet: FleetConfig = Depends(get_fleet_config),
     ) -> dict:
         """The findings, newest first, with the count of each state and of each kind."""
-        if kind != "all" and kind not in review_pass_view.KINDS:
+        if kind != "all" and kind not in review_pass_view.REPORT_KINDS:
             raise HTTPException(status_code=422, detail=f"There is no kind {kind!r}.")
         texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
         try:
@@ -5927,13 +5929,12 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         }
         if not values:
             raise HTTPException(status_code=400, detail="There is nothing to save.")
-        was_on = _review_pass.switch_is_on()
         try:
-            set_settings(values)
+            with switch_write(lambda: nullcontext(record_store)):
+                set_settings(values)
         except ConfigWriteError as exc:
             raise HTTPException(status_code=400, detail=exc.message) from exc
         get_settings.cache_clear()
-        _review_pass.record_switch_write(record_store, was_on=was_on)
         return review_pass_view.status(
             record_store, config_path=_memory_settings.project_config_path()
         )

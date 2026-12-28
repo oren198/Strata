@@ -15,15 +15,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from strata import list_hit, review_pass
 from strata import memory_settings as _settings
+from strata import review_pass
 from strata.fingerprints import ItemTexts
 from strata.record_store import ACCEPTED_DECISIONS
+from strata.report_kinds import REPORT_KINDS
 
 NOT_RECORDED = "not recorded"
 STATES = ("open", "acted", "dismissed", "suppressed")
-#: Every kind a report to the operator can have.
-KINDS = ("lost_rule", "stuck_item", *review_pass.JUDGE_KINDS, list_hit.KIND)
 
 
 class UnknownCursor(Exception):
@@ -284,7 +283,7 @@ def findings_page(
     counts = {s: sum(1 for f in of_kind if f["state"] == s) for s in STATES}
     counts["all"] = sum(counts[s] for s in STATES if s != "suppressed")
     in_state = [f["kind"] for f in every if f["state"] in wanted]
-    kind_counts = {k: in_state.count(k) for k in KINDS}
+    kind_counts = {k: in_state.count(k) for k in REPORT_KINDS}
     kind_counts["all"] = len(in_state)
     if before is not None:
         # by position in the whole list: the cursor's own state may have changed since

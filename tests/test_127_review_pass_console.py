@@ -21,11 +21,13 @@ from strata.console_guard import protect_console
 from strata.judge_usage import metered_messages_create
 from strata.operator import operator_publish, operator_retire
 from strata.record_store import ContributorRef
+from strata.report_kinds import REPORT_KINDS
 from strata.scope_manager import ScopeManager
 from strata.settings import get_settings
 from tests.test_126_s8_actions import _env
 from tests.test_1241_review_pass import _judgments
 from tests.v121_126_support import World
+from tests.v124_s7_support import seed_siblings
 
 URL = "http://127.0.0.1:8000"
 SRC = str(Path(__file__).resolve().parents[1] / "src")
@@ -81,6 +83,8 @@ def _judge(
         return _response(
             [
                 {"kind": "stale_directive", "item_ids": [i], "reason": f"{i} is old."}
+                if isinstance(i, str)
+                else {"kind": "contradiction", "item_ids": i, "reason": "They clash."}
                 for i in (found or {}).get(scope, [])
             ]
         )
@@ -259,7 +263,7 @@ def test_findings_filter_by_kind_and_each_filter_is_counted_under_the_other(
 
     assert everything["kind_counts"] == {
         "lost_rule": 0, "stuck_item": 2, "expiry_passed": 0, "contradiction": 0,
-        "stale_directive": 2, "stale_attribution": 0, "list_hit": 0, "all": 4,
+        "stale_directive": 2, "stale_attribution": 0, "sibling_clash": 0, "list_hit": 0, "all": 4,
     }  # fmt: skip
     assert [f["kind"] for f in page["findings"]] == ["stuck_item"] and page["next_before"] is None
     # the states under the kind filter, the kinds under the state filter
@@ -273,6 +277,39 @@ def test_findings_filter_by_kind_and_each_filter_is_counted_under_the_other(
     assert two["next_before"] is None
     assert _findings(http, **{"pass": "rp_no"})["kind_counts"]["all"] == 0
     assert http.get("/review-pass/findings", params={"kind": "nonsense"}).status_code == 422
+
+
+def test_every_kind_a_report_can_have_is_filterable_and_counted(
+    world: World, http: TestClient
+) -> None:
+    for kind in REPORT_KINDS:
+        rp.add_operator_report(world.store, "rp_x", kind, [f"c_{kind}"], "g_org", "Why.")
+
+    for kind in REPORT_KINDS:
+        page = _findings(http, kind=kind)
+        assert [f["kind"] for f in page["findings"]] == [kind], kind
+        assert page["kind_counts"][kind] == 1
+    assert _findings(http)["kind_counts"]["all"] == len(REPORT_KINDS)
+    with pytest.raises(ValueError, match="unknown review report kind"):
+        rp.add_operator_report(world.store, "rp_x", "new_kind", ["c_1"], "g_org", "Why.")
+
+
+def test_what_a_pass_writes_for_a_sibling_clash_is_filterable_and_counted(
+    world: World, http: TestClient
+) -> None:
+    seed_siblings(world)
+    _run(world, _judge({"g_web": [["r_web", "r_api", "c_tokens"]]}))
+    written = {
+        r[0]
+        for r in world.store._conn.execute("SELECT kind FROM review_reports")  # noqa: SLF001
+    }
+
+    assert "sibling_clash" in written and written <= set(REPORT_KINDS)
+    for kind in written:
+        assert kind in _findings(http, kind=kind)["kind_counts"], kind
+    # the parent gets the sibling_clash copy; the operator's finding of it is a contradiction
+    assert _findings(http, kind="contradiction")["kind_counts"]["contradiction"] == 1
+    assert _findings(http, kind="sibling_clash")["findings"] == []
 
 
 def test_run_says_the_expected_calls_and_starts_only_with_confirm(

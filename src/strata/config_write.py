@@ -6,16 +6,18 @@ and written only when the one key is the only difference. An API key is never wr
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
 import re
 import tempfile
 import tomllib
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from strata import file_settings, memory_settings
+from strata import file_settings, memory_settings, review_pass
 from strata.config_report import is_key_like
 from strata.fleet_config import FleetFileLockUnavailable, fleet_file_lock, replace_fleet_bytes
 from strata.settings_view import READ_ONLY
@@ -289,6 +291,26 @@ def set_settings(values: dict[str, str]) -> Path:
         key = normalise_key(key)
         parsed[key] = _parse(key, _writable(key)[2], text)
     return _write_all(parsed)
+
+
+@contextlib.contextmanager
+def switch_write(
+    open_store: Callable[[], contextlib.AbstractContextManager[Any]],
+) -> Iterator[None]:
+    """Around a write that can change ``[review_pass] enabled``: read the switch, write, and record
+    the operator's act if it changed, all under the config file's lock (#319). Two writers at once
+    then record one act for each real change. *open_store* is used only when there is an act."""
+    path = _config_path()
+    try:
+        with fleet_file_lock(path):  # the write inside enters the same lock again
+            was_on = review_pass.switch_is_on()
+            yield
+            on = review_pass.switch_is_on()
+            if on != was_on:
+                with open_store() as store:
+                    review_pass.record_act(store, "enable" if on else "disable", None)
+    except FleetFileLockUnavailable as exc:
+        raise ConfigWriteError(f"{path} cannot be locked here; edit it by hand.") from exc
 
 
 def unset_setting(key: str) -> Path:
