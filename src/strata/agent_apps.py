@@ -59,6 +59,10 @@ class AgentApp:
     venv_skip_notice: str | None = None
     #: For ``session_id_source="tool-meta"``: the tool call ``_meta`` key holding the session id.
     session_meta_key: str | None = None
+    #: Whether plain ``register`` (no ``--harness``) wires the app when it finds it; when
+    #: ``False`` it prints ``detected_hint`` instead and writes nothing for the app.
+    wired_when_detected: bool = True
+    detected_hint: str | None = None
 
 
 def _hand_off(env: dict[str, str], exec_binary: Callable[[dict[str, str]], int]) -> int:
@@ -146,6 +150,11 @@ APPS: dict[str, AgentApp] = {
             # parent is OpenCode's shared service), so the id comes from each tool call.
             session_id_source="tool-meta",
             session_meta_key="ai.opencode/sessionID",
+            wired_when_detected=False,
+            detected_hint=(
+                "OpenCode found on this machine — not wired; add it with: "
+                "strata register --harness opencode"
+            ),
             write_back="plugin",
             skills_dir=None,
             register=_wiring("register_opencode"),

@@ -8,7 +8,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
-- OpenCode (2.6.x) as an agent app: `strata register --harness opencode` wires the project's `opencode.json`, a write-back reminder plugin in `.opencode/plugins/strata/` and `AGENTS.md`; `strata launch --harness opencode` starts `opencode --standalone` with the binding; `strata doctor` checks the wiring and `strata unregister` removes it. Each OpenCode session gets its own session id from its tool calls, and its sessions are counted under `opencode` (#301).
+- OpenCode (2.6.x) as an agent app: `strata register --harness opencode` (OpenCode is wired only when named; plain `register` prints a one-line hint when it finds it) wires the project's `opencode.json`, a write-back reminder plugin in `.opencode/plugins/strata/` and `AGENTS.md`; `strata launch --harness opencode` starts `opencode --standalone` with the binding; `strata doctor` checks the wiring and `strata unregister` removes it. Each OpenCode session gets its own session id from its tool calls, and its sessions are counted under `opencode` (#301).
 
 ### Changed
 - The background evaluator now starts in the project's root folder when it is the root's `.env` that is read, and otherwise in the folder the hook ran from, as before; this matters only for setups that relied on the old start folder. (#315)

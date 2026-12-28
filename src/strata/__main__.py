@@ -1983,6 +1983,18 @@ def _traces_of_use(db_file: Path, summaries_dir: Path) -> list[str]:
     return found
 
 
+#: ``strata doctor``'s checks that are about Claude Code's wiring.
+_CLAUDE_CODE_DOCTOR_CHECKS = (
+    "MCP server entry",
+    "Stop hook",
+    "Stop hook entry",
+    "SessionStart hook",
+    "SessionStart hook entry",
+    "Store deny rules",
+    "Skills",
+)
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     """Diagnose a project's Strata wiring: config, DB, fleet, install, binding.
 
@@ -2709,9 +2721,24 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         # 7b. The checks of each agent app wired in this project that has its
         # own (``AgentApp.doctor_checks``; Claude Code's are the ones above).
         # -------------------------------------------------------------------
-        for app in APPS.values():
-            if app.doctor_checks is not None and app.wired(project_root):
-                checks.extend(app.doctor_checks(project_root))
+        own_checks_wired = [
+            app
+            for app in APPS.values()
+            if app.doctor_checks is not None and app.wired(project_root)
+        ]
+        for app in own_checks_wired:
+            checks.extend(app.doctor_checks(project_root))
+        # A project wired only for such an app (OpenCode, #301) still gets the Claude
+        # Code checks above: say which app a failed one is about.
+        if own_checks_wired and not APPS[DEFAULT_APP].wired(project_root):
+            wired_for = ", ".join(app.display for app in own_checks_wired)
+            for check in checks:
+                if check.name in _CLAUDE_CODE_DOCTOR_CHECKS and not check.passed:
+                    check.name = f"{check.name} (Claude Code)"
+                    check.message = (
+                        f"{check.message} [Claude Code only — this project is wired for "
+                        f"{wired_for}, not Claude Code]"
+                    )
 
         # -------------------------------------------------------------------
         # 8. Binding env vars set and valid against the fleet.
@@ -5342,10 +5369,18 @@ def cmd_register(args: argparse.Namespace) -> int:
     # -----------------------------------------------------------------------
     harness_flags: list[str] | None = getattr(args, "harness", None)
     no_harness_notice = False
+    # Apps found but wired only on request (#301): one line each, nothing written for them.
+    detected_hints: list[str] = []
     if harness_flags:
         resolved_harnesses: list[str] = list(dict.fromkeys(harness_flags))
     else:
-        resolved_harnesses = install.detect_harnesses()
+        detected = install.detect_harnesses()
+        resolved_harnesses = [h for h in detected if APPS[h].wired_when_detected]
+        detected_hints = [
+            APPS[h].detected_hint
+            for h in detected
+            if not APPS[h].wired_when_detected and APPS[h].detected_hint
+        ]
         if not resolved_harnesses:
             resolved_harnesses = [DEFAULT_APP]
             no_harness_notice = True
@@ -5479,6 +5514,8 @@ def cmd_register(args: argparse.Namespace) -> int:
         print(f"strata register\nProject root: {project_root}")
     if no_harness_notice:
         print("no harness detected on this machine — wiring claude-code (the default)")
+    for hint in detected_hints:
+        print(hint)
 
     # -----------------------------------------------------------------------
     # Step 1c: Adopt an existing store rather than shadowing it (issue #178).
@@ -7358,12 +7395,13 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Harness to wire (repeatable). Default: every harness detected on "
-            "this machine (claude-code, codex and/or opencode); if none are detected, "
+            "this machine (claude-code and/or codex); if none are detected, "
             "claude-code is wired anyway with a one-line notice. 'codex' merges "
             "Strata's [mcp_servers.strata] table and freshness Stop-hook block "
             "into the Codex CLI's own config.toml instead of "
             ".mcp.json; the Stop-hook wiring is schema-verified "
-            "only (see README 'Using Strata with Codex CLI'). 'opencode' merges "
+            "only (see README 'Using Strata with Codex CLI'). 'opencode' (wired only "
+            "when named; a detected OpenCode gets a one-line hint) merges "
             "strata into the project's opencode.json, copies the write-back "
             "plugin into .opencode/plugins/strata/ and adds the Strata block to "
             "AGENTS.md."

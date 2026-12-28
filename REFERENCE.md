@@ -376,12 +376,14 @@ strata register              # idempotent: creates .strata/, seeds fleet.yaml, w
 `strata register` is strictly additive — it never overwrites files you've already edited.
 
 By default it wires **every harness it finds on this machine**: it detects
-Claude Code (the `claude` binary on `PATH`, or a `~/.claude` directory),
-Codex CLI (the `codex` binary, or `~/.codex`) and OpenCode (the `opencode`
-binary, or `~/.config/opencode`) independently, and wires whichever of those
-are present. Pass `--harness claude-code`, `--harness codex` or `--harness
-opencode` (repeatable) to narrow to specific harnesses instead of
-detecting. If neither is detected (a bare CI machine, a container), it wires
+Claude Code (the `claude` binary on `PATH`, or a `~/.claude` directory) and
+Codex CLI (the `codex` binary, or `~/.codex`) independently, and wires
+whichever of those are present — one or both. Pass `--harness claude-code`
+or `--harness codex` (repeatable) to narrow to specific harnesses instead of
+detecting. OpenCode is wired only when named (`--harness opencode`): when plain
+`strata register` finds it (the `opencode` binary, or `~/.config/opencode` or
+`~/.local/share/opencode`), it prints one line saying so and how to add it, and
+writes nothing for it. If neither is detected (a bare CI machine, a container), it wires
 Claude Code anyway, with the notice `no harness detected on this machine —
 wiring claude-code (the default)` — today's behavior, unchanged.
 
@@ -846,9 +848,12 @@ caveat on `sess_auto_<pid>` ids).
 strata register --harness opencode
 ```
 
-Plain `strata register` also wires OpenCode when it detects it (the `opencode`
-binary on `PATH`, or `~/.config/opencode` or `~/.local/share/opencode`). What was
-checked, against OpenCode 2.6.7 (`@opencode/cli`), and how:
+OpenCode is wired only when named with `--harness opencode`. When plain `strata
+register` finds it installed (the `opencode` binary on `PATH`, or
+`~/.config/opencode` or `~/.local/share/opencode`), it prints `OpenCode found on
+this machine — not wired; add it with: strata register --harness opencode` and
+writes nothing for it. What was checked, against OpenCode 2.6.7 (`@opencode/cli`),
+and how:
 
 | What | What OpenCode does | How it was checked |
 | --- | --- | --- |
@@ -897,10 +902,22 @@ only wired app is OpenCode launches it without the flag.
 
 `strata doctor` adds three checks for a project wired for OpenCode: the
 `opencode.json` entry, the plugin (matches the shipped version) and the `AGENTS.md`
-block. Its Claude Code checks still run, as they do for a Codex-only project.
+block.
 `strata unregister --harness opencode` removes the entry (and `opencode.json` when
 nothing else is left in it), the plugin and the `AGENTS.md` block, each only while
 it is what register wrote; the `AGENTS.md` block stays while Codex is still wired.
+
+Known limits:
+
+- **No reminder outside strict mode.** With `strata register --no-strict` the plugin
+  does nothing: the background evaluator drafts from a transcript, and OpenCode does
+  not hand one over. Only the read-time nudge remains.
+- **No read-side trigger.** Claude Code gets a SessionStart hook that has the agent
+  read its perspective at the start; OpenCode gets nothing like it. It relies on the
+  `AGENTS.md` block telling the agent to read first.
+- **Doctor on an OpenCode-only project.** `strata doctor` still runs its Claude Code
+  checks there, and they fail. Each failed one is named `... (Claude Code)` and says
+  it is about Claude Code only, so the OpenCode checks are the ones to read.
 
 Not verified: a live session against a real model (a lesson written in OpenCode and
 acted on in Claude Code, and back), and the reminder firing inside a real OpenCode

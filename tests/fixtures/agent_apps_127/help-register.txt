@@ -47,14 +47,15 @@ options:
                         3.10 interpreter.
   --harness {claude-code,codex,opencode}
                         Harness to wire (repeatable). Default: every harness
-                        detected on this machine (claude-code, codex and/or
-                        opencode); if none are detected, claude-code is wired
-                        anyway with a one-line notice. 'codex' merges Strata's
+                        detected on this machine (claude-code and/or codex);
+                        if none are detected, claude-code is wired anyway with
+                        a one-line notice. 'codex' merges Strata's
                         [mcp_servers.strata] table and freshness Stop-hook
                         block into the Codex CLI's own config.toml instead of
                         .mcp.json; the Stop-hook wiring is schema-verified
                         only (see README 'Using Strata with Codex CLI').
-                        'opencode' merges strata into the project's
+                        'opencode' (wired only when named; a detected OpenCode
+                        gets a one-line hint) merges strata into the project's
                         opencode.json, copies the write-back plugin into
                         .opencode/plugins/strata/ and adds the Strata block to
                         AGENTS.md.
