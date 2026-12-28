@@ -1,28 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 740" width="600" height="740" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 714" width="600" height="714" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17">
   <title id="t">A contribution's way</title>
-  <desc id="d">An agent contributes to a scope. The scope's judge, the scope-manager, admits it as a directive, admits it as context, or declines it with a reason, or holds it for the operator, or sends it back to ask. What is admitted enters the scope summary. The record keeps every contribution and its judgment, declined ones too, with its provenance.</desc>
+  <desc id="d">An agent contributes to a scope. The scope's judge, the scope-manager, admits it as a directive, admits it as context, or declines it with a reason, or holds it for the operator. What is admitted enters the scope summary. The record keeps every contribution and its judgment, declined ones too, with its provenance.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#747c86"/></marker>
   </defs>
 
   <g fill="none" stroke="#747c86" stroke-width="2.5">
     <path d="M300 62V100" marker-end="url(#a)"/>
-    <path d="M300 224V246H96V274" marker-end="url(#a)"/>
-    <path d="M300 224V274" marker-end="url(#a)"/>
-    <path d="M300 246H485V274" marker-end="url(#a)"/>
-    <path d="M500 163H582V608" marker-end="url(#a)"/>
-    <path d="M96 354V422" marker-end="url(#a)"/>
-    <path d="M300 354V422" marker-end="url(#a)"/>
+    <path d="M300 198V220H96V248" marker-end="url(#a)"/>
+    <path d="M300 198V248" marker-end="url(#a)"/>
+    <path d="M300 220H485V248" marker-end="url(#a)"/>
+    <path d="M500 150H582V582" marker-end="url(#a)"/>
+    <path d="M96 328V396" marker-end="url(#a)"/>
+    <path d="M300 328V396" marker-end="url(#a)"/>
   </g>
 
   <g stroke-width="2">
     <rect x="100" y="2" width="400" height="60" rx="10" fill="#f1f3f5" stroke="#747c86"/>
-    <rect x="100" y="102" width="400" height="122" rx="10" fill="#ede4fb" stroke="#7c3aed"/>
-    <rect x="6" y="276" width="180" height="78" rx="10" fill="#dbeafe" stroke="#2563eb"/>
-    <rect x="210" y="276" width="180" height="78" rx="10" fill="#f1f3f5" stroke="#747c86"/>
-    <rect x="400" y="276" width="170" height="78" rx="10" fill="#fde2e1" stroke="#b91c1c"/>
-    <rect x="4" y="424" width="556" height="124" rx="10" fill="#e3f4e8" stroke="#15803d"/>
-    <rect x="4" y="610" width="592" height="106" rx="10" fill="#f1f3f5" stroke="#747c86"/>
+    <rect x="100" y="102" width="400" height="96" rx="10" fill="#ede4fb" stroke="#7c3aed"/>
+    <rect x="6" y="250" width="180" height="78" rx="10" fill="#dbeafe" stroke="#2563eb"/>
+    <rect x="210" y="250" width="180" height="78" rx="10" fill="#f1f3f5" stroke="#747c86"/>
+    <rect x="400" y="250" width="170" height="78" rx="10" fill="#fde2e1" stroke="#b91c1c"/>
+    <rect x="4" y="398" width="556" height="124" rx="10" fill="#e3f4e8" stroke="#15803d"/>
+    <rect x="4" y="584" width="592" height="106" rx="10" fill="#f1f3f5" stroke="#747c86"/>
   </g>
 
   <g fill="#1f2328" text-anchor="middle">
@@ -30,20 +30,19 @@
     <text x="300" y="50">proposed: a directive or context</text>
     <text x="300" y="132" font-weight="600">The scope's judge (scope-manager)</text>
     <text x="300" y="156">decides whether, and as what</text>
-    <text x="300" y="182">or holds it for the operator,</text>
-    <text x="300" y="208">or sends it back to ask</text>
-    <text x="96" y="308" font-weight="600">Directive</text>
-    <text x="96" y="334">binding</text>
-    <text x="300" y="308" font-weight="600">Context</text>
-    <text x="300" y="334">not binding</text>
-    <text x="485" y="308" font-weight="600">Declined</text>
-    <text x="485" y="334">with a reason</text>
-    <text x="282" y="454" font-weight="600">Scope summary</text>
-    <text x="282" y="480">the scope's memory: its agents read all of it;</text>
-    <text x="282" y="506">its directives also bind the scopes below;</text>
-    <text x="282" y="532">its context never leaves the scope</text>
-    <text x="300" y="642" font-weight="600">Record</text>
-    <text x="300" y="670">every contribution and its judgment, append-only</text>
-    <text x="300" y="696">provenance: scope, skill, session, timestamp</text>
+    <text x="300" y="182">or holds it for the operator</text>
+    <text x="96" y="282" font-weight="600">Directive</text>
+    <text x="96" y="308">binding</text>
+    <text x="300" y="282" font-weight="600">Context</text>
+    <text x="300" y="308">not binding</text>
+    <text x="485" y="282" font-weight="600">Declined</text>
+    <text x="485" y="308">with a reason</text>
+    <text x="282" y="428" font-weight="600">Scope summary</text>
+    <text x="282" y="454">the scope's memory: its agents read all of it;</text>
+    <text x="282" y="480">its directives also bind the scopes below;</text>
+    <text x="282" y="506">its context never leaves the scope</text>
+    <text x="300" y="616" font-weight="600">Record</text>
+    <text x="300" y="644">every contribution and its judgment, append-only</text>
+    <text x="300" y="670">provenance: scope, skill, session, timestamp</text>
   </g>
 </svg>
