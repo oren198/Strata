@@ -431,6 +431,7 @@ def test_load_alone_warns_once_about_an_invalid_value(
     w = _world(tmp_path, "supervised", own={"g_org": value})
     w.close()
     monkeypatch.setattr("strata.scope_settings._warned", set())
+    caplog.clear()  # the world's own load already said it
     with caplog.at_level(logging.WARNING, logger="strata.scope_settings"):
         fleet = FleetConfig.load(tmp_path / "fleet.yaml")  # no mode is read here
         FleetConfig.load(tmp_path / "fleet.yaml")
