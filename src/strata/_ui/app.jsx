@@ -266,6 +266,7 @@ function App() {
             key={visit}
             state={state}
             needs={needs}
+            countRead={attention.items !== null || !!attention.error}
             onOption={(key, value) => dispatch({ type: "set_option", key, value })}
             start={openScopeId}
             startPart={openPart}

@@ -21,7 +21,8 @@
 
   // ── What each scope holds ──────────────────────────────────────────
   // GET /scopes has no counts, so each scope's summary is read once, a few at a time, and kept for as
-  // long as the page is open. It is read again only when /staleness names a newer version.
+  // long as the page is open. It is read again only when /staleness names a newer version. The first
+  // reads wait for the "Needs you" count, so that they don't slow it down.
   const READS_AT_ONCE = 4;
   const summaries = new Map(); // id → { summary, version, failed, wanted }
   const queue = [];
@@ -66,18 +67,19 @@
     return (summary.context || "").split("\n").filter((line) => line.trim()).length;
   }
 
-  function useHoldings(scopes, learned) {
+  function useHoldings(scopes, learned, countRead) {
     const [, redraw] = React.useReducer((n) => n + 1, 0);
     React.useEffect(() => {
       listeners.add(redraw);
       return () => listeners.delete(redraw);
     }, []);
     React.useEffect(() => {
+      if (!countRead) return;
       for (const scope of scopes) {
         const row = learned && learned[scope.id];
         read(scope.id, { version: row ? row.summary_version : undefined });
       }
-    }, [scopes, learned]);
+    }, [scopes, learned, countRead]);
     const out = {};
     for (const scope of scopes) {
       const { summary, failed } = summaries.get(scope.id) || {};
@@ -572,7 +574,7 @@
   // leads here always starts from the plain graph, or from the scope the link names (`start`),
   // at the part it names (`startPart`, as `part` below).
   // query: what is typed in the top bar's search box. needs: how many entries wait for you, by scope.
-  function GraphPage({ state, needs = {}, start, startPart, query, onQuery, onOption, onScopeChange, onAddScope, onEditFleet, onFlash, onHistory }) {
+  function GraphPage({ state, needs = {}, start, startPart, query, onQuery, onOption, onScopeChange, onAddScope, onEditFleet, onFlash, onHistory, countRead = true }) {
     const [view, setView] = React.useState("graph");
     const [lens, setLens] = React.useState("knowledge");
     const [layout, setLayout] = React.useState(false);
@@ -581,7 +583,7 @@
     const side = React.useRef(null);
     const card = React.useRef(null);
     const { byId: learned, error } = useLearned();
-    const holdings = useHoldings(state.scopes, learned);
+    const holdings = useHoldings(state.scopes, learned, countRead);
     const found = useSearch(state, query);
     const selectedId = opened && opened.id;
     const selected = state.scopes.find((s) => s.id === selectedId);
