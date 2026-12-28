@@ -138,3 +138,17 @@ def test_a_working_folder_that_cannot_be_found_never_fails_the_alert(
     assert alerts.raise_alert(w.rs, "g_a", "failures_in_row", {"failures": 3}) is not None
     # An explicit config is still the caller's choice, as in 1.26.
     assert alerts._push_cfg(explicit, str(_store(w))) == explicit
+
+
+@pytest.mark.parametrize("error", [OSError, RuntimeError])
+def test_a_trigger_never_raises_when_the_working_folder_is_gone(
+    w: ArchWorld, monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    def gone() -> Path:
+        raise error("the working directory is gone")
+
+    monkeypatch.setattr(alerts._settings, "project_config_path", gone)
+    alerts.on_outcomes(w.rs, "g_a")
+    alerts.on_hold(w.rs, "g_a", {"rule": "x"})
+    alerts.on_context(w.rs, "g_a", over=True)
+    alerts.on_partial(w.rs, "g_a")

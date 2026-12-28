@@ -61,7 +61,17 @@ def _now() -> datetime:
 
 
 def _cfg(config_path: Path | None) -> Path | None:
-    return config_path if config_path is not None else _settings.project_config_path()
+    if config_path is not None:
+        return config_path
+    return _found_cfg()
+
+
+def _found_cfg() -> Path | None:
+    """The config found from the working directory; None when that directory is gone."""
+    try:
+        return _settings.project_config_path()
+    except (OSError, RuntimeError):  # the working directory is gone or cannot be resolved
+        return None
 
 
 def _same_file(a: Path, b: Path) -> bool:
@@ -79,10 +89,7 @@ def _push_cfg(config_path: Path | None, db_path: str | None) -> Path | None:
     pass it on): a script run inside one project against another store must never run the first
     project's push command. Anything else behaves as in 1.26: any other explicit *config_path*,
     a config without storage fields, and a store that is not a file (in memory)."""
-    try:
-        found = _settings.project_config_path()
-    except (OSError, RuntimeError):  # the working directory is gone or cannot be resolved
-        found = None
+    found = _found_cfg()
     target = config_path if config_path is not None else found
     if target is None or found is None or not _same_file(target, found):
         return target
