@@ -8,6 +8,7 @@
 const AFTER_ACTION = {
   held_approve: "It takes effect.",
   held_reject: "Nothing enters. Your reason is recorded.",
+  held_keep_context: "It is stored as context, not as a rule. No rule changes.",
   publish_back: "It is in force again, as your directive.",
   use_sent_text: "The directive says what was sent, as your correction.",
   retire_directive: "It stops binding agents. The record keeps it.",

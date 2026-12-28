@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from strata import memory_settings
 from strata.memory_search import NOT_ADDED, NotAdded
 from strata.note_status import summary_membership
-from strata.record_store import UNKNOWN_SOURCE, verdict_admits
+from strata.record_store import UNKNOWN_SOURCE, read_as, standing, verdict_admits
 from strata.summary_store import Directive, parse_rendered
 from strata.supersedes import supersedes_ids
 
@@ -226,8 +226,11 @@ class Replacements:
         if replaced is None:
             verdicts = {j.contribution_id: j for j in self._store.list_judgments(scope_id=scope_id)}
             replaced = self._by_scope[scope_id] = {}
+            replaced_nothing = self._store.weaker_note_ids(scope_id)
             for note in self._store.list_contributions(scope_id=scope_id):
                 verdict = verdicts.get(note.id)
+                if note.id in replaced_nothing:
+                    continue
                 if verdict is not None and verdict_admits(verdict.decision):
                     for old in dict.fromkeys(supersedes_ids(note.supersedes)):
                         replaced.setdefault(old, []).append((note, verdict))
@@ -362,7 +365,7 @@ def history_of(
     judgment = record_store.get_judgment(item_id)
     admitted = False
     if judgment is not None:
-        admitted = verdict_admits(judgment.decision) and judgment.disposition in (None, "approved")
+        admitted = standing(judgment.decision, judgment.disposition) is not None
         add(
             "judged",
             judgment.created_at,
@@ -379,7 +382,10 @@ def history_of(
         membership = summary_membership(  # opening a history writes nothing
             scope_id, record_store=record_store, summary_store=summary_store, seed=False
         )
-        in_summary = membership.in_summary(item_id, judgment.decision)  # type: ignore[union-attr]
+        in_summary = membership.in_summary(
+            item_id,
+            read_as(judgment.decision, judgment.disposition),  # type: ignore[union-attr,arg-type]
+        )
 
     directive_drops = record_store.list_directive_drops(scope_id=scope_id, directive_id=item_id)
     lines = record_store.list_removed_lines(scope_id=scope_id)
@@ -387,7 +393,7 @@ def history_of(
 
     # what was stored, when it is not what was sent
     stored: list[str] = []
-    if judgment is not None and judgment.decision == "accept_as_directive" and admitted:
+    if admitted and standing(judgment.decision, judgment.disposition) == "directive":
         if item_id in current:
             stored = [current[item_id].content]
         else:

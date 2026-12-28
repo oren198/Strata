@@ -78,7 +78,19 @@ class WeakerWorld:
             self.config = tmp_path / "config.toml"
             self.config.write_text(config, encoding="utf-8")
         self.write_rules("g_org", ("c_backup", RULE), ("c_tokens", SECOND_RULE))
-        self.write_rules(SCOPE, ("c_own", OWN))
+        seed = self.records.append_contribution(
+            scope_id=SCOPE,
+            content=OWN,
+            proposed_classification="directive",
+            subject=None,
+            supersedes=None,
+            contributor=ContributorRef(scope_id=SCOPE, skill=None, session_id="s0", ts=TS),
+        )
+        self.records.record_judgment(
+            contribution_id=seed.id, decision="accept_as_directive", judged_by="scope-manager"
+        )
+        self.own = seed.id
+        self.write_rules(SCOPE, (self.own, OWN))
 
         self.relation = rows(("c_backup", "tightens"))
         self.strength: list = [strength()]

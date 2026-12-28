@@ -31,7 +31,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from strata.record_store import UNKNOWN_SOURCE
+from strata.record_store import UNKNOWN_SOURCE, read_as
 
 _logger = logging.getLogger(__name__)
 
@@ -111,11 +111,12 @@ def note_status(
     membership = summary_membership(
         scope_id, record_store=record_store, summary_store=summary_store, seed=seed
     )
-    in_summary = membership.in_summary(contribution_id, judgment.decision)
+    stands = read_as(judgment.decision, judgment.disposition)
+    in_summary = membership.in_summary(contribution_id, stands)
     dropped_at: str | None = None
     dropped_by: str | None = None
     if in_summary is False:
-        row = _leaving_row(contribution_id, scope_id, judgment.decision, record_store)
+        row = _leaving_row(contribution_id, scope_id, stands, record_store)
         if row is not None:
             dropped_at, dropped_by = row
     return {
@@ -139,7 +140,7 @@ def admitted_not_in_summary_ids(
         for s in record_store.list_contribution_states(scope_id=scope_id)
         if s.accepted
         and s.decision is not None
-        and membership.in_summary(s.contribution_id, s.decision) is False
+        and membership.in_summary(s.contribution_id, read_as(s.decision, s.disposition)) is False
     ]
 
 

@@ -39,7 +39,7 @@ def test_a_weaker_note_is_stored_as_context(tmp_path: Path, level: str) -> None:
     outcome = world.contribute()
 
     assert outcome.decision == "accept_as_context"
-    assert world.rules() == {"c_own": OWN}
+    assert world.rules() == {world.own: OWN}
     assert WEAKER in world.context() and SUFFIX in world.context()
     assert _held(world) == []
     for said in ("Stored as context, not as a rule", "c_backup", "g_org", f'"{QUOTE}"'):
@@ -48,12 +48,13 @@ def test_a_weaker_note_is_stored_as_context(tmp_path: Path, level: str) -> None:
 
 def test_a_note_that_replaces_a_rule_says_the_old_one_stands(tmp_path: Path) -> None:
     world = WeakerWorld(tmp_path)
-    world.verdict["directive_ops"] = [{"op": "supersede", "id": "c_own"}, {"op": "append"}]
+    world.verdict["directive_ops"] = [{"op": "supersede", "id": world.own}, {"op": "append"}]
 
-    outcome = world.contribute(supersedes="c_own")
+    outcome = world.contribute(supersedes=world.own)
 
-    assert world.rules() == {"c_own": OWN}
-    assert "Your scope's rule c_own still stands." in outcome.reasoning
+    assert world.rules() == {world.own: OWN}
+    assert f"Your scope's rule {world.own} still stands." in outcome.reasoning
+    assert not world.records.is_superseded(world.own)
 
 
 def test_manual_holds_the_note_with_both_texts(tmp_path: Path) -> None:
@@ -62,7 +63,7 @@ def test_manual_holds_the_note_with_both_texts(tmp_path: Path) -> None:
     outcome = world.contribute()
 
     assert not outcome.summary_updated
-    assert world.rules() == {"c_own": OWN} and WEAKER not in world.context()
+    assert world.rules() == {world.own: OWN} and WEAKER not in world.context()
     (item,) = _held(world)
     assert item.weaker_than == {
         "rule_id": "c_backup",
@@ -78,7 +79,9 @@ def test_manual_holds_the_note_with_both_texts(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("fleet_level", ["auto", "supervised"])
 @pytest.mark.parametrize(
-    "scope_setting", [{"human_review": 1}, {"automation": "manual"}], ids=["human_review", "own"]
+    "scope_setting",
+    [{"human_review": 1}, {"settings": {"automation": "manual"}}],
+    ids=["human_review", "own"],
 )
 def test_the_scopes_own_mode_decides(tmp_path: Path, fleet_level: str, scope_setting: dict) -> None:
     import yaml
@@ -87,13 +90,13 @@ def test_the_scopes_own_mode_decides(tmp_path: Path, fleet_level: str, scope_set
 
     world = WeakerWorld(tmp_path, fleet_level)
     data = yaml.safe_load(world.fleet_path.read_text())
-    data["scopes"][1]["settings"] = scope_setting
+    data["scopes"][1].update(scope_setting)
     world.fleet_path.write_text(yaml.dump(data))
     world.fleet = FleetConfig.load(world.fleet_path)
 
     world.contribute()
 
-    assert world.rules() == {"c_own": OWN}
+    assert world.rules() == {world.own: OWN}
     (item,) = _held(world)
     assert item.weaker_than is not None
 
@@ -218,7 +221,7 @@ def test_a_judge_that_cannot_answer_never_stores_a_rule(
         world.contribute()
 
     assert world.records.get_judgment(failed.value.contribution_id) is None
-    assert world.rules() == {"c_own": OWN}
+    assert world.rules() == {world.own: OWN}
 
 
 def test_setting_zero_asks_nothing_and_stores_as_1_26(tmp_path: Path) -> None:

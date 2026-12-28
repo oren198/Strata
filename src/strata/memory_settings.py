@@ -85,7 +85,9 @@ def resolve_env_file(project_root: Path | None = None) -> Path:
     local = cwd / ".env"
     if cwd_root is None or local.is_file():
         return local
-    from strata.file_settings import environment_names_a_judge  # noqa: PLC0415 — it imports this module
+    from strata.file_settings import (
+        environment_names_a_judge,  # noqa: PLC0415 — it imports this module
+    )
 
     root_env = cwd_root / ".env"
     return root_env if root_env.is_file() and not environment_names_a_judge(os.environ) else local
@@ -219,6 +221,11 @@ DUPLICATE_REASK = register(SettingSpec("duplicate_reask", "judge", 1, "int", min
 
 #: A past-tense polarity flip the judge reads as following the rule is not held (#284). 0 is off.
 FOLLOW_REPORT_ADMIT = register(SettingSpec("follow_report_admit", "judge", 1, "int", minimum=0))
+#: A directive the judge reads as tightening or following an inherited rule is compared with it
+#: once more, so a weaker restatement is not stored as a rule (#321). 0 is off.
+WEAKER_TIGHTENING_CHECK = register(
+    SettingSpec("weaker_tightening_check", "judge", 1, "int", minimum=0)
+)
 #: The share of an operator rule's content words at which an uncited note is a near copy of it.
 NEAR_COPY_THRESHOLD = register(
     SettingSpec("near_copy_threshold", "judge", 0.8, "float", minimum=0.1, maximum=1.0)
@@ -350,6 +357,7 @@ REVIEW_PASS_STUCK_AFTER_MINUTES = register(
 )
 ALERT_REVIEW_FINDINGS = register(SettingSpec("alert_review_findings", "alerts", True, "bool"))
 ALERT_LIST_HIT = register(SettingSpec("alert_list_hit", "alerts", True, "bool"))
+ALERT_WEAKER_UNVERIFIED = register(SettingSpec("alert_weaker_unverified", "alerts", True, "bool"))
 
 # -- slice 5: the digest ----------------------------------------------------------------------
 

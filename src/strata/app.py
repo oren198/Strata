@@ -238,6 +238,7 @@ from strata.record_store import (
     RecordStore,
     engine_note_rejudge_message,
     is_engine_note,
+    read_as,
     standing_evidence,
     verdict_admits,
 )
@@ -254,6 +255,8 @@ from strata.scope_manager import (
     ScopeManagerJudgment,
     _apply_batch_amendment,
     append_member_line,
+    demoted_batch_to_context,
+    demoted_to_context,
     is_held_note,
     strip_record_only_notes,
 )
@@ -2239,7 +2242,8 @@ def _judge_and_record(
             "should have rejected this contribution at the write boundary"
         )
         acted_on_target = ActedOnTarget(
-            contribution=entry.contribution, decision=entry.judgment.decision
+            contribution=entry.contribution,
+            decision=read_as(entry.judgment.decision, entry.judgment.disposition),
         )
     elif contribution.acted_on_operator_item is not None and contribution.raised_from is None:
         # ADR 0017 P5: an OPERATOR directive target. validate_acted_on already
@@ -2351,6 +2355,16 @@ def _judge_and_record(
             hop=hop,
             **judge_kwargs,
         )
+        # #321: below ``manual`` a verified weaker note is stored as context, never as a rule
+        level = fleet.effective_automation(scope.id)
+        weaker = getattr(judgment, "weaker_than", None)
+        if weaker and weaker["quote_verified"] and level != "manual":
+            judgment = demoted_to_context(
+                judgment,
+                scope=scope,
+                contribution=contribution,
+                current_summary=inputs.current_summary,
+            )
         _check_context_write(
             judgment,
             scope=scope,
@@ -2431,7 +2445,9 @@ def _judge_and_record(
     # the inherited-conflict check, the R2 guard), before any amendment, so nothing below runs for
     # a held item. The verdict is recorded verbatim with disposition `held`, and the judge's whole
     # answer rides beside it so an approval can apply exactly those ops later.
-    level = fleet.effective_automation(scope.id)
+    weaker = getattr(judgment, "weaker_than", None)
+    if weaker and not weaker["quote_verified"] and level != "manual":
+        _alert_unverified(record_store, scope.id, contribution.id, weaker, scope_manager)
     if (level != "auto" and review_holds(judgment, level)) or (
         judgment.decision != "decline"
         and level != "auto"
@@ -2445,8 +2461,9 @@ def _judge_and_record(
             relations=_relation_rows(
                 scope_manager, judgment.inherited_relation, judgment.directive_relation
             ),
+            weaker_than=_demoted_rule(judgment),
             held_payload=encode_held(
-                judgment.model_dump_json(),
+                _held_json(judgment),
                 inputs.current_summary.version if inputs.current_summary is not None else 0,
             ),
             directive_proposals=_proposal_inputs(judgment, contribution.id),
@@ -2586,6 +2603,7 @@ def _judge_and_record(
             # the engine dropped (ADR 0011 D1) — the record shows what applied.
             notes=judgment.record_notes,
             claim_event=claim_event,
+            weaker_than=_demoted_rule(judgment),
             relations=_relation_rows(
                 scope_manager, judgment.inherited_relation, judgment.directive_relation
             ),
@@ -3328,7 +3346,11 @@ def _emit_context_supersession_self_notices(
             # A superseded DIRECTIVE is announced by the directive-set diff; only
             # a claim that lived in context has nothing else speaking for it.
             target_judgment = record_store.get_judgment(target_id)
-            if target_judgment is not None and target_judgment.decision == "accept_as_directive":
+            if (
+                target_judgment is not None
+                and read_as(target_judgment.decision, target_judgment.disposition)
+                == "accept_as_directive"
+            ):
                 continue
             _emit_self_notice(
                 record_store,
@@ -3683,7 +3705,21 @@ def _judge_batch_and_record(
             hop=hop,
             **batch_judge_kwargs,
         )
+        demoted: set[str] = set()
         if not batch.judge_singly:
+            demoted = {
+                cid
+                for cid, w in getattr(batch, "weaker_than", {}).items()
+                if w["quote_verified"] and fleet.effective_automation(scope.id) != "manual"
+            }
+            if demoted:
+                batch = demoted_batch_to_context(
+                    batch,
+                    demoted,
+                    scope=scope,
+                    contributions={c.id: c for c in contributions},
+                    current_summary=inputs.current_summary,
+                )
             _check_context_write(
                 batch,
                 scope=scope,
@@ -3756,6 +3792,10 @@ def _judge_batch_and_record(
     # ADR 0018 (#126): at level 1 a member whose verdict reads as binding, or who owns an op
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim
     # with its own ops beside it, and the batch's one amendment is rebuilt without those ops.
+    if fleet.effective_automation(scope.id) != "manual":
+        for cid, w in batch.weaker_than.items():
+            if not w["quote_verified"]:
+                _alert_unverified(record_store, scope.id, cid, w, scope_manager)
     held_ids = _batch_held_member_ids(batch, fleet.effective_automation(scope.id))
     listed = (
         _batch_list_held_ids(batch) if fleet.effective_automation(scope.id) != "auto" else set()
@@ -3792,6 +3832,9 @@ def _judge_batch_and_record(
             ),
             contribution_id=verdict.contribution_id,
             decision=verdict.decision,
+            weaker_than=batch.weaker_than[verdict.contribution_id]["rule_id"]
+            if verdict.contribution_id in demoted
+            else None,
             judged_by="scope-manager",
             notes=batch.record_notes_for(verdict.contribution_id),
             relations=_relation_rows(
@@ -3959,6 +4002,38 @@ def _batch_list_held_ids(batch: ScopeManagerBatchJudgment) -> set[str]:
     }
 
 
+def _demoted_rule(judgment: ScopeManagerJudgment) -> str | None:
+    """The inherited rule a note was stored as context under (#321), else ``None``."""
+    weaker = getattr(judgment, "weaker_than", None)
+    if weaker and weaker["quote_verified"] and judgment.decision == "accept_as_context":
+        return weaker["rule_id"]
+    return None
+
+
+def _held_json(judgment: ScopeManagerJudgment) -> str:
+    """A held judge answer as stored; ``weaker_than`` appears only when the note has one."""
+    empty = None if getattr(judgment, "weaker_than", None) else {"weaker_than"}
+    return judgment.model_dump_json(exclude=empty)
+
+
+def _alert_unverified(
+    record_store: RecordStore,
+    scope_id: str,
+    item_id: str,
+    weaker: Mapping[str, Any],
+    scope_manager: object,
+) -> None:
+    """#321: the judge said weaker and could not show the words: the note is stored as a rule, as
+    in 1.26, and the operator is told. Nothing is held."""
+    _alerts.on_weaker_unverified(
+        record_store,
+        scope_id,
+        item_id,
+        weaker["rule_id"],
+        config_path=getattr(scope_manager, "config_path", None),
+    )
+
+
 def _held_member_payload(
     batch: ScopeManagerBatchJudgment, verdict: BatchVerdict, summary_version: int
 ) -> str:
@@ -3972,6 +4047,7 @@ def _held_member_payload(
     held = ScopeManagerJudgment(
         decision=verdict.decision,
         reasoning=verdict.reasoning,
+        weaker_than=batch.weaker_than.get(verdict.contribution_id),
         directive_ops=ops,
         new_context=None,
         new_summary=batch.new_summary if ops else None,
@@ -3992,7 +4068,7 @@ def _held_member_payload(
             None,
         ),
     )
-    return encode_held(held.model_dump_json(), summary_version)
+    return encode_held(_held_json(held), summary_version)
 
 
 def _batch_without_held(
@@ -6316,6 +6392,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                     "content": item.summary,
                     "label": "held for the operator",
                     "requester": item.requester,
+                    **({"weaker_than": item.weaker_than} if item.weaker_than else {}),
                 }
                 for item in listing.items
             ],

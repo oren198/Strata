@@ -15,7 +15,7 @@ from strata.condense import words_of
 from strata.fingerprints import by_operator
 from strata.operator import OPERATOR_PROVENANCE_SCOPE, read_operator_layer
 from strata.perspective import compose_perspective
-from strata.record_store import UNKNOWN_SOURCE, ContextLine
+from strata.record_store import UNKNOWN_SOURCE, ContextLine, read_as
 from strata.scope_manager import IMPLIED_PURPOSE_MIN_WORDS, suggest_description
 from strata.scope_settings import scope_setting
 from strata.session_state import last_learned_at, sessions_reading
@@ -277,7 +277,8 @@ def _on_record(directive_id: str, record_store: RecordStore) -> tuple[str, bool]
     """``(scope, by the operator)`` of a directive that no perspective carries now."""
     judgment = record_store.get_judgment(directive_id)
     note = record_store.get_contribution(directive_id)
-    if note is not None and judgment is not None and judgment.decision == "accept_as_directive":
+    stands = None if judgment is None else read_as(judgment.decision, judgment.disposition)
+    if note is not None and stands == "accept_as_directive":
         return note.scope_id, note.contributor.scope_id == OPERATOR_PROVENANCE_SCOPE
     act = record_store.get_operator_act(directive_id)
     if act is not None and act.kind == "directive" and act.content is not None:

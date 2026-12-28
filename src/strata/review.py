@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from strata.locks import scope_lock
+from strata.record_store import REVIEW_ACTIONS
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
@@ -31,6 +32,7 @@ _HELD_OPS = ("append", "publish", "supersede", "retire")
 
 #: The review dispositions (ADR 0018 D8).
 HELD, APPROVED, REJECTED, LAPSED = "held", "approved", "rejected", "lapsed"
+KEPT_CONTEXT = "kept_context"
 
 
 class ReviewRefusal(Exception):  # noqa: N818 — a refusal of an act, named like PositionGateRefusal
@@ -86,6 +88,11 @@ class HeldItem:
     requester: str | None = None
     """The session that asked, for a retirement request; ``None`` for a judge-held item."""
 
+    weaker_than: dict | None = None
+    """#321: the inherited rule and the note side by side, for a held note found weaker than the
+    rule (see ``ScopeManagerJudgment.weaker_than``); ``None`` for every other item. Such an item
+    also takes :func:`keep_context`."""
+
 
 @dataclass(frozen=True)
 class ReviewList:
@@ -99,6 +106,17 @@ def _parse(stamp: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def _held_weaker(item_id: str, record_store: RecordStore) -> dict | None:
+    """The held note's ``weaker_than``, when the operator can still choose a rule or context."""
+    stored = record_store.get_held_payload(item_id)
+    if stored is None:
+        return None
+    judgment = json.loads(_decode_held(stored)[0])
+    if judgment.get("decision") != "accept_as_directive":
+        return None
+    return judgment.get("weaker_than")
+
+
 def list_held(
     *, record_store: RecordStore, scope_id: str | None = None, now: datetime | None = None
 ) -> ReviewList:
@@ -108,7 +126,16 @@ def list_held(
     for held in record_store.list_held_judgments(scope_id=scope_id):
         contribution = record_store.get_contribution(held.contribution_id)
         text = contribution.content if contribution is not None else ""
-        items.append(HeldItem(held.contribution_id, "judgment", held.scope_id, held.held_at, text))
+        items.append(
+            HeldItem(
+                held.contribution_id,
+                "judgment",
+                held.scope_id,
+                held.held_at,
+                text,
+                weaker_than=_held_weaker(held.contribution_id, record_store),
+            )
+        )
     for request in record_store.list_retirement_requests(scope_id=scope_id, disposition=HELD):
         items.append(
             HeldItem(
@@ -178,13 +205,15 @@ def perspective_notes(scope_id: str, *, record_store: RecordStore) -> list[dict[
     for act in record_store.list_review_acts():
         if act.scope_id != scope_id:
             continue
+        label = REVIEW_ACTIONS[act.action].note_label  # an unknown act is an error
         if act.action == "approve":
-            target = act.directive_id or act.item_id
-            text = f"approved → directive {target}"
+            text = f"{label} → directive {act.directive_id or act.item_id}"
         elif act.action == "reject":
-            text = f"rejected: {act.reason}"
+            text = f"{label}: {act.reason}"
+        elif act.action == "keep_context":
+            text = f"{label}: {act.reason}" if act.reason else label
         else:
-            text = "lapsed: the directive it targeted changed while it was held"
+            text = f"{label}: the directive it targeted changed while it was held"
         notes.append({"id": act.item_id, "status": act.action, "text": text})
     return notes
 
@@ -529,12 +558,14 @@ def _approve_judgment(
     )
     from strata.scope_manager import (  # noqa: PLC0415
         ScopeManagerJudgment,
+        _append_line,
         _apply_amendment,
         _first_inherited_conflict,
         _follows_sets_aside,
         _inherited_directive_texts,
         append_member_line,
         inherited_word_list_hit,
+        weaker_line,
     )
 
     held_row, contribution = _held_judgment(item_id, record_store)
@@ -554,7 +585,10 @@ def _approve_judgment(
         current = summary_store.read(scope.id)
         live = {d.id for d in current.directives} if current is not None else set()
         if _already_applied(contribution.id, record_store):
-            # a crash after the write and before the disposition: record the approval only
+            # a crash after the write and before the disposition: record what was written
+            held_weaker = payload.weaker_than and payload.decision == "accept_as_directive"
+            if held_weaker and contribution.id not in live:  # keep_context wrote it
+                return _record_kept(item_id, scope.id, operator, record_store)
             record_store.set_judgment_disposition(item_id, APPROVED)
             return record_store.append_review_act(
                 item_id=item_id,
@@ -625,8 +659,11 @@ def _approve_judgment(
         listed = relations.flagged(payload.inherited_relation, payload.directive_relation)
         if listed and not admits and new_context is None:
             # held for a word-list hit: approving must still enter the note itself
-            new_context = append_member_line(
-                current.context if current is not None else "", contribution
+            kept_text = current.context if current is not None else ""
+            new_context = (
+                _append_line(kept_text, weaker_line(contribution, payload.weaker_than["rule_id"]))
+                if payload.weaker_than and payload.decision == "accept_as_context"
+                else append_member_line(kept_text, contribution)
             )
             payload = payload.model_copy(update={"new_context": new_context})
             apply_context = True
@@ -692,6 +729,94 @@ def _approve_judgment(
             reason=how,
             directive_id=directive_id,
         )
+
+
+def _record_kept(
+    item_id: str, scope_id: str, operator: str, record_store: RecordStore
+) -> ReviewAct:
+    record_store.set_judgment_disposition(item_id, KEPT_CONTEXT)
+    return record_store.append_review_act(
+        item_id=item_id, scope_id=scope_id, action="keep_context", actor=operator, reason=None
+    )
+
+
+def keep_context(
+    item_id: str,
+    *,
+    operator: str,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    summary_max_words: int = 500,
+) -> ReviewAct:
+    """The operator stores a held weaker note as context, not as a rule (#321): an act, like
+    approve and reject. The note's own words are appended to the current context; no directive
+    changes, so a rule the note meant to replace still stands."""
+    from strata.app import _write_amendment, recover_amendment_intents  # noqa: PLC0415
+    from strata.scope_manager import (  # noqa: PLC0415
+        ScopeManagerJudgment,
+        _append_line,
+        _apply_amendment,
+        weaker_line,
+    )
+
+    refusal = f"{item_id} is not a held note that was found weaker than an inherited rule."
+    if not item_id.startswith("c_"):
+        raise ReviewRefusal(refusal)
+    _row, contribution = _held_judgment(item_id, record_store)
+    scope = fleet.get_scope(contribution.scope_id)
+    if scope is None:
+        raise ReviewRefusal(f"scope {contribution.scope_id!r} no longer exists.")
+    stored = record_store.get_held_payload(item_id)
+    payload = ScopeManagerJudgment.model_validate_json(_decode_held(stored)[0]) if stored else None
+    if payload is None or not payload.weaker_than or payload.decision != "accept_as_directive":
+        raise ReviewRefusal(refusal)
+    with scope_lock(scope.id):
+        recover_amendment_intents(
+            scope.id, fleet=fleet, record_store=record_store, summary_store=summary_store
+        )
+        current = summary_store.read(scope.id)
+        if _already_applied(contribution.id, record_store):
+            if current is not None and contribution.id in {d.id for d in current.directives}:
+                raise ReviewRefusal(f"{item_id} was already stored as a rule; approve it.")
+            return _record_kept(item_id, scope.id, operator, record_store)
+        context = _append_line(
+            current.context if current is not None else "",
+            weaker_line(contribution, payload.weaker_than["rule_id"]),
+        )
+        fresh = payload.model_copy(
+            update={
+                "decision": "accept_as_context",
+                "directive_ops": [],
+                "withdraw_published": [],
+                "context_sources": [],
+                "context_plan": None,
+                "removed_reasons": {},
+                "new_context": context,
+                "new_summary": _apply_amendment(
+                    scope=scope,
+                    current_summary=current,
+                    contribution=contribution,
+                    ops=[],
+                    new_context=context,
+                ),
+            }
+        )
+        _write_amendment(
+            fresh,
+            scope=scope,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            summary_max_words=summary_max_words,
+            previous_summary=current,
+            retirements=[],
+            removals=[],
+            withdraw_reasoning=payload.reasoning,
+            judged_contribution_ids=[contribution.id],
+            removed_by="operator",
+        )
+        return _record_kept(item_id, scope.id, operator, record_store)
 
 
 def _record_rule_changes(

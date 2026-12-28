@@ -3891,6 +3891,7 @@ def cmd_operator_review_show(args: argparse.Namespace) -> int:
 
 def cmd_operator_review_approve(args: argparse.Namespace) -> int:
     """``strata operator review approve <id>``: enact a held item, mechanically re-checked."""
+    from strata.record_store import REVIEW_ACTIONS
     from strata.review import ReviewRefusal, approve
     from strata.stores import EmbeddedStoreError, open_embedded_stores
 
@@ -3927,10 +3928,39 @@ def cmd_operator_review_approve(args: argparse.Namespace) -> int:
         except ReviewRefusal as exc:
             print(f"Refused: {exc}", file=sys.stderr)
             return 1
-    outcome = "lapsed (nothing applied)" if act.action == "lapse" else "approved"
+    outcome = REVIEW_ACTIONS[act.action].cli_label
     print(f"{args.id} {outcome} (review act {act.id}).")
     if act.reason and "warning: " in act.reason:
         print("warning: " + act.reason.split("warning: ", 1)[1])
+    return 0
+
+
+def cmd_operator_review_keep_context(args: argparse.Namespace) -> int:
+    """``strata operator review keep-context <id>``: store a held weaker note as context."""
+    from strata.record_store import REVIEW_ACTIONS
+    from strata.review import ReviewRefusal, keep_context
+    from strata.settings import get_settings
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        try:
+            act = keep_context(
+                args.id,
+                operator="operator",
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                summary_max_words=get_settings().summary_max_words,
+            )
+        except ReviewRefusal as exc:
+            print(f"Refused: {exc}", file=sys.stderr)
+            return 1
+    print(f"{args.id} {REVIEW_ACTIONS[act.action].cli_label} (review act {act.id}).")
     return 0
 
 
@@ -7083,6 +7113,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "id", help="A held contribution id (c_...) or request (rr_...)."
     )
     p_op_review_approve.set_defaults(func=cmd_operator_review_approve)
+    p_op_review_keep = review_sub.add_parser(
+        "keep-context",
+        help="Store a held note found weaker than an inherited rule as context, not as a rule.",
+    )
+    p_op_review_keep.add_argument("id")
+    p_op_review_keep.set_defaults(func=cmd_operator_review_keep_context)
     p_op_review_reject = review_sub.add_parser(
         "reject", help="Reject a held item. The reason is recorded and reaches the scope."
     )

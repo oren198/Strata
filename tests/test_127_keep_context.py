@@ -29,6 +29,11 @@ def _held(tmp_path: Path, **kwargs: object) -> tuple[WeakerWorld, str]:
     return world, item.id
 
 
+def _state(world: WeakerWorld, item_id: str):  # noqa: ANN202
+    states = world.records.list_contribution_states(scope_id=SCOPE)
+    return next(s for s in states if s.contribution_id == item_id)
+
+
 def _dispose(world: WeakerWorld, item_id: str, action: str) -> ReviewAct:
     common = {"operator": "op", "fleet": world.fleet, "record_store": world.records}
     if action == "approve":
@@ -51,13 +56,13 @@ def test_store_as_context(tmp_path: Path) -> None:
 
     assert _dispose(world, item, "keep_context").action == "keep_context"
 
-    assert world.rules() == {"c_own": OWN}
+    assert world.rules() == {world.own: OWN}
     assert "(weaker than inherited c_backup; not a rule)" in world.context()
     assert WEAKER in world.context()
-    state = world.records.get_contribution_state(item)
+    state = _state(world, item)
     assert state.disposition == "kept_context" and state.accepted
     assert state.decision == "accept_as_directive"  # the verdict stays as the judge gave it
-    assert item in [c.id for c in world.records.list_accepted_context_contributions(SCOPE)]
+    assert item in [c.id for c in world.records.list_accepted_context_contributions(scope_id=SCOPE)]
     assert review.list_held(record_store=world.records).count == 0
     with pytest.raises(review.ReviewRefusal):
         _dispose(world, item, "approve")
@@ -65,14 +70,14 @@ def test_store_as_context(tmp_path: Path) -> None:
 
 def test_keeping_as_context_leaves_the_replaced_rule(tmp_path: Path) -> None:
     world = WeakerWorld(tmp_path, "manual")
-    world.verdict["directive_ops"] = [{"op": "supersede", "id": "c_own"}, {"op": "append"}]
-    world.contribute(supersedes="c_own")
+    world.verdict["directive_ops"] = [{"op": "supersede", "id": world.own}, {"op": "append"}]
+    world.contribute(supersedes=world.own)
     (held,) = review.list_held(record_store=world.records).items
-    assert held.weaker_than["replaces"] == ["c_own"]
+    assert held.weaker_than["replaces"] == [world.own]
 
     _dispose(world, held.id, "keep_context")
 
-    assert world.rules() == {"c_own": OWN}
+    assert world.rules() == {world.own: OWN}
 
 
 def test_decline(tmp_path: Path) -> None:
@@ -80,7 +85,7 @@ def test_decline(tmp_path: Path) -> None:
 
     assert _dispose(world, item, "reject").action == "reject"
 
-    assert world.rules() == {"c_own": OWN} and WEAKER not in world.context()
+    assert world.rules() == {world.own: OWN} and WEAKER not in world.context()
 
 
 def test_only_a_weaker_note_can_be_kept_as_context(tmp_path: Path) -> None:
@@ -174,9 +179,9 @@ def test_every_reader_and_writer_handles_the_act(tmp_path: Path, action: str) ->
     (note,) = [n for n in review.perspective_notes(SCOPE, record_store=world.records)
                if n["status"] != "held"]  # fmt: skip
     assert note["status"] == action and note["text"].startswith(spec.note_label)
-    context = [c.id for c in world.records.list_accepted_context_contributions(SCOPE)]
+    context = [c.id for c in world.records.list_accepted_context_contributions(scope_id=SCOPE)]
     assert (item in context) == (spec.stands_as == "context")
-    state = world.records.get_contribution_state(item)
+    state = _state(world, item)
     assert state.disposition == (spec.disposition or "held")
     assert state.accepted == (spec.stands_as is not None)
     # the Console's record page labels the disposition and the act
@@ -203,4 +208,4 @@ def test_the_cli_keeps_a_note_as_context(
     assert main(["operator", "review", "keep-context", item]) == 0
 
     assert REVIEW_ACTIONS["keep_context"].cli_label in capsys.readouterr().out
-    assert world.records.get_contribution_state(item).disposition == "kept_context"
+    assert _state(world, item).disposition == "kept_context"

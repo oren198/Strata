@@ -8,6 +8,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- A held note found weaker than an inherited rule takes a third answer, `strata operator review keep-context <id>` (also on the Needs you page): store it as context, not as a rule. Operator only. (#321)
+- Settings `[judge] weaker_tightening_check` (default 1) and `[alerts] alert_weaker_unverified` (default true). (#321)
 - HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
   and dismiss (`/review-pass...`, #319).
 - A pass now records why each scope was skipped, whether it ran without the judge, the decision
@@ -15,6 +17,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A scope can set its own automation mode, `auto`, `supervised` or `manual`, under `settings.automation` in `fleet.yaml`, looser or stricter than the fleet: `strata fleet set <scope> automation <mode>` (or `--unset`), as the operator only. On that scope it replaces `human_review`; a fleet that sets none behaves as before. `strata fleet show`, `strata status`, `strata stats memory`, the digest and `GET /scopes` give each scope's mode and where it comes from, and the fleet's mode is shown with its exceptions ("manual, except 2 scopes"). (#318)
 
 ### Changed
+- A directive that restates an inherited rule less firmly, or for fewer cases, is no longer stored as a rule: at `auto` and `supervised` it is stored as context, at `manual` it is held for you. This adds one judge call for each directive the judge reads as tightening or following an inherited rule. `weaker_tightening_check = 0` keeps the 1.26 behaviour. The store gains migration 0054. (#321)
 - The fleet automation line (`strata fleet show`, `strata stats memory`, the digest) now also names the scopes whose `human_review: 1` gives them a different mode than the fleet's, for example `supervised, except 1 scope (g_api: manual)`. (#318)
 - The background evaluator now starts in the project's root folder when it is the root's `.env` that is read, and otherwise in the folder the hook ran from, as before; this matters only for setups that relied on the old start folder. (#315)
 - A docs review before each release PR, and the reason the docs site has no robots.txt (#285).

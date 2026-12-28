@@ -682,7 +682,8 @@ def _scope_view(
             }  # fmt: skip
     notes = store._conn.execute(  # noqa: SLF001
         "SELECT c.id, c.content, c.created_at FROM contributions c JOIN judgments j "
-        "ON j.contribution_id = c.id WHERE c.scope_id = ? AND j.decision = 'accept_as_context' "
+        "ON j.contribution_id = c.id WHERE c.scope_id = ? "
+        "AND (j.decision = 'accept_as_context' OR j.weaker_than IS NOT NULL) "
         "ORDER BY c.created_at DESC, c.rowid DESC LIMIT ?",
         (scope_id, _NOTE_LIMIT),
     ).fetchall()

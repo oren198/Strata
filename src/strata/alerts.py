@@ -46,6 +46,7 @@ CONDENSE_PARTIAL_STREAK = "condense_partial_streak"
 REVIEW_FINDINGS = "review_findings"
 LIST_HIT = "list_hit"  # 1.25 B5: a word list flagged a note the judge passed
 AUTOMATION_INVALID = "automation_invalid"  # 1.25 A3: fleet.yaml automation is not a level
+WEAKER_UNVERIFIED = "weaker_unverified"  # 1.27 #321: stored as a rule, may be weaker than one
 
 _COLUMNS = (
     "id, scope_id, trigger, first_seen, last_seen, count, detail_json, state, closed_at, ack_reason"
@@ -141,6 +142,12 @@ def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
     if trigger == LIST_HIT:
         what = "is held for review" if detail.get("held") else "was admitted; please check it"
         return f"{who}: {detail.get('item', '?')} {what}: {detail.get('reason', '?')}."
+    if trigger == WEAKER_UNVERIFIED:
+        return (
+            f"{who}: {detail.get('item', '?')} was stored as a rule. The judge said it is weaker "
+            f"than the inherited rule {detail.get('rule', '?')} but could not quote the words; "
+            "please check it."
+        )
     if trigger == REVIEW_FINDINGS:
         found = detail.get("findings", "?")
         things = "thing" if found == 1 else "things"
@@ -439,6 +446,31 @@ def on_list_hit(
             )
 
     _guarded("the list-hit trigger", run)
+
+
+def on_weaker_unverified(
+    store: Any,  # noqa: ANN401
+    scope_id: str,
+    item_id: str,
+    rule_id: str,
+    *,
+    config_path: Path | None = None,
+) -> None:
+    """A note stored as a rule although the judge claimed, without a checkable quote, that it is
+    weaker than an inherited one (#321): one alert per scope. It holds nothing."""
+    cfg = _cfg(config_path)
+
+    def run() -> None:
+        if _settings.read(cfg, _settings.ALERT_WEAKER_UNVERIFIED):
+            raise_alert(
+                store,
+                scope_id,
+                WEAKER_UNVERIFIED,
+                {"item": item_id, "rule": rule_id},
+                config_path=cfg,
+            )
+
+    _guarded("the weaker-rule trigger", run)
 
 
 def on_review_findings(
