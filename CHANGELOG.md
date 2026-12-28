@@ -12,6 +12,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Fixed
 - Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
+- A contribution that leaves the scope summary's directives and context as they were now reports `summary_updated: false` (#334).
+- How following a rule or note went (an `acted_on` report's `held`, `failed`, `failed_corrected` or `failed_superseded`) is now kept in the record, in the verdict's notes (#334).
 
 ## 1.26.0 (2026-12-26)
 

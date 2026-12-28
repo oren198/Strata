@@ -2147,6 +2147,8 @@ def _judge_and_record(
     # pending with the named class.
     condense_failure: CondenseFailed | None = None
     condense_ran = False
+    # What the stored summary holds before this contribution touches it (the condense included).
+    content_before = _summary_content(summary_store.read(scope.id))
     try:
         condense_ran = (
             _condense_first(
@@ -2644,7 +2646,7 @@ def _judge_and_record(
             ),
             withdraw_correcting_claim_id=(claim_event.item_id if same_scope_correction else None),
         )
-        summary_updated = True
+        summary_updated = _summary_content(summary_store.read(scope.id)) != content_before
 
     # #234 §8: the POST-write watermark, same lock, whether or not this
     # judgment actually wrote anything (a decline is itself "nothing else
@@ -2660,6 +2662,12 @@ def _judge_and_record(
         watermark_before=watermark_before,
         watermark_after=watermark_after,
     )
+
+
+def _summary_content(summary: ScopeSummary | None) -> tuple[list[Directive], str]:
+    """What a scope summary holds, without the stamps every write moves (``version``,
+    ``updated_at``, ``condensed``). No summary yet holds nothing."""
+    return ([], "") if summary is None else (summary.directives, summary.context)
 
 
 def _write_amendment(
@@ -3541,6 +3549,7 @@ def _judge_batch_and_record(
     # 1.24 slice 2c: condense first (see _judge_and_record). A failure fails every member below.
     condense_failure: CondenseFailed | None = None
     condense_ran = False
+    content_before = _summary_content(summary_store.read(scope.id))
     try:
         condense_ran = (
             _condense_first(
@@ -3838,7 +3847,7 @@ def _judge_batch_and_record(
                 batch_refresh_correction.after if batch_refresh_correction is not None else None
             ),
         )
-        summary_updated = True
+        summary_updated = _summary_content(summary_store.read(scope.id)) != content_before
 
     # #234 §8: the POST-write watermark, same lock — one value for the
     # whole batch, same as watermark_before, since every member here shares

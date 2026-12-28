@@ -4470,7 +4470,8 @@ class ScopeManagerJudgment(_AmendmentJudgment):
     ``accept_as_context`` with no change event either, same as held — the engine's
     own signal to act on is that this contribution's :attr:`acted_on` target is a
     directive whose issuer differs from the reporting scope, not the disposition
-    name itself. Carried on the judgment object (not the DB row) so
+    name itself. It has no column of its own: the record keeps it in the decision prefix
+    of :attr:`record_notes` (#334), and it is carried on the judgment object so
     :meth:`ScopeManager.judge`'s caller (:func:`strata.app.run_contribution`) knows
     which change event, if any, to write in the same transaction as the judgment."""
 
@@ -4565,6 +4566,7 @@ class ScopeManagerJudgment(_AmendmentJudgment):
             else _decision_prefix(
                 self.decision,
                 _describe_provenance_ops(self.directive_ops, lambda _op: self.contribution_id),
+                self.outcome_disposition,
             )
         )
         return prefix + _with_provenance_note(
@@ -5281,13 +5283,16 @@ _DECISION_PREFIX_RE = re.compile(
 )
 
 
-def _decision_prefix(decision: str, op_list: str) -> str:
+def _decision_prefix(decision: str, op_list: str, outcome: str | None = None) -> str:
     """The engine's account of what the verdict actually did, written at the start
     of the notes so the judge's reasoning cannot describe an act the decision did
-    not take without the record saying so. A decline carries no ops."""
+    not take without the record saying so. A decline carries no ops. An accepted
+    ``acted_on`` report also says how following the item went (*outcome*, #334);
+    a declined one is its own outcome."""
     if decision == "decline":
         return "[decline] "
-    return f"[{decision}; {op_list or 'no ops'}] "
+    tail = f"; outcome: {outcome}" if outcome else ""
+    return f"[{decision}; {op_list or 'no ops'}{tail}] "
 
 
 def strip_record_only_notes(notes: str) -> str:
