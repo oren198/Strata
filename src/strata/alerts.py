@@ -453,11 +453,12 @@ def on_set_aside(
     config_path: Path | None = None,
 ) -> None:
     """The set-aside check stored a note with a mark, or declined it at ``auto`` (#322): one
-    alert per scope, updated per item."""
+    alert per scope, updated per item. ``alert_list_hit`` switches it, as the word lists' alert:
+    both say a note may set aside a rule from above."""
     cfg = _cfg(config_path)
 
     def run() -> None:
-        if _settings.read(cfg, _settings.ALERT_SET_ASIDE):
+        if _settings.read(cfg, _settings.ALERT_LIST_HIT):
             raise_alert(
                 store, scope_id, SET_ASIDE, {"item": item_id, "reason": reason}, config_path=cfg
             )

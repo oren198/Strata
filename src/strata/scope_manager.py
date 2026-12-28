@@ -15804,10 +15804,9 @@ class ScopeManager:
             raise InheritedReaskUnavailable(
                 "set-aside answer unreadable; nothing was decided on it"
             )
+        reask = memory_settings.read(self.config_path, memory_settings.SET_ASIDE_QUOTE_REASK)
         missing = set_aside.unverified(rows)
-        if missing and memory_settings.read(
-            self.config_path, memory_settings.SET_ASIDE_QUOTE_REASK
-        ):
+        if missing and reask:
             self.set_aside_counts["quote_reasks"] += 1
             line = f"Your quote for {', '.join(missing)} {set_aside.QUOTE_REASK_TAIL}"
             try:

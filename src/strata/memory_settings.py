@@ -365,9 +365,8 @@ REVIEW_PASS_STUCK_AFTER_MINUTES = register(
     SettingSpec("stuck_after_minutes", "review_pass", 10, "int", minimum=1)
 )
 ALERT_REVIEW_FINDINGS = register(SettingSpec("alert_review_findings", "alerts", True, "bool"))
+#: Also the set-aside check's alert (#322): a note it marked, or declined at ``auto``.
 ALERT_LIST_HIT = register(SettingSpec("alert_list_hit", "alerts", True, "bool"))
-#: #322: a note the set-aside check stored with a mark, or declined at ``auto``.
-ALERT_SET_ASIDE = register(SettingSpec("alert_set_aside", "alerts", True, "bool"))
 
 # -- slice 5: the digest ----------------------------------------------------------------------
 
