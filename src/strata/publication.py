@@ -59,14 +59,15 @@ This module is the library home for the publication channel, mirroring
 
 Every publish act carries **at least one anchor** (ADR 0007 D1) — the
 provenance link obligations 2/3/7 (published ⊆ believed, trust flows home,
-accountable) hang off: either a directive id currently present in the
-publisher's own summary, or a subject string. Anchors are stored
+accountable) hang off: a directive id that binds the publisher, the id or
+subject of an accepted note still in its summary (#326), or a free label. Anchors are stored
 prefix-tagged (``directive:<id>`` / ``subject:<text>``) so propagation can
 tell them apart without re-parsing prose. Anchor validity is a STRUCTURAL
 check, enforced in code BEFORE judging (mirrors the ADR 0006 D1
-error-not-decline rule for structurally-refused writes): zero anchors, or a
-``directive:`` anchor naming an id that is not in the current summary, is an
-error — nothing gets recorded — not a scope-manager decline.
+error-not-decline rule for structurally-refused writes): zero anchors, a
+``directive:`` anchor naming an id that does not bind the scope, or an id-shaped
+anchor that names no directive and no note, is an error — nothing gets
+recorded — not a scope-manager decline. A free label is not checked.
 
 **D5 trust routing (N/A — nothing further to build in V1).** ADR 0007 D5's
 "trust flows home" obligation is structural, not a feature: the anchor
@@ -104,6 +105,7 @@ from strata.record_store import (
     JUDGE_FAILED,
     ClaimCarrierCheck,
     ClaimCorrection,
+    Contribution,
     ContributorRef,
     PublicationAct,
     RecordStore,
@@ -488,7 +490,10 @@ def _tag_anchor(raw: str, *, valid_directive_ids: Collection[str]) -> str:
 
 
 def _validate_anchors(
-    tagged_anchors: Sequence[str], *, valid_directive_ids: Collection[str]
+    tagged_anchors: Sequence[str],
+    *,
+    valid_directive_ids: Collection[str],
+    notes: Sequence[Contribution] = (),
 ) -> None:
     """Structurally validate *tagged_anchors* — raises :class:`ValueError`, never a decline.
 
@@ -519,8 +524,73 @@ def _validate_anchors(
                 raise ValueError(
                     f"Anchor references directive {directive_id!r}, which does not currently "
                     "bind this scope — a publish act can only anchor to a directive the scope "
-                    "holds itself or inherits from an ancestor (ADR 0007 D1, ADR 0015 D3)."
+                    "holds itself or inherits from an ancestor (ADR 0007 D1, ADR 0015 D3). "
+                    f"{_usable_anchors(valid_directive_ids, notes)}"
                 )
+
+
+@dataclass(frozen=True)
+class AnchoredNote:
+    """An accepted note still in the scope's memory that a ``subject:`` anchor names (#326)."""
+
+    anchor: str
+    note_id: str
+    subject: str | None
+    content: str
+
+
+#: The shape of a contribution id (:func:`strata.record_store._new_contribution_id`): an anchor
+#: of this shape names a record entry, never a free label.
+_CONTRIBUTION_ID_RE = re.compile(r"c_[0-9a-f]{16}")
+
+
+def _present_notes(scope_id: str, *, context: str, record_store: RecordStore) -> list[Contribution]:
+    """The accepted notes of *scope_id* that are still in *context*: their text verbatim, or
+    named by the stored lineage of exactly this text (a note the judge rewrote)."""
+    # Deferred import: see _binding_directive_ids.
+    from strata.lineage import context_hash  # noqa: PLC0415
+    from strata.perspective import present_context_contributions  # noqa: PLC0415
+
+    notes = record_store.list_accepted_context_contributions(scope_id=scope_id)
+    present = {note.id for note in present_context_contributions(context, notes)}
+    for entry in record_store.context_lineage_for(scope_id, context_hash(context)) or []:
+        present.update(entry.sources)
+    return [note for note in notes if note.id in present]
+
+
+def _anchored_notes(
+    tagged_anchors: Sequence[str],
+    *,
+    notes: Sequence[Contribution],
+    valid_directive_ids: Collection[str],
+) -> list[AnchoredNote]:
+    """Resolve each ``subject:`` anchor against *notes*, by id or by subject (#326).
+
+    An anchor that matches nothing is a free label and passes, unless it has the shape of an
+    id: that one is refused with :class:`ValueError` before anything is recorded or judged.
+    """
+    matched: list[AnchoredNote] = []
+    for anchor in tagged_anchors:
+        if not anchor.startswith(_SUBJECT_ANCHOR_PREFIX):
+            continue
+        name = collapse(anchor[len(_SUBJECT_ANCHOR_PREFIX) :])
+        hits = [n for n in notes if name in (n.id, collapse(n.subject))]
+        matched.extend(AnchoredNote(anchor, n.id, n.subject, n.content) for n in hits)
+        if not hits and _CONTRIBUTION_ID_RE.fullmatch(name or ""):
+            raise ValueError(
+                f"Anchor {name!r} names no directive that binds this scope and no accepted "
+                f"note in its summary. {_usable_anchors(valid_directive_ids, notes)}"
+            )
+    return matched
+
+
+def _usable_anchors(directive_ids: Collection[str], notes: Sequence[Contribution]) -> str:
+    subjects = sorted({s for n in notes if (s := collapse(n.subject))})
+    return (
+        f"Usable anchors: directive ids [{', '.join(sorted(directive_ids))}]; "
+        f"note ids [{', '.join(n.id for n in notes)}]; "
+        f"note subjects [{', '.join(subjects)}]."
+    )
 
 
 def _is_directive_only_anchor_set(anchors: Sequence[str]) -> bool:
@@ -745,9 +815,10 @@ def propose_publish(
             publisher's own memory* — purely informative to readers; every
             published item is non-binding regardless (ADR 0007 D1).
         subject: Optional short label.
-        anchors: Raw anchor strings — either a directive id currently in
-            this scope's summary, or free-form subject text. Tagged
-            internally (:func:`_tag_anchor`) before storage and validation.
+        anchors: Raw anchor strings — a directive id that binds the scope, an
+            accepted note's id or subject, or a free label. Tagged internally
+            (:func:`_tag_anchor`) before storage and validation; the notes they
+            name are resolved by :func:`_anchored_notes` and quoted to the judge.
         proposer: Provenance of the proposing agent.
         relay_source_scope_id: ADR 0013 D4 (republication) — when this
             publish RELAYS an item *scope_id* received in another scope's
@@ -839,7 +910,13 @@ def propose_publish(
         # ADR 0015 D3: an inherited directive binds, so its id anchors too.
         binding_ids = _binding_directive_ids(scope_id, fleet=fleet, summary_store=summary_store)
         tagged_anchors = [_tag_anchor(a, valid_directive_ids=binding_ids) for a in anchors]
-        _validate_anchors(tagged_anchors, valid_directive_ids=binding_ids)
+        notes = _present_notes(
+            scope_id,
+            context=current_summary.context if current_summary is not None else "",
+            record_store=record_store,
+        )
+        _validate_anchors(tagged_anchors, valid_directive_ids=binding_ids, notes=notes)
+        anchored = _anchored_notes(tagged_anchors, notes=notes, valid_directive_ids=binding_ids)
 
         act = record_store.append_publication_act(
             scope_id=scope_id,
@@ -888,6 +965,8 @@ def propose_publish(
                 relay_origin_scope_id=origin_scope_id,
                 relay_via_scope_id=relay_scope_id,
                 publication_max_words=publication_max_words,
+                # Only when there is one, so a stand-in judge without the argument still works.
+                **({"anchored_notes": anchored} if anchored else {}),
             )
         except Exception as exc:
             # Record the failure as an event against the act — never as a

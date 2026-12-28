@@ -63,7 +63,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 import anthropic
 from pydantic import BaseModel, Field
@@ -91,6 +91,9 @@ from strata.summary_store import (
     ends_line_for,
 )
 from strata.supersedes import supersedes_ids
+
+if TYPE_CHECKING:
+    from strata.publication import AnchoredNote
 
 _logger = logging.getLogger(__name__)
 
@@ -1653,6 +1656,26 @@ You must call the `submit_batch_judgment` tool exactly once.\
 """
 
 _BATCH_SYSTEM_PROMPT = f"{_SYSTEM_PROMPT}\n\n{_BATCH_MODE_PROMPT}"
+
+#: The publication prompt's paragraph on anchors. It holds when every anchor is a directive id,
+#: all of which the engine checks; a request with any other anchor swaps in the one below (#326).
+_PUBLICATION_ANCHORS_CHECKED = """\
+Anchors must genuinely support the content. Every publish proposal carries
+one or more anchors (a directive id, or a subject string) already validated
+to exist structurally; your job is to judge whether the anchor actually
+SUPPORTS the proposed content, not merely whether it exists. An anchor that
+"""
+
+_PUBLICATION_ANCHORS_MIXED = """\
+Anchors must genuinely support the content. Every publish proposal carries
+one or more anchors. The engine checked two kinds before asking you: a
+directive id, which binds this scope, and the id or subject of an accepted
+note still in this scope's memory, quoted under "anchored notes". Any other
+subject anchor is a free label that was not checked, and a missing match for
+it in the summary is no reason to decline. For a checked anchor, your job is
+to judge whether it actually SUPPORTS the proposed content, not merely
+whether it exists. An anchor that
+"""
 
 # ---------------------------------------------------------------------------
 # Publication system prompt (ADR 0007 D2, static — eligible for prompt
@@ -5074,6 +5097,28 @@ def _render_operator_memory(
             if ends is not None:
                 lines.append(f"    {ends[2:]}")
     return "\n".join(lines) + "\n\n"
+
+
+def _render_anchor_checks(anchors: Sequence[str], notes: Sequence[AnchoredNote]) -> str:
+    """The lines under a publish proposal's anchors that say what was checked (#326); empty
+    when every anchor is a directive id."""
+    lines = []
+    if notes:
+        lines.append("- anchored notes (checked by the engine: accepted notes in this memory):")
+        for note in notes:
+            subject = f", subject {collapse(note.subject)}" if note.subject else ""
+            lines.append(
+                f"    {note.anchor} -> note {note.note_id}{subject}: {collapse(note.content)}"
+            )
+    matched = {note.anchor for note in notes}
+    free = [a for a in anchors if a.startswith("subject:") and a not in matched]
+    if free:
+        lines.append(
+            f"- free labels (not checked by the engine): {free}. A free label is only a label: "
+            "finding nothing that matches a free label in the summary is no reason to decline. "
+            "Judge the content itself against the CURRENT SUMMARY."
+        )
+    return "".join(f"{line}\n" for line in lines)
 
 
 def _render_published_item(item: _PublishedItemLike) -> str:
@@ -17751,6 +17796,7 @@ class ScopeManager:
         kind: Literal["directive", "context"] | None = None,
         subject: str | None = None,
         anchors: Sequence[str] | None = None,
+        anchored_notes: Sequence[AnchoredNote] = (),
         withdraw_item: _PublishedItemLike | None = None,
         restore_item: _PublishedItemLike | None = None,
         corrected_claim_content: str | None = None,
@@ -17781,6 +17827,9 @@ class ScopeManager:
             subject: Optional, for ``act_kind='publish'``.
             anchors: Required (non-empty) for ``act_kind='publish'`` — the
                 already-tagged anchor strings.
+            anchored_notes: For ``act_kind='publish'`` — the accepted notes the
+                ``subject:`` anchors name (#326), quoted to the judge. A ``subject:``
+                anchor with none is a free label, and the judge is told so.
             withdraw_item: Required for ``act_kind='withdraw'`` — the
                 published item being proposed for removal.
             restore_item: Required for ``act_kind='restore'`` (restore act
@@ -17875,6 +17924,7 @@ class ScopeManager:
                 f"- kind: {kind}\n"
                 f"- subject: {collapse(subject) or '(none)'}\n"
                 f"- anchors: {list(anchors)}\n"
+                f"{_render_anchor_checks(anchors, anchored_notes)}"
                 f"- word budget: {current_words} published + {new_words} this item = "
                 f"{prospective_words} / {publication_max_words}\n"
                 "- content:\n"
@@ -17913,6 +17963,12 @@ class ScopeManager:
                 "still believed and does not assert the refuted claim.\n"
             )
 
+        system_prompt = _PUBLICATION_SYSTEM_PROMPT
+        if act_kind == "publish" and any(a.startswith("subject:") for a in anchors or ()):
+            system_prompt = system_prompt.replace(
+                _PUBLICATION_ANCHORS_CHECKED, _PUBLICATION_ANCHORS_MIXED
+            )
+
         operator_block = _render_operator_memory(operator_memory)
         publication_block = _render_current_publication(current_publication)
         relay_block = _render_relay_origin(relay_origin_scope_id, relay_via_scope_id)
@@ -17935,7 +17991,7 @@ class ScopeManager:
         system: list[dict] = [
             {
                 "type": "text",
-                "text": _PUBLICATION_SYSTEM_PROMPT,
+                "text": system_prompt,
                 "cache_control": {"type": "ephemeral"},
             }
         ]

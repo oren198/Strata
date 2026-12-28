@@ -3411,12 +3411,14 @@ async def strata_publish(
     would exercise authority you do not hold; upward influence remains
     contribution + ratification, unaffected by this channel.
 
-    Every publish call must carry at least one ANCHOR: either the id of a
-    directive currently in this scope's summary, or a free-form subject
-    string. Anchors are validated STRUCTURALLY, before judging — zero
-    anchors, or an anchor explicitly tagged ``directive:<id>`` naming an id
-    not currently in this scope's summary, is refused outright (an error,
-    not a scope-manager decline; nothing is recorded).
+    Every publish call must carry at least one ANCHOR. Three kinds are
+    checked before judging: the id of a directive that binds your scope (its
+    own or an ancestor's), and the id (``c_...``) or the subject of an
+    accepted note still in your scope's summary. Any other string is a free
+    label: it is not checked, and the judge is told so. Zero anchors, a
+    ``directive:<id>`` that does not bind your scope, or a ``c_...`` id that
+    names nothing, is refused outright with the usable anchors (an error, not
+    a scope-manager decline; nothing is recorded).
 
     Args:
         content: The outward wording, published verbatim if accepted — never
@@ -3424,8 +3426,8 @@ async def strata_publish(
         kind: ``'directive'`` or ``'context'`` as this content stands in your
             OWN scope's memory. Purely informative to readers — every
             published item is non-binding to them regardless (ADR 0007 D1).
-        anchors: At least one anchor — a directive id from this scope's
-            current summary, or a subject string.
+        anchors: At least one anchor — a directive id, an accepted note's id or
+            subject, or a free label.
         subject: Optional short label.
         relay_source_scope_id: ADR 0013 D4 (republication) — set this
             together with *relay_source_item_id* when *content* relays an

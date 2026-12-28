@@ -20,6 +20,10 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - `strata --help` no longer lists three internal hook commands as `==SUPPRESS==` (#334).
 - `strata doctor` warns when a scope has accepted notes on record but no summary file (#334).
 - `strata left-memory` says "Replaced by" and the new id for what was replaced (#334).
+- A fresh accepted context note can anchor a publication, by its id or its subject (#326): the judge
+  is shown the note. A subject that names no note is still allowed; the judge is now told it is an
+  unchecked label. A `c_...` anchor that names no directive and no note is refused before the judge,
+  with the list of usable anchors.
 
 ## 1.26.0 (2026-12-26)
 

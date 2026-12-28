@@ -1206,11 +1206,15 @@ or declines, and the act stays in the scope's record either way.
     [The HTTP API](#the-http-api)).
   - `kind` is `directive` or `context`. It only tells readers how the item
     stands in the scope's own memory.
-  - `anchors` takes at least one entry, which says what the item rests on. An
-    entry is the id of a directive that binds the scope, its own or an inherited
-    one, or a subject in plain words. With no anchor, or with
-    `directive:<id>` naming a directive that doesn't bind the scope, the call is
-    an error and nothing is recorded.
+  - `anchors` takes at least one entry, which says what the item rests on.
+    Three kinds are checked before the judge is asked: the id of a directive
+    that binds the scope (its own or an inherited one), and the id (`c_...`) or
+    the subject of an accepted note still in the scope's summary. The judge is
+    shown the note. Any other entry is a free label: it is not checked, and the
+    judge is told that finding no match for it is no reason to decline.
+    With no anchor, with `directive:<id>` naming a directive that doesn't bind
+    the scope, or with a `c_...` id that names no directive and no note, the call
+    is an error that lists the usable anchors, and nothing is recorded.
   - `subject` is an optional short label.
   - `relay_source_scope_id` and `relay_source_item_id` republish an item
     received from another scope. Give both or neither. The source is the scope's
