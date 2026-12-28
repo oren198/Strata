@@ -895,7 +895,8 @@ binds itself, which stops the others in turn. A session whose first call comes
 after the bind is told once and goes on with its next call. A binding that comes
 from the launch config or environment stops nobody. A call with no usable session
 id is stopped until such a call confirms; all of them count as one session. After
-an MCP reconnect every session has to confirm, the one that switched too. Strata
+an MCP reconnect while any session still owed a confirmation, every session has to
+confirm, the one that switched too, also under `strata launch`. Strata
 knows that sessions share a server from the session ids on their calls, so a server
 whose calls name none (Claude Code and Codex, which run one per session) stops
 nobody.
@@ -932,6 +933,10 @@ Known limits:
 - **No read-side trigger.** Claude Code gets a SessionStart hook that has the agent
   read its perspective at the start; OpenCode gets nothing like it. It relies on the
   `AGENTS.md` block telling the agent to read first.
+- **Any session can finish an announced switch.** When a session announces a switch
+  of scope and the switch waits for `strata_bind(..., confirm=True)`, another session
+  on the same server can give that confirmation within the five minutes, not only the
+  one that announced it.
 - **Doctor on an OpenCode-only project.** `strata doctor` still runs its Claude Code
   checks there, and they fail. Each failed one is named `... (Claude Code)` and says
   it is about Claude Code only, so the OpenCode checks are the ones to read.

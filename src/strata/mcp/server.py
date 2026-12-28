@@ -371,14 +371,24 @@ def _strict_now() -> bool:
 
 def _persist_binding() -> None:
     """Keep the binding the user just confirmed, so a reconnect restores it (best effort)."""
-    if _HARNESS_TOKEN and _sessions_dir and _AGENT_SCOPE and not _UNRESOLVED:
+    token = _HARNESS_TOKEN
+    # A server that several sessions share (it has seen session ids on tool calls) may run
+    # with an explicit session id (`strata launch`), where nothing used to be persisted: a
+    # reconnect would then return to the launch scope and nobody would be told. Persist it
+    # too, under the harness process's token. A server one session owns (no ids seen) keeps
+    # the old behaviour.
+    if not token and _SESSIONS_NAMED and not session_id_is_auto():
+        token = binding_persist.harness_token()
+    if token and _sessions_dir and _AGENT_SCOPE and not _UNRESOLVED:
         binding_persist.write_binding(
             _sessions_dir,
             _AGENT_SESSION_ID,
-            _HARNESS_TOKEN,
+            token,
             _AGENT_SCOPE,
             _AGENT_SKILL,
-            rebound_from=_REBINDS[-1] if _REBINDS and _SESSIONS_NAMED else None,
+            rebound_from=(
+                _REBINDS[-1] if _REBINDS and _SESSIONS_NAMED and _rebind_still_owed() else None
+            ),
         )
 
 
@@ -390,13 +400,18 @@ def _restore_persisted_binding(fleet: FleetConfig | None) -> None:
     leaves the session NOT bound with the reason, never on a stale scope."""
     global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
     global _RESTORED_NOTICE, _RESTORED_SCOPE, _SESSIONS_NAMED, _REBINDS_RESTORED
-    if not _HARNESS_TOKEN or not _sessions_dir:
+    token = _HARNESS_TOKEN
+    # Only a shared server writes a binding under an explicit id (see _persist_binding), so
+    # for a server one session owns there is nothing to find here.
+    if not token and not session_id_is_auto():
+        token = binding_persist.harness_token()
+    if not token or not _sessions_dir:
         return
     binding_persist.delete_stale(_sessions_dir)
     result = binding_persist.restore_binding(
         _sessions_dir,
         _AGENT_SESSION_ID,
-        _HARNESS_TOKEN,
+        token,
         lambda scope, skill: (
             _resolve_bind(fleet, scope, skill)
             if fleet is not None
@@ -760,6 +775,7 @@ _REBINDS: list[tuple[str | None, str | None]] = []
 _REBINDS_RESTORED: int = 0
 #: The session ids that have made a guarded call to this process.
 _SESSIONS_SEEN: set[str] = set()
+_NO_ID_SEEN = False  # a call with no session id came to a shared server
 #: Session id -> how many of :data:`_REBINDS` it has confirmed. ``""`` is the
 #: one slot shared by all calls that name no session.
 _REBINDS_CONFIRMED: dict[str, int] = {}
@@ -803,13 +819,26 @@ def _note_bind(
         _SESSIONS_SEEN.add(caller)
     # The session that binds knows the binding. A call with no session id that
     # changes it proves nothing about the next one: it has to confirm too.
+    if caller == "":
+        global _NO_ID_SEEN  # noqa: PLW0603
+        _NO_ID_SEEN = True
     if caller or (caller == "" and not changed):
         _REBINDS_CONFIRMED[caller] = len(_REBINDS)
 
 
+def _rebind_still_owed() -> bool:
+    """Whether some session this server has seen (or the no-id slot, once a call with no id
+    came) has not yet confirmed the last rebind. Only then does a reconnect keep the stop."""
+    sessions = set(_SESSIONS_SEEN) | ({""} if _NO_ID_SEEN else set())
+    return any(_REBINDS_CONFIRMED.get(s, 0) < len(_REBINDS) for s in sessions)
+
+
 def _refuse_after_rebind() -> None:
     """Raise, before the tool does anything, for a session the binding changed under."""
+    global _NO_ID_SEEN  # noqa: PLW0603
     caller = _guarded_caller()
+    if caller == "":
+        _NO_ID_SEEN = True
     first_seen = bool(caller) and caller not in _SESSIONS_SEEN
     if caller:
         _SESSIONS_SEEN.add(caller)
