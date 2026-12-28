@@ -482,9 +482,8 @@ def construct_judge_client(
     The single place every ``anthropic.Anthropic(...)`` construction in the
     codebase should go through — both :meth:`Settings.build_judge_client`
     (which resolves credentials from a constructed ``Settings``) and callers
-    that resolve credentials their own way (e.g. the freshness evaluator,
-    which reads a raw subprocess env dict via
-    :func:`resolve_judge_credentials`) route through this one function, so
+    that resolve credentials their own way (e.g. the freshness evaluator's
+    drafter) route through this one function, so
     the kwarg-assembly logic — ``base_url`` passed only when configured —
     lives in exactly one place. The endpoint must speak the Anthropic
     Messages API — a router/proxy/self-hosted gateway that does so works via
@@ -576,9 +575,7 @@ def resolve_judge_credentials(env: dict[str, str]) -> tuple[str | None, str | No
     """Resolve ``(api_key, base_url)`` for the judge from a raw env mapping.
 
     For callers that hold a raw ``env`` dict rather than a constructed
-    :class:`Settings` — e.g. the freshness evaluator, which runs as a
-    detached subprocess and reads its own env snapshot rather than
-    ``get_settings()``. Same precedence as :meth:`Settings.build_judge_client`:
+    :class:`Settings`. It reads no ``.env``. Same precedence as :meth:`Settings.build_judge_client`:
     ``JUDGE_API_KEY`` (either spelling) wins; the deprecated
     ``ANTHROPIC_API_KEY`` / ``STRATA_ANTHROPIC_API_KEY`` names are a working
     fallback.

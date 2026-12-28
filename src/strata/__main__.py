@@ -2077,6 +2077,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
        set and valid against the fleet.
     9. Judge key (``JUDGE_API_KEY`` / ``ANTHROPIC_API_KEY``) resolvable —
        soft, like check 8's session-id half: never flips the exit code.
+    9a. Background mode only (``strata register --no-strict``): whether a judge
+        key is there for the Stop hook's background check to start — soft.
     9b. The judge in effect (model and endpoint, with why) and, when a key
         resolves, whether it answers — soft; failure prints the override lines.
     10. Refresh queue depth and oldest pending event (ADR 0014 D6, pin 4) —
@@ -3020,6 +3022,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 ),
             )
         )
+
+    # 9a. Background mode only (#315): without a key the Stop hook starts no evaluator, and
+    # says nothing. Same rule as the hook. Soft, and it never prints the key.
+    if paths is not None and paths.source == "project":
+        from strata.freshness import strict_enabled  # noqa: PLC0415
+
+        if not strict_enabled(os.environ, project_root):
+            checks.append(_check_background_key(project_root))
 
     # 9b. The judge that will actually be used — model and endpoint, in every
     # case — and, when a key resolves, whether it answers. Soft: never flips the
@@ -4962,6 +4972,31 @@ def _judge_key_visible(project_root: Path) -> bool:
 
     settings = Settings(_env_file=project_root / ".env")
     return bool(settings.effective_judge_key)
+
+
+def _check_background_key(project_root: Path) -> Check:
+    """Doctor's line for a background-mode project: can the Stop hook's evaluator start?"""
+    if _judge_key_visible(project_root):
+        return Check(name="Background check", kind="soft", passed=True, message="judge key found")
+
+    from strata.settings import (  # noqa: PLC0415
+        JUDGE_REASON_REFUSED,
+        REFUSED_KEY_MESSAGE,
+        Settings,
+    )
+
+    resolved = Settings(_env_file=project_root / ".env").resolved_judge
+    why = (
+        REFUSED_KEY_MESSAGE
+        if resolved.reason == JUDGE_REASON_REFUSED
+        else ("no judge key found. Add JUDGE_API_KEY=... to .env in this project (or export it).")
+    )
+    return Check(
+        name="Background check",
+        kind="soft",
+        passed=False,
+        message=f"the background check can't start: {why}",
+    )
 
 
 _JUDGE_MEASURED_DATE = "2026-09-20"
