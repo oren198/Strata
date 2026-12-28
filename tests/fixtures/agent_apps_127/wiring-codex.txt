@@ -123,3 +123,27 @@ Project root: <TMP>/project
 
 Done.
 --- stderr
+$ strata register --diff --bootstrap-venv --harness codex
+exit 0
+--- stdout
+strata register --diff  (dry-run, no writes)
+Project root: <TMP>/project
+  [unchanged]  .strata/fleet.yaml
+  [unchanged]  .strata/config.toml
+  [would create/update]  .gitignore
+
+== codex ==
+  [would create/update]  <TMP>/home/.codex/config.toml
+  Codex sandbox config cannot deny a path inside a writable workspace (sandbox_workspace_write has no such key; permission profiles can deny one but are ignored while sandbox_mode is set), so none is seeded. Outside a harness that enforces a deny, scoping is discipline, not security.
+  [would create/update]  AGENTS.md
+
+  Codex config: the env values under [mcp_servers.strata.env] in <TMP>/home/.codex/config.toml
+  can stay empty — the fleet has one scope ('g_root') and the engine auto-binds to
+  it. Fill them in only once the fleet grows past one scope. Leave STRATA_AGENT_SESSION_ID blank.
+  Codex asks you to trust the Stop hook once ("Hooks need review" — choose "Trust all and continue");
+  see README "Using Strata with Codex CLI".
+
+  --bootstrap-venv: codex has no venv-wiring equivalent yet — skipping that step for codex only (not the rest of --bootstrap-venv). It only wires .mcp.json for
+  Claude Code; install strata normally (pipx/pip) so `strata-mcp` and `strata` are on PATH for
+  the Codex config register wrote.
+--- stderr

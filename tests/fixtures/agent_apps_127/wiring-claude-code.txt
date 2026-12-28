@@ -146,3 +146,23 @@ Project root: <TMP>/project
 
 Done.
 --- stderr
+$ strata register --diff --bootstrap-venv --harness claude-code
+exit 0
+--- stdout
+strata register --diff  (dry-run, no writes)
+Project root: <TMP>/project
+  [unchanged]  .strata/fleet.yaml
+  [unchanged]  .strata/config.toml
+  [would create/update]  .gitignore
+
+== claude-code ==
+  [would create/update]  .claude/skills/strata
+  [would create/update]  .claude/skills/strata-worker
+  [would create/update]  .claude/skills/strata-inspect
+  [would create/update]  .claude/hooks/strata-stop-hook
+  [would create/update]  .claude/hooks/strata-session-start-hook
+  [would create/update]  .mcp.json
+  [would create/update]  .claude/settings.json
+    store deny rules: Read(/.strata/**), Edit(/.strata/**). blocks Claude Code's Read, Edit, and Write tools on the resolved store, the shell file commands it recognizes (cat, head, tail, sed, tee), and Bash redirections onto those paths; does not block a Python or Node process, or the sqlite3 shell, that opens the files itself. Outside a harness that enforces the deny, scoping is discipline, not security.
+  [would create] .strata/.venv/ and pip install strata into it
+--- stderr

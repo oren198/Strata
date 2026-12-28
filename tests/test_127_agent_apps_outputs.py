@@ -96,6 +96,7 @@ def capture_wiring(selection: str, base: Path) -> str:
         ["unregister", "--dry-run", *flags],
         ["unregister", "--dry-run"],
         ["unregister", *flags],
+        ["register", "--diff", "--bootstrap-venv", *flags],
     ]
     return "".join(f"$ strata {' '.join(step)}\n{_run(step, root)}" for step in steps)
 
