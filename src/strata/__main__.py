@@ -8437,20 +8437,21 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # -------------------------------------------------------------------
     # Hidden engine subcommands for the freshness Stop-hook (issue #112).
-    # help=SUPPRESS: invoked by the installed hook wrapper and its spawned
+    # No help=, which keeps a command out of the list (help=SUPPRESS printed it
+    # as "==SUPPRESS=="): invoked by the installed hook wrapper and its spawned
     # evaluator, not by users. Kept on the `strata` CLI so PATH resolution
     # matches the installed engine (`strata-mcp`) and there is one shipped
     # implementation for every installer to point at.
     # -------------------------------------------------------------------
-    p_fresh_hook = sub.add_parser("freshness-hook", help=argparse.SUPPRESS)
+    p_fresh_hook = sub.add_parser("freshness-hook")
     p_fresh_hook.set_defaults(func=cmd_freshness_hook)
 
-    p_fresh_eval = sub.add_parser("freshness-evaluator", help=argparse.SUPPRESS)
+    p_fresh_eval = sub.add_parser("freshness-evaluator")
     p_fresh_eval.add_argument("--session-id", dest="session_id", required=True)
     p_fresh_eval.add_argument("--transcript-path", dest="transcript_path", required=True)
     p_fresh_eval.set_defaults(func=cmd_freshness_evaluator)
 
-    p_session_start_hook = sub.add_parser("session-start-hook", help=argparse.SUPPRESS)
+    p_session_start_hook = sub.add_parser("session-start-hook")
     p_session_start_hook.set_defaults(func=cmd_session_start_hook)
 
     return parser

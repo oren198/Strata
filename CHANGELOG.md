@@ -11,6 +11,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - The MCP server reports Strata's version as its own, not the MCP library's (#334).
 - A session with a scope but no skill, on a scope that needs one, is asked for the skill: the
   not-bound message and the question to the user name it and list the permitted ones (#334).
+- `strata --help` no longer lists three internal hook commands as `==SUPPRESS==` (#334).
 
 ## 1.26.0 (2026-12-26)
 

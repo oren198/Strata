@@ -111,3 +111,29 @@ async def test_the_question_to_the_user_names_the_skills_and_takes_one(tmp_path:
     assert "skill" in params.requestedSchema["properties"]
     assert not result.isError, result.content
     assert (mod._AGENT_SCOPE, mod._AGENT_SKILL) == ("g_dev", "reviewer")
+
+
+# ---------------------------------------------------------------------------
+# `strata --help`
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["freshness-hook"],
+        ["freshness-evaluator", "--session-id", "s", "--transcript-path", "t"],
+        ["session-start-hook"],
+    ],
+)
+def test_help_hides_an_internal_command_that_still_parses(
+    argv: list[str], capsys: pytest.CaptureFixture
+) -> None:
+    from strata.__main__ import _build_parser
+
+    parser = _build_parser()
+    printed = parser.format_help()
+
+    assert "==SUPPRESS==" not in printed
+    assert argv[0] not in printed
+    assert callable(parser.parse_args(argv).func)
