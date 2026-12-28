@@ -8,6 +8,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Changed
+- The background evaluator now starts in the project's root folder, not the folder the hook ran from, so that it reads the project's `.env`; this matters only for setups that relied on the old start folder. (#315)
+- A docs review before each release PR, and the reason the docs site has no robots.txt (#285).
+
 ### Fixed
 - Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
 - A contribution that leaves the scope summary's directives and context as they were now reports `summary_updated: false` (#334).
@@ -22,9 +25,6 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   is shown the note. A subject that names no note is still allowed; the judge is now told it is an
   unchecked label. A `c_...` anchor that names no directive and no note is refused before the judge,
   with the list of usable anchors.
-
-- The background evaluator now starts in the project's root folder, not the folder the hook ran from, so that it reads the project's `.env`; this matters only for setups that relied on the old start folder. (#315)
-- A docs review before each release PR, and the reason the docs site has no robots.txt (#285).
 
 ## 1.26.0 (2026-12-26)
 
