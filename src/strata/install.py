@@ -49,6 +49,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from strata.agent_apps import APPS
+
 if TYPE_CHECKING:
     from importlib.resources.abc import Traversable
 
@@ -2144,28 +2146,28 @@ def self_update_agents_md_block(existing_text: str) -> tuple[str, str]:
 
 #: The harnesses Strata knows how to wire, in the order ``detect_harnesses``
 #: and ``strata register``/``strata unregister`` report and act on them.
-KNOWN_HARNESSES: tuple[str, ...] = ("claude-code", "codex")
+KNOWN_HARNESSES: tuple[str, ...] = tuple(APPS)
 
 
 def detect_harnesses(home: Path | None = None, path_env: str | None = None) -> list[str]:
     """Return the subset of :data:`KNOWN_HARNESSES` installed on this machine.
 
-    A harness is detected if either its CLI binary is found on *path_env*
-    (``claude`` / ``codex``) or its config directory exists under *home*
-    (``~/.claude`` / ``~/.codex``). *home* defaults to ``Path.home()`` and
-    *path_env* defaults to the real ``PATH`` — parameters exist so tests never
-    depend on the real machine.
+    A harness is detected if one of its CLI binaries is found on *path_env*
+    (``claude`` / ``codex``) or one of its config directories exists under
+    *home* (``~/.claude`` / ``~/.codex``). *home* defaults to ``Path.home()``
+    and *path_env* defaults to the real ``PATH`` — parameters exist so tests
+    never depend on the real machine.
 
-    Returns harnesses in :data:`KNOWN_HARNESSES` order, not detection order.
+    Returns harnesses in :data:`~strata.agent_apps.APPS` order, not detection order.
     """
     if home is None:
         home = Path.home()
-    detected = []
-    if shutil.which("claude", path=path_env) or (home / ".claude").exists():
-        detected.append("claude-code")
-    if shutil.which("codex", path=path_env) or (home / ".codex").exists():
-        detected.append("codex")
-    return detected
+    return [
+        name
+        for name, app in APPS.items()
+        if any(shutil.which(binary, path=path_env) for binary in app.binaries)
+        or any((home / directory).exists() for directory in app.home_dirs)
+    ]
 
 
 # ---------------------------------------------------------------------------

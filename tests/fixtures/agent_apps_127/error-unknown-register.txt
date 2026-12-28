@@ -1,0 +1,8 @@
+exit 2
+--- stdout
+--- stderr
+usage: strata register [-h] [--description TEXT] [--no-strict] [--adopt PATH]
+                       [--fresh] [--yes] [--diff] [--bootstrap-venv]
+                       [--python PYTHON] [--harness {claude-code,codex}]
+                       [path]
+strata register: error: argument --harness: invalid choice: 'nope' (choose from 'claude-code', 'codex')

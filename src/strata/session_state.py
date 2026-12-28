@@ -183,12 +183,16 @@ def classify_harness(client_name: str | None) -> str:
     per-connection evidence rather than configuration: Codex (codex-cli 0.153.4,
     verified live) sends ``codex-mcp-client``; Claude Code sends ``claude-code``.
     Anything else — or no client info — is ``unknown``, never a guess.
+
+    The substrings are each app's ``client_names``. Later entries are tried
+    first, so a name carrying both ``codex`` and ``claude`` is Codex.
     """
+    from strata.agent_apps import APPS  # agent_apps imports this module
+
     name = (client_name or "").lower()
-    if "codex" in name:
-        return HARNESS_CODEX
-    if "claude" in name:
-        return HARNESS_CLAUDE_CODE
+    for app in reversed(APPS.values()):
+        if any(part in name for part in app.client_names):
+            return app.name
     return HARNESS_UNKNOWN
 
 
@@ -1083,9 +1087,6 @@ OUTCOME_SILENT = "silent"
 #: The row label for session files written before harness recording (harness "").
 HARNESS_UNRECORDED = "unrecorded"
 
-#: Harness rows every report carries, in display order.
-_REPORT_HARNESSES = (HARNESS_CLAUDE_CODE, HARNESS_CODEX, HARNESS_UNKNOWN)
-
 
 def session_outcome(state: SessionState) -> str:
     """Return the one outcome of a session: contributed, closed_out or silent.
@@ -1270,7 +1271,10 @@ def compute_writeback_report(
         store, since=since, include_open=include_open, idle_window=idle_window, now=now
     )
 
-    rows: dict[str, WritebackRow] = {h: WritebackRow(harness=h) for h in _REPORT_HARNESSES}
+    from strata.agent_apps import APPS  # agent_apps imports this module
+
+    # The rows every report carries, in display order: each app, then unknown.
+    rows: dict[str, WritebackRow] = {h: WritebackRow(harness=h) for h in (*APPS, HARNESS_UNKNOWN)}
     overall = WritebackRow(harness="overall")
     strict_on = WritebackRow(harness="strict on")
     strict_off = WritebackRow(harness="strict off")

@@ -1,0 +1,27 @@
+exit 0
+--- stdout
+usage: strata launch [-h] [--skill SKILL] [--session SESSION] [--skip-refresh]
+                     [--skip-preflight] [--harness {claude-code,codex}]
+                     [scope_id]
+
+positional arguments:
+  scope_id              Target scope ID. Omit to use .strata-role or
+                        interactive picker.
+
+options:
+  -h, --help            show this help message and exit
+  --skill SKILL         Override resolved skill (must be in permitted_skills
+                        when that list is set).
+  --session SESSION     Override auto-generated session ID.
+  --skip-refresh        Skip the pre-session manager-refresh step. Use when
+                        the API key is unavailable or for debugging.
+  --skip-preflight      Bypass all preflight prerequisite checks.
+  --harness {claude-code,codex}
+                        Harness to start. Default: the project's recorded
+                        default (`strata set-default-harness`); else the
+                        single harness wired in this project, if exactly one
+                        is; else claude-code. 'codex' currently exits 1 —
+                        `strata launch` cannot bind Codex, whose MCP server
+                        does not inherit your shell (see README 'Using Strata
+                        with Codex CLI').
+--- stderr
