@@ -7,6 +7,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Fixed
+- A contribution that leaves the scope summary's directives and context as they were now reports `summary_updated: false` (#334).
+
 ## 1.26.0 (2026-12-26)
 
 ### Added
