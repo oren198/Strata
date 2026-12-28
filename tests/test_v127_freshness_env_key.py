@@ -15,6 +15,7 @@ import pytest
 
 from strata import freshness
 from strata.__main__ import cmd_doctor, cmd_register
+from strata.file_settings import JUDGE_ENV_NAMES
 from strata.migrator import run_migrations
 from strata.session_state import NUDGE_MIN_READS
 from strata.settings import get_settings
@@ -40,9 +41,7 @@ _KEY_VARS = (
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch):
     for var in (
-        *_KEY_VARS,
-        "JUDGE_BASE_URL",
-        "STRATA_JUDGE_BASE_URL",
+        *JUDGE_ENV_NAMES,
         "JUDGE_MODEL",
         "STRATA_MANAGER_MODEL",
         "JUDGE_PROVIDER",
