@@ -3,6 +3,3 @@
 # documented (delete its line then) or when a new gap appears. Shrink this list; never grow it to
 # pass a check.
 # Format: <kind>: <name>, where kind is cli, tool, setting or env. Listed on 2026-12-24.
-
-# Left out on purpose: internal, or belonging to the system. Not for a user to set.
-# COMSPEC is Windows' own. Strata sets the others for processes it starts itself.
