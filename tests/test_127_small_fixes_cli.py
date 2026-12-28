@@ -378,3 +378,35 @@ async def test_the_question_lists_each_scopes_own_skills(tmp_path: Path) -> None
     field = params.requestedSchema["properties"]["skill"]
     assert field["title"] == "A permitted skill of the scope you pick"
     assert field["description"] == "Leave blank unless asked for one"
+
+
+@pytest.mark.parametrize(
+    ("supersedes", "told"),
+    [("c_wrap1", "Replaced by c_wrap2"), (None, "left memory, by supersede")],
+)
+def test_left_memory_never_says_a_directive_replaced_itself(
+    supersedes: str | None, told: str, tmp_path: Path
+) -> None:
+    """A row from before 1.25 (no ``directive_drops``), and the same row where the only note
+    that names it is itself."""
+    from strata.left_memory import format_left_memory, left_memory
+    from strata.record_store import RecordStore
+    from strata.summary_store import SummaryStore
+    from tests import v126_s9_support as bakery
+
+    bakery.build(tmp_path)
+    with RecordStore(str(tmp_path / "strata.db")) as store:
+        if supersedes is None:
+            store._conn.execute("UPDATE contributions SET supersedes = NULL WHERE id = 'c_wrap2'")
+            store._conn.execute("UPDATE contributions SET supersedes = id WHERE id = 'c_wrap1'")
+            store._conn.commit()
+        printed = format_left_memory(
+            left_memory(
+                fleet=bakery.fleet_of(tmp_path),
+                record_store=store,
+                summary_store=SummaryStore(str(tmp_path / "summaries")),
+            )
+        )
+
+    assert f"directive c_wrap1  {told}" in printed
+    assert "Replaced by c_wrap1" not in printed
