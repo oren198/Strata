@@ -9,6 +9,7 @@ import pytest
 
 from strata import install
 from strata.agent_apps import APPS, DEFAULT_APP, AgentApp
+from strata.session_state import classify_harness
 
 # Read before conftest's autouse guard replaces detection with ``[]``.
 _detect_harnesses = install.detect_harnesses
@@ -53,3 +54,25 @@ def test_detect_harnesses(
     if codex_home:
         (tmp_path / "home" / ".codex").mkdir(parents=True)
     assert _detect_harnesses(home=tmp_path / "home", path_env=str(bin_dir)) == expected
+
+
+# What 1.26.0 answered (client names from the tests, docs and live runs, and near misses).
+@pytest.mark.parametrize(
+    ("client_name", "expected"),
+    [
+        ("claude-code", "claude-code"),
+        ("Claude Code", "claude-code"),
+        ("claude-ai", "claude-code"),
+        ("CLAUDE", "claude-code"),
+        ("codex-mcp-client", "codex"),
+        ("Codex CLI", "codex"),
+        ("claude-codex-bridge", "codex"),
+        ("some-other-client", "unknown"),
+        ("opencode", "unknown"),
+        ("test", "unknown"),
+        ("", "unknown"),
+        (None, "unknown"),
+    ],
+)
+def test_classify_harness_matches_1260(client_name: str | None, expected: str) -> None:
+    assert classify_harness(client_name) == expected
