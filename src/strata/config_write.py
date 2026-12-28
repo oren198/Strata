@@ -205,8 +205,48 @@ def _check_together(path: Path, data: dict) -> None:
         )
 
 
+def _apply(
+    path: Path,
+    data: dict,
+    text: str,
+    section: str,
+    name: str,
+    value: Any,  # noqa: ANN401
+) -> tuple[dict, str]:
+    """*data* and *text* with one key changed, checked to be the only difference."""
+    wanted = copy.deepcopy(data)
+    table = wanted.get(section)
+    if value is _ABSENT:
+        if not isinstance(table, dict) or name not in table:
+            return data, text
+        del table[name]
+    else:
+        if table is None:
+            table = wanted[section] = {}
+        if isinstance(table, dict):
+            table[name] = value
+    edited = _edit(text, section, name, value)
+    try:
+        result = tomllib.loads(edited)
+    except tomllib.TOMLDecodeError:
+        result = None
+    if result != wanted:
+        raise ConfigWriteError(
+            f"{path} is written in a way this command cannot edit safely (an inline "
+            f"table or a dotted key for [{section}]). Edit it by hand."
+        )
+    if value is not _ABSENT and name.startswith("directive_"):
+        _check_together(path, wanted)
+    return wanted, edited
+
+
 def _write(key: str, value: Any) -> Path:  # noqa: ANN401
-    section, name, _ = _writable(key)
+    return _write_all({key: value})
+
+
+def _write_all(values: dict[str, Any]) -> Path:
+    """Write every ``key: value`` in one replace of the file, or none of them."""
+    changes = [(*_writable(key)[:2], value) for key, value in values.items()]
     path = _config_path()
     try:
         with fleet_file_lock(path):  # read, edit and replace as one step
@@ -216,29 +256,11 @@ def _write(key: str, value: Any) -> Path:  # noqa: ANN401
                 data = tomllib.loads(text)
             except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
                 raise ConfigWriteError(f"{path} cannot be read ({exc}); fix it by hand.") from exc
-            wanted = copy.deepcopy(data)
-            table = wanted.get(section)
-            if value is _ABSENT:
-                if not isinstance(table, dict) or name not in table:
-                    return path
-                del table[name]
-            else:
-                if table is None:
-                    table = wanted[section] = {}
-                if isinstance(table, dict):
-                    table[name] = value
-            edited = _edit(text, section, name, value)
-            try:
-                result = tomllib.loads(edited)
-            except tomllib.TOMLDecodeError:
-                result = None
-            if result != wanted:
-                raise ConfigWriteError(
-                    f"{path} is written in a way this command cannot edit safely (an inline "
-                    f"table or a dotted key for [{section}]). Edit it by hand."
-                )
-            if value is not _ABSENT and name.startswith("directive_"):
-                _check_together(path, wanted)
+            wanted, edited = data, text
+            for section, name, value in changes:
+                wanted, edited = _apply(path, wanted, edited, section, name, value)
+            if edited == text:
+                return path
             _backup(path, before)
             replace_fleet_bytes(path, edited.encode("utf-8"))
     except FleetFileLockUnavailable as exc:
@@ -258,6 +280,15 @@ def set_setting(key: str, text: str) -> Path:
     key = normalise_key(key)
     _, _, spec = _writable(key)
     return _write(key, _parse(key, spec, text))
+
+
+def set_settings(values: dict[str, str]) -> Path:
+    """Write several ``key = text`` together: every value is checked first, then one write."""
+    parsed = {}
+    for key, text in values.items():
+        key = normalise_key(key)
+        parsed[key] = _parse(key, _writable(key)[2], text)
+    return _write_all(parsed)
 
 
 def unset_setting(key: str) -> Path:

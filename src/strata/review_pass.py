@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from strata import alerts as _alerts
+from strata import judge_usage as _usage
 from strata import memory_settings as _settings
 from strata import metrics as _metrics
 from strata.fingerprints import ItemTexts, fingerprint
@@ -131,23 +132,28 @@ def _pid_alive(pid: int | None) -> bool:
     return True
 
 
+def stale_why(started_at: str, pid: int | None, now: datetime, stale_minutes: int) -> str | None:
+    """Why a running pass is no longer running: its process is gone, or it is older than the stale
+    limit. ``None`` while it runs."""
+    started = datetime.strptime(started_at[:19], _STAMP).replace(tzinfo=UTC)
+    dead = pid is not None and not _pid_alive(pid)
+    if not dead and now - started <= timedelta(minutes=stale_minutes):
+        return None
+    return "stale lock recovered" + (" (process gone)" if dead else "")
+
+
 def _recover_stale(conn: sqlite3.Connection, now: datetime, stale_minutes: int) -> None:
     """End a running pass whose process is gone, or that has run longer than the stale limit."""
     for row in conn.execute(
         "SELECT id, started_at, pid FROM review_passes WHERE finished_at IS NULL"
     ).fetchall():
-        started = datetime.strptime(row[1][:19], _STAMP).replace(tzinfo=UTC)
-        dead = row[2] is not None and not _pid_alive(row[2])
-        old = now - started > timedelta(minutes=stale_minutes)
-        if dead or old:
+        why = stale_why(row[1], row[2], now, stale_minutes)
+        if why:
             with conn:
                 conn.execute(
-                    "UPDATE review_passes SET finished_at = ?, error = ? WHERE id = ?",
-                    (
-                        _stamp(now),
-                        "stale lock recovered" + (" (process gone)" if dead else ""),
-                        row[0],
-                    ),
+                    "UPDATE review_passes SET finished_at = ?, error = ?, stopped_early = 1 "
+                    "WHERE id = ?",
+                    (_stamp(now), why, row[0]),
                 )
 
 
@@ -158,6 +164,7 @@ def claim_pass(
     now: datetime | None = None,
     pid: int | None = None,
     milestone: int | None = None,
+    at_decision: int | None = None,
     config_path: Path | None = None,
 ) -> str | None:
     """Take the store-wide ``review_pass`` lock by inserting the running row. ``None`` when a pass
@@ -170,9 +177,16 @@ def claim_pass(
     try:
         with conn:
             conn.execute(
-                "INSERT INTO review_passes (id, started_at, trigger, pid, milestone) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (pass_id, _stamp(now), trigger, pid if pid is not None else os.getpid(), milestone),
+                "INSERT INTO review_passes (id, started_at, trigger, pid, milestone, at_decision) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    pass_id,
+                    _stamp(now),
+                    trigger,
+                    pid if pid is not None else os.getpid(),
+                    milestone,
+                    at_decision,
+                ),
             )
     except sqlite3.IntegrityError:
         return None
@@ -188,12 +202,15 @@ def finish_pass(
     skipped: list[str] | None = None,
     scopes: list[str] | None = None,
     error: str | None = None,
+    skip_reasons: dict[str, str] | None = None,
+    stopped_early: bool = False,
     now: datetime | None = None,
 ) -> None:
     with store._conn:  # noqa: SLF001
         store._conn.execute(  # noqa: SLF001
             "UPDATE review_passes SET finished_at = ?, judge_calls = ?, findings = ?, "
-            "skipped = ?, scopes = COALESCE(?, scopes), error = ? WHERE id = ?",
+            "skipped = ?, scopes = COALESCE(?, scopes), error = ?, skip_reasons_json = ?, "
+            "stopped_early = ? WHERE id = ?",
             (
                 _stamp(now or _now()),
                 judge_calls,
@@ -201,6 +218,8 @@ def finish_pass(
                 json.dumps(skipped or []),
                 json.dumps(scopes) if scopes is not None else None,
                 error,
+                json.dumps(skip_reasons) if skip_reasons is not None else None,
+                int(stopped_early),
                 pass_id,
             ),
         )
@@ -209,7 +228,12 @@ def finish_pass(
 # -- the counter trigger ------------------------------------------------------------------------
 
 
-def spawn_detached(pass_id: str, **_kwargs: Any) -> None:  # noqa: ANN401
+def spawn_detached(
+    pass_id: str,
+    *,
+    trigger: str = "counter",
+    no_judge: bool = False,
+) -> None:
     """Start ``strata review-pass`` for the already-claimed *pass_id* as a detached process (its own
     session, no shell, no inherited stdin or output)."""
     subprocess.Popen(  # noqa: S603 — a fixed argv list; nothing from the store is in it
@@ -219,10 +243,11 @@ def spawn_detached(pass_id: str, **_kwargs: Any) -> None:  # noqa: ANN401
             "strata",
             "review-pass",
             "--trigger",
-            "counter",
+            trigger,
             "--pass-id",
             pass_id,
             "--json",
+            *(["--no-judge"] if no_judge else []),
         ],  # fmt: skip
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -273,7 +298,12 @@ def maybe_trigger(
         if milestone < 1 or milestone <= done:
             return
         pass_id = claim_pass(
-            store, trigger="counter", milestone=milestone, now=now, config_path=cfg
+            store,
+            trigger="counter",
+            milestone=milestone,
+            at_decision=milestone * every,
+            now=now,
+            config_path=cfg,
         )
         if pass_id is None:
             store.record_metric_events(
@@ -284,7 +314,12 @@ def maybe_trigger(
         try:
             spawn_detached(pass_id)
         except Exception as exc:  # noqa: BLE001
-            finish_pass(store, pass_id, error=f"could not start: {type(exc).__name__}: {exc}")
+            finish_pass(
+                store,
+                pass_id,
+                error=f"could not start: {type(exc).__name__}: {exc}",
+                stopped_early=True,
+            )
             _logger.warning("review pass: could not start", exc_info=True)
     except Exception:  # noqa: BLE001 — a pass never changes the work it rides on
         _logger.warning("review pass: the trigger could not be evaluated", exc_info=True)
@@ -354,12 +389,12 @@ def switch_is_on(config_path: Path | None = None) -> bool:
     return bool(_settings.read(_cfg(config_path), _settings.REVIEW_PASS_ENABLED))
 
 
-def record_switch_write(store: Any, *, action: str, was_on: bool) -> None:  # noqa: ANN401
-    """The operator's act after a settings write (``config set``/``unset``, ``POST /settings``) of
-    ``[review_pass] enabled`` (#319): a set records as ``review-pass enable`` or ``disable`` does,
-    any other write only when it changed the switch."""
+def record_switch_write(store: Any, *, was_on: bool) -> None:  # noqa: ANN401
+    """The operator's act after a settings write (``config set``/``unset``, the Console) of
+    ``[review_pass] enabled`` (#319), only when it changed the switch: setting it on while it is on
+    records nothing, so a pass that is due is not put off."""
     on = switch_is_on()
-    if action == "set" or on != was_on:
+    if on != was_on:
         record_act(store, "enable" if on else "disable", None)
 
 
@@ -1182,6 +1217,10 @@ def run(  # noqa: PLR0913
             store._conn.execute(  # noqa: SLF001
                 "UPDATE review_passes SET pid = ? WHERE id = ?", (os.getpid(), pass_id)
             )
+    with store._conn:  # noqa: SLF001
+        store._conn.execute(  # noqa: SLF001
+            "UPDATE review_passes SET no_judge = ? WHERE id = ?", (int(judge is None), pass_id)
+        )
     started = _stamp(now)
     chosen = [s.id for s in fleet.scopes if scopes is None or s.id in scopes]
     limit = (
@@ -1191,25 +1230,33 @@ def run(  # noqa: PLR0913
     )
     findings: list[dict[str, Any]] = []
     calls, skipped, error, suppressed = 0, [], None, 0
+    reasons: dict[str, str] = {}
+    stopped = False
     try:
         findings += lost_rules(store, fleet, summary_store)
         findings += stuck_items(store, now, cfg)
         findings += passed_expiries(fleet, summary_store, now)
         findings = [f for f in findings if scopes is None or f["scope_id"] in scopes]
-        if judge is not None:
+        if judge is None:
+            reasons = dict.fromkeys(chosen, "none")
+        else:
             for scope_id in chosen:
                 if limit and calls >= limit:
                     skipped.append(scope_id)
+                    reasons[scope_id] = "cap_reached"
                     continue
                 message, universe = _scope_view(scope_id, fleet, store, summary_store)
                 calls += 1
                 try:
-                    answer = _review_call(judge, scope_id, message)
+                    with _usage.review_pass_usage(pass_id):
+                        answer = _review_call(judge, scope_id, message)
                 except Exception as exc:  # noqa: BLE001 — one scope's failed call does not end the pass
                     _logger.warning("review pass: the call for %s failed: %s", scope_id, exc)
                     error = f"{scope_id}: {type(exc).__name__}: {exc}"
                     skipped.append(scope_id)
+                    reasons[scope_id] = "judge_failed"
                     continue
+                reasons[scope_id] = "none"
                 for raw in _clean(answer, universe, scope_id):
                     routed = _classify(scope_id, raw, universe, fleet, store, summary_store)
                     if routed is not None:
@@ -1219,10 +1266,11 @@ def run(  # noqa: PLR0913
         suppressed = _file(store, pass_id, findings, texts)
     except Exception as exc:  # noqa: BLE001
         error = f"{type(exc).__name__}: {exc}"
+        stopped = True
         _logger.warning("review pass failed", exc_info=True)
     finish_pass(
         store, pass_id, judge_calls=calls, findings=len(findings), skipped=skipped,
-        scopes=chosen, error=error, now=now,
+        scopes=chosen, error=error, skip_reasons=reasons, stopped_early=stopped, now=now,
     )  # fmt: skip
     _alerts.on_review_findings(store, len(findings), pass_id, config_path=cfg)
     return {

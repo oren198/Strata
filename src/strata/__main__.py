@@ -7254,13 +7254,13 @@ def _config_written(args: argparse.Namespace, write) -> int:  # noqa: ANN001
         return 1
     get_settings.cache_clear()
     if switch:
-        _record_review_switch(args.config_command, was_on=was_on)
+        _record_review_switch(was_on=was_on)
     row = next(r for r in view() if r["key"] == key)
     print(f"{path}: {_setting_line(row).replace('a change takes', 'takes')}")
     return 0
 
 
-def _record_review_switch(action: str, *, was_on: bool) -> None:
+def _record_review_switch(*, was_on: bool) -> None:
     """The review pass act for a ``config set``/``unset`` of its switch (#319)."""
     from contextlib import closing  # noqa: PLC0415
 
@@ -7272,7 +7272,7 @@ def _record_review_switch(action: str, *, was_on: bool) -> None:
     db_path = resolve_storage_paths().db_path
     run_migrations(db_path)
     with closing(RecordStore(db_path)) as store:
-        _rp.record_switch_write(store, action=action, was_on=was_on)
+        _rp.record_switch_write(store, was_on=was_on)
 
 
 def cmd_config_set(args: argparse.Namespace) -> int:

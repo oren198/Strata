@@ -7,10 +7,17 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Added
+- HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
+  and dismiss (`/review-pass...`, #319).
+- A pass now records why each scope was skipped, whether it ran without the judge, the decision
+  count the counter started it at, and its own token use. Older passes read "not recorded".
+
 ### Fixed
-- Turning the review pass on from the Console's Settings page or with `strata config set` now records
-  the operator's act, as `strata review-pass enable` does, so the next judgment no longer starts a
-  catch-up pass. Turning it off records the disable act (#319).
+- If you turned the review pass on from the Console's Settings page or with `strata config set`, and
+  the store had already passed `every` judgments, the next judgment started one extra review pass:
+  one judge call per scope (fewer under `max_judge_calls`). Memory was never changed. Both now record
+  the act as `strata review-pass enable` does, and turning it off records the disable act (#319).
 
 ## 1.26.0 (2026-12-26)
 

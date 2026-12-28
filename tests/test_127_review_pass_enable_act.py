@@ -95,3 +95,23 @@ def test_another_setting_and_a_refused_write_record_no_act(
         answer = client.post("/settings", json={"action": "set", "key": KEY, "value": "maybe"})
         assert answer.status_code == 400, answer.text
     assert _acts(store) == []
+
+
+def test_setting_it_on_while_it_is_on_records_nothing_and_keeps_a_due_pass(
+    project: Path,
+    store: RecordStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started: list[str] = []
+    monkeypatch.setattr(rp, "spawn_detached", lambda pass_id, **_kw: started.append(pass_id))
+    assert main(["config", "set", KEY, "true"]) == 0
+    _judgments(store, 100, "datetime('now', '+1 minute')")  # a pass is due
+
+    assert main(["config", "set", KEY, "true"]) == 0
+    with _client(project) as client:
+        answer = client.post("/settings", json={"action": "set", "key": KEY, "value": "true"})
+        assert answer.status_code == 200, answer.text
+    assert _acts(store) == ["enable"]
+
+    rp.maybe_trigger(store, config_path=project)
+    assert len(started) == 1
