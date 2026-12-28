@@ -76,8 +76,8 @@ _CODEX_LAUNCH_REFUSAL = (
 def _wiring(function: str) -> Callable[..., Any]:
     """A thin adapter to ``strata.agent_wiring.<function>``."""
 
-    def call(*args: Any) -> Any:  # noqa: ANN401
-        from strata import agent_wiring  # noqa: PLC0415 — it imports install
+    def call(*args: Any) -> Any:
+        from strata import agent_wiring  # it imports install
 
         return getattr(agent_wiring, function)(*args)
 

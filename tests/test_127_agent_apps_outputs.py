@@ -60,7 +60,7 @@ def _run(args: list[str], root: Path) -> str:
         COLUMNS="80",
         NO_COLOR="1",
     )
-    done = subprocess.run(  # noqa: S603
+    done = subprocess.run(
         [sys.executable, "-m", "strata", *args],
         cwd=root / "project",
         env=env,

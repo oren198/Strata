@@ -187,7 +187,7 @@ def classify_harness(client_name: str | None) -> str:
     The substrings are each app's ``client_names``. Later entries are tried
     first, so a name carrying both ``codex`` and ``claude`` is Codex.
     """
-    from strata.agent_apps import APPS  # noqa: PLC0415 — agent_apps imports this module
+    from strata.agent_apps import APPS  # agent_apps imports this module
 
     name = (client_name or "").lower()
     for app in reversed(APPS.values()):
@@ -1271,7 +1271,7 @@ def compute_writeback_report(
         store, since=since, include_open=include_open, idle_window=idle_window, now=now
     )
 
-    from strata.agent_apps import APPS  # noqa: PLC0415 — agent_apps imports this module
+    from strata.agent_apps import APPS  # agent_apps imports this module
 
     # The rows every report carries, in display order: each app, then unknown.
     rows: dict[str, WritebackRow] = {h: WritebackRow(harness=h) for h in (*APPS, HARNESS_UNKNOWN)}

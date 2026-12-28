@@ -61,7 +61,7 @@ def _writable(key: str) -> tuple[str, str, Any]:
             memory_settings.SettingSpec("strict", "freshness", True, "bool"),
         )
     if key == "[launch] default_harness":
-        from strata.agent_apps import APPS  # noqa: PLC0415
+        from strata.agent_apps import APPS
 
         spec = memory_settings.SettingSpec(
             "default_harness", "launch", None, "str", choices=tuple(APPS)
