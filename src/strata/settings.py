@@ -47,10 +47,8 @@ KEPT_JUDGE_MODEL = "claude-haiku-4-5"
 
 #: Env-var names consulted for the judge API key (single source of truth for
 #: settings resolution and preflight / doctor messages).
-JUDGE_API_KEY_ENV = "JUDGE_API_KEY"
-STRATA_JUDGE_API_KEY_ENV = "STRATA_JUDGE_API_KEY"
-ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
-STRATA_ANTHROPIC_API_KEY_ENV = "STRATA_ANTHROPIC_API_KEY"
+STRATA_JUDGE_API_KEY_ENV, JUDGE_API_KEY_ENV = file_settings.JUDGE_API_KEY_NAMES
+STRATA_ANTHROPIC_API_KEY_ENV, ANTHROPIC_API_KEY_ENV = file_settings.ANTHROPIC_API_KEY_NAMES
 
 #: Why the judge resolved the way it did (:attr:`ResolvedJudge.reason`).
 JUDGE_REASON_DEFAULT = "default"
@@ -231,13 +229,15 @@ class _ProjectFileSource(PydanticBaseSettingsSource):
 
 def resolve_judge_from_env(env: Mapping[str, str]) -> ResolvedJudge:
     """:func:`resolve_judge` over a raw env mapping (callers with no :class:`Settings`)."""
+
+    def first(names: tuple[str, ...]) -> str | None:
+        return next((env.get(n) for n in names if env.get(n)), None)
+
     return resolve_judge(
         model=env.get("STRATA_MANAGER_MODEL") or env.get("JUDGE_MODEL") or None,
-        base_url=env.get("STRATA_JUDGE_BASE_URL") or env.get("JUDGE_BASE_URL") or None,
-        judge_api_key=env.get(STRATA_JUDGE_API_KEY_ENV) or env.get(JUDGE_API_KEY_ENV) or None,
-        anthropic_api_key=env.get(STRATA_ANTHROPIC_API_KEY_ENV)
-        or env.get(ANTHROPIC_API_KEY_ENV)
-        or None,
+        base_url=first(file_settings.JUDGE_BASE_URL_NAMES),
+        judge_api_key=first(file_settings.JUDGE_API_KEY_NAMES),
+        anthropic_api_key=first(file_settings.ANTHROPIC_API_KEY_NAMES),
         judge_provider=env.get("STRATA_JUDGE_PROVIDER") or env.get("JUDGE_PROVIDER") or None,
     )
 
@@ -358,7 +358,7 @@ class Settings(BaseSettings):
     # ever read live process env, never .env.
     anthropic_api_key: str | None = Field(
         default=None,
-        validation_alias=AliasChoices(STRATA_ANTHROPIC_API_KEY_ENV, ANTHROPIC_API_KEY_ENV),
+        validation_alias=AliasChoices(*file_settings.ANTHROPIC_API_KEY_NAMES),
     )
     # Provider-generic judge configuration. JUDGE_API_KEY / JUDGE_BASE_URL
     # let the judge point at any endpoint that speaks the Anthropic Messages
@@ -367,13 +367,13 @@ class Settings(BaseSettings):
     # set; see build_judge_client() below for the precedence.
     judge_api_key: str | None = Field(
         default=None,
-        validation_alias=AliasChoices(STRATA_JUDGE_API_KEY_ENV, JUDGE_API_KEY_ENV),
+        validation_alias=AliasChoices(*file_settings.JUDGE_API_KEY_NAMES),
     )
     # Defaults to OpenRouter; resolve_judge() keeps an Anthropic-key-only install on
     # the Anthropic endpoint (None) — see there. Read the *resolved* value here.
     judge_base_url: str | None = Field(
         default=DEFAULT_JUDGE_BASE_URL,
-        validation_alias=AliasChoices("STRATA_JUDGE_BASE_URL", "JUDGE_BASE_URL"),
+        validation_alias=AliasChoices(*file_settings.JUDGE_BASE_URL_NAMES),
     )
 
     _resolved_judge: ResolvedJudge | None = PrivateAttr(default=None)

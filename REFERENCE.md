@@ -545,8 +545,8 @@ happens then depends on the mode:
   per turn. The judge key may be exported or in a `.env` file: the hook, the
   evaluator and the rest of Strata read the `.env` in the working folder, or,
   inside a registered project, the project root's instead when the working
-  folder has none and the environment sets no judge key and no judge address,
-  and a variable set in the environment wins over the same one in the file.
+  folder has none and the environment sets no judge key, token or address
+  (`ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` count), and a variable set in the environment wins over the same one in the file.
   In background mode
   `strata doctor` says when no key is found, so the check can't start. The
   evaluator is best-effort: no `.strata` project, no session
@@ -2124,8 +2124,8 @@ server (project config wins):
 
 One `.env` file is loaded automatically: the one in the working folder, or,
 inside a registered project, the project root's instead when the working folder
-has none and the environment sets no judge key and no judge address. It is
-loaded for the names above, except these,
+has none and the environment sets no judge key, token or address
+(`ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` count). It is loaded for the names above, except these,
 which are read from the process environment only: `STRATA_AGENT_SCOPE`,
 `STRATA_AGENT_SKILL`, `STRATA_AGENT_SESSION_ID`, `STRATA_JUDGE_PRICE_TABLE`,
 `STRATA_FRESHNESS_STRICT`, `STRATA_EVALUATOR_MODEL` and `XDG_STATE_HOME` (the

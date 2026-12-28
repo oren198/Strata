@@ -8,6 +8,8 @@ Every key here is fake, and nothing is spawned: the spawn function or ``Popen`` 
 from __future__ import annotations
 
 import os
+import re
+from collections import UserDict
 from pathlib import Path
 
 import pytest
@@ -15,7 +17,7 @@ import pytest
 from strata import config_report, config_write, file_settings, freshness
 from strata.__main__ import _check_background_key, _judge_key_visible
 from strata.session_state import NUDGE_MIN_READS
-from strata.settings import get_settings
+from strata.settings import Settings, construct_judge_client, get_settings, resolve_judge_from_env
 from tests.test_freshness import (
     _SESSION_ID,
     _hook_stdin,
@@ -44,6 +46,9 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch):
         "STRATA_JUDGE_PROVIDER",
         "STRATA_EVALUATOR_MODEL",
         "STRATA_FRESHNESS_STRICT",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_CUSTOM_HEADERS",
     ):
         monkeypatch.delenv(var, raising=False)
     get_settings.cache_clear()
@@ -195,6 +200,89 @@ def test_with_no_judge_in_the_environment_the_whole_root_file_applies(
     assert spawns == 1
     assert Path(cwd) == project.resolve()
     assert get_settings().summary_max_words == 77
+
+
+# -- the client's own variables: a token or an address the SDK reads -----------------------------
+
+ROOT_ANT_KEY = "sk-ant-fake-root"
+
+
+def _client() -> tuple[str, str | None, str | None]:
+    """Where the engine's judge client sends, and with what."""
+    client = get_settings().build_judge_client()
+    return str(client.base_url), client.api_key, client.auth_token
+
+
+# The expected values are what 1.26.0 builds in a subfolder with no .env.
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("ANTHROPIC_AUTH_TOKEN", "fake-token"), ("ANTHROPIC_BASE_URL", GATEWAY)],
+)
+def test_an_exported_client_variable_keeps_the_roots_key_unread(
+    project: Path, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    (project / ".env").write_text(f"JUDGE_API_KEY={ROOT_ANT_KEY}\n")
+    monkeypatch.setenv(name, value)
+    assert _agreed_judge(monkeypatch) == (
+        (None, None, "qwen/qwen3-235b-a22b-2507", "https://openrouter.ai/api"),
+        0,
+        None,
+    )
+    assert _client() == ("https://openrouter.ai/api/", None, None)
+
+
+def test_an_exported_token_still_goes_to_the_project_files_address(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = project / ".strata" / "config.toml"
+    config.write_text(config.read_text() + f'\n[judge]\nbase_url = "{GATEWAY}"\n')
+    (project / ".env").write_text(f"JUDGE_API_KEY={ROOT_ANT_KEY}\n")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "fake-token")
+    judge, spawns, _ = _agreed_judge(monkeypatch)
+    assert (judge, spawns) == ((None, None, "qwen/qwen3-235b-a22b-2507", GATEWAY), 0)
+    assert _client() == (f"{GATEWAY}/", None, "fake-token")
+
+
+class _Recorder(UserDict):
+    """A mapping that notes every name asked of it."""
+
+    def __init__(self, data: dict[str, str]) -> None:
+        super().__init__(data)
+        self.asked: set[str] = set()
+
+    def get(self, key, default=None):  # noqa: ANN001, ANN201
+        self.asked.add(key)
+        return super().get(key, default)
+
+
+def test_every_name_the_judge_is_read_from_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = _Recorder({})
+    resolve_judge_from_env(env)
+    resolver = {n for n in env.asked if not n.endswith(("_MODEL", "_PROVIDER"))}
+    settings = {
+        str(choice)
+        for field in ("judge_api_key", "anthropic_api_key", "judge_base_url")
+        for choice in Settings.model_fields[field].validation_alias.choices
+    }
+    assert resolver == settings
+    assert settings == set(file_settings.KEY_ENV_NAMES + file_settings.JUDGE_BASE_URL_NAMES)
+
+    # and what the client reads for itself, so an SDK that starts reading another is noticed
+    seen = _Recorder(dict(os.environ))
+    with monkeypatch.context() as m:
+        m.setattr(os, "environ", seen)
+        construct_judge_client(api_key=None, base_url=None)
+        construct_judge_client(api_key="sk-ant-fake", base_url=None)
+    client = {
+        n for n in seen.asked if re.fullmatch(r"ANTHROPIC_\w*(API_KEY|AUTH_TOKEN|BASE_URL)", n)
+    }
+    assert {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"} <= client
+    assert client <= settings | set(file_settings.CLIENT_ENV_NAMES)
+
+    for name in settings | client:
+        assert file_settings.environment_names_a_judge({name: "x"}), name
+        assert file_settings.environment_names_a_judge({name.lower(): "x"}), name
+        assert not file_settings.environment_names_a_judge({name: ""}), name
 
 
 # -- the other readers of .env -------------------------------------------------------------------
