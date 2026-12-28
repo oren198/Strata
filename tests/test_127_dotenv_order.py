@@ -243,6 +243,23 @@ def test_an_exported_token_still_goes_to_the_project_files_address(
     assert _client() == (f"{GATEWAY}/", None, "fake-token")
 
 
+def test_exported_auth_headers_keep_the_roots_key_unread(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """1.26.0 judges with the header alone: the client takes it for its credential."""
+    (project / ".env").write_text(f"JUDGE_API_KEY={ROOT_ANT_KEY}\n")
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "Authorization: Bearer fake-header")
+    assert _agreed_judge(monkeypatch) == (
+        (None, None, "qwen/qwen3-235b-a22b-2507", "https://openrouter.ai/api"),
+        0,
+        None,
+    )
+    assert _client() == ("https://openrouter.ai/api/", None, None)
+    headers = get_settings().build_judge_client().default_headers
+    assert headers["Authorization"] == "Bearer fake-header"
+    assert "X-Api-Key" not in headers
+
+
 class _Recorder(UserDict):
     """A mapping that notes every name asked of it."""
 
@@ -274,9 +291,11 @@ def test_every_name_the_judge_is_read_from_counts(monkeypatch: pytest.MonkeyPatc
         construct_judge_client(api_key=None, base_url=None)
         construct_judge_client(api_key="sk-ant-fake", base_url=None)
     client = {
-        n for n in seen.asked if re.fullmatch(r"ANTHROPIC_\w*(API_KEY|AUTH_TOKEN|BASE_URL)", n)
+        n
+        for n in seen.asked
+        if re.fullmatch(r"ANTHROPIC_\w*(API_KEY|AUTH_TOKEN|BASE_URL|HEADERS)", n)
     }
-    assert {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"} <= client
+    assert set(file_settings.CLIENT_ENV_NAMES) <= client
     assert client <= settings | set(file_settings.CLIENT_ENV_NAMES)
 
     for name in settings | client:

@@ -12,7 +12,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ### Fixed
 - Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
-- Strata started in a subfolder of a project with no `.env` of its own, with no judge key, token or address in the environment (`ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` count), now reads the project root's `.env`, and the engine, the Stop hook and the background evaluator all read the same file. (#315)
+- Strata started in a subfolder of a project with no `.env` of its own, with no judge key, token or address in the environment (`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS` count), now reads the project root's `.env`, and the engine, the Stop hook and the background evaluator all read the same file. (#315)
 
 ## 1.26.0 (2026-12-26)
 

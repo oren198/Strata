@@ -32,11 +32,15 @@ ANTHROPIC_API_KEY_NAMES = ("STRATA_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
 JUDGE_BASE_URL_NAMES = ("STRATA_JUDGE_BASE_URL", "JUDGE_BASE_URL")
 
 #: Read not by Strata but by the ``anthropic`` client the judge is built on.
-CLIENT_ENV_NAMES = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+#: Custom headers may carry the credential (``Authorization``, ``X-Api-Key``).
+CLIENT_ENV_NAMES = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS")
 
 #: Every environment spelling of a judge key. While one of them is set anywhere, the file's
 #: ``[judge] base_url`` is ignored.
 KEY_ENV_NAMES = JUDGE_API_KEY_NAMES + ANTHROPIC_API_KEY_NAMES
+
+#: Every variable the judge takes a key, token or address from.
+JUDGE_ENV_NAMES = KEY_ENV_NAMES + JUDGE_BASE_URL_NAMES + CLIENT_ENV_NAMES
 
 
 @dataclass(frozen=True)
@@ -219,8 +223,7 @@ def _names_a_key_or_address(env: Mapping[str, str], dotenv: Mapping[str, str]) -
 def environment_names_a_judge(env: Mapping[str, str]) -> bool:
     """Whether *env* sets anything the judge takes a key, token or address from. When it does,
     the project root's ``.env`` is not read: its key must not meet a token or address from here."""
-    names = (*KEY_ENV_NAMES, *JUDGE_BASE_URL_NAMES, *CLIENT_ENV_NAMES)
-    return not _set_names(env).isdisjoint(names)
+    return not _set_names(env).isdisjoint(JUDGE_ENV_NAMES)
 
 
 def base_url_from_file(
