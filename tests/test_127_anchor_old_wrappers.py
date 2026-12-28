@@ -1,0 +1,164 @@
+"""#326: a caller's scope-manager without ``anchored_notes`` still publishes.
+
+The real ``ScopeManager`` receiving the notes is proved by
+``tests/test_127_context_anchor.py::test_a_note_named_by_id_is_quoted_to_the_judge`` and
+``::test_a_note_named_by_subject_is_quoted_to_the_judge``.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from strata import publication
+from strata.scope_manager import PublicationJudgment
+from tests.context_only_world import MATCHED, ContextOnlyWorld
+
+#: The keywords 1.26.0 passed to ``judge_publication`` on a publish.
+KEYWORDS_1_26 = {
+    "scope",
+    "act_kind",
+    "content",
+    "kind",
+    "subject",
+    "anchors",
+    "current_summary",
+    "current_publication",
+    "operator_memory",
+    "relay_origin_scope_id",
+    "relay_via_scope_id",
+    "publication_max_words",
+}
+
+ACCEPT = PublicationJudgment(decision="accept", reasoning="ok")
+
+
+class FixedSignature:
+    """A wrapper written against 1.26.0."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def judge_publication(
+        self,
+        *,
+        scope,
+        act_kind,
+        content,
+        kind,
+        subject,
+        anchors,
+        current_summary,
+        current_publication,
+        operator_memory,
+        relay_origin_scope_id,
+        relay_via_scope_id,
+        publication_max_words,
+    ) -> PublicationJudgment:
+        self.calls.append({k: v for k, v in locals().items() if k != "self"})
+        return ACCEPT
+
+
+class AnyKeywords:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def judge_publication(self, **kwargs: Any) -> PublicationJudgment:
+        self.calls.append(kwargs)
+        return ACCEPT
+
+
+class NamesTheKeyword:
+    def __init__(self) -> None:
+        self.anchored: list[Any] = []
+
+    def judge_publication(
+        self,
+        *,
+        scope,
+        act_kind,
+        content,
+        kind,
+        subject,
+        anchors,
+        current_summary,
+        current_publication,
+        operator_memory,
+        relay_origin_scope_id,
+        relay_via_scope_id,
+        publication_max_words,
+        anchored_notes=(),
+    ) -> PublicationJudgment:
+        self.anchored.append(anchored_notes)
+        return ACCEPT
+
+
+class BrokenInside(AnyKeywords):
+    def judge_publication(self, **kwargs: Any) -> PublicationJudgment:
+        self.calls.append(kwargs)
+        raise TypeError("the wrapper's own bug")
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ContextOnlyWorld:
+    # The warning is once per process: start each test as a fresh one.
+    monkeypatch.setattr(publication, "_warned_anchored_notes_unsupported", False, raising=False)
+    return ContextOnlyWorld(tmp_path)
+
+
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "strata.publication" and r.levelno == logging.WARNING
+    ]
+
+
+def test_a_fixed_signature_wrapper_is_called_as_in_1_26_and_warned_about_once(
+    world: ContextOnlyWorld, caplog: pytest.LogCaptureFixture
+) -> None:
+    wrapper = world.manager = FixedSignature()
+
+    assert world.publish([MATCHED]).decision == "accept"
+    assert world.publish([world.id_of(1)]).decision == "accept"
+
+    assert [set(call) for call in wrapper.calls] == [KEYWORDS_1_26, KEYWORDS_1_26]
+    assert _warnings(caplog) == [
+        "The scope-manager in use does not accept anchored_notes, so the notes a "
+        "publication's anchors name were not shown to the judge; update it to accept "
+        "that keyword."
+    ]
+
+
+def test_a_kwargs_wrapper_receives_the_notes(
+    world: ContextOnlyWorld, caplog: pytest.LogCaptureFixture
+) -> None:
+    wrapper = world.manager = AnyKeywords()
+
+    world.publish([MATCHED])
+
+    assert [n.note_id for n in wrapper.calls[0]["anchored_notes"]] == [world.id_of(0)]
+    assert _warnings(caplog) == []
+
+
+def test_a_wrapper_naming_the_keyword_receives_the_notes(
+    world: ContextOnlyWorld, caplog: pytest.LogCaptureFixture
+) -> None:
+    wrapper = world.manager = NamesTheKeyword()
+
+    world.publish([MATCHED])
+
+    assert [n.note_id for n in wrapper.anchored[0]] == [world.id_of(0)]
+    assert _warnings(caplog) == []
+
+
+def test_a_type_error_inside_the_wrapper_still_propagates(world: ContextOnlyWorld) -> None:
+    wrapper = world.manager = BrokenInside()
+
+    with pytest.raises(TypeError, match="the wrapper's own bug"):
+        world.publish([MATCHED])
+
+    assert len(wrapper.calls) == 1
