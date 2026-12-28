@@ -7,6 +7,9 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+### Fixed
+- The MCP server reports Strata's version as its own, not the MCP library's (#334).
+
 ## 1.26.0 (2026-12-26)
 
 ### Added

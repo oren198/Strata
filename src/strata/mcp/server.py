@@ -79,6 +79,7 @@ from mcp.types import (
 from pydantic import BaseModel, Field
 from pydantic_core import to_json
 
+from strata import __version__ as _strata_version
 from strata import alerts as _alerts
 from strata import binding_persist
 from strata import memory_settings as _memory_settings
@@ -2268,6 +2269,9 @@ mcp = FastMCP(
     ),
 )
 
+
+# FastMCP takes no version, and left alone it answers `initialize` with the MCP library's.
+mcp._mcp_server.version = _strata_version
 
 _install_connect_hook(mcp)
 
