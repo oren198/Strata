@@ -1,5 +1,6 @@
-"""#301: one server serves every OpenCode session in a folder, so a session the
-binding changed under is stopped until it confirms (real strata-mcp over stdio)."""
+"""#301: where several sessions share one server (OpenCode runs one per folder), a
+session the binding changed under is stopped until it confirms (real strata-mcp
+over stdio)."""
 
 from __future__ import annotations
 
@@ -110,11 +111,12 @@ _WRITES = [
 ]
 
 
-def test_the_other_session_is_stopped_on_a_read_and_a_write_until_it_confirms(
-    tmp_path: Path,
+@pytest.mark.parametrize("client", ["opencode", "another-shared-server-app"])
+def test_sessions_sharing_a_server_are_stopped_after_a_rebind_until_they_confirm(
+    tmp_path: Path, client: str
 ) -> None:
     async def run() -> None:
-        async with _server(_params(tmp_path)) as call:
+        async with _server(_params(tmp_path), client) as call:
             assert not (await call("strata_read_perspective", B))[0]
             await _rebind(call, A)
             before = _store(tmp_path)
@@ -127,8 +129,8 @@ def test_the_other_session_is_stopped_on_a_read_and_a_write_until_it_confirms(
             refused, text = await call("strata_list_scopes", B)
             assert refused and STOP in text
             assert _store(tmp_path) == before
-            stats = tmp_path / ".strata" / "sessions" / "ses_B.json"
-            assert '"declines": 0' in stats.read_text(encoding="utf-8")
+            for state in (tmp_path / ".strata" / "sessions").glob("*.json"):
+                assert '"declines": 0' in state.read_text(encoding="utf-8")
 
             # the session that rebound is not stopped
             assert not (await call("strata_read_perspective", A))[0]
@@ -171,12 +173,12 @@ def test_a_call_with_no_session_id_is_stopped_the_same_way(tmp_path: Path) -> No
     asyncio.run(run())
 
 
-def test_a_rebind_with_no_session_id_does_not_clear_calls_with_none(tmp_path: Path) -> None:
+def test_a_rebind_with_no_session_id_clears_nobody(tmp_path: Path) -> None:
     async def run() -> None:
         async with _server(_params(tmp_path)) as call:
             await _rebind(call, None)
-            assert (await call("strata_read_perspective", None))[0]
             assert (await call("strata_read_perspective", A))[0]
+            assert (await call("strata_read_perspective", None))[0]
 
     asyncio.run(run())
 
@@ -217,13 +219,15 @@ def test_one_explicit_session_id_still_tells_the_sessions_apart(tmp_path: Path) 
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("client", ["claude-code", "codex-mcp-client", "something-else"])
-def test_other_apps_are_never_stopped(tmp_path: Path, client: str) -> None:
+@pytest.mark.parametrize("client", ["claude-code", "codex-mcp-client"])
+def test_a_server_no_call_names_a_session_on_stops_nobody(tmp_path: Path, client: str) -> None:
+    """One server per session: the session rebinds and goes straight on."""
+
     async def run() -> None:
         async with _server(_params(tmp_path), client) as call:
-            await _rebind(call, A)
-            for meta in (B, None):
-                assert not (await call("strata_read_perspective", meta))[0]
+            await _rebind(call, None)
+            assert not (await call("strata_read_perspective", None))[0]
+            assert not (await call("strata_session_closeout", None, reason="nothing"))[0]
 
     asyncio.run(run())
 
@@ -245,6 +249,7 @@ def test_a_reconnect_keeps_the_stop(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         "_RESTORED_SCOPE": "",
         "_REBINDS": [],
         "_REBINDS_CONFIRMED": {},
+        "_SESSIONS_NAMED": False,
     }.items():
         monkeypatch.setattr(server, name, value)
     monkeypatch.setattr(server, "_resolve_bind", lambda fleet, scope, skill: (skill, []))

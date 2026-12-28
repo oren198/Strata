@@ -378,7 +378,7 @@ def _persist_binding() -> None:
             _HARNESS_TOKEN,
             _AGENT_SCOPE,
             _AGENT_SKILL,
-            rebound_from=_REBINDS[-1] if _REBINDS else None,
+            rebound_from=_REBINDS[-1] if _REBINDS and _SESSIONS_NAMED else None,
         )
 
 
@@ -389,7 +389,7 @@ def _restore_persisted_binding(fleet: FleetConfig | None) -> None:
     ``_resolve_bind``, a config-class failure blocks it, and a binding that no longer holds
     leaves the session NOT bound with the reason, never on a stale scope."""
     global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
-    global _RESTORED_NOTICE, _RESTORED_SCOPE
+    global _RESTORED_NOTICE, _RESTORED_SCOPE, _SESSIONS_NAMED
     if not _HARNESS_TOKEN or not _sessions_dir:
         return
     binding_persist.delete_stale(_sessions_dir)
@@ -409,6 +409,7 @@ def _restore_persisted_binding(fleet: FleetConfig | None) -> None:
             # #301: the rebind outlives the reconnect. Who has confirmed it does not,
             # so every session is asked, the one that made it too.
             _REBINDS.append(result.rebound_from)
+            _SESSIONS_NAMED = True  # it is only kept for a server that sessions share
         _AGENT_SCOPE = result.scope_id
         _AGENT_SKILL = result.skill
         _STARTUP_ERRORS_BINDING = []
@@ -743,11 +744,11 @@ def _stale_read_scopes() -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# The rebind guard (#301). An app that names its session on each tool call runs
-# one server for many sessions (OpenCode: one per folder), so one session's
-# strata_bind changes the binding under all the others. Each of them is stopped
-# until it confirms with strata_bind. With no rebind, and for every other app
-# (one server per session), nothing here can fire.
+# The rebind guard (#301). Where several sessions share one Strata server (one
+# that runs per folder, not per session), one session's strata_bind changes the
+# binding under all the others. Each of them is stopped until it confirms with
+# strata_bind. A server that shares nothing (no call ever named a session) or
+# has had no rebind never stops anyone.
 # ---------------------------------------------------------------------------
 
 #: The (scope, skill) that each rebind of this process replaced, oldest first.
@@ -755,24 +756,29 @@ _REBINDS: list[tuple[str, str | None]] = []
 #: Session id -> how many of :data:`_REBINDS` it has confirmed. ``""`` is the
 #: one slot shared by all calls that name no session.
 _REBINDS_CONFIRMED: dict[str, int] = {}
+#: Whether any call has named its session: only then can sessions share this server.
+_SESSIONS_NAMED: bool = False
 
 
 def _guarded_caller() -> str | None:
-    """The session the guard sees in the request in flight: ``None`` when the
-    guard does not apply to this client, ``""`` when the call names no session.
+    """The session the guard sees in the request in flight: its id, ``""`` when
+    the call names none on a server whose sessions do name themselves, else
+    ``None`` (nothing to guard: nothing shows that sessions share this server).
 
     Read from ``_meta`` even when ``STRATA_AGENT_SESSION_ID`` is set: one explicit
-    id (``strata launch``) still serves several of the app's sessions.
+    id (``strata launch``) can still serve several sessions.
     """
-    harness = _client_harness()
-    app = APPS.get(harness or "")
-    if app is None or app.session_id_source != "tool-meta":
-        return None
+    global _SESSIONS_NAMED  # noqa: PLW0603
     try:
         meta = request_ctx.get().meta
     except LookupError:
-        return ""
-    return meta_session_id(meta, harness, env={}) or ""
+        meta = None
+    for harness in APPS:  # every ``_meta`` key known to carry a session id
+        session_id = meta_session_id(meta, harness, env={})
+        if session_id:
+            _SESSIONS_NAMED = True
+            return session_id
+    return "" if _SESSIONS_NAMED else None
 
 
 def _behind_a_rebind(caller: str | None) -> bool:
@@ -796,11 +802,11 @@ def _refuse_after_rebind() -> None:
     )
     raise RuntimeError(
         f"STOP: the scope changed from {old} to {new}. Nothing was read or written for "
-        "this call. One Strata server serves every session in this folder, so a "
-        f"strata_bind in another session changes yours too.{unknown} Tell the user. To "
+        "this call. Several sessions share this Strata server, so a strata_bind in "
+        f"another session changes yours too.{unknown} Tell the user. To "
         f"carry on as {_AGENT_SCOPE!r}, call strata_bind(scope_id={_AGENT_SCOPE!r}), then "
-        "repeat the call. Switching to another scope changes it for every session in "
-        "this folder."
+        "repeat the call. Switching to another scope changes it for every session on "
+        "this server."
     )
 
 
@@ -2725,12 +2731,7 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
 
     with _binding_lock:
         replaced = (_AGENT_SCOPE, _AGENT_SKILL)
-        rebound = (
-            caller is not None
-            and not _UNRESOLVED
-            and bool(replaced[0])
-            and replaced != (scope_id, resolved_skill)
-        )
+        rebound = not _UNRESOLVED and bool(replaced[0]) and replaced != (scope_id, resolved_skill)
         if rebound:
             _REBINDS.append(replaced)
         # The session that binds knows the binding. A call with no session id

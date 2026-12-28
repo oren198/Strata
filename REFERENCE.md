@@ -883,15 +883,19 @@ each session's connect on its first tool call. An explicit `STRATA_AGENT_SESSION
 still wins, as it does everywhere. The binding (scope and skill) belongs to the
 server process, so every OpenCode session in that directory shares it.
 
-**One scope per folder at a time.** When one session switches the scope (or skill)
-with `strata_bind`, every other session on that server is stopped on its next
-strata tool call: the answer says the scope changed, names the old and the new one,
-and nothing is read or written for that call. The session goes on once it confirms
-with `strata_bind(scope_id=<the new scope>)`, or binds itself, which stops the
-others in turn. A session opened after the switch is asked too. A call with no
+**Sessions that share one server have one scope.** This holds for any app whose
+sessions share a Strata server; OpenCode, with one server per folder, is the case
+today: one scope per folder at a time. When one session switches the scope (or
+skill) with `strata_bind`, every other session on that server is stopped on its
+next strata tool call: the answer says the scope changed, names the old and the new
+one, and nothing is read or written for that call. The session goes on once it
+confirms with `strata_bind(scope_id=<the new scope>)`, or binds itself, which stops
+the others in turn. A session opened after the switch is asked too. A call with no
 usable session id is stopped the same way until such a call confirms; all of them
-count as one session. After an MCP reconnect the session that switched is asked
-as well. Claude Code and Codex run one server per session and are not affected.
+count as one session. After an MCP reconnect the session that switched is asked as
+well. Strata knows that sessions share a server from the session ids on their
+calls, so a server whose calls name none (Claude Code and Codex, which run one per
+session) stops nobody.
 
 **Write-back reminder.** OpenCode has no Stop hook. The plugin waits for
 `session.execution.succeeded` and asks `strata freshness-hook` (the engine behind the
