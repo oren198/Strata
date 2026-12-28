@@ -10819,11 +10819,12 @@ _SET_ASIDE_AUTOMATION: contextvars.ContextVar[str | None] = contextvars.ContextV
 
 
 def _with_automation(method: Callable[..., Any]) -> Callable[..., Any]:
-    """Take the optional ``automation=`` keyword of a judge entry point and hold it for every call
-    made inside, nested judge calls included."""
+    """Hold a judge entry point's ``automation=`` keyword for every call made inside it, nested
+    judge calls included (they need not pass it again)."""
 
     @functools.wraps(method)
-    def wrapper(self: Any, *args: Any, automation: str | None = None, **kwargs: Any) -> Any:  # noqa: ANN401
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        automation = kwargs.get("automation")
         if automation is None:
             return method(self, *args, **kwargs)
         token = _SET_ASIDE_AUTOMATION.set(automation)
@@ -11864,6 +11865,7 @@ class ScopeManager:
         lineage_view: Sequence[LineageLineView] | None = None,
         _admit_reask: dict | None = None,
         _duplicate: tuple[str, object] | None = None,
+        automation: str | None = None,  # noqa: ARG002 — read by @_with_automation (#322)
         **_extra: object,
     ) -> ScopeManagerJudgment:
         """Judge a new contribution against the scope's current state.
@@ -16602,6 +16604,7 @@ class ScopeManager:
         context_lines: Sequence[object] | None = None,
         lineage_view: Sequence[LineageLineView] | None = None,
         _duplicate: tuple[str, object] | None = None,
+        automation: str | None = None,  # noqa: ARG002 — read by @_with_automation (#322)
         **_extra: object,
     ) -> ScopeManagerBatchJudgment:
         """Judge several new contributions, in arrival order, in ONE call (ADR 0011 D3).

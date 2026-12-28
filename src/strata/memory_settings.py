@@ -137,13 +137,13 @@ def _valid(spec: SettingSpec, value: Any) -> bool:  # noqa: ANN401
             isinstance(value, int | float)
             and not isinstance(value, bool)
             and (spec.minimum is None or value >= spec.minimum)
+            and (spec.maximum is None or value <= spec.maximum)
         )
     if spec.kind == "int":
         return (
             isinstance(value, int)
             and not isinstance(value, bool)
             and (spec.minimum is None or value >= spec.minimum)
-            and (spec.maximum is None or value <= spec.maximum)
         )
     if spec.kind == "strlist":
         return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
