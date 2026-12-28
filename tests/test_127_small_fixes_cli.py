@@ -410,3 +410,29 @@ def test_left_memory_never_says_a_directive_replaced_itself(
 
     assert f"directive c_wrap1  {told}" in printed
     assert "Replaced by c_wrap1" not in printed
+
+
+def test_doctor_says_nothing_of_the_summaries_of_an_archived_scope(
+    project: Path, capsys: pytest.CaptureFixture
+) -> None:
+    fleet = project / ".strata" / "fleet.yaml"
+    text = fleet.read_text(encoding="utf-8")
+    assert "id: g_root" in text
+    _add_judged_note(project, "accept_as_context")
+    fleet.write_text(text.replace("id: g_root", "id: g_root\n    status: archived"), "utf-8")
+
+    assert "Summaries:" not in _doctor(capsys)
+
+
+def test_doctor_says_when_it_could_not_check_the_summaries(
+    project: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from strata.record_store import RecordStore
+
+    def broken(self, *, scope_id: str):
+        raise OSError("disk")
+
+    monkeypatch.setattr(RecordStore, "list_contribution_states", broken)
+
+    [line] = [one for one in _doctor(capsys).splitlines() if "Summaries:" in one]
+    assert "could not check (OSError)" in line

@@ -2088,8 +2088,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         incomplete, unmeasured, report not understood, or could not read
         the report). Soft and always passing: it never calls the judge and
         never changes the exit status.
-    15. Summaries — soft. Warns of a scope with accepted notes on record and
-        no summary file; no line when there is none.
+    15. Summaries — soft. Warns of an active scope with accepted notes on record
+        and no summary file; no line when there is none.
     """
     from strata.bootstrap import load_fleet_config
     from strata.fleet_config import FleetConfigError
@@ -3197,8 +3197,8 @@ def _check_suspect_intents(paths: object) -> Check:
 
 
 def _check_lost_summaries(paths: object) -> Check | None:
-    """A warning naming the scopes that have accepted notes on record and no summary file, else
-    ``None``. Also ``None`` where it can't be read: the checks above report that."""
+    """A warning naming the active scopes that have accepted notes on record and no summary file,
+    else ``None``. ``None`` too with no database; when the reading fails, a line that says so."""
     if paths is None or not Path(paths.db_path).exists():
         return None
     from strata.fleet_config import FleetConfig  # noqa: PLC0415
@@ -3212,12 +3212,17 @@ def _check_lost_summaries(paths: object) -> Check | None:
         summaries = SummaryStore(str(paths.summaries_dir))
         lost = [
             scope.id
-            for scope in fleet.scopes
+            for scope in fleet.active_scopes()
             if not summaries.path_for(scope.id).exists()
             and any(state.accepted for state in store.list_contribution_states(scope_id=scope.id))
         ]
-    except Exception:  # noqa: BLE001 — this line must not abort doctor
-        return None
+    except Exception as exc:  # noqa: BLE001 — this line must not abort doctor
+        return Check(
+            name="Summaries",
+            kind="soft",
+            passed=True,
+            message=f"could not check ({type(exc).__name__}); nothing was changed.",
+        )
     finally:
         if store is not None:
             store.close()
