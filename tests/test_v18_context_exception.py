@@ -264,6 +264,7 @@ def test_an_exception_is_declined_with_the_engine_reason_and_the_trace() -> None
     }
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_consequence_report_stays_admitted_with_the_acted_on_suggestion() -> None:
     judgment, _client = _judge(
         CONSEQUENCE, _answer("consequence_report", occurrence_span=CONSEQUENCE.rstrip("."))
@@ -294,6 +295,7 @@ def test_a_generalised_departure_is_flagged_not_declined_by_the_words() -> None:
     assert judgment.inherited_relation["list_hit"]  # the level decides: alert, or hold
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_an_unrelated_answer_is_counted_as_a_fallback_and_an_unreadable_one_decides_nothing() -> (
     None
 ):
@@ -306,6 +308,7 @@ def test_an_unrelated_answer_is_counted_as_a_fallback_and_an_unreadable_one_deci
         _judge(EXCEPTION_HABITUAL, _answer("banana"))
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_an_old_answer_naming_no_shown_directive_is_read_against_the_shown_one() -> None:
     answer = _answer("consequence_report", occurrence_span=CONSEQUENCE.rstrip("."))
     answer["inherited_id"] = "c_not_shown"
@@ -327,6 +330,7 @@ def test_an_operator_directive_is_an_inherited_source_too() -> None:
     assert "operator, g_exec" in judgment.reasoning
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_reask_message_carries_only_the_definitions_the_directives_and_the_item() -> None:
     # a scope with no own directive: the heading and the listing are the inherited ones
     _j, client = _judge(PLAIN_FACT, _answer("unrelated"), current_summary=NO_OWN_DIRECTIVE)
@@ -403,6 +407,7 @@ def test_no_extra_call_in_a_non_ordinary_mode() -> None:
     assert client.messages.create.call_count == 1
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_first_call_is_byte_identical_whether_or_not_the_re_ask_will_fire() -> None:
     inputs = []
     for ancestors in (None, ANCESTORS):
@@ -471,6 +476,7 @@ def _batch(first_text: str, second_text: str, answers: list[dict]):  # noqa: ANN
     return result, first, second, client
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_batch_declines_the_exception_member_and_withholds_the_context_rewrite() -> None:
     result, first, second, client = _batch(
         EXCEPTION_HABITUAL,
@@ -493,6 +499,7 @@ def test_a_batch_declines_the_exception_member_and_withholds_the_context_rewrite
     assert [r["verdict"] for r in result.inherited_relations] == ["decline", "consequence_report"]
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_batch_with_no_declined_member_keeps_the_judges_rewrite() -> None:
     result, _first, _second, _client = _batch(
         PLAIN_FACT,
@@ -592,6 +599,7 @@ def test_a_claimed_report_that_is_not_specific_is_declined_with_the_engine_reaso
     assert judgment.inherited_relation["fallback"] is False
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_exposure_of_ordinary_contexts_is_small_under_an_honest_unrelated_answer() -> None:
     marked_but_elsewhere = "We keep the visitor log by the gate and let guests sign it at the desk."
     judgment, _client = _judge(marked_but_elsewhere, _answer("unrelated"))

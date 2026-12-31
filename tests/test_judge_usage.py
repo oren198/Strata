@@ -216,6 +216,7 @@ def test_messages_create_text_lives_only_in_judge_usage() -> None:
     assert needle in (root / "judge_usage.py").read_text(encoding="utf-8")
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_one_row_uses_response_tokens_not_an_estimate(tmp_path: Path, monkeypatch) -> None:
     db_path = _db(tmp_path)
     previous = _bound(db_path)
@@ -241,6 +242,7 @@ def test_one_row_uses_response_tokens_not_an_estimate(tmp_path: Path, monkeypatc
     assert "extra_body" not in sent
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_recording_failure_does_not_block_the_judgment(tmp_path: Path, monkeypatch) -> None:
     db_path = _db(tmp_path)
     previous = _bound(db_path)
@@ -260,6 +262,7 @@ def test_recording_failure_does_not_block_the_judgment(tmp_path: Path, monkeypat
     assert _rows(db_path) == []
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_reask_still_runs_after_the_cap_is_crossed(tmp_path: Path, monkeypatch) -> None:
     db_path = _db(tmp_path)
     previous = _bound(db_path)

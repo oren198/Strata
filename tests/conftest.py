@@ -141,3 +141,26 @@ def relation_stub(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
 def batches_on(monkeypatch: pytest.MonkeyPatch) -> None:
     """#317: batches are off in 1.26; this reaches the batch path, which stays for #144."""
     monkeypatch.setattr("strata.app.BATCHES_ENABLED", True)
+
+
+@pytest.fixture
+def set_aside_off(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#322: the set-aside check is on by default and asks the judge one more question for each
+    admitted context note. For tests written before it, whose judge stubs or call counts have no
+    room for that question: the check reads as ``off``. A Python process the test starts gets the
+    same through a ``sitecustomize`` on its ``PYTHONPATH``. Not autouse."""
+    from strata import set_aside  # noqa: PLC0415
+
+    monkeypatch.setattr(set_aside, "mode", lambda config_path: set_aside.OFF)
+    child = tmp_path / "_set_aside_off"
+    child.mkdir()
+    (child / "sitecustomize.py").write_text(
+        "try:\n"
+        "    from strata import set_aside\n"
+        "except ImportError:  # a release that has no check\n"
+        "    pass\n"
+        "else:\n"
+        "    set_aside.mode = lambda config_path: set_aside.OFF\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(child), prepend=os.pathsep)

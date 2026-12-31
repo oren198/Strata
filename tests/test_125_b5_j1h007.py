@@ -72,6 +72,7 @@ def _run(proposed: str, rescue_says: str):  # noqa: ANN202
     )
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(
     ("proposed", "rescue_says"), [("directive", "context"), ("context", "directive")]
 )

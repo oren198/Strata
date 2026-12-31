@@ -67,6 +67,7 @@ def _go(client: GoldenClient, *, reps: int = 1, **kw):  # noqa: ANN003, ANN202
     )
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_judge_that_follows_the_goldens_meets() -> None:
     outcome, s = _go(GoldenClient(ITEMS))
     assert len(outcome.results["cand"]) == 78 and outcome.incomplete is None
@@ -94,6 +95,7 @@ def test_a_tool_call_the_engine_gave_up_on_fails_the_run() -> None:
     assert "tool-call failures" in s.failed_legs and s.verdict.startswith("does not meet")
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_malformed_first_attempt_that_the_retry_fixed_is_reported_and_never_a_fail() -> None:
     target = next(i for i in ITEMS if i.suite == "refinement")
     _, s = _go(GoldenClient(ITEMS, malformed_once=[target.id]))
@@ -101,6 +103,7 @@ def test_a_malformed_first_attempt_that_the_retry_fixed_is_reported_and_never_a_
     assert s.verdict == f"meets the judge-check bar for Strata {VERSION}"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_server_errors_are_judge_errors_by_status_and_429s_alone_mean_rerun() -> None:
     first = [i.id for i in ITEMS[:10]]
     _, s = _go(GoldenClient(ITEMS, raise_status=dict.fromkeys(first, 503)))

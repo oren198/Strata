@@ -32,6 +32,7 @@ def test_the_1_17_hold_leaves_it_alone(case: str) -> None:
     assert sm.inherited_conflict(note, rule) is None
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(
     ("case", "classification"),
     [

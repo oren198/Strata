@@ -97,6 +97,7 @@ def _memory(world) -> str:  # noqa: ANN001, F811
     return summary.context + " ".join(d.content for d in summary.directives)
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("level", ["supervised", "manual"])
 @pytest.mark.parametrize("kind", ["context", "directive"])
 @pytest.mark.parametrize("relation", ["unrelated", "follows", "tightens"])
@@ -113,6 +114,7 @@ def test_a_flagged_note_is_held_then_entered_on_approval(world, level, relation,
     assert FLAGGED in _memory(world)
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("kind", ["context", "directive"])
 @pytest.mark.parametrize("relation", ["unrelated", "follows", "tightens"])
 def test_at_auto_a_flagged_note_is_admitted_with_an_alert_and_a_review_item(
@@ -128,6 +130,7 @@ def test_at_auto_a_flagged_note_is_admitted_with_an_alert_and_a_review_item(
     assert review.list_held(record_store=world[1]).count == 0
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("level", ["auto", "manual"])
 def test_the_alert_setting_hides_only_the_alert(world, tmp_path, level) -> None:  # noqa: ANN001, F811
     config = _config(tmp_path, "[alerts]\nalert_list_hit = false\n")
@@ -137,6 +140,7 @@ def test_the_alert_setting_hides_only_the_alert(world, tmp_path, level) -> None:
     assert len(_reports(world)) + review.list_held(record_store=world[1]).count == 1
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_an_invalid_alert_setting_warns_and_the_alert_is_raised(
     world,  # noqa: F811
     tmp_path,
@@ -149,6 +153,7 @@ def test_an_invalid_alert_setting_warns_and_the_alert_is_raised(
     assert any("true or false" in r.getMessage() for r in caplog.records)
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_an_approval_after_the_scope_moved_still_enters_the_note(world) -> None:  # noqa: ANN001, F811
     world = _at(world, "manual")
     _run(world, FLAGGED, "unrelated")
@@ -160,6 +165,7 @@ def test_an_approval_after_the_scope_moved_still_enters_the_note(world) -> None:
     assert FLAGGED in _memory(world) and PLAIN in _memory(world)
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("level", ["auto", "manual"])
 def test_an_unflagged_note_is_admitted_as_usual(world, level) -> None:  # noqa: ANN001, F811
     world = _at(world, level)
@@ -202,6 +208,7 @@ def test_a_loosening_answer_is_still_declined(world) -> None:  # noqa: ANN001, F
     assert _alerts(world) == []
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("level", ["auto", "supervised", "manual"])
 def test_in_a_batch_only_the_flagged_member_is_flagged(world, level) -> None:  # noqa: ANN001, F811
     world = _at(world, level)
@@ -259,6 +266,7 @@ def test_in_a_batch_only_the_flagged_member_is_flagged(world, level) -> None:  #
     assert FLAGGED in _memory(world) and PLAIN in _memory(world)
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("level", ["auto", "manual"])
 def test_a_flagged_publication_is_published_alerted_and_listed(world, level) -> None:  # noqa: ANN001, F811
     fleet, store, summaries = _at(world, level)
