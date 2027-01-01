@@ -77,7 +77,8 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol, TypeVar
 
-from strata.change_events import structure_conflicts
+from strata import meaning_check
+from strata.change_events import after_for_agents, structure_conflicts
 from strata.fleet_config import FleetConfig
 from strata.summary_store import Directive, ScopeSummary, SummaryStore
 
@@ -336,7 +337,7 @@ def change_event_dict(event: _ChangeEventLike) -> dict:
         "item_id": event.item_id,
         "kind": event.kind,
         "before": event.before,
-        "after": event.after,
+        "after": after_for_agents(event.kind, event.after),
         "created_at": event.created_at,
         "contribution_id": event.contribution_id,
         **_retirement_part(event),
@@ -447,7 +448,11 @@ def _operator_layer(attachment_scope_id: str, directives: list[dict]) -> dict:
 
 
 def _annotate_conflicts(
-    summary: dict, events: Sequence[_ChangeEventLike], inherited_ids: set[str]
+    summary: dict,
+    events: Sequence[_ChangeEventLike],
+    inherited_ids: set[str],
+    *,
+    operator_view: bool = False,
 ) -> None:
     """ADR 0014 D8 (a): put ``annotation`` on each own directive with an open conflict.
 
@@ -459,15 +464,39 @@ def _annotate_conflicts(
     """
     own_ids = {d["id"] for d in summary.get("directives", [])}
     lines: dict[str, list[str]] = {}
+    check_on = meaning_check.enabled()
+    confirmed_only = meaning_check.only_confirmed()
     for event in events:
         for conflict in structure_conflicts(event):
             if conflict["own_id"] in own_ids and conflict["inherited_id"] in inherited_ids:
+                line, state = conflict["line"], conflict.get("judged")
+                if confirmed_only and state != meaning_check.CONTRADICTS:
+                    continue
+                if check_on and state == meaning_check.FINE:
+                    continue
+                if operator_view and check_on and state != meaning_check.CONTRADICTS:
+                    line = f"{line} ({meaning_check.NOT_CHECKED})"
                 bucket = lines.setdefault(conflict["own_id"], [])
-                if conflict["line"] not in bucket:
-                    bucket.append(conflict["line"])
+                if line not in bucket:
+                    bucket.append(line)
     for directive in summary.get("directives", []):
         if directive["id"] in lines:
             directive["annotation"] = " ".join(lines[directive["id"]])
+
+
+def label_for_operator(composed: dict, scope_id: str, events: Sequence[_ChangeEventLike]) -> None:
+    """Rewrite the annotations of *composed*'s own directives as the operator reads them: a pair
+    no judge looked at says so (1.27, #331). An agent's read never gets this, and what the read
+    measures and estimates is the agent's, so call it after those."""
+    inherited_ids: set[str] = set()
+    for layer in composed["layers"]:
+        if layer["relation"] == "ancestor":
+            inherited_ids.update(d["id"] for d in layer["directives"])
+        elif layer["relation"] == "operator":
+            inherited_ids.update(d["id"] for d in layer["operator_memory"]["directives"])
+    for layer in composed["layers"]:
+        if layer["relation"] == "self" and layer["scope_id"] == scope_id:
+            _annotate_conflicts(layer["summary"], events, inherited_ids, operator_view=True)
 
 
 def summary_for_scope(scope_id: str, *, summary_store: SummaryStore) -> dict:

@@ -494,7 +494,8 @@ def _held(r: _Reader) -> Iterator[dict[str, Any]]:
             held.scope_id,
             {held.id: text},
             what=_HELD_WHAT[held.kind].format(scope=held.scope_id, text=_quote(held.summary)),
-            why="It takes effect only when you approve it.",
+            why="It takes effect only when you approve it."
+            + (f" {held.meaning}." if held.meaning else ""),
             actions=actions,
             created_at=held.held_at,
         )

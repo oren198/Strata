@@ -108,7 +108,7 @@ from typing import Any, Literal
 import anthropic
 import yaml
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 from starlette.concurrency import run_in_threadpool
@@ -121,6 +121,7 @@ from strata import (
     history,
     left_memory,
     list_hit,
+    meaning_check,
     memory_search,
     perspective_view,
     relations,
@@ -211,6 +212,7 @@ from strata.perspective import (
     ancestor_directives,
     compose_perspective,
     dropped_context_contribution_ids,
+    label_for_operator,
     perspective_watermark,
     present_context_contributions,
 )
@@ -430,6 +432,11 @@ def get_anthropic_client(
     return settings.build_judge_client()
 
 
+def get_restore_judge(settings: Settings = Depends(get_settings)) -> Any:
+    """What an operator restore is checked with (:func:`strata.meaning_check.restore_judge`)."""
+    return meaning_check.restore_judge(settings)
+
+
 def get_scope_manager(
     client: anthropic.Anthropic = Depends(get_anthropic_client),
     settings: Settings = Depends(get_settings),
@@ -635,6 +642,13 @@ class SupersedeDirectiveRequest(BaseModel):
         if not v.strip():
             raise ValueError("content must not be blank")
         return v
+
+
+class RestoreDirectiveRequest(BaseModel):
+    """Operator restore in person; ``despite_conflict`` is the confirmation of a warning."""
+
+    reason: str | None = None
+    despite_conflict: bool = False
 
 
 class RetireDirectiveRequest(BaseModel):
@@ -4529,6 +4543,13 @@ def _drain_batch(
                 window_verbatim_tail=window_verbatim_tail,
                 recency_window_size=recency_window_size,
             )
+            _confirm_wording_pairs(
+                scope.id,
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_manager=scope_manager,
+            )
     except Exception as exc:  # noqa: BLE001 — the drain broke, not the judge
         # Not a judge failure (those come back as results): the drain itself
         # failed — a store error, a bug. The waiters still get their own
@@ -4645,7 +4666,7 @@ def rejudge_contribution(
                 reasoning=strip_record_only_notes(existing.notes or ""),
                 summary_updated=False,
             )
-        return _judge_and_record(
+        outcome = _judge_and_record(
             contribution=contribution,
             scope=scope,
             stratum=stratum,
@@ -4657,6 +4678,14 @@ def rejudge_contribution(
             window_verbatim_tail=window_verbatim_tail,
             recency_window_size=recency_window_size,
         )
+        _confirm_wording_pairs(
+            scope.id,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            scope_manager=scope_manager,
+        )
+        return outcome
 
 
 # ---------------------------------------------------------------------------
@@ -4706,6 +4735,31 @@ class DrainOutcome:
     processed_events: list[ChangeEvent] = field(default_factory=list)
 
 
+def _confirm_wording_pairs(
+    scope_id: str,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    scope_manager: ScopeManager,
+) -> None:
+    """1.27 (#331): a judge run of *scope_id* also judges a bounded number of its unjudged
+    wording pairs. The caller holds the scope lock. Never fails the run."""
+    try:
+        limit = meaning_check.confirm_max()
+        if limit > 0:
+            meaning_check.confirm_structure_conflicts(
+                scope_id,
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                judge=scope_manager,
+                limit=limit,
+            )
+    except Exception:  # noqa: BLE001 — the pairs stay unjudged and are tried again
+        _logger.warning("wording pairs of %s were not confirmed", scope_id, exc_info=True)
+
+
 def drain_is_noop(
     scope_id: str,
     *,
@@ -4738,6 +4792,15 @@ def drain_is_noop(
     if fleet.get_scope(scope_id) is None:
         return False
     if record_store.list_change_events(scope_id=scope_id, unprocessed_only=True):
+        return False
+    # 1.27 (#331): a wording pair still to be confirmed (a failed one is tried again)
+    if (
+        meaning_check.only_confirmed()
+        and meaning_check.confirm_max() > 0
+        and meaning_check.has_open_pairs(
+            scope_id, fleet=fleet, record_store=record_store, summary_store=summary_store
+        )
+    ):
         return False
     # ADR 0015 D5's migration has to be reachable from a READ, or it never
     # runs where it is needed most: a scope carrying spliced copies with an
@@ -5056,6 +5119,15 @@ def drain_scope(
             record_store=record_store,
             summary_store=summary_store,
         )
+
+        if scope_manager is not None:
+            _confirm_wording_pairs(
+                scope.id,
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_manager=scope_manager,
+            )
 
         if scope_manager is None or not events:
             # Nothing to judge: a keyless server, or a scope over settled
@@ -6398,6 +6470,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                     "label": "held for the operator",
                     "requester": item.requester,
                     **({"weaker_than": item.weaker_than} if item.weaker_than else {}),
+                    **({"meaning_check": item.meaning} if item.meaning else {}),
                 }
                 for item in listing.items
             ],
@@ -6475,6 +6548,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 fleet=request.app.state.fleet_reloader.get(),
                 record_store=record_store,
                 summary_store=summary_store,
+                # with the meaning check the operator can always go on after a warning
+                wording=not meaning_check.enabled(),
             )
         }
 
@@ -6482,14 +6557,18 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     def restore_retired_directive(
         scope_id: str,
         directive_id: str,
-        body: RetireDirectiveRequest,
+        body: RestoreDirectiveRequest,
         request: Request,
         record_store: RecordStore = Depends(get_record_store),
         summary_store: SummaryStore = Depends(get_summary_store),
-    ) -> dict:
+        judge: Any = Depends(get_restore_judge),
+    ) -> Any:
         """Operator restore, in person: the Console's door of ``strata operator restore``.
         :func:`strata.forgetting.restore_locked` takes the scope lock and checks everything."""
-        from strata.forgetting import RestoreRefused  # noqa: PLC0415
+        from strata.forgetting import (  # noqa: PLC0415
+            RestoreNeedsConfirmation,
+            RestoreRefused,
+        )
         from strata.operator import operator_restore_directive  # noqa: PLC0415
 
         _reject_operator_stratum_id(directive_id)
@@ -6497,19 +6576,34 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         if fleet.get_scope(scope_id) is None:
             raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
         try:
-            operator_restore_directive(
+            restored = operator_restore_directive(
                 scope_id,
                 directive_id,
                 body.reason or "",
                 fleet=fleet,
                 record_store=record_store,
                 summary_store=summary_store,
+                judge=judge,
+                despite_conflict=body.despite_conflict,
+            )
+        except RestoreNeedsConfirmation as exc:
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "detail": str(exc),
+                    "needs_confirmation": True,
+                    "meaning_check": exc.check,
+                },
             )
         except RestoreRefused as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {"scope_id": scope_id, "directive_id": directive_id}
+        return {
+            "scope_id": scope_id,
+            "directive_id": directive_id,
+            **({"meaning_check": restored.label} if restored.label else {}),
+        }
 
     @application.post("/operator/retirement-candidates/{candidate_id}/dismiss")
     def post_dismiss_operator_candidate(
@@ -6753,6 +6847,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         composed["token_estimate_total"] = total
         composed["token_estimate_method"] = perspective_view.METHOD
+        # after the sizes and estimates, which measure what an agent reads
+        label_for_operator(composed, scope_id, record_store.list_change_events(scope_id=scope_id))
         # A conflicting own directive's ``annotation`` is written by the core
         # onto the self layer (perspective.py). This route does not compute one.
         # Slice 3: the same pending block the MCP read returns, first, and the flagged marks. The

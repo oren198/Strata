@@ -296,12 +296,20 @@
     return resp.json(); // { directives: [...] }
   }
 
-  async function restoreDirective(scope_id, directive_id, { reason }) {
+  // A restore the meaning check stops answers 409 with needs_confirmation: that answer is
+  // returned, not thrown, and the operator's yes is sent as despite_conflict.
+  async function restoreDirective(scope_id, directive_id, { reason, despiteConflict }) {
     const base = getApiBase();
-    return _post(
-      `${base}/operator/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/restore`,
-      { reason },
-    );
+    const url = `${base}/operator/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/restore`;
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(despiteConflict ? { reason, despite_conflict: true } : { reason }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (resp.status === 409 && data && data.needs_confirmation) return data;
+    if (!resp.ok) throw new Error(reasonOf(data) || `Request failed (${resp.status})`);
+    return data;
   }
 
   // ADR 0017 P5: operator_evidence rows attached at a scope's own operator

@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from strata import meaning_check
 from strata.locks import scope_lock
 from strata.record_store import REVIEW_ACTIONS
 
@@ -87,6 +88,8 @@ class HeldItem:
     summary: str
     requester: str | None = None
     """The session that asked, for a retirement request; ``None`` for a judge-held item."""
+    meaning: str | None = None
+    """1.27: what the meaning check found on a restore request (operator surfaces only)."""
 
     weaker_than: dict | None = None
     """#321: the inherited rule and the note side by side, for a held note found weaker than the
@@ -156,6 +159,7 @@ def list_held(
                 restore.requested_at,
                 f"restore {restore.directive_id}: {restore.reason}",
                 requester=restore.actor_session_id,
+                meaning=meaning_check.describe(restore.meaning_check),
             )
         )
     from strata import memory_settings as _ms  # noqa: PLC0415
@@ -426,6 +430,9 @@ def _approve_restore_request(
             fleet=fleet,
             record_store=record_store,
             summary_store=summary_store,
+            # a checked request: the operator approves what the check said, wording or not
+            wording=request.meaning_check is None,
+            accepted=(request.meaning_check or {}).get("conflict"),
         )
     except RestoreRefused as exc:
         raise ReviewRefusal(str(exc)) from exc

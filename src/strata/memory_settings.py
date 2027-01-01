@@ -201,6 +201,11 @@ DIRECTIVE_WARN_WORDS = register(
 DIRECTIVE_ALERT_WORDS = register(
     SettingSpec("directive_alert_words", "memory", 400, "int", minimum=1)
 )
+#: #331: judge a restore, and a structure change's wording pairs, for meaning. 0 is 1.26.
+RESTORE_MEANING_CHECK = register(SettingSpec("restore_meaning_check", "judge", 1, "int", minimum=0))
+STRUCTURE_CONFIRM_MAX = register(
+    SettingSpec("structure_confirm_max", "judge", 10, "int", minimum=0)
+)
 #: Flag a context line naming a scope its source notes do not (#282). 0 is off.
 SUMMARY_SCOPE_CHECK = register(SettingSpec("summary_scope_check", "memory", 1, "int", minimum=0))
 ALERT_OLDEST_LISTED = register(SettingSpec("alert_oldest_listed", "memory", 5, "int", minimum=0))

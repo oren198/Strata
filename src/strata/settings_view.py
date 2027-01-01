@@ -42,6 +42,8 @@ _group(
     ("[judge] duplicate_reask", "Ask again when a repeat names a note not in memory"),
     ("[judge] follow_report_admit", "Keep a past report that follows a rule"),
     ("[judge] weaker_tightening_check", "Check that a tighter rule is not weaker than yours"),
+    ("[judge] restore_meaning_check", "Check a restored rule for meaning"),
+    ("[judge] structure_confirm_max", "Conflicts after a structure change judged per run"),
     ("[judge] near_copy_threshold", "How alike a note and your directive must be to be a copy"),
 )
 _group(

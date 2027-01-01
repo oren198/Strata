@@ -1262,16 +1262,70 @@ def operator_restore_directive(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    judge=None,  # noqa: ANN001 — strata.meaning_check.restore_judge's answer
+    despite_conflict: bool = False,
 ):  # noqa: ANN201
     """Restore a retired directive of *scope_id*, in person (slice 4). The operator's door of
     :func:`strata.forgetting.restore_directive`: same id and bytes, the same mechanical checks,
-    a ``directive_restored`` notice to the retirement's audience."""
-    from strata.forgetting import RestoreRefused, restore_locked  # noqa: PLC0415
+    a ``directive_restored`` notice to the retirement's audience.
+
+    With a *judge*, a restore that would set an inherited directive aside, or that cannot be
+    checked, raises :class:`~strata.forgetting.RestoreNeedsConfirmation`; with none (and the
+    check on) the 1.26 wording check does, naming the pair. *despite_conflict* is the operator
+    going ahead."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    from strata import meaning_check  # noqa: PLC0415
+    from strata.forgetting import (  # noqa: PLC0415
+        RestoreNeedsConfirmation,
+        RestoreRefused,
+        _meaning_check,
+        _restorable,
+        _wording_conflict,
+        restore_locked,
+    )
 
     retirement = record_store.retirement_for_directive(directive_id, scope_id=scope_id)
     if retirement is None:
         raise RestoreRefused(f"No retirement on record for {directive_id!r} in {scope_id!r}.")
-    return restore_locked(
+    check = _meaning_check(
+        scope_id,
+        directive_id,
+        reason,
+        judge,
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+    )
+    stopped = check is not None and check.status != meaning_check.FINE
+    if stopped and not despite_conflict:
+        raise RestoreNeedsConfirmation(
+            check.as_dict(),
+            f"{directive_id} was not restored yet: {meaning_check.describe(check.as_dict())}.",
+        )
+    wording = check is None
+    accepted = check.as_dict() if stopped else None
+    warning = None
+    unchecked = judge is None and meaning_check.enabled()
+    if unchecked:
+        # every other refusal first: only a wording conflict is the operator's to override
+        _, _, directive = _restorable(
+            scope_id,
+            directive_id,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            wording=False,
+        )
+        found = _wording_conflict(directive, scope_id, fleet, summary_store)
+        if found is not None:
+            refusal, pair = found
+            hit = meaning_check.MeaningCheck(meaning_check.CONFLICT, conflict=pair).as_dict()
+            warning = f"By wording, it {meaning_check.describe(hit)}."
+            if not despite_conflict:
+                raise RestoreNeedsConfirmation(hit, f"{refusal} {warning}")
+            wording, accepted = False, hit
+    restored = restore_locked(
         scope_id,
         directive_id,
         reason,
@@ -1279,4 +1333,8 @@ def operator_restore_directive(
         fleet=fleet,
         record_store=record_store,
         summary_store=summary_store,
+        wording=wording,
+        accepted=accepted,
     )
+    label = meaning_check.NOT_CHECKED if unchecked else None
+    return replace(restored, label=label, warning=warning)
