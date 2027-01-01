@@ -25,8 +25,6 @@ function reducer(state, action) {
         edges: action.data.edges,
         automation: action.data.automation || null,
         automation_line: action.data.automation_line || null,
-        read_only: Boolean(action.data.read_only),
-        token_required: Boolean(action.data.token_required),
         loaded: true,
         error: null,
         refused: false,
@@ -49,8 +47,6 @@ function makeInitialState() {
     edges: [],
     automation: null,
     automation_line: null,
-    read_only: false,
-    token_required: false,
     options: {
       dark_mode: prefs.dark_mode || false,
       graph_charge: prefs.graph_charge || 800,

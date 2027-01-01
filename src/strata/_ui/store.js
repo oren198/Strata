@@ -114,8 +114,6 @@
       edges: [],
       automation: null,
       automation_line: null,
-      read_only: false,
-      token_required: false,
     };
   }
 
@@ -153,8 +151,6 @@
       })),
       automation: data.automation || null,
       automation_line: data.automation_line || null,
-      read_only: Boolean(data.read_only),
-      token_required: Boolean(data.token_required),
     };
   }
 
@@ -463,10 +459,6 @@
   }
 
 
-  function hasToken() {
-    return Boolean(consoleToken());
-  }
-
   // "Keep withdrawn": acknowledge the withdrawal without restoring it.
   async function acknowledgeCorrectionWithdrawal(scope_id, item_id) {
     const base = getApiBase();
@@ -529,7 +521,6 @@
     applyFleetChange,
     rejectFleetChange,
     applyFleetSetting,
-    hasToken,
     stratumIndex,
     edgeAllowed,
     loadPrefs,

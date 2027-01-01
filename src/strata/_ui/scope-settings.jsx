@@ -97,10 +97,8 @@
     return false;
   }
 
-  function isReadOnly(state) {
+  function isReadOnly() {
     if (readOnlyFromLocation()) return true;
-    if (state && state.read_only) return true;
-    if (state && state.token_required && !(window.STRATA_STORE && window.STRATA_STORE.hasToken())) return true;
     return false;
   }
 
