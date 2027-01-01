@@ -16573,6 +16573,8 @@ class ScopeManager:
                         context, member_line(member, outcomes.get(v.contribution_id))
                     )
             update["new_context"] = context
+            # the judge's line plan was for the context it wrote, not this rebuilt one
+            update["context_plan"] = None
             update["new_summary"] = _apply_batch_amendment(
                 scope=scope,
                 current_summary=current_summary,
