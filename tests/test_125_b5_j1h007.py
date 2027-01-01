@@ -72,6 +72,8 @@ def _run(proposed: str, rescue_says: str):  # noqa: ANN202
     )
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
+@pytest.mark.weaker_cases("directive-context")
 @pytest.mark.parametrize(
     ("proposed", "rescue_says"), [("directive", "context"), ("context", "directive")]
 )

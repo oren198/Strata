@@ -32,7 +32,7 @@ def _old_123_store(tmp_path: Path) -> str:
 def test_0033_applies_on_a_fresh_store_and_twice_is_a_no_op(tmp_path):
     db = str(tmp_path / "fresh.db")
     applied = run_migrations(db)
-    assert applied[-1] == "0053_review_pass_record.sql"
+    assert applied[-1] == "0054_keep_context.sql"
     assert _tables(db) >= NEW_TABLES
     assert run_migrations(db) == []
 
@@ -75,6 +75,7 @@ def test_0033_applies_on_a_123_store_and_keeps_every_row(tmp_path):
         "0051_engine_versions.sql",
         "0052_skill_edits.sql",
         "0053_review_pass_record.sql",
+        "0054_keep_context.sql",
     ]
     assert _tables(db) >= NEW_TABLES
     assert _rows() == before
@@ -88,5 +89,5 @@ def test_0033_applies_on_a_123_store_and_keeps_every_row(tmp_path):
 
 def test_0033_is_the_only_slice_2_migration_in_the_package():
     names = sorted(p.name for p in PACKAGE_MIGRATIONS.glob("*.sql"))
-    assert names[-1] == "0053_review_pass_record.sql"
-    assert len([n for n in names if n >= "0033"]) == 21
+    assert names[-1] == "0054_keep_context.sql"
+    assert len([n for n in names if n >= "0033"]) == 22

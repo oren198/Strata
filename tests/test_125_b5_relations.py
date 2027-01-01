@@ -166,6 +166,8 @@ def _directive(relation: str):  # noqa: ANN202
     )
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
+@pytest.mark.weaker_cases("follows", "tightens")
 @pytest.mark.parametrize("relation", ["follows", "unrelated", "tightens"])
 def test_a_directive_with_an_admitting_relation_binds(relation: str) -> None:
     assert _directive(relation).decision == "accept_as_directive"

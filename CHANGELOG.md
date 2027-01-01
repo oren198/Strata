@@ -8,6 +8,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- A held note found weaker than an inherited rule takes a third answer, `strata operator review keep-context <id>` (also on the Needs you page): store it as context, not as a rule. Operator only. (#321)
+- Settings `[judge] weaker_tightening_check` (default 1) and `[alerts] alert_weaker_unverified` (default true). (#321)
 - HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
   and dismiss (`/review-pass...`, #319).
 - A pass now records why each scope was skipped, whether it ran without the judge, the decision
@@ -17,6 +19,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - Sessions that share one Strata server have one scope (with OpenCode, one per folder): after one session sets or switches it with `strata_bind`, each other session is told the old and the new scope and can neither read nor write until it confirms (#301).
 
 ### Changed
+- A directive that restates an inherited rule less firmly or with a looser value, or says it applies only to some cases, is no longer stored as a rule: at `auto` and `supervised` it is stored as context, at `manual` it is held for you. This adds one judge call for each directive the judge reads as tightening or following an inherited rule. `weaker_tightening_check = 0` keeps the 1.26 behaviour. The store gains migration 0054. A judge that doesn't answer the new question (a stand-in judge, or a model that handles tool calls badly) leaves tightening notes pending; `[judge] weaker_tightening_check = 0` turns the check off. (#321)
 - The fleet automation line (`strata fleet show`, `strata stats memory`, the digest) now also names the scopes whose `human_review: 1` gives them a different mode than the fleet's, for example `supervised, except 1 scope (g_api: manual)`. (#318)
 - The background evaluator now starts in the project's root folder when it is the root's `.env` that is read, and otherwise in the folder the hook ran from, as before; this matters only for setups that relied on the old start folder. (#315)
 - A docs review before each release PR, and the reason the docs site has no robots.txt (#285).

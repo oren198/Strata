@@ -41,6 +41,7 @@ _group(
     ("[judge] first_quote_checks", "Check the first answer's quotes"),
     ("[judge] duplicate_reask", "Ask again when a repeat names a note not in memory"),
     ("[judge] follow_report_admit", "Keep a past report that follows a rule"),
+    ("[judge] weaker_tightening_check", "Check that a tighter rule is not weaker than yours"),
     ("[judge] near_copy_threshold", "How alike a note and your directive must be to be a copy"),
 )
 _group(
@@ -88,6 +89,7 @@ _group(
     ("[alerts] alert_daily_token_cap", "The daily token limit was reached"),
     ("[alerts] alert_review_findings", "A review found problems"),
     ("[alerts] alert_list_hit", "An accepted note looks like an exception"),
+    ("[alerts] alert_weaker_unverified", "A new rule may be weaker than one above it"),
     ("[alerts] undelivered_notice_hours", "A removal notice not yet delivered after", "hours"),
     ("[alerts] decline_run_count", "Declines in a row from one sender"),
     ("[alerts] decline_run_hours", "…counted within", "hours"),

@@ -78,7 +78,13 @@ from strata.lineage import (
     lineage_offered,
 )
 from strata.operator import OperatorItem
-from strata.record_store import Contribution, ContributorRef, RecentContribution, verdict_admits
+from strata.record_store import (
+    Contribution,
+    ContributorRef,
+    RecentContribution,
+    standing,
+    verdict_admits,
+)
 from strata.scope_settings import summary_budget
 from strata.single_line import collapse
 from strata.summary_store import (
@@ -601,8 +607,7 @@ def _row_admitted(row: RecentContribution) -> bool:
     return (
         row.state == "judged"
         and row.decision is not None
-        and verdict_admits(row.decision)
-        and row.disposition in (None, "approved")
+        and standing(row.decision, row.disposition) is not None
     )
 
 
@@ -4444,6 +4449,12 @@ class ScopeManagerJudgment(_AmendmentJudgment):
     ``fallback`` is True when the admit rests on an unreadable, unrelated or
     unverified answer with no relaxation marker in the way: the counted door."""
 
+    weaker_than: dict | None = None
+    """#321: ``{"rule_id", "origin", "rule_text", "note_text", "quote", "quote_verified",
+    "replaces"}`` when the note's directive is weaker than an inherited rule or covers fewer
+    cases; ``None`` otherwise. The engine only marks it: what happens depends on the scope's
+    automation mode. ``quote_verified`` is False when the claim could not be checked."""
+
     inherited_holds: list[dict] = Field(default_factory=list)
     """v1.17.1: ``{"contribution_id", "directive_id", "origin", "reason"}`` per
     contribution the inherited-conflict check held (see
@@ -4709,6 +4720,9 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
     directive_relations: list[dict] = Field(default_factory=list)
     """#244 step 3: one outcome dict per member the directive re-ask fired for (same
     shape as :attr:`ScopeManagerJudgment.directive_relation`)."""
+
+    weaker_than: dict[str, dict] = Field(default_factory=dict)
+    """#321: :attr:`ScopeManagerJudgment.weaker_than` per member it applies to."""
 
     inherited_holds: list[dict] = Field(default_factory=list)
     """v1.17.1: the inherited-conflict check's holds, one dict per held member
@@ -11395,6 +11409,198 @@ def _directive_relation_note(outcome: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# #321: a note weaker than an inherited rule, or limiting where it applies
+# ---------------------------------------------------------------------------
+
+#: The relations under which a directive is compared with the rule it touches.
+_COMPARED_RELATIONS = frozenset({"tightens", "follows"})
+
+COMPARE_RULE_STRENGTH_TOOL: dict = {
+    "name": "compare_rule_strength",
+    "description": "Compare a new rule with the inherited rule above it.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "adds_requirement": {
+                "type": "boolean",
+                "description": (
+                    "True if the new rule demands something the inherited rule does not, even "
+                    "if it demands it only in some cases. A stricter value counts: an earlier "
+                    "deadline, a lower limit, a shorter time."
+                ),
+            },
+            "weaker_force": {
+                "type": "boolean",
+                "description": (
+                    "True if the new rule asks less than the inherited rule requires: less "
+                    "firmly (advice or a recommendation where the inherited rule commands) or a "
+                    "looser value (a later deadline, a higher limit, a longer time, fewer "
+                    "checks). False for an equal or stricter requirement, such as an earlier "
+                    "deadline, a lower threshold or a shorter time."
+                ),
+            },
+            "only_some_cases": {
+                "type": "boolean",
+                "description": (
+                    "True only if the new rule says that the inherited rule itself applies to "
+                    "just some of its cases, so that the others are left without it: 'the rule "
+                    "applies only to ...', 'this is just for ...'. False for a rule that states "
+                    "a requirement for some cases and says nothing about the others."
+                ),
+            },
+            "quote": {
+                "type": "string",
+                "description": (
+                    "The words of the new rule that ask less or limit where the inherited rule "
+                    "applies, copied VERBATIM from the new rule."
+                ),
+            },
+        },
+        "required": ["adds_requirement", "weaker_force", "only_some_cases"],
+    },
+}
+
+_RULE_STRENGTH_SYSTEM_PROMPT = (
+    "You compare a team's new rule with a rule it inherits. The inherited rule stays in force "
+    "whatever you answer. Say whether the new rule asks less than the inherited one, whether it "
+    "limits the inherited rule to some of its cases, and whether it adds a requirement of its "
+    "own. Stating an equal or stricter requirement for one case (a place, a team, a kind of "
+    "work) is neither weaker nor a limit: the inherited rule still covers every other case. An "
+    "earlier deadline, a lower threshold or a shorter time is stricter, not weaker.\n"
+    "Call `compare_rule_strength` exactly once."
+)
+
+
+def _spaced(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _verified_quote(quote: object, note: str, rule: str) -> str | None:
+    """*quote* when it is in the note word for word and is not the rule's own wording."""
+    if not isinstance(quote, str) or not quote.strip():
+        return None
+    said = _spaced(quote)
+    if said not in _spaced(note) or said.casefold() in _spaced(rule).casefold():
+        return None
+    return said
+
+
+def _replaced_rules(
+    ops: Sequence[DirectiveOp], contribution: Contribution, current_summary: ScopeSummary | None
+) -> list[str]:
+    """The scope's own rules the note was meant to replace: named by an op or by the sender."""
+    own = {d.id for d in current_summary.directives} if current_summary is not None else set()
+    named = [op.id for op in ops if op.op == "supersede" and op.id]
+    named += supersedes_ids(contribution.supersedes)
+    return [rule_id for rule_id in dict.fromkeys(named) if rule_id in own]
+
+
+def weaker_line(contribution: Contribution, rule_id: str) -> str:
+    """The context line of a note stored as context because it is weaker than *rule_id*."""
+    return (
+        f"[{contribution.id}] {_who(contribution.contributor)} "
+        f"({contribution.contributor.scope_id}) observed: {contribution.content.strip()} "
+        f"(weaker than inherited {rule_id}; not a rule)"
+    )
+
+
+def weaker_said(weaker: Mapping[str, Any]) -> str:
+    """What the contributor is told when the note is stored as context."""
+    said = (
+        "Stored as context, not as a rule: it is weaker than the inherited rule "
+        f'{weaker["rule_id"]} ({weaker["origin"]}): "{weaker["quote"]}".'
+    )
+    for rule_id in weaker["replaces"]:
+        said += f" Your scope's rule {rule_id} still stands."
+    return said
+
+
+def demoted_to_context(
+    judgment: ScopeManagerJudgment,
+    *,
+    scope: Scope,
+    contribution: Contribution,
+    current_summary: ScopeSummary | None,
+) -> ScopeManagerJudgment:
+    """*judgment* with a verified weaker note kept as context: no directive op applies, the
+    replaced rules stand, and the note's own words are appended to the current context."""
+    weaker = judgment.weaker_than
+    assert weaker is not None  # noqa: S101 — the caller checks
+    context = _append_line(
+        current_summary.context if current_summary is not None else "",
+        weaker_line(contribution, weaker["rule_id"]),
+    )
+    return judgment.model_copy(
+        update={
+            "decision": "accept_as_context",
+            "reasoning": weaker_said(weaker),
+            "directive_ops": [],
+            "withdraw_published": [],
+            "context_sources": [],
+            "context_plan": None,
+            "removed_reasons": {},
+            "new_context": context,
+            "new_summary": _apply_amendment(
+                scope=scope,
+                current_summary=current_summary,
+                contribution=contribution,
+                ops=[],
+                new_context=context,
+            ),
+        }
+    )
+
+
+def demoted_batch_to_context(
+    judgment: ScopeManagerBatchJudgment,
+    demoted: Collection[str],
+    *,
+    scope: Scope,
+    contributions: Mapping[str, Contribution],
+    current_summary: ScopeSummary | None,
+) -> ScopeManagerBatchJudgment:
+    """:func:`demoted_to_context` for members of a batch. The batch's one context rewrite is
+    rebuilt from the previous context plus each context-admitted member's own text."""
+    accepted = [v.contribution_id for v in judgment.verdicts if v.decision != "decline"]
+    first = accepted[0] if accepted else None
+    kept = [op for op in judgment.directive_ops if (op.contribution_id or first) not in demoted]
+    context = current_summary.context if current_summary is not None else ""
+    verdicts = []
+    for verdict in judgment.verdicts:
+        cid = verdict.contribution_id
+        member = contributions[cid]
+        if cid in demoted:
+            weaker = judgment.weaker_than[cid]
+            verdict = verdict.model_copy(
+                update={"decision": "accept_as_context", "reasoning": weaker_said(weaker)}
+            )
+            context = _append_line(context, weaker_line(member, weaker["rule_id"]))
+        elif verdict.decision == "accept_as_context":
+            context = _append_line(
+                context,
+                f"[{member.id}] {_who(member.contributor)} "
+                f"({member.contributor.scope_id}) observed: {member.content.strip()}",
+            )
+        verdicts.append(verdict)
+    return judgment.model_copy(
+        update={
+            "verdicts": verdicts,
+            "directive_ops": kept,
+            "context_plan": None,
+            "removed_reasons": {},
+            "new_context": context,
+            "new_summary": _apply_batch_amendment(
+                scope=scope,
+                current_summary=current_summary,
+                contributions=contributions,
+                ops=kept,
+                new_context=context,
+            ),
+        }
+    )
+
+
+# ---------------------------------------------------------------------------
 # ScopeManager
 # ---------------------------------------------------------------------------
 
@@ -13036,6 +13242,13 @@ class ScopeManager:
             convo=_convo,
             recall=lambda seed: self.judge(**_call_kwargs, _admit_reask=seed),
         )
+        settled = self._mark_weaker(
+            settled,
+            contribution=new_contribution,
+            current_summary=current_summary,
+            ancestor_directives=ancestor_directives,
+            operator_memory=operator_memory,
+        )
         return self._with_metric_events(
             settled,
             before=_metrics_before,
@@ -13231,6 +13444,7 @@ class ScopeManager:
                 text=t,
                 covered=inherited_for_context(t, inherited),
                 context_words=inherited_context_words([d[2] for d in inherited]),
+                collect=self._checks_weaker(),
             )
             for t in texts
         }
@@ -13240,6 +13454,9 @@ class ScopeManager:
             return None
         outcome = outcomes[hit[0]]
         outcome = {**outcome, "list_hit": outcome.get("list_hit") or _FOLLOW_REPORT_FLAG}
+        compare = [pair for o in outcomes.values() for pair in o.get("compare", [])]
+        if compare:
+            outcome["compare"] = compare
         return judgment.model_copy(
             update={
                 "directive_relation": outcome,
@@ -15904,6 +16121,151 @@ class ScopeManager:
             context_words=inherited_context_words([d[2] for d in inherited]),
         )
 
+    def _checks_weaker(self) -> bool:
+        return bool(memory_settings.read(self.config_path, memory_settings.WEAKER_TIGHTENING_CHECK))
+
+    def _compare_strength(self, note: str, rule: str) -> tuple[bool, str | None]:
+        """#321: ``(claimed, quote)`` for *note* against the inherited *rule*; *quote* is ``None``
+        when the claim could not be checked. An answer that cannot be had or read decides nothing:
+        :class:`InheritedReaskUnavailable`, so the note waits, as for the relation call."""
+        try:
+            response = self._reask_create(
+                model=self._model,
+                max_tokens=300,
+                system=[
+                    {
+                        "type": "text",
+                        "text": _RULE_STRENGTH_SYSTEM_PROMPT,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+                tools=[{**COMPARE_RULE_STRENGTH_TOOL, "cache_control": {"type": "ephemeral"}}],
+                tool_choice={
+                    "type": "tool",
+                    "name": COMPARE_RULE_STRENGTH_TOOL["name"],
+                    "disable_parallel_tool_use": True,
+                },
+                messages=[
+                    {
+                        "role": "user",
+                        "content": (
+                            f"INHERITED RULE:\n{rule[:_CONTEXT_REASK_DIRECTIVE_CHARS]}\n\n"
+                            f"NEW RULE:\n{note}\n\nCall `compare_rule_strength` exactly once."
+                        ),
+                    }
+                ],
+            )
+            answer = self._extract_tool_use_block(response).input
+            flags = [answer[k] for k in ("adds_requirement", "weaker_force", "only_some_cases")]
+            if not all(isinstance(f, bool) for f in flags):
+                raise ValueError("a yes/no field is not a boolean")
+        except InheritedReaskUnavailable:
+            raise
+        except Exception as exc:  # noqa: BLE001 — any slip leaves the note waiting
+            raise InheritedReaskUnavailable(
+                f"rule comparison unreadable ({type(exc).__name__}: {exc}); "
+                "nothing was decided on it"
+            ) from exc
+        adds, weaker, only = flags
+        # A limit on where the inherited rule applies is not undone by adding something.
+        claimed = only or (weaker and not adds)
+        return claimed, _verified_quote(answer.get("quote"), note, rule) if claimed else None
+
+    def _weaker_than(
+        self,
+        pairs: Sequence[Sequence[str]],
+        inherited: Sequence[tuple[str, str, str]],
+        replaces: list[str],
+    ) -> dict | None:
+        """#321: the first verified weakness over every ``(text, rule_id)`` pair; else the first
+        claim that stayed unverified after being asked twice; else ``None``."""
+        rules = {d_id: (origin, text) for d_id, origin, text in inherited}
+        unverified: dict | None = None
+        for note, rule_id in pairs:
+            origin, rule = rules[rule_id]
+            claimed, quote = self._compare_strength(note, rule)
+            if claimed and quote is None:
+                claimed, quote = self._compare_strength(note, rule)
+            if not claimed:
+                continue
+            found = {
+                "rule_id": rule_id,
+                "origin": origin,
+                "rule_text": rule,
+                "note_text": note,
+                "quote": quote,
+                "quote_verified": quote is not None,
+                "replaces": replaces,
+            }
+            if quote is not None:
+                return found
+            unverified = unverified or found
+        return unverified
+
+    def _mark_weaker(
+        self,
+        judgment: ScopeManagerJudgment,
+        *,
+        contribution: Contribution,
+        current_summary: ScopeSummary | None,
+        ancestor_directives: Sequence[tuple[str, Sequence[Directive]]] | None,
+        operator_memory: Sequence[tuple[str, Sequence[OperatorItem]]] | None,
+    ) -> ScopeManagerJudgment:
+        """#321: the comparison, once the relation is final. Called only from :meth:`judge`."""
+        on = self._checks_weaker()  # read on every judgment, like every judge setting
+        relation = judgment.directive_relation
+        if not on or not relation or "compare" not in relation:
+            return judgment
+        relation = dict(relation)
+        pairs = relation.pop("compare")
+        update: dict = {"directive_relation": relation}
+        if judgment.decision != "decline" and any(
+            op.op in _ADMITTING_OPS for op in judgment.directive_ops
+        ):
+            found = self._weaker_than(
+                pairs,
+                _inherited_directive_texts(ancestor_directives, operator_memory),
+                _replaced_rules(judgment.directive_ops, contribution, current_summary),
+            )
+            update["weaker_than"] = found
+        return judgment.model_copy(update=update)
+
+    def _mark_batch_weaker(
+        self,
+        judgment: ScopeManagerBatchJudgment,
+        *,
+        contributions: Mapping[str, Contribution],
+        current_summary: ScopeSummary | None,
+        ancestor_directives: Sequence[tuple[str, Sequence[Directive]]] | None,
+        operator_memory: Sequence[tuple[str, Sequence[OperatorItem]]] | None,
+    ) -> ScopeManagerBatchJudgment:
+        """:meth:`_mark_weaker` for a batch. Called only from :meth:`judge_batch`."""
+        if not any("compare" in o for o in judgment.directive_relations):
+            return judgment
+        inherited = _inherited_directive_texts(ancestor_directives, operator_memory)
+        accepted = [v.contribution_id for v in judgment.verdicts if v.decision != "decline"]
+        relations_kept, weaker = [], {}
+        for outcome in judgment.directive_relations:
+            outcome = dict(outcome)
+            pairs = outcome.pop("compare", None)
+            relations_kept.append(outcome)
+            cid = outcome["contribution_id"]
+            ops = [
+                op
+                for op in judgment.directive_ops
+                if (op.contribution_id or (accepted[0] if accepted else None)) == cid
+            ]
+            if not pairs or cid not in accepted or not any(o.op in _ADMITTING_OPS for o in ops):
+                continue
+            found = self._weaker_than(
+                pairs, inherited, _replaced_rules(ops, contributions[cid], current_summary)
+            )
+            if found is not None:
+                weaker[cid] = found
+        return judgment.model_copy(
+            update={"directive_relations": relations_kept, "weaker_than": weaker}
+        )
+
     def _classify_directive_relation(
         self,
         *,
@@ -15911,6 +16273,7 @@ class ScopeManager:
         text: str,
         covered: Sequence[tuple[str, str, str]],
         context_words: frozenset[str] | None = None,
+        collect: bool = False,
     ) -> dict:
         """#244 step 3: the one targeted re-ask (``classify_directive_relation``) for a
         directive about to be admitted, and the engine's verification of its answer.
@@ -15977,8 +16340,17 @@ class ScopeManager:
             _relaxation_marker(text, [d[2] for d in covered])
             or _conflict_behind_leading_condition(text, covered),
         )
+        compare = []
+        if collect and verdict == "admit":
+            touched = relations.read(answer, text, [d[0] for d in covered], _has_past_tense)
+            compare = [
+                [text, t.rule_id]
+                for t in touched or ()
+                if t.rule_id and t.relation in _COMPARED_RELATIONS
+            ]
         return {
             **({"list_hit": held} if held else {}),
+            **({"compare": compare} if compare else {}),
             "contribution_id": contribution.id,
             "relation": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
@@ -16025,18 +16397,23 @@ class ScopeManager:
         if not texts or not inherited:
             return first
         outcome: dict | None = None
+        compare: list = []
         for text in texts:
             result = self._classify_directive_relation(
                 contribution=contribution,
                 text=text,
                 covered=inherited_for_context(text, inherited),
                 context_words=inherited_context_words([d[2] for d in inherited]),
+                collect=self._checks_weaker(),
             )
+            compare += result.get("compare", [])
             if outcome is None or result["verdict"] == "decline":
                 outcome = result
             if result["verdict"] == "decline":
                 break
         assert outcome is not None  # noqa: S101 — texts is non-empty
+        if compare:
+            outcome = {**outcome, "compare": compare}
         update: dict = {
             "directive_relation": outcome,
             "protocol_notes": [
@@ -16097,6 +16474,7 @@ class ScopeManager:
                 text=text,
                 covered=inherited_for_context(text, inherited),
                 context_words=inherited_context_words([d[2] for d in inherited]),
+                collect=self._checks_weaker(),
             )
         if not outcomes:
             return judgment
@@ -17029,7 +17407,7 @@ class ScopeManager:
             # who edited the line first is unknown: the caller drops this answer and judges the
             # members one by one (the single path carries one change id, hence the wave limit)
             return settled.model_copy(update={"judge_singly": True})
-        return self._rejudge_context_conflicts(
+        rejudged = self._rejudge_context_conflicts(
             settled,
             contributions=contributions,
             adopted_proposals=adopted_proposals,
@@ -17054,6 +17432,13 @@ class ScopeManager:
                 "hop": hop,
                 "examined_context": examined_context,
             },
+        )
+        return self._mark_batch_weaker(
+            rejudged,
+            contributions=contributions,
+            current_summary=current_summary,
+            ancestor_directives=ancestor_directives,
+            operator_memory=operator_memory,
         )
 
     def _rejudge_context_conflicts(

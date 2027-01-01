@@ -9,7 +9,10 @@
   const PAGE = 50;
 
   // A verdict that a person had to look at says more than the verdict does (ADR 0018).
-  const REVIEW = { held: "Held for your review", rejected: "Turned down in review", lapsed: "Lapsed while it was held" };
+  const REVIEW = {
+    held: "Held for your review", approved: null, rejected: "Turned down in review",
+    lapsed: "Lapsed while it was held", kept_context: "Kept as context in review",
+  };
 
   // ── The engine's own entries ───────────────────────────────────────
   // The engine writes to the record too: a notice when something that the scope reads has changed, and a
@@ -109,7 +112,7 @@
     const review = judgment && REVIEW[judgment.disposition];
     const looked = entry.engine && standing && standing.state === "pending" && !waiting.has(contribution.id);
     const label = looked ? "Notice of a change" : stateWords(standing, attempts, contribution.subject).label;
-    const kind = review ? (judgment.disposition === "held" ? "waiting" : "declined")
+    const kind = review ? ({ held: "waiting", kept_context: "accepted" }[judgment.disposition] || "declined")
       : looked || (standing && standing.state === "note") ? "note"
         : standing && standing.state === "dismissed" ? "dismissed"
           : standing && standing.state === "judged" ? (standing.decision === "decline" ? "declined" : "accepted")

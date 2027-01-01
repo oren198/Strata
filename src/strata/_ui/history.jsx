@@ -187,7 +187,7 @@
         if (!standing || !standing.accepted || note.subject === "manager-refresh") continue;
         seen.set(note.id, {
           at: note.created_at, id: note.id, key: `in ${note.id}`, label: "Added", tone: "ok", scope_id: note.scope_id,
-          kind: standing.decision === "accept_as_directive" ? "directive" : "context",
+          kind: standing.decision === "accept_as_directive" && standing.disposition !== "kept_context" ? "directive" : "context",
           subject: note.subject, text: note.content, replaces: note.supersedes,
         });
       }

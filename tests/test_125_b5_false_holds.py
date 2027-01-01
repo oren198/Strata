@@ -32,6 +32,8 @@ def test_the_1_17_hold_leaves_it_alone(case: str) -> None:
     assert sm.inherited_conflict(note, rule) is None
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
+@pytest.mark.weaker_cases("I6-directive", "N03-directive")
 @pytest.mark.parametrize(
     ("case", "classification"),
     [
@@ -76,6 +78,8 @@ def test_it_is_admitted_end_to_end(case: str, classification: str) -> None:
     assert judgment.decision == first["decision"]
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
+@pytest.mark.weaker_cases("follows")
 @pytest.mark.parametrize(
     "relation",
     ["follows", "tightens", "unrelated", "departed", "loosens", "carves_exception", None],

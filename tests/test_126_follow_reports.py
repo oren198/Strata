@@ -71,6 +71,7 @@ def _judge(note: str, rules: list[Directive], relation: str, config: Path | None
     return judgment, client.messages.create.call_count
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
 @pytest.mark.parametrize(("rule", "note"), [(RULE, NOTE), (BRANCH, FOLLOWED)], ids=["I6", "T10"])
 def test_a_past_report_the_judge_reads_as_following_is_admitted_and_flagged(
     rule: str, note: str

@@ -643,6 +643,7 @@ def test_a_narrowing_that_relaxes_or_drops_the_requirement_is_still_a_conflict()
     )
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
 def test_j1_050_is_admitted_end_to_end_when_the_reask_calls_it_a_tightening() -> None:
     parent = Directive(
         id="c_pe102",
