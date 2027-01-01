@@ -2,6 +2,6 @@ exit 2
 --- stdout
 --- stderr
 usage: strata unregister [-h] [--dry-run] [--purge-data]
-                         [--harness {claude-code,codex,opencode}]
+                         [--harness {claude-code,codex,opencode,agy}]
                          [path]
-strata unregister: error: argument --harness: invalid choice: 'nope' (choose from 'claude-code', 'codex', 'opencode')
+strata unregister: error: argument --harness: invalid choice: 'nope' (choose from 'claude-code', 'codex', 'opencode', 'agy')
