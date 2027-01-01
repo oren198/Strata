@@ -277,8 +277,11 @@ def test_review_pass_on_passes_paging_and_not_recorded_fields(
             await page.click(controlBtn);
             const controlText = page.text('[data-section="review-pass"] [data-part="control"]');
             const headerText = page.text('[data-section="review-pass"] [data-part="head"]');
+            const passesFoot = page.text('[data-part="passes"]');
+            const allChip = page.all('[data-filter="rp-state"] button')[0].textContent.trim();
             return {
-              beforeCount, rows, hasMoreAfter, controlText, headerText, errors: page.errors,
+              beforeCount, rows, hasMoreAfter, controlText, headerText, passesFoot, allChip,
+              errors: page.errors,
             };
             """,
             base=base,
@@ -287,6 +290,10 @@ def test_review_pass_on_passes_paging_and_not_recorded_fields(
         assert out["beforeCount"] == 5
         assert len(out["rows"]) == 7
         assert out["hasMoreAfter"] == 0
+        assert "Findings: new ones this pass raised." in out["passesFoot"]
+        # Sum of numeric Findings cells across all 7 real rp.run() passes equals All states count.
+        col_sum = sum(int(r[3]) for r in out["rows"] if r[3].isdigit())
+        assert out["allChip"] == f"All states {col_sum}"
         assert "On" in out["headerText"]
         assert "1 finding open" in out["headerText"]
         assert "judge decisions, not at a set time" in out["controlText"]

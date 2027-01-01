@@ -1645,7 +1645,8 @@ function ReviewPassSection({ state, scopeNames, fleetIds, onScope, onFlash, onAt
                   </div>
                 )}
                 <p className="ds-muted">
-                  Tokens are summed from each pass’s own judge calls.
+                  Findings: new ones this pass raised. Tokens are summed from each pass’s own judge
+                  calls.
                 </p>
               </>
             )}
