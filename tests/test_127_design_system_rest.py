@@ -120,9 +120,33 @@ PAIRS = [
     *[(fg, "lane") for fg in ("ok", "warn", "bad", "accent")],
     ("ink", "hi"),
     ("soft", "hi"),
+    ("muted", "hi"),
+    ("ink", "rule"),
     ("onp", "primary"),
     ("bad", "badbg"),
 ]
+
+
+# Rules that set a background and no colour: the text on them takes its colour from elsewhere.
+# selector -> the text tokens drawn on it, with where each comes from. () is a mark with no text.
+INHERITED = {
+    ".ds-btn:hover": ("ink",),  # atlas.css .ds-btn
+    ".ds-row:hover": ("ink", "muted", "accent"),  # atlas.css .ds-table, .ds-muted; ds.jsx:195 link
+    ".ds-timeline li::before": (),
+    ".ds-timeline .ds-step-fault::before": (),
+    ".ds-timeline .ds-step-gap::before": (),
+    ".ds-dialog-form > .ds-dialog-actions": ("ink",),  # atlas.css .ds-dialog
+    ".ds-pick-panel": ("ink", "muted"),  # atlas.css .ds-pick-list button, .ds-pick-count
+    ".ds-pick-list": ("ink", "muted"),  # the same, and .ds-pick-list .ds-muted
+    ".ds-pick-list button:hover": ("ink", "muted"),  # .ds-pick-list button; ds.jsx:317 count
+    ".ds-line-changed": ("ink",),  # skill-editor.jsx:18, inside .ds-dialog
+    ".ds-health-bar": (),
+    ".ds-rp-setting": ("ink", "muted"),  # atlas.css .ds-health-card, .ds-muted
+    ".ds-rp-finding": ("ink", "muted", "accent"),  # the same, and .ds-link
+    ".ds-rp-option": ("ink", "muted"),  # atlas.css .ds-health-card / .ds-dialog, .ds-muted
+    # .ds-link (health.jsx:1441), unless the rule sets a colour of its own
+    '.ds-health [data-part="passes"] button[aria-pressed="true"]': ("accent",),
+}
 
 
 def _css() -> str:
@@ -183,3 +207,37 @@ def test_the_pairs_cover_every_colour_the_components_write_in() -> None:
             assert (fg.group(1), bg.group(1)) in PAIRS, selector
         elif bg and "primary" in bg.group(1):
             assert bg.group(1) in backs, selector
+
+
+def test_text_on_a_rule_with_only_a_background_can_be_read() -> None:
+    bare = {}
+    seen = set()
+    for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", _css()):
+        selector = selector.strip()
+        if not re.search(
+            r"\.(ds|fleet-edit|strata-toast)\b|\.(ds|fleet-edit|strata-toast)-", selector
+        ):
+            continue
+        bg = re.search(r"(?<![\w-])background\s*:\s*var\(--([\w-]+)\)", body)
+        if not bg:
+            continue
+        seen.add(selector)
+        if not re.search(r"(?<![\w-])color\s*:\s*var\(", body):
+            bare[selector] = bg.group(1)
+    assert set(bare) - set(INHERITED) == set(), "say in INHERITED what text is drawn on these"
+    assert set(INHERITED) - seen == set(), "no such rule any more: take it off INHERITED"
+    low = {
+        f"{fg} on {bg} in {theme} ({selector})": round(ratio, 2)
+        for theme in (":root", ".dark")
+        for selector, bg in bare.items()
+        for fg in INHERITED[selector]
+        if (ratio := _ratio(_values(theme)[fg], _values(theme)[bg])) < 4.5
+    }
+    assert low == {}
+
+
+def test_a_message_without_a_title_starts_with_no_space() -> None:
+    body = re.search(r"function MessageBar\(.*?\n  \}\n", _read("ds.jsx"), re.DOTALL)
+    assert body
+    assert "<b>{title}</b> {children}" not in body.group(0)
+    assert '{title && <><b>{title}</b>{" "}</>}{children}' in body.group(0)
