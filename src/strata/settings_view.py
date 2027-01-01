@@ -197,6 +197,8 @@ def view() -> list[dict[str, Any]]:
     }
     out = config_report.rows()
     hosts = os.environ.get("STRATA_CONSOLE_ALLOWED_HOSTS")
+    if hosts == "[]":  # `strata start` passes the list on even when no host was given
+        hosts = None
     out.append(
         {
             "key": "[console] allowed_hosts",
