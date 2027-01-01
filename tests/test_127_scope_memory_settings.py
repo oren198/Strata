@@ -403,3 +403,25 @@ def test_fleet_set_and_unset_write_record_and_read_back(
 
     acts = [a for a in store.list_fleet_structure_acts() if a.change_type == "set_setting"]
     assert len(acts) == 2
+
+
+@pytest.mark.parametrize(
+    ("body", "own"),
+    [
+        (f"{WARN} = 500\n{ALERT} = 400\n", {}),
+        (f"{WARN} = 300\n{ALERT} = 200\n", {}),
+        (f"{WARN} = 500\n{ALERT} = 400\n", {WARN: 900}),
+    ],
+    ids=["alert-equals-default", "warn-equals-default", "with-a-broken-scope-pair"],
+)
+def test_a_refused_fleet_pair_is_default_for_both_even_when_one_equals_the_default(
+    tmp_path, monkeypatch, body, own
+) -> None:
+    _app_config(tmp_path, monkeypatch, f"[memory]\n{body}")
+    _fleet(tmp_path, own)
+    _stores(tmp_path)
+
+    x = _effective(tmp_path, "g_x")
+
+    assert x[WARN] == {"value": 300, "source": "default"}
+    assert x[ALERT] == {"value": 400, "source": "default"}
