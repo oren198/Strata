@@ -462,13 +462,6 @@
     });
   }
 
-  async function previewFleetSetting(scope_id, key, value) {
-    const base = getApiBase();
-    return _post(`${base}/fleet/dry-run`, {
-      change_type: "set_setting",
-      payload: { scope_id, key, value },
-    });
-  }
 
   function hasToken() {
     return Boolean(consoleToken());
@@ -536,7 +529,6 @@
     applyFleetChange,
     rejectFleetChange,
     applyFleetSetting,
-    previewFleetSetting,
     hasToken,
     stratumIndex,
     edgeAllowed,
