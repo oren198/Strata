@@ -150,14 +150,17 @@ def check_directive(
         return MeaningCheck(UNAVAILABLE, hint=hint)
     if outcome["verdict"] == "admit":
         return MeaningCheck(FINE, hint=hint)
-    named = next(d for d in inherited if d[0] == outcome["inherited_id"])
+    named = next((d for d in inherited if d[0] == outcome.get("inherited_id")), None)
+    if named is None:  # an answer naming no rule it was shown is unreadable: not checked
+        _logger.warning("the meaning check named no rule it was shown")
+        return MeaningCheck(UNAVAILABLE, hint=hint)
     return MeaningCheck(
         CONFLICT,
         conflict={
             "inherited_id": named[0],
             "inherited_scope": named[1],
             "inherited_text": named[2],
-            "reason": outcome["reason"],
+            "reason": outcome.get("reason", ""),
         },
         hint=hint,
     )

@@ -3356,7 +3356,9 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
         )
     except (RestoreNotAuthority, RestoreNeedsOperator, RestoreRefused, ValueError) as exc:
         raise RuntimeError(str(exc)) from exc
-    checked = {"meaning_check": done.label} if done.label else {}
+    # #331: with no judge the agent reads 1.26; "not checked for meaning" is for operator views
+    shown = done.label if done.label != _meaning_check.NOT_CHECKED else None
+    checked = {"meaning_check": shown} if shown else {}
     if getattr(done, "held", False):
         stopped = done.label not in (None, _meaning_check.NOT_CHECKED)
         cause = (
