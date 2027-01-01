@@ -33,6 +33,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A search on the graph in dark mode keeps the automation-mode outlines the legend explains.
 - Health and Settings use one name for each setting, and the "Undo" button under Health's settings reads "Discard edits".
 - The read-only batch cap note no longer names an old version.
+- Health's notes table says that "Sent" includes the engine's refresh jobs.
 - Settings no longer shows the allowed hosts as changed when `strata start` was given no host.
 - Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
 - Strata started in a subfolder of a project with no `.env` of its own, with no judge key, token or address in the environment (`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS` count), now reads the project root's `.env`, and the engine, the Stop hook and the background evaluator all read the same file. (#315)

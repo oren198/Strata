@@ -809,6 +809,7 @@ function HealthScreen({ state, onScope, onOpenSettings, onFlash, onAttentionChan
                   rows={shownNoteRows}
                   empty="No notes in this window."
                 />
+                <p className="ds-muted">Sent includes the engine's refresh jobs.</p>
                 {shownNoteRows.length < filteredNoteRows.length && (
                   <div className="ds-actions ds-health-more">
                     <button
