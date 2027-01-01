@@ -165,7 +165,7 @@ function buildKindChips(rows) {
   ];
 }
 
-function HealthScreen({ state, onScope, onOpenSettings }) {
+function HealthScreen({ state, onScope, onOpenSettings, onFlash, onAttentionChange }) {
   const [windowDays, setWindowDays] = React.useState(30);
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState(null);
@@ -544,10 +544,20 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
 
       {loading && !data && !error && <DS.Loading />}
       {emptyStore && (
-        <DS.EmptyState
-          title="Nothing recorded yet"
-          text="Activity will appear here once sessions read or contribute to memory."
-        />
+        <>
+          <DS.EmptyState
+            title="Nothing recorded yet"
+            text="Activity will appear here once sessions read or contribute to memory."
+          />
+          <ReviewPassSection
+            state={state}
+            scopeNames={scopeNames}
+            fleetIds={fleetIds}
+            onScope={onScope}
+            onFlash={onFlash}
+            onAttentionChange={onAttentionChange}
+          />
+        </>
       )}
 
       {data && !emptyStore && series && (
@@ -676,6 +686,15 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
             )}
           </section>
 
+          <ReviewPassSection
+            state={state}
+            scopeNames={scopeNames}
+            fleetIds={fleetIds}
+            onScope={onScope}
+            onFlash={onFlash}
+            onAttentionChange={onAttentionChange}
+          />
+
           <section className="ds-health-card ds-health-wide" data-section="freshness">
             <h2>Freshness, worst first</h2>
             <DS.Table
@@ -799,6 +818,1023 @@ function HealthScreen({ state, onScope, onOpenSettings }) {
         </div>
       )}
     </div>
+  );
+}
+
+const RP_PASSES_PAGE = 5;
+const RP_FINDINGS_PAGE = 10;
+
+const RP_FIELDS = [
+  {
+    key: "enabled",
+    label: "Review the memory regularly",
+    toml: "[review_pass] enabled",
+    kind: "bool",
+  },
+  {
+    key: "every",
+    label: "Review after this many judge decisions",
+    toml: "[review_pass] every",
+    kind: "int",
+    min: 1,
+  },
+  {
+    key: "max_judge_calls",
+    label: "Most judge calls in one pass (0 is no limit)",
+    toml: "[review_pass] max_judge_calls",
+    kind: "int",
+    min: 0,
+  },
+  {
+    key: "alert_review_findings",
+    label: "Alert me when a pass finds problems",
+    toml: "[alerts] alert_review_findings",
+    kind: "bool",
+  },
+];
+
+const RP_STATES = {
+  open: { label: "Open", tone: "warn" },
+  acted: { label: "Acted on", tone: "ok" },
+  dismissed: { label: "Dismissed", tone: "info" },
+  suppressed: { label: "Not raised again", tone: "info" },
+};
+
+const RP_KINDS = [
+  ["lost_rule", "Lost directive"],
+  ["stuck_item", "Stuck item"],
+  ["expiry_passed", "Past its end date"],
+  ["contradiction", "Two directives clash"],
+  ["stale_directive", "Newer notes contradict a directive"],
+  ["stale_attribution", "Cites something changed or gone"],
+  ["sibling_clash", "Sibling scopes clash"],
+  ["list_hit", "Word-list match"],
+];
+const RP_KIND_LABELS = Object.fromEntries(RP_KINDS);
+
+const RP_ACTED_LABELS = {
+  retire: "Retired",
+  restore: "Restored",
+  replace: "Replaced",
+  withdraw: "Withdrawn",
+  settle: "Settled",
+  rejudge: "Sent to be judged again",
+  dismiss_note: "Waiting note dismissed",
+  approve: "Approved",
+  reject: "Rejected",
+  dismiss: "Dismissed",
+  suppress: "Not raised again",
+};
+
+function rpKindLabel(kind) {
+  return RP_KIND_LABELS[kind] || String(kind || "").replace(/_/g, " ");
+}
+
+function rpActedLabel(kind) {
+  if (!kind) return "Recorded act";
+  if (RP_ACTED_LABELS[kind]) return RP_ACTED_LABELS[kind];
+  if (kind.startsWith("pending_")) {
+    return `Pending notice ${kind.slice("pending_".length).replace(/_/g, " ")}`;
+  }
+  const plain = kind.replace(/_/g, " ");
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+function rpSettingWord(field, value) {
+  if (field.kind === "bool") return value ? "On" : "Off";
+  if (field.key === "max_judge_calls" && Number(value) === 0) return "0 (no limit)";
+  return String(value);
+}
+
+function rpSkipReason(scope) {
+  if (scope.skip_reason === "cap_reached") return "judge call cap reached";
+  if (scope.skip_reason === "judge_failed") return "its judge call failed";
+  if (scope.skip_reason) return String(scope.skip_reason).replace(/_/g, " ");
+  return scope.skip_reason_note || "not recorded";
+}
+
+async function rpRequest(path, body) {
+  const options = body !== undefined
+    ? {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+    : undefined;
+  const res = await window.strataFetch(`${STRATA_STORE.getApiBase()}${path}`, options || {});
+  const answer = await res.json().catch(() => ({}));
+  if (res.ok) return answer;
+  const err = new Error(formatErrorDetail(answer, res.status));
+  err.status = res.status;
+  throw err;
+}
+
+function RunPassDialog({ onStarted, onCancel }) {
+  const ref = React.useRef(null);
+  const heading = React.useId();
+  const [preview, setPreview] = React.useState(null);
+  const [previewErr, setPreviewErr] = React.useState(null);
+  const [mode, setMode] = React.useState("judge");
+  const [busy, setBusy] = React.useState(false);
+  const [failure, setFailure] = React.useState(null);
+
+  React.useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open && dialog.showModal) dialog.showModal();
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    rpRequest("/review-pass/run", { no_judge: false, confirm: false })
+      .then((data) => {
+        if (!cancelled) setPreview(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setPreviewErr(err.message || "Could not estimate judge calls.");
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  function close() {
+    if (ref.current && ref.current.open && ref.current.close) ref.current.close();
+    else if (onCancel) onCancel();
+  }
+
+  async function submit(ev) {
+    ev.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      const answered = await rpRequest("/review-pass/run", {
+        no_judge: mode === "no",
+        confirm: true,
+      });
+      if (ref.current && ref.current.open && ref.current.close) ref.current.close();
+      if (onStarted) onStarted(answered);
+    } catch (err) {
+      setFailure((err && err.message) || "The server gave no reason.");
+      setBusy(false);
+    }
+  }
+
+  const cap = preview ? preview.max_judge_calls : null;
+  return (
+    <dialog ref={ref} className="ds-dialog" aria-labelledby={heading} onClose={onCancel}>
+      <form onSubmit={submit}>
+        <h2 className="ds-title" id={heading}>Run a review pass now</h2>
+        {!preview && !previewErr && <DS.Loading />}
+        {previewErr && (
+          <p className="ds-tone-bad ds-dialog-failure" role="alert">
+            <b>Could not estimate calls.</b> {previewErr}
+          </p>
+        )}
+        {preview && (
+          <>
+            <label className="ds-rp-option">
+              <input
+                type="radio"
+                name="rp-run-mode"
+                value="judge"
+                data-mode="judge"
+                checked={mode === "judge"}
+                onChange={() => setMode("judge")}
+              />
+              <span>
+                <b>
+                  Full pass: {fmtInt(preview.expected_calls)} judge{" "}
+                  {preview.expected_calls === 1 ? "call" : "calls"} expected
+                </b>
+                <span>
+                  One for each scope. Cap:{" "}
+                  {cap ? `${fmtInt(cap)} ${cap === 1 ? "call" : "calls"} per pass` : "none set"}.
+                  {preview.scopes_skipped > 0 && (
+                    <>
+                      {" "}
+                      <span className="ds-tone-warn">
+                        {fmtInt(preview.scopes_skipped)}{" "}
+                        {preview.scopes_skipped === 1 ? "scope" : "scopes"} of{" "}
+                        {fmtInt(preview.scopes)} would be skipped.
+                      </span>
+                    </>
+                  )}
+                </span>
+              </span>
+            </label>
+            <label className="ds-rp-option">
+              <input
+                type="radio"
+                name="rp-run-mode"
+                value="no"
+                data-mode="no"
+                checked={mode === "no"}
+                onChange={() => setMode("no")}
+              />
+              <span>
+                <b>Without the judge: 0 judge calls</b>
+                <span>
+                  Looks only for lost directives, stuck items and passed end dates. Same as{" "}
+                  <code>--no-judge</code>.
+                </span>
+              </span>
+            </label>
+            <p className="ds-muted">Tokens are not known before the pass.</p>
+          </>
+        )}
+        {failure && (
+          <p className="ds-tone-bad ds-dialog-failure" role="alert">
+            <b>Not started.</b> {failure}
+          </p>
+        )}
+        <div className="ds-actions ds-dialog-actions">
+          <button type="button" className="ds-btn" data-action="cancel" onClick={close}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="ds-btn ds-btn-primary"
+            disabled={busy || (!preview && !previewErr)}
+          >
+            Run now
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function ConfirmSettingsDialog({ status, draft, onSaved, onCancel }) {
+  const ref = React.useRef(null);
+  const heading = React.useId();
+  const [busy, setBusy] = React.useState(false);
+  const [failure, setFailure] = React.useState(null);
+
+  React.useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open && dialog.showModal) dialog.showModal();
+  }, []);
+
+  const changed = RP_FIELDS.filter((f) => draft[f.key] !== status[f.key]);
+  const rows = changed.map((f) => ({
+    id: f.key,
+    label: f.label,
+    toml: f.toml,
+    before: rpSettingWord(f, status[f.key]),
+    after: rpSettingWord(f, draft[f.key]),
+  }));
+  const columns = [
+    {
+      key: "label",
+      label: "Setting",
+      render: (r) => (
+        <div>
+          <div>{r.label}</div>
+          <code className="ds-muted">{r.toml}</code>
+        </div>
+      ),
+    },
+    { key: "before", label: "Before" },
+    { key: "after", label: "After", render: (r) => <b>{r.after}</b> },
+  ];
+
+  function close() {
+    if (ref.current && ref.current.open && ref.current.close) ref.current.close();
+    else if (onCancel) onCancel();
+  }
+
+  async function submit(ev) {
+    ev.preventDefault();
+    if (busy || changed.length === 0) return;
+    setBusy(true);
+    setFailure(null);
+    const payload = Object.fromEntries(changed.map((f) => [f.key, draft[f.key]]));
+    try {
+      const answered = await rpRequest("/review-pass/settings", payload);
+      if (ref.current && ref.current.open && ref.current.close) ref.current.close();
+      if (onSaved) onSaved(answered);
+    } catch (err) {
+      setFailure((err && err.message) || "The server gave no reason.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog ref={ref} className="ds-dialog" aria-labelledby={heading} onClose={onCancel}>
+      <form onSubmit={submit}>
+        <h2 className="ds-title" id={heading}>What will change</h2>
+        <DS.Table columns={columns} rows={rows} />
+        {draft.enabled && !status.enabled && (
+          <p>
+            Turning it on starts no catch-up pass. The first one starts at the next multiple of{" "}
+            {fmtInt(draft.every)} decisions.
+          </p>
+        )}
+        <p className="ds-muted">Nothing is saved until you confirm.</p>
+        {failure && (
+          <p className="ds-tone-bad ds-dialog-failure" role="alert">
+            <b>Not saved.</b> {failure}
+          </p>
+        )}
+        <div className="ds-actions ds-dialog-actions">
+          <button type="button" className="ds-btn" data-action="cancel" onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" className="ds-btn ds-btn-primary" disabled={busy}>
+            Confirm change
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function ReviewPassSection({ state, scopeNames, fleetIds, onScope, onFlash, onAttentionChange }) {
+  const [status, setStatus] = React.useState(null);
+  const [unavailable, setUnavailable] = React.useState(false);
+  const [error, setError] = React.useState(null);
+
+  const [passes, setPasses] = React.useState([]);
+  const [passesNextBefore, setPassesNextBefore] = React.useState(null);
+  const [loadingMorePasses, setLoadingMorePasses] = React.useState(false);
+
+  const [selectedPassId, setSelectedPassId] = React.useState(null);
+  const [findingState, setFindingState] = React.useState("open");
+  const [findingKind, setFindingKind] = React.useState("all");
+  const [findings, setFindings] = React.useState([]);
+  const [findingsCounts, setFindingsCounts] = React.useState(null);
+  const [findingsKindCounts, setFindingsKindCounts] = React.useState(null);
+  const [findingsNextBefore, setFindingsNextBefore] = React.useState(null);
+  const [loadingFindings, setLoadingFindings] = React.useState(false);
+  const [loadingMoreFindings, setLoadingMoreFindings] = React.useState(false);
+  const [openTotal, setOpenTotal] = React.useState(0);
+
+  const [draft, setDraft] = React.useState(null);
+  const [validationErr, setValidationErr] = React.useState(null);
+  const [confirmingSettings, setConfirmingSettings] = React.useState(false);
+  const [runOpen, setRunOpen] = React.useState(false);
+  const [dismissing, setDismissing] = React.useState(null);
+
+  const scopeLabel = React.useCallback((id) => {
+    if (!id) return "Fleet-wide";
+    return (scopeNames && scopeNames[id]) || id;
+  }, [scopeNames]);
+
+  const loadStatusAndPasses = React.useCallback(async () => {
+    try {
+      const [st, passPage] = await Promise.all([
+        rpRequest("/review-pass"),
+        rpRequest(`/review-pass/passes?limit=${RP_PASSES_PAGE}`),
+      ]);
+      setStatus(st);
+      setPasses(passPage.passes || []);
+      setPassesNextBefore(passPage.next_before || null);
+      setUnavailable(false);
+      setError(null);
+    } catch (err) {
+      if (err && err.status === 404) {
+        setUnavailable(true);
+        return;
+      }
+      setError((err && err.message) || "Could not read review pass.");
+    }
+  }, []);
+
+  const loadFindings = React.useCallback(async (opts = {}) => {
+    const stFilter = opts.state !== undefined ? opts.state : findingState;
+    const kFilter = opts.kind !== undefined ? opts.kind : findingKind;
+    const pFilter = opts.passId !== undefined ? opts.passId : selectedPassId;
+    setLoadingFindings(true);
+    try {
+      const params = new URLSearchParams();
+      params.set("state", stFilter);
+      params.set("kind", kFilter);
+      params.set("limit", String(RP_FINDINGS_PAGE));
+      if (pFilter) params.set("pass", pFilter);
+      const page = await rpRequest(`/review-pass/findings?${params}`);
+      setFindings(page.findings || []);
+      setFindingsCounts(page.counts || null);
+      setFindingsKindCounts(page.kind_counts || null);
+      setFindingsNextBefore(page.next_before || null);
+      if (!pFilter && kFilter === "all" && page.counts) {
+        setOpenTotal(page.counts.open || 0);
+      }
+    } catch (err) {
+      if (err && err.status !== 404) {
+        setError((err && err.message) || "Could not read review pass findings.");
+      }
+    } finally {
+      setLoadingFindings(false);
+    }
+  }, [findingState, findingKind, selectedPassId]);
+
+  React.useEffect(() => {
+    loadStatusAndPasses();
+  }, [loadStatusAndPasses]);
+
+  React.useEffect(() => {
+    if (unavailable) return;
+    loadFindings();
+  }, [unavailable, loadFindings]);
+
+  // Refresh while a pass is running so the table updates as soon as it finishes.
+  React.useEffect(() => {
+    if (!status || !status.running) return undefined;
+    const timer = setTimeout(() => {
+      loadStatusAndPasses();
+      loadFindings();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [status, loadStatusAndPasses, loadFindings]);
+
+  if (unavailable) return null;
+
+  const currentDraft = draft || (status ? {
+    enabled: !!status.enabled,
+    every: String(status.every),
+    max_judge_calls: String(status.max_judge_calls),
+    alert_review_findings: !!status.alert_review_findings,
+  } : null);
+
+  function parsedDraft() {
+    if (!currentDraft) return null;
+    const every = Number(currentDraft.every);
+    const maxCalls = Number(currentDraft.max_judge_calls);
+    return {
+      enabled: !!currentDraft.enabled,
+      every,
+      max_judge_calls: maxCalls,
+      alert_review_findings: !!currentDraft.alert_review_findings,
+    };
+  }
+
+  const isDirty = !!(status && currentDraft && (
+    currentDraft.enabled !== !!status.enabled
+    || String(currentDraft.every) !== String(status.every)
+    || String(currentDraft.max_judge_calls) !== String(status.max_judge_calls)
+    || currentDraft.alert_review_findings !== !!status.alert_review_findings
+  ));
+
+  function updateField(key, value) {
+    setValidationErr(null);
+    setDraft((prev) => ({
+      ...(prev || {
+        enabled: !!status.enabled,
+        every: String(status.every),
+        max_judge_calls: String(status.max_judge_calls),
+        alert_review_findings: !!status.alert_review_findings,
+      }),
+      [key]: value,
+    }));
+  }
+
+  function requestSave() {
+    const parsed = parsedDraft();
+    if (
+      !parsed
+      || !Number.isInteger(parsed.every)
+      || parsed.every < 1
+      || !Number.isInteger(parsed.max_judge_calls)
+      || parsed.max_judge_calls < 0
+    ) {
+      setValidationErr(
+        "\"Review after\" needs a whole number of at least 1; the cap needs 0 or more.",
+      );
+      return;
+    }
+    setValidationErr(null);
+    setConfirmingSettings(true);
+  }
+
+  async function loadMorePasses() {
+    if (!passesNextBefore || loadingMorePasses) return;
+    setLoadingMorePasses(true);
+    try {
+      const qs = new URLSearchParams({ limit: String(RP_PASSES_PAGE), before: passesNextBefore });
+      const page = await rpRequest(`/review-pass/passes?${qs}`);
+      setPasses((prev) => [...prev, ...(page.passes || [])]);
+      setPassesNextBefore(page.next_before || null);
+    } catch (err) {
+      setError((err && err.message) || "Could not load more passes.");
+    } finally {
+      setLoadingMorePasses(false);
+    }
+  }
+
+  async function loadMoreFindings() {
+    if (!findingsNextBefore || loadingMoreFindings) return;
+    setLoadingMoreFindings(true);
+    try {
+      const params = new URLSearchParams({
+        state: findingState,
+        kind: findingKind,
+        limit: String(RP_FINDINGS_PAGE),
+        before: findingsNextBefore,
+      });
+      if (selectedPassId) params.set("pass", selectedPassId);
+      const page = await rpRequest(`/review-pass/findings?${params}`);
+      setFindings((prev) => [...prev, ...(page.findings || [])]);
+      setFindingsCounts(page.counts || findingsCounts);
+      setFindingsKindCounts(page.kind_counts || findingsKindCounts);
+      setFindingsNextBefore(page.next_before || null);
+    } catch (err) {
+      setError((err && err.message) || "Could not load more findings.");
+    } finally {
+      setLoadingMoreFindings(false);
+    }
+  }
+
+  function pickPass(id) {
+    setSelectedPassId((prev) => (prev === id ? null : id));
+  }
+
+  async function confirmDismiss(reason) {
+    if (!dismissing) return;
+    await rpRequest(`/review-pass/findings/${encodeURIComponent(dismissing.id)}/dismiss`, {
+      reason,
+    });
+    setDismissing(null);
+    await Promise.all([
+      loadStatusAndPasses(),
+      loadFindings(),
+      onAttentionChange ? onAttentionChange() : Promise.resolve(),
+    ]);
+    if (onFlash) onFlash("Dismissed.");
+  }
+
+  const passColumns = [
+    {
+      key: "date",
+      label: "Date",
+      render: (p) => (
+        <button
+          type="button"
+          className="ds-link ds-health-nowrap"
+          aria-pressed={selectedPassId === p.id}
+          onClick={() => pickPass(p.id)}
+        >
+          {absoluteTime(p.started_at)}
+        </button>
+      ),
+    },
+    {
+      key: "started_by",
+      label: "Started by",
+      render: (p) => {
+        if (p.trigger === "counter") {
+          if (p.at_decision !== null && p.at_decision !== undefined) {
+            return `Counter, at decision ${fmtInt(p.at_decision)}`;
+          }
+          return p.at_decision_note ? `Counter (${p.at_decision_note})` : "Counter";
+        }
+        return p.no_judge === true ? "By hand, without the judge" : "By hand";
+      },
+    },
+    {
+      key: "scopes",
+      label: "Scopes",
+      render: (p) => {
+        if (p.running) return <span className="ds-muted">Running now</span>;
+        if (p.scopes === null || p.coverage === null) {
+          return (
+            <span className="ds-muted">
+              {p.stopped_early ? "Not recorded: the pass did not finish" : "Not recorded"}
+            </span>
+          );
+        }
+        const skipped = (p.scopes || []).filter((s) => s.skipped);
+        return (
+          <>
+            <span>{fmtInt(p.coverage.covered)} of {fmtInt(p.coverage.total)} covered</span>
+            {p.no_judge === true && <div className="ds-muted">Checks without the judge only</div>}
+            {skipped.map((s) => (
+              <div key={s.scope_id} className="ds-tone-warn">
+                Skipped {scopeLabel(s.scope_id)}: {rpSkipReason(s)}
+              </div>
+            ))}
+          </>
+        );
+      },
+    },
+    {
+      key: "findings",
+      label: "Findings",
+      render: (p) => {
+        if (p.findings === null || p.findings === undefined) return "—";
+        if (!(p.not_raised_again > 0)) return fmtInt(p.findings);
+        return (
+          <>
+            <span>{fmtInt(p.findings)}</span>
+            <div className="ds-muted">
+              {fmtInt(p.not_raised_again)} more not raised again: dismissed before
+            </div>
+          </>
+        );
+      },
+    },
+    {
+      key: "judge_calls",
+      label: "Judge calls",
+      render: (p) => (p.judge_calls === null || p.judge_calls === undefined ? "—" : fmtInt(p.judge_calls)),
+    },
+    {
+      key: "tokens",
+      label: "Tokens in / out",
+      render: (p) => (
+        p.tokens !== null && p.tokens !== undefined
+          ? (
+            <span className="ds-health-nowrap">
+              {fmtInt(p.tokens.input)} / {fmtInt(p.tokens.output)}
+            </span>
+          )
+          : <span className="ds-muted">{p.tokens_note || "not recorded"}</span>
+      ),
+    },
+    {
+      key: "error",
+      label: "Error",
+      render: (p) => {
+        if (p.error) {
+          return (
+            <span className="ds-tone-bad">
+              {p.stopped_early && <><span>It stopped before it finished.</span><br /></>}
+              <code>{p.error}</code>
+            </span>
+          );
+        }
+        if (p.stopped_early === true) {
+          return <span className="ds-tone-bad">It stopped before it finished.</span>;
+        }
+        return "None";
+      },
+    },
+  ];
+
+  const counts = findingsCounts || { all: 0, open: 0, acted: 0, dismissed: 0, suppressed: 0 };
+  const stateChips = [
+    { id: "all", label: "All states", count: counts.all },
+    { id: "open", label: "Open", count: counts.open },
+    { id: "acted", label: "Acted on", count: counts.acted },
+    { id: "dismissed", label: "Dismissed", count: counts.dismissed },
+    ...(counts.suppressed > 0 || findingState === "suppressed"
+      ? [{ id: "suppressed", label: "Not raised again", count: counts.suppressed }]
+      : []),
+  ];
+  const kindCounts = findingsKindCounts || { all: 0 };
+  const kindChips = [
+    { id: "all", label: "All kinds", count: kindCounts.all || 0 },
+    ...RP_KINDS
+      .filter(([k]) => (kindCounts[k] || 0) > 0 || findingKind === k)
+      .map(([k, label]) => ({ id: k, label, count: kindCounts[k] || 0 })),
+  ];
+
+  const selectedPass = selectedPassId ? passes.find((p) => p.id === selectedPassId) : null;
+  const showFindings = passes.length > 0 || counts.all > 0 || counts.suppressed > 0;
+
+  return (
+    <section className="ds-health-card ds-health-wide" data-section="review-pass">
+      <div className="ds-rp-head" data-part="head">
+        <h2>Review pass</h2>
+        {status && (
+          <DS.StateLabel state={status.enabled ? "ok" : "info"}>
+            {status.enabled ? "On" : "Off"}
+          </DS.StateLabel>
+        )}
+        {openTotal > 0 && (
+          <DS.StateLabel state="warn">
+            {fmtInt(openTotal)} {openTotal === 1 ? "finding" : "findings"} open
+          </DS.StateLabel>
+        )}
+        {status && status.running && <DS.StateLabel state="info">Running now</DS.StateLabel>}
+        {status && (
+          <div className="ds-rp-head-end">
+            <button
+              type="button"
+              className="ds-btn ds-btn-primary"
+              data-action="run-now"
+              disabled={!!status.running}
+              onClick={() => setRunOpen(true)}
+            >
+              Run now…
+            </button>
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <DS.MessageBar title="Review pass could not be read.">{error}</DS.MessageBar>
+      )}
+      {!status && !error && <DS.Loading />}
+
+      {status && (
+        <>
+          {status.enabled ? (
+            <p className="ds-muted">
+              Goes over memory now and then and reports what looks wrong. It only reports and never
+              deletes.
+            </p>
+          ) : (
+            <div className="ds-rp-note">
+              <b>The review pass is off.</b> It would report lost directives, stuck notes,
+              directives past their end date, and directives that newer notes contradict. It only
+              reports and never deletes.
+            </div>
+          )}
+
+          <div data-part="control">
+            <DS.Section title="Control" open={false}>
+              <div className="ds-rp-settings">
+                {RP_FIELDS.map((field) => (
+                  <div className="ds-rp-setting" key={field.key} data-rp-setting={field.key}>
+                    <div className="ds-rp-setting-label">
+                      <b>{field.label}</b>
+                      <code className="ds-muted">{field.toml}</code>
+                    </div>
+                    <div>
+                      {field.kind === "bool" ? (
+                        <label className="ds-rp-setting-check">
+                          <input
+                            type="checkbox"
+                            checked={!!currentDraft[field.key]}
+                            onChange={() => updateField(field.key, !currentDraft[field.key])}
+                          />
+                          {currentDraft[field.key] ? "On" : "Off"}
+                        </label>
+                      ) : (
+                        <input
+                          type="number"
+                          className="ds-rp-setting-input"
+                          aria-label={field.label}
+                          min={field.min}
+                          value={currentDraft[field.key]}
+                          onChange={(ev) => updateField(field.key, ev.target.value)}
+                        />
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {validationErr && (
+                <p className="ds-tone-warn" role="alert">{validationErr}</p>
+              )}
+              <div className="ds-actions">
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-primary"
+                  data-action="save-settings"
+                  disabled={!isDirty}
+                  onClick={requestSave}
+                >
+                  Save…
+                </button>
+                <button
+                  type="button"
+                  className="ds-btn"
+                  data-action="undo-settings"
+                  disabled={!isDirty}
+                  onClick={() => { setDraft(null); setValidationErr(null); }}
+                >
+                  Undo
+                </button>
+              </div>
+
+              <p className="ds-muted">
+                {status.enabled ? (
+                  <>
+                    It starts by itself after every {fmtInt(status.every)} judge decisions, not at a
+                    set time. {fmtInt(status.judgments)}{" "}
+                    {status.judgments === 1 ? "decision" : "decisions"} so far
+                    {status.next_pass_at_decision !== null
+                      && status.next_pass_at_decision !== undefined
+                      ? `; the next pass starts at ${fmtInt(status.next_pass_at_decision)}.`
+                      : "."}
+                  </>
+                ) : (
+                  "It does not start by itself (every counts judge decisions, not time). \"Run now\" still works."
+                )}
+              </p>
+            </DS.Section>
+          </div>
+
+          <div data-part="passes">
+            {passes.length === 0 ? (
+              <div className="ds-rp-note">
+                <b>No pass has run yet.</b>
+                {status.enabled
+                  && status.next_pass_at_decision !== null
+                  && status.next_pass_at_decision !== undefined
+                  ? ` The first one starts at decision ${fmtInt(status.next_pass_at_decision)}, or when you run one now.`
+                  : ""}
+              </div>
+            ) : (
+              <>
+                <h3 className="ds-rp-subhead">What it did</h3>
+                <p className="ds-muted">Newest first. Pick a pass to see its findings below.</p>
+                <DS.Table columns={passColumns} rows={passes} empty="No pass has run yet." />
+                {passesNextBefore && (
+                  <div className="ds-actions ds-health-more">
+                    <button
+                      type="button"
+                      className="ds-btn"
+                      data-action="passes-more"
+                      disabled={loadingMorePasses}
+                      onClick={loadMorePasses}
+                    >
+                      {loadingMorePasses ? "Loading…" : "Load more"}
+                    </button>
+                  </div>
+                )}
+                <p className="ds-muted">
+                  Findings: new ones this pass raised. Tokens are summed from each pass’s own judge
+                  calls.
+                </p>
+              </>
+            )}
+          </div>
+
+          {showFindings && (
+            <div data-part="findings">
+              <h3 className="ds-rp-subhead">What came of it</h3>
+              <p className="ds-muted">
+                {selectedPassId ? (
+                  <>
+                    Findings of the pass of{" "}
+                    {selectedPass ? absoluteTime(selectedPass.started_at) : selectedPassId}.{" "}
+                    <button type="button" className="ds-link" onClick={() => setSelectedPassId(null)}>
+                      Show all passes
+                    </button>
+                  </>
+                ) : "Findings of all passes."}
+              </p>
+
+              <div className="ds-health-filters">
+                <div data-filter="rp-state">
+                  <DS.FilterChips
+                    label="Filter findings by state"
+                    items={stateChips}
+                    active={findingState}
+                    onPick={setFindingState}
+                  />
+                </div>
+                <div data-filter="rp-kind">
+                  <DS.FilterChips
+                    label="Filter findings by kind"
+                    items={kindChips}
+                    active={findingKind}
+                    onPick={setFindingKind}
+                  />
+                </div>
+              </div>
+
+              {loadingFindings && findings.length === 0 ? (
+                <DS.Loading />
+              ) : findings.length === 0 ? (
+                <p className="ds-muted">
+                  {counts.all > 0 || counts.suppressed > 0
+                    ? "No finding matches these filters."
+                    : selectedPassId
+                      ? "This pass reported nothing."
+                      : "No findings reported."}
+                </p>
+              ) : (
+                <div className="ds-rp-findings">
+                  {findings.map((f) => {
+                    const stInfo = RP_STATES[f.state] || { label: f.state, tone: "info" };
+                    return (
+                      <div className="ds-rp-finding" key={f.id} data-finding={f.id}>
+                        <p>
+                          <DS.StateLabel state={stInfo.tone}>{stInfo.label}</DS.StateLabel>{" "}
+                          <b>{rpKindLabel(f.kind)}</b>{" "}
+                          <span className="ds-muted">
+                            · {scopeLabel(f.scope_id)} · {absoluteTime(f.created_at)}
+                          </span>
+                        </p>
+                        {(f.items || []).map((item) => (
+                          <p className="ds-rp-item" key={item.id}>
+                            {item.text ? <>“{item.text}” </> : null}
+                            <code className="ds-muted">{item.id}</code>
+                          </p>
+                        ))}
+                        <p className="ds-muted">Why it was reported: {f.reason}</p>
+                        {f.state === "acted" && (
+                          <p>
+                            <b>What was done:</b>{" "}
+                            {f.acted_on
+                              ? `${rpActedLabel(f.acted_on.kind)} on ${dayOf(f.acted_on.at)}.`
+                              : `${f.acted_on_note || "not recorded"}.`}
+                          </p>
+                        )}
+                        {f.state === "dismissed" && (
+                          <p>
+                            <b>
+                              Dismissed
+                              {f.acted_on && f.acted_on.at ? ` ${dayOf(f.acted_on.at)}` : ""}:
+                            </b>{" "}
+                            {f.dismissed_reason || "reason not recorded"}
+                          </p>
+                        )}
+                        {f.state === "suppressed" && (
+                          <p className="ds-muted">Not raised again: dismissed before.</p>
+                        )}
+                        {f.state === "open" && (
+                          <>
+                            <p className="ds-muted">
+                              Acted on: {f.acted_on_note || "not recorded"}.
+                            </p>
+                            <div className="ds-actions">
+                              {onScope && f.scope_id && fleetIds.has(f.scope_id) && (
+                                <button
+                                  type="button"
+                                  className="ds-btn"
+                                  onClick={() => onScope(f.scope_id)}
+                                >
+                                  Open in {scopeLabel(f.scope_id)}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="ds-btn"
+                                data-action="dismiss"
+                                onClick={() => setDismissing(f)}
+                              >
+                                Dismiss…
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {findingsNextBefore && (
+                <div className="ds-actions ds-health-more">
+                  <button
+                    type="button"
+                    className="ds-btn"
+                    data-action="findings-more"
+                    disabled={loadingMoreFindings}
+                    onClick={loadMoreFindings}
+                  >
+                    {loadingMoreFindings ? "Loading…" : "Load more"}
+                  </button>
+                </div>
+              )}
+
+              <p className="ds-muted">
+                A pass only reports. It never deletes or changes a directive or a note.
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      {runOpen && (
+        <RunPassDialog
+          onStarted={() => {
+            setRunOpen(false);
+            loadStatusAndPasses();
+            loadFindings();
+            if (onFlash) onFlash("Review pass started.");
+          }}
+          onCancel={() => setRunOpen(false)}
+        />
+      )}
+
+      {confirmingSettings && status && (
+        <ConfirmSettingsDialog
+          status={status}
+          draft={parsedDraft()}
+          onSaved={(answered) => {
+            setConfirmingSettings(false);
+            setDraft(null);
+            if (answered && answered.enabled !== undefined) setStatus(answered);
+            else loadStatusAndPasses();
+            if (onFlash) {
+              onFlash(
+                answered && answered.recorded === false
+                  ? "Saved; turning the switch could not be added to the history."
+                  : "Saved.",
+              );
+            }
+          }}
+          onCancel={() => setConfirmingSettings(false)}
+        />
+      )}
+
+      {dismissing && (
+        <DS.ConfirmDialog
+          title="Dismiss this finding"
+          before={dismissing.reason}
+          after="It is not raised again while the texts it is about stay the same. Dismissing it here settles it in Needs you too. Nothing is deleted."
+          needsReason={true}
+          confirmLabel="Dismiss"
+          onConfirm={confirmDismiss}
+          onCancel={() => setDismissing(null)}
+        />
+      )}
+    </section>
   );
 }
 
