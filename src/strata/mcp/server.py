@@ -84,6 +84,7 @@ from pydantic_core import to_json
 from strata import __version__ as _strata_version
 from strata import alerts as _alerts
 from strata import binding_persist
+from strata import meaning_check as _meaning_check
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
 from strata import notices as _notices
@@ -3312,11 +3313,13 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
     and bytes.
 
     Only the scope that issued the directive may restore it (a session bound to it, or the
-    operator through the CLI). The same mechanical checks an addition meets apply, the
-    inherited-conflict check included: a conflict refuses, with the reason, and nothing is
-    written. A directive that was superseded is not restored (act on its superseder). The
-    readers the retirement told get a ``directive_restored`` notice. This tool takes no scope
-    and no actor: both come from the session binding.
+    operator through the CLI). With a judge configured, the directive is checked for meaning
+    against what the scope inherits now: one that would set an inherited directive aside, or
+    that cannot be checked, is held for the operator at every level. With no judge (or
+    ``[judge] restore_meaning_check = 0``) the wording check refuses a conflict, with the
+    reason, and nothing is written. A directive that was superseded is not restored (act on its
+    superseder). The readers the retirement told get a ``directive_restored`` notice. This tool
+    takes no scope and no actor: both come from the session binding.
 
     Under ``supervised`` / ``manual`` automation (or ``human_review``) the restore WAITS for the
     operator: the answer is ``restored: false``, ``held: true`` and a ``request_id``, and the
@@ -3349,10 +3352,20 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
             fleet=fleet,
             record_store=_record_store,
             summary_store=_summary_store,
+            judge=_meaning_check.restore_judge(_settings, _build_scope_manager),
         )
     except (RestoreNotAuthority, RestoreNeedsOperator, RestoreRefused, ValueError) as exc:
         raise RuntimeError(str(exc)) from exc
+    checked = {"meaning_check": done.label} if done.label else {}
     if getattr(done, "held", False):
+        stopped = done.label not in (None, _meaning_check.NOT_CHECKED)
+        cause = (
+            f"This restore {done.label}, so it waits for the operator"
+            if done.conflict
+            else f"This restore was {done.label}, so it waits for the operator"
+            if stopped
+            else f"Under {done.level} a restore waits for the operator"
+        )
         return {
             "directive_id": done.directive_id,
             "scope_id": done.scope_id,
@@ -3360,16 +3373,18 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
             "held": True,
             "request_id": done.request_id,
             "message": (
-                f"Under {done.level} a restore waits for the operator: request {done.request_id} "
+                f"{cause}: request {done.request_id} "
                 f"{'is already waiting' if done.already_waiting else 'is filed'}. "
                 f"{done.directive_id} stays retired until it is approved."
             ),
+            **checked,
         }
     return {
         "directive_id": done.directive_id,
         "scope_id": done.scope_id,
         "restored": True,
         "message": f"{done.directive_id} is restored; the readers its retirement told are told.",
+        **checked,
     }
 
 

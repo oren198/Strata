@@ -13,10 +13,11 @@ import json
 import logging
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
+from strata import meaning_check
 from strata.change_events import emit as emit_change_event
 from strata.change_events import new_change_id
 from strata.locks import scope_lock
@@ -336,6 +337,15 @@ class RestoreRefused(ValueError):  # noqa: N818
     inherited directive. The reason is in the message; nothing was written."""
 
 
+class RestoreNeedsConfirmation(RestoreRefused):
+    """The operator's restore met a conflict, or could not be checked: it goes ahead only when
+    the operator says so (1.27, #331)."""
+
+    def __init__(self, check: dict, message: str) -> None:
+        super().__init__(message)
+        self.check = check
+
+
 @dataclass(frozen=True)
 class Restoration:
     directive_id: str
@@ -343,6 +353,7 @@ class Restoration:
     retirement_id: str
     change_ids: list[str]
     held: bool = False
+    label: str | None = None  # 1.27: "not checked for meaning"
 
 
 @dataclass(frozen=True)
@@ -356,6 +367,8 @@ class RestoreHeld:
     already_waiting: bool = False
     """``True`` when a held request for this directive already existed: nothing new was filed."""
     held: bool = True
+    conflict: dict | None = None  # 1.27: the inherited directive it would set aside
+    label: str | None = None  # 1.27: why it was or was not checked
 
 
 def _superseder_of(record_store: RecordStore, directive_id: str) -> str | None:
@@ -374,6 +387,7 @@ def restore_directive(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    judge: Any = None,
 ) -> Restoration | RestoreHeld:
     """Restore a retired directive to its scope, under its ORIGINAL id and bytes.
 
@@ -381,6 +395,11 @@ def restore_directive(
     (the operator has its own door). *actor* MUST come from the server-side binding. A session of
     any other scope, a parent or a child included, gets :class:`RestoreNotAuthority` and nothing
     is written.
+
+    *judge* is :func:`strata.meaning_check.restore_judge`'s answer. With one, the directive is
+    checked for meaning against what the scope inherits now, and a restore that would set an
+    inherited directive aside, or that could not be checked, is held at every level. With
+    ``None`` the 1.26 wording check decides.
 
     Raises:
         RestoreNotAuthority: *actor* is not bound to the directive's scope, or is the engine.
@@ -410,7 +429,18 @@ def restore_directive(
             f"only the operator restores it: {door}"
         )
     level = fleet.effective_automation(retirement.scope_id)
-    if level != "auto":
+    check = _meaning_check(
+        retirement.scope_id,
+        directive_id,
+        reason,
+        judge,
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+    )
+    stopped = check is not None and check.status != meaning_check.FINE
+    label = meaning_check.NOT_CHECKED if judge is None and meaning_check.enabled() else None
+    if level != "auto" or stopped:
         # 1.25: the restore WAITS for the operator (a held request, as a session's retire does).
         from strata import memory_settings, metrics  # noqa: PLC0415
 
@@ -428,6 +458,9 @@ def restore_directive(
             reason=reason.strip(),
             actor_session_id=actor.session_id,
         )
+        if check is not None:
+            record_store.set_restore_request_check(request.id, check.as_dict())
+            label = meaning_check.describe(check.as_dict()) if stopped else None
         record_store.record_metric_events(
             [
                 metrics.MetricEvent(
@@ -452,8 +485,10 @@ def restore_directive(
             request_id=request.id,
             level=level,
             already_waiting=waiting,
+            conflict=check.conflict if check is not None else None,
+            label=label,
         )
-    return restore_locked(
+    restored = restore_locked(
         retirement.scope_id,
         directive_id,
         reason,
@@ -461,6 +496,40 @@ def restore_directive(
         fleet=fleet,
         record_store=record_store,
         summary_store=summary_store,
+        wording=check is None,
+    )
+    return replace(restored, label=label)
+
+
+def _meaning_check(
+    scope_id: str,
+    directive_id: str,
+    reason: str,
+    judge: Any,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+) -> meaning_check.MeaningCheck | None:
+    """The meaning check of a restore, or ``None`` when the 1.26 wording check decides.
+    Called outside the scope lock: it may wait on the judge."""
+    if judge is None or not meaning_check.enabled():
+        return None
+    if not reason or not reason.strip():
+        raise ValueError("A restore needs a reason of at least one sentence.")
+    _retirement, _summary, directive = _restorable(
+        scope_id,
+        directive_id,
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+        wording=False,
+    )
+    return meaning_check.check_directive(
+        judge,
+        directive.content,
+        meaning_check.inherited_texts(scope_id, fleet, summary_store),
+        hint=_inherited_conflict_for(directive, scope_id, fleet, summary_store),
     )
 
 
@@ -471,6 +540,7 @@ def _restorable(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    wording: bool = True,
 ) -> tuple[Retirement, ScopeSummary, Directive]:
     """What a restore of *directive_id* would write from, or :class:`RestoreRefused` with the
     reason. Writes nothing."""
@@ -495,7 +565,9 @@ def _restorable(
             f"The text of {directive_id} was not kept when it was retired (before 1.24.0): "
             "it cannot be restored; contribute it again."
         )
-    conflict = _inherited_conflict_for(directive, scope_id, fleet, summary_store)
+    conflict = (
+        _inherited_conflict_for(directive, scope_id, fleet, summary_store) if wording else None
+    )
     if conflict is not None:
         raise RestoreRefused(conflict)
     return retirement, summary, directive
@@ -508,6 +580,7 @@ def restore_refusal(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    wording: bool = True,
 ) -> str | None:
     """Why the engine would refuse to restore *directive_id* now, or ``None`` when it would
     accept it. Writes nothing."""
@@ -520,6 +593,7 @@ def restore_refusal(
             fleet=fleet,
             record_store=record_store,
             summary_store=summary_store,
+            wording=wording,
         )
     except RestoreRefused as exc:
         return str(exc)
@@ -532,6 +606,7 @@ def restorables(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    wording: bool = True,
 ) -> list[dict[str, Any]]:
     """For every directive on record as retired or removed: whether it was retired, and whether a
     restore would be accepted now. Writes nothing."""
@@ -548,7 +623,11 @@ def restorables(
     rows = []
     for key in sorted(retired | removed):
         why_not = restore_refusal(
-            *key, fleet=fleet, record_store=record_store, summary_store=summary_store
+            *key,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            wording=wording,
         )
         rows.append(
             {
@@ -571,6 +650,8 @@ def restore_locked(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    wording: bool = True,
+    accepted: dict | None = None,
 ) -> Restoration:
     """The restore act itself, after the authority check (shared with the operator's door)."""
     from strata.change_events import DIRECTIVE_RESTORED  # noqa: PLC0415
@@ -586,6 +667,7 @@ def restore_locked(
             fleet=fleet,
             record_store=record_store,
             summary_store=summary_store,
+            wording=wording,
         )
         written = summary_store.write(
             scope_id,
@@ -624,6 +706,7 @@ def restore_locked(
                             "retirement_id": retirement.id,
                             "restored_by": restored_by,
                             "reason": collapse(reason),
+                            **({"accepted_conflict": accepted} if accepted else {}),
                         },
                     )
                 ],

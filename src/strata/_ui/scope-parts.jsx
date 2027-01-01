@@ -243,6 +243,7 @@
   // byOperator: the operator removed or replaced it, which the page answers too.
   function BringBack({ entry, byOperator, onDone }) {
     const [asking, setAsking] = React.useState(false);
+    const [warning, setWarning] = React.useState(null); // { reason, detail } of a stopped restore
     // what was replaced or fulfilled by others was never retired: there is nothing to say
     if (!entry || (!entry.retired && !byOperator)) return null;
     if (!entry.restorable) {
@@ -252,8 +253,17 @@
         </span>
       );
     }
-    const bring = (reason) => STRATA_STORE.restoreDirective(entry.scope_id, entry.directive_id, { reason })
-      .then(() => { setAsking(false); onDone(); });
+    const bring = (reason, despiteConflict) => STRATA_STORE
+      .restoreDirective(entry.scope_id, entry.directive_id, { reason, despiteConflict })
+      .then((answer) => {
+        setAsking(false);
+        if (answer && answer.needs_confirmation) {
+          setWarning({ reason, detail: answer.detail });
+          return;
+        }
+        setWarning(null);
+        onDone();
+      });
     return (
       <React.Fragment>
         <button type="button" className="ds-link" onClick={() => setAsking(true)}>Bring it back…</button>
@@ -264,7 +274,16 @@
             after="It binds agents again, with the same id and words."
             needsReason
             confirmLabel="Bring it back"
-            onConfirm={bring} onCancel={() => setAsking(false)}
+            onConfirm={(reason) => bring(reason)} onCancel={() => setAsking(false)}
+          />
+        )}
+        {warning && (
+          <DS.ConfirmDialog
+            title="Restore it anyway?"
+            before={warning.detail}
+            after="It binds agents again, although the meaning check did not clear it."
+            confirmLabel="Restore anyway"
+            onConfirm={() => bring(warning.reason, true)} onCancel={() => setWarning(null)}
           />
         )}
       </React.Fragment>

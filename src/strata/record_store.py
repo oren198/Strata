@@ -378,6 +378,16 @@ class RestoreRequest:
     disposition: Literal["held", "approved", "rejected", "lapsed"]
     resolution: str | None
 
+    @property
+    def meaning_check(self) -> dict | None:
+        """The stored meaning check (1.27, #331), kept as JSON in ``resolution``."""
+        if not (self.resolution or "").startswith('{"'):
+            return None
+        try:
+            return json.loads(self.resolution).get("meaning_check")
+        except (ValueError, AttributeError):
+            return None
+
 
 @dataclass(frozen=True)
 class RetirementRequest:
@@ -2784,10 +2794,34 @@ class RecordStore:
         ).fetchall()
         return [RestoreRequest(**dict(row)) for row in rows]
 
+    def set_restore_request_check(self, request_id: str, check: dict) -> None:
+        """Keep what the meaning check said on a held restore request (1.27, #331)."""
+        with self._conn:
+            self._conn.execute(
+                "UPDATE restore_requests SET resolution = ? WHERE id = ?",
+                (json.dumps({"meaning_check": check}, sort_keys=True), request_id),
+            )
+
+    def set_change_event_after(self, event_id: str, after: str) -> None:
+        """Replace a change event's ``after``: a structure pair's judged state (1.27, #331)."""
+        with self._conn:
+            self._conn.execute("UPDATE change_events SET after = ? WHERE id = ?", (after, event_id))
+
     def set_restore_request_disposition(
         self, request_id: str, disposition: str, *, resolution: str | None = None
     ) -> None:
         """Move a HELD restore request to ``approved`` / ``rejected`` / ``lapsed`` (once)."""
+        current = self.get_restore_request(request_id)
+        if current is not None and current.meaning_check is not None:
+            # the checked pair stays on the request, with what the operator did about it
+            resolution = json.dumps(
+                {
+                    "meaning_check": current.meaning_check,
+                    "operator_reason": resolution,
+                    "accepted": disposition == "approved",
+                },
+                sort_keys=True,
+            )
         with self._conn:
             cursor = self._conn.execute(
                 "UPDATE restore_requests SET disposition = ?, resolution = ? "

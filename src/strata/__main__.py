@@ -3570,9 +3570,15 @@ def cmd_operator_retire(args: argparse.Namespace) -> int:
 def cmd_operator_restore_directive(args: argparse.Namespace) -> int:
     """``strata operator restore-directive <scope> <directive_id> --reason`` — bring a retired
     directive back under its original id and bytes. The retirement's readers are told. Not
-    ``strata operator restore`` (that restores a publication)."""
-    from strata.forgetting import RestoreRefused
+    ``strata operator restore`` (that restores a publication).
+
+    With a judge configured the directive is checked for meaning first. A conflict, or a check
+    that could not be made, is shown and nothing is restored until the operator runs the command
+    again with ``--despite-conflict``."""
+    from strata import meaning_check
+    from strata.forgetting import RestoreNeedsConfirmation, RestoreRefused
     from strata.operator import operator_restore_directive
+    from strata.settings import get_settings
     from strata.stores import EmbeddedStoreError, open_embedded_stores
 
     try:
@@ -3592,15 +3598,64 @@ def cmd_operator_restore_directive(args: argparse.Namespace) -> int:
                 fleet=stores.fleet_config,
                 record_store=stores.record_store,
                 summary_store=stores.summary_store,
+                judge=meaning_check.restore_judge(get_settings(), _review_scope_manager),
+                despite_conflict=getattr(args, "despite_conflict", False),
             )
+        except RestoreNeedsConfirmation as exc:
+            print(str(exc), file=sys.stderr)
+            print("To restore it anyway, run again with --despite-conflict.", file=sys.stderr)
+            return 1
         except (RestoreRefused, ValueError, KeyError) as exc:
             print(str(exc), file=sys.stderr)
             return 1
+        if done.label:
+            print(f"This restore was {done.label}.")
         print(
             f"Restored directive {done.directive_id} to scope {args.scope_id!r} "
             f"(retirement {done.retirement_id}); its readers were told."
         )
     return 0
+
+
+def cmd_operator_confirm_conflicts(args: argparse.Namespace) -> int:
+    """``strata operator confirm-conflicts <scope>``: judge the scope's unjudged wording pairs
+    now, all of them, instead of waiting for its next judge run."""
+    from strata import meaning_check
+    from strata.locks import scope_lock
+    from strata.settings import get_settings
+    from strata.stores import EmbeddedStoreError, open_embedded_stores
+
+    try:
+        stores = open_embedded_stores()
+    except EmbeddedStoreError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    with stores:
+        if stores.fleet_config.get_scope(args.scope_id) is None:
+            print(f"Scope not found: {args.scope_id}", file=sys.stderr)
+            return 1
+        if not meaning_check.enabled():
+            print("The meaning check is off ([judge] restore_meaning_check = 0).", file=sys.stderr)
+            return 1
+        settings = get_settings()
+        if not meaning_check.judge_configured(settings):
+            print("No judge is configured, so nothing can be confirmed.", file=sys.stderr)
+            return 1
+        judge = meaning_check.restore_judge(settings, _review_scope_manager)
+        with scope_lock(args.scope_id):
+            counts = meaning_check.confirm_structure_conflicts(
+                args.scope_id,
+                fleet=stores.fleet_config,
+                record_store=stores.record_store,
+                summary_store=stores.summary_store,
+                judge=judge,
+                limit=None,
+            )
+    print(
+        f"{args.scope_id}: {counts['contradicts']} contradict, {counts['fine']} do not, "
+        f"{counts['failed']} could not be judged, {counts['remaining']} still open."
+    )
+    return 1 if counts["failed"] else 0
 
 
 def cmd_operator_retire_item(args: argparse.Namespace) -> int:
@@ -3872,6 +3927,8 @@ def cmd_operator_review_list(args: argparse.Namespace) -> int:
     print(f"{listing.count} held, oldest {_format_age(listing.oldest_age_seconds)}")
     for item in listing.items:
         print(f"{item.id}\t{item.scope_id}\t{item.kind}\t{item.held_at}\t{item.summary}")
+        if item.meaning:
+            print(f"\t{item.meaning}")
     return 0
 
 
@@ -7042,7 +7099,19 @@ def _build_parser() -> argparse.ArgumentParser:
     p_op_restore_directive.add_argument("scope_id")
     p_op_restore_directive.add_argument("directive_id")
     p_op_restore_directive.add_argument("--reason", required=True, help="Why it is restored.")
+    p_op_restore_directive.add_argument(
+        "--despite-conflict",
+        action="store_true",
+        help="Restore it although the meaning check found a conflict or could not be made.",
+    )
     p_op_restore_directive.set_defaults(func=cmd_operator_restore_directive)
+
+    p_op_confirm = operator_sub.add_parser(
+        "confirm-conflicts",
+        help="Have the judge confirm a scope's unjudged structure-change wording pairs.",
+    )
+    p_op_confirm.add_argument("scope_id")
+    p_op_confirm.set_defaults(func=cmd_operator_confirm_conflicts)
 
     p_op_retire_item = operator_sub.add_parser(
         "retire-item",

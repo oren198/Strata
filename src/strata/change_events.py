@@ -56,6 +56,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from strata import meaning_check
 from strata.record_store import ENGINE_NOTE_SUBJECT, ContributorRef
 
 if TYPE_CHECKING:
@@ -331,13 +332,13 @@ def _render_notice(
         f"- item: {item}",
         f"- source scope: {source_scope_id}",
         f"- before: {before if before is not None else '(nothing — this is an addition)'}",
-        f"- after: {after if after is not None else '(nothing — this input is gone)'}",
+        "- after: " + (after_for_agents(kind, after) or "(nothing — this input is gone)"),
     ]
     if claim_id is not None:
         lines.append(f"- corrected claim: {claim_id}")
     if kind in STRUCTURE_KINDS:
         payload = _structure_payload(after)
-        listed = payload.get("conflict_lines" if kind == CHAIN_CHANGED else "notices") or []
+        listed = _notice_lines(kind, payload)
         lines.extend(f"- notice: {line}" for line in listed if isinstance(line, str))
     if note is not None:
         lines.append(f"- note: {note}")
@@ -864,6 +865,48 @@ def events_for_act(record_store: RecordStore, act_id: str) -> list[dict]:
     ]
 
 
+def _notice_lines(kind: str, payload: dict) -> list:
+    """The lines a structure notice carries. The notice is a record agents can read, so with a
+    judge configured it names only the pairs the judge confirmed (1.27, #331)."""
+    if kind == CHAIN_CHANGED and meaning_check.only_confirmed():
+        return [
+            c["line"]
+            for c in payload.get("conflicts") or []
+            if c.get("judged") == meaning_check.CONTRADICTS
+        ]
+    return structure_conflict_lines({"kind": kind, "payload": payload})
+
+
+def after_for_agents(kind: str, after: str | None) -> str | None:
+    """A change's ``after`` as a session or the scope's judge may read it: a structure change
+    names only the wording pairs a judge confirmed, when there is a judge to (1.27, #331)."""
+    if kind != CHAIN_CHANGED or not meaning_check.only_confirmed():
+        return after
+    payload = _structure_payload(after)
+    if not payload.get("conflicts"):
+        return after
+    kept = [c for c in payload["conflicts"] if c.get("judged") == meaning_check.CONTRADICTS]
+    return json.dumps(
+        {**payload, "conflicts": kept, "conflict_lines": [c["line"] for c in kept]},
+        sort_keys=True,
+    )
+
+
+def _operator_line(line: str, conflict: dict | None, configured: bool) -> str:
+    """A stored wording pair as the operator reads it: judged, or labelled as not."""
+    state = (conflict or {}).get("judged")
+    if conflict is None or state == meaning_check.CONTRADICTS:
+        return line
+    if state == meaning_check.FINE:
+        return (
+            f"judged: no conflict (own {conflict.get('own_id')}, "
+            f"inherited {conflict.get('inherited_id')})"
+        )
+    if configured:
+        return f"{meaning_check.NOT_JUDGED}: {line}"
+    return f"{line} ({meaning_check.NOT_CHECKED})"
+
+
 def structure_conflict_lines(event_row: dict) -> list[str]:
     """The conflict lines a structure event stored, as the core wrote them.
 
@@ -876,7 +919,16 @@ def structure_conflict_lines(event_row: dict) -> list[str]:
     if key is None:
         return []
     lines = (event_row.get("payload") or {}).get(key)
-    return [line for line in lines if isinstance(line, str)] if isinstance(lines, list) else []
+    found = [line for line in lines if isinstance(line, str)] if isinstance(lines, list) else []
+    if kind != CHAIN_CHANGED or not found or not meaning_check.enabled():
+        return found
+    pairs = {
+        c.get("line"): c
+        for c in (event_row.get("payload") or {}).get("conflicts") or []
+        if isinstance(c, dict)
+    }
+    configured = meaning_check.judge_configured()
+    return [_operator_line(line, pairs.get(line), configured) for line in found]
 
 
 # ---------------------------------------------------------------------------
@@ -1121,6 +1173,9 @@ def _emit_chain_changed(
         summary = summaries.read(receiver) if summaries is not None else None
         own = [(d.id, d.content) for d in (summary.directives if summary else [])]
         conflicts = find_chain_conflicts(scope_id=receiver, own=own, gained=gained)
+        if meaning_check.enabled():
+            # no judge in the apply path: the pair is confirmed at a later judge run
+            conflicts = [{**c, "judged": None} for c in conflicts]
         payload = {
             "act_id": act.id,
             "moved_scope": moved,

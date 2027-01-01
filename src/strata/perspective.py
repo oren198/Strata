@@ -77,7 +77,8 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol, TypeVar
 
-from strata.change_events import structure_conflicts
+from strata import meaning_check
+from strata.change_events import after_for_agents, structure_conflicts
 from strata.fleet_config import FleetConfig
 from strata.summary_store import Directive, ScopeSummary, SummaryStore
 
@@ -336,7 +337,7 @@ def change_event_dict(event: _ChangeEventLike) -> dict:
         "item_id": event.item_id,
         "kind": event.kind,
         "before": event.before,
-        "after": event.after,
+        "after": after_for_agents(event.kind, event.after),
         "created_at": event.created_at,
         "contribution_id": event.contribution_id,
         **_retirement_part(event),
@@ -459,12 +460,21 @@ def _annotate_conflicts(
     """
     own_ids = {d["id"] for d in summary.get("directives", [])}
     lines: dict[str, list[str]] = {}
+    check_on = meaning_check.enabled()
+    confirmed_only = meaning_check.only_confirmed()
     for event in events:
         for conflict in structure_conflicts(event):
             if conflict["own_id"] in own_ids and conflict["inherited_id"] in inherited_ids:
+                line, state = conflict["line"], conflict.get("judged")
+                if confirmed_only and state != meaning_check.CONTRADICTS:
+                    continue
+                if check_on and state == meaning_check.FINE:
+                    continue
+                if check_on and state != meaning_check.CONTRADICTS:
+                    line = f"{line} ({meaning_check.NOT_CHECKED})"
                 bucket = lines.setdefault(conflict["own_id"], [])
-                if conflict["line"] not in bucket:
-                    bucket.append(conflict["line"])
+                if line not in bucket:
+                    bucket.append(line)
     for directive in summary.get("directives", []):
         if directive["id"] in lines:
             directive["annotation"] = " ".join(lines[directive["id"]])

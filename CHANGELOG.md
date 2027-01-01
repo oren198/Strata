@@ -8,6 +8,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ## Unreleased
 
 ### Added
+- A meaning check for directive restores (#331). With a judge configured, a restore that would set an inherited rule aside, or that cannot be checked, is held for the operator at every automation level instead of being refused by a wording comparison. The operator's restore shows what was found and goes ahead with `--despite-conflict`, or a confirmation in the Console. Without a judge nothing changes, and the restore is labelled "not checked for meaning". Setting `[judge] restore_meaning_check` (default 1; 0 is the 1.26 behaviour).
+- Wording conflicts found after a structure change are confirmed by the judge on the scope's next judge run (#331). Agents see only confirmed pairs; the operator sees the others labelled as not judged. Setting `[judge] structure_confirm_max` (default 10), and the command `strata operator confirm-conflicts <scope>`.
 - HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
   and dismiss (`/review-pass...`, #319).
 - A pass now records why each scope was skipped, whether it ran without the judge, the decision
