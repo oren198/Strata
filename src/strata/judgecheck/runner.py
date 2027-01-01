@@ -64,6 +64,8 @@ RELATION_CALL_KINDS = frozenset(
         "own_directive_relation",
         "directive_relation_recheck",
         "relation_recheck",
+        "set_aside_check",
+        "set_aside_quote_reask",
     }
 )
 

@@ -127,6 +127,7 @@ from strata import (
     relations,
     review_pass_view,
     scope_reads,
+    set_aside,
     skill_edit,
 )
 from strata import alerts as _alerts
@@ -260,6 +261,8 @@ from strata.scope_manager import (
     demoted_batch_to_context,
     demoted_to_context,
     is_held_note,
+    marked_line,
+    set_aside_label,
     strip_record_only_notes,
 )
 from strata.scope_settings import summary_budget
@@ -932,17 +935,24 @@ class _AnyJudge:
     def condense(self, **kwargs: Any) -> Any:
         return self._call("condense", kwargs)
 
+    #: optional inputs an older judge object never asked for (1.25 B2; #322 ``automation``)
+    _OPTIONAL = ("context_lines", "automation")
+
     def _call(self, name: str, kwargs: dict) -> Any:
         method = getattr(self._judge, name)
-        if "context_lines" in kwargs and not _takes_kwarg(method, "context_lines"):
-            del kwargs["context_lines"]
-        try:
-            return method(**kwargs)
-        except TypeError as exc:
-            if "context_lines" not in kwargs or "'context_lines'" not in str(exc):
-                raise
-            del kwargs["context_lines"]
-            return method(**kwargs)
+        for key in self._OPTIONAL:
+            if key in kwargs and not _takes_kwarg(method, key):
+                del kwargs[key]
+        while True:
+            try:
+                return method(**kwargs)
+            except TypeError as exc:
+                key = next(
+                    (k for k in self._OPTIONAL if k in kwargs and f"'{k}'" in str(exc)), None
+                )
+                if key is None:
+                    raise
+                del kwargs[key]
 
 
 def _context_item_facts(
@@ -2341,6 +2351,10 @@ def _judge_and_record(
     adopted_proposal = _resolve_adopted_proposal(contribution, record_store=record_store)
     if adopted_proposal is not None:
         judge_kwargs["adopted_proposal"] = adopted_proposal
+    # #322: the scope's level decides the set-aside check's inconclusive zone. Same discipline:
+    # the kwarg appears only at a level that holds (a judge given none reads it as auto).
+    if fleet.effective_automation(scope.id) != "auto":
+        judge_kwargs["automation"] = fleet.effective_automation(scope.id)
     if condense_failure is None and not condense_ran:
         _reset_call_log(scope_manager)
     try:
@@ -2453,6 +2467,15 @@ def _judge_and_record(
             held=fleet.effective_automation(scope.id) != "auto",
             config_path=getattr(scope_manager, "config_path", None),
         )
+    if isinstance(judgment, ScopeManagerJudgment):
+        # #322: a mark, or a decline at auto (outside the non-decline guard)
+        set_aside.alert(
+            record_store,
+            scope.id,
+            contribution.id,
+            (judgment.inherited_relation,),
+            config_path=getattr(scope_manager, "config_path", None),
+        )
 
     # ADR 0018 (#126): a review scope HOLDS a judgment that would change its directives. This is
     # the one seam on the single path: after the judge and every engine guard (the position gate,
@@ -2465,7 +2488,10 @@ def _judge_and_record(
     if (level != "auto" and review_holds(judgment, level)) or (
         judgment.decision != "decline"
         and level != "auto"
-        and relations.flagged(judgment.inherited_relation, judgment.directive_relation)
+        and (
+            relations.flagged(judgment.inherited_relation, judgment.directive_relation)
+            or set_aside.is_held(judgment.inherited_relation)
+        )
     ):
         record_store.record_judgment(
             contribution_id=contribution.id,
@@ -3697,6 +3723,8 @@ def _judge_batch_and_record(
     }
     if adopted_proposals:
         batch_judge_kwargs["adopted_proposals"] = adopted_proposals
+    if fleet.effective_automation(scope.id) != "auto":
+        batch_judge_kwargs["automation"] = fleet.effective_automation(scope.id)  # #322
 
     if condense_failure is None and not condense_ran:
         _reset_call_log(scope_manager)
@@ -3816,24 +3844,34 @@ def _judge_batch_and_record(
                 _alert_unverified(record_store, scope.id, cid, w, scope_manager)
     held_ids = _batch_held_member_ids(batch, fleet.effective_automation(scope.id))
     listed = (
-        _batch_list_held_ids(batch) if fleet.effective_automation(scope.id) != "auto" else set()
+        _batch_list_held_ids(batch) | _batch_set_aside_held_ids(batch)
+        if fleet.effective_automation(scope.id) != "auto"
+        else set()
     )
     held_ids |= listed
     _file_removal_proposals(batch, scope_id=scope.id, record_store=record_store)
     for verdict in batch.verdicts:
+        own = tuple(
+            o
+            for o in (*batch.inherited_relations, *batch.directive_relations)
+            if o.get("contribution_id") == verdict.contribution_id
+        )
         if verdict.decision != "decline":
             list_hit.flag(
                 record_store,
                 scope.id,
                 verdict.contribution_id,
-                tuple(
-                    o
-                    for o in (*batch.inherited_relations, *batch.directive_relations)
-                    if o.get("contribution_id") == verdict.contribution_id
-                ),
+                own,
                 held=fleet.effective_automation(scope.id) != "auto",
                 config_path=getattr(scope_manager, "config_path", None),
             )
+        set_aside.alert(
+            record_store,
+            scope.id,
+            verdict.contribution_id,
+            own,
+            config_path=getattr(scope_manager, "config_path", None),
+        )
 
     # One judgment row per verdict, against its own contribution id, in
     # arrival order — the record's shape does not know this was a batch.
@@ -4052,6 +4090,27 @@ def _alert_unverified(
     )
 
 
+def _append_line_for(context: str, member: Contribution, outcome: dict | None) -> str:
+    """*context* plus *member*'s line: under its set-aside mark when the check marked it (#322),
+    else the attributed "observed" line."""
+    marked = set_aside_label(outcome) if outcome is not None else None
+    if marked is None:
+        return append_member_line(context, member)
+    line = marked_line(member.content, marked)
+    return f"{context.rstrip()}\n{line}" if context.strip() else line
+
+
+def _batch_set_aside_held_ids(batch: ScopeManagerBatchJudgment) -> set[str]:
+    """The accepted members the set-aside check holds for the operator (#322). The batch's one
+    context was rebuilt without them."""
+    accepted = {v.contribution_id for v in batch.verdicts if v.decision != "decline"}
+    return {
+        o["contribution_id"]
+        for o in batch.inherited_relations
+        if set_aside.is_held(o) and o["contribution_id"] in accepted
+    }
+
+
 def _held_member_payload(
     batch: ScopeManagerBatchJudgment, verdict: BatchVerdict, summary_version: int
 ) -> str:
@@ -4109,10 +4168,14 @@ def _batch_without_held(
         # the batch's one context was written with the held note in it: rebuild it from the
         # previous context plus each kept context member's own line
         by_id = {c.id: c for c in contributions}
+        outcomes = {o.get("contribution_id"): o for o in batch.inherited_relations}
         context = current_summary.context if current_summary is not None else ""
         for v in kept_verdicts:
             if v.decision == "accept_as_context":
-                context = append_member_line(context, by_id[v.contribution_id])
+                # a kept member's engine label (a departure, a set-aside mark) stays on its line
+                context = _append_line_for(
+                    context, by_id[v.contribution_id], outcomes.get(v.contribution_id)
+                )
         update["new_context"] = context
         batch = batch.model_copy(update={"new_context": context, "context_plan": None})
         update["context_plan"] = None

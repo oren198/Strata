@@ -70,6 +70,7 @@ _ALERT_WHY = {
     alerts.REVIEW_FINDINGS: "The review pass found something in memory that may be wrong.",
     alerts.LIST_HIT: "The note may conflict with a directive from above.",
     alerts.WEAKER_UNVERIFIED: "A new rule may be weaker than a rule from above.",
+    alerts.SET_ASIDE: "A clause of the note may set aside part of a directive from above.",
     alerts.AUTOMATION_INVALID: "Changes you meant to approve yourself may take effect without you.",
 }
 

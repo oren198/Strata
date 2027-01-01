@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from strata import alerts as _alerts
+from strata import set_aside as _set_aside
 
 _logger = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ _FIRST_KIND = {
     "classify_own_directive_relation": "own_directive_relation",
     "classify_directive_relation": "directive_relation_recheck",
     "compare_rule_strength": "rule_strength_check",
+    "check_set_aside": "set_aside_check",
     "classify_claim_carriers": "carrier_check",
     "submit_publication_judgment": "publication",
     "submit_bootstrap_publication": "bootstrap",
@@ -85,6 +87,8 @@ _CITED_MARK = "Your reasoning cites operator directive"
 OCCURRENCE_REASK_TAIL = (
     "is not in the text. Copy it exactly from the text, or set names_specific_occurrence to false."
 )
+#: The end of the line appended to a set-aside check asked again for its quote (#322).
+SET_ASIDE_REASK_TAIL = _set_aside.QUOTE_REASK_TAIL
 #: The end of the line appended to a judgment asked again over a duplicate claim (#279).
 DUPLICATE_REASK_TAIL = "A duplicate must repeat an admitted row. Judge it on its merits."
 _SCOPE_MARK = "SCOPE: "
@@ -234,6 +238,8 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
         return _FOLLOW_KIND[tool]
     if tool in _RELATION_TOOLS and _last_user_ends(messages, OCCURRENCE_REASK_TAIL):
         return "occurrence_reask"
+    if tool == "check_set_aside" and _last_user_ends(messages, SET_ASIDE_REASK_TAIL):
+        return "set_aside_quote_reask"
     if tool in ("submit_judgment", "submit_batch_judgment") and _last_user_ends(
         messages, DUPLICATE_REASK_TAIL
     ):

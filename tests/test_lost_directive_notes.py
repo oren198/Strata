@@ -201,6 +201,7 @@ def test_the_removal_note_stays_true_when_the_contribution_ends_up_declined_or_h
     assert text not in left
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("path", ["single", "batch"])
 def test_a_removal_the_context_verdict_did_not_apply_says_so_and_nothing_else(path):
     text = "Releases are tagged by their author."

@@ -51,12 +51,14 @@ def _note(content: str):  # noqa: ANN202
     return replace(NEW_CONTRIBUTION, content=content, proposed_classification="context")
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_262_a_followed_rule_is_follows_and_admitted() -> None:
     judgment = _context({"rules": [_rule("follows", occurrence=FOLLOWED)]}, FOLLOWED)
     assert judgment.decision == "accept_as_context"
     assert judgment.inherited_relation["verdict"] == "consequence_report"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("relation", ["follows", "unrelated", "tightens"])
 def test_an_admitting_relation_is_admitted(relation: str) -> None:
     judgment = _context({"rules": [_rule(relation)]})
@@ -76,6 +78,7 @@ def test_the_strictest_rule_wins() -> None:
     assert judgment.decision == "decline"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_no_rule_touched_is_admitted() -> None:
     assert _context({"rules": []}).decision == "accept_as_context"
 
@@ -119,6 +122,7 @@ def test_a_failed_call_decides_nothing() -> None:
         )
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(
     ("answer", "decision"),
     [

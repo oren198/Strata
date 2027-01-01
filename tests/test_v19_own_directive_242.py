@@ -128,6 +128,7 @@ def test_an_exception_in_force_on_an_own_directive_is_declined_with_the_own_reas
     assert judgment.inherited_relation["inherited_id"] == "c_review01"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_markers_no_longer_decline_they_flag_the_admitted_note():
     judgment, _ = _judge(DECIDED, _answer("unrelated"))
     assert judgment.decision == "accept_as_context"
@@ -152,6 +153,7 @@ def test_a_dated_own_directive_departure_is_admitted_with_the_departure_note():
     )  # the stored line carries the label (ruling c_608b66f359ee5a65)
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("note", DELIBERATIONS)
 @pytest.mark.parametrize(
     ("kind", "decision"), [("exception", "decline"), ("unrelated", "accept_as_context")]
@@ -199,6 +201,7 @@ def test_a_context_note_whose_judge_output_supersedes_an_own_directive_is_droppe
     assert judgment.inherited_relation["origin"] == OWN_ORIGIN
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_dropped_supersede_leaves_the_rule_standing_when_the_note_is_a_deliberation():
     note = DELIBERATIONS[0]
     judgment, _ = _judge(note, _answer("unrelated"), first=SUPERSEDE_OPS)
@@ -208,6 +211,7 @@ def test_the_dropped_supersede_leaves_the_rule_standing_when_the_note_is_a_delib
     assert "[Engine: a context note can't change c_review01;" in judgment.reasoning
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_retire_of_an_own_directive_from_a_context_note_is_dropped_too():
     first = {**SUPERSEDE_OPS, "directive_ops": [{"op": "retire", "id": "c_review01"}]}
     judgment, _ = _judge(DELIBERATIONS[1], _answer("unrelated"), first=first)
@@ -326,6 +330,7 @@ def _calls_for(shape: str) -> tuple[int, list[str]]:
     return client.messages.create.call_count, kinds
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(
     ("shape", "calls", "reask_kind"),
     [
@@ -347,6 +352,7 @@ def test_the_own_directive_kind_is_not_gated_by_the_daily_cap():
     assert kind_is_gated("own_directive_relation") is False
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_scope_with_both_sends_one_call_listing_both_candidates():
     _judgment, client = _judge(PLAIN_NOTE, {**_answer("unrelated")}, ancestors=ANCESTORS)
     reask = client.messages.create.call_args_list[1].kwargs
@@ -459,6 +465,7 @@ def test_an_inherited_departure_is_stored_with_the_issuing_scope_in_the_label():
     )
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_report_of_following_the_rule_is_stored_without_a_label():
     answer = {
         "kind": "consequence_report",

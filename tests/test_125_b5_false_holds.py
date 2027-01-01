@@ -34,6 +34,7 @@ def test_the_1_17_hold_leaves_it_alone(case: str) -> None:
 
 @pytest.mark.usefixtures("no_weaker_claim")
 @pytest.mark.weaker_cases("I6-directive", "N03-directive")
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(
     ("case", "classification"),
     [

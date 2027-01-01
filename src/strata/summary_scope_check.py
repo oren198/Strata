@@ -11,14 +11,15 @@ from typing import TYPE_CHECKING
 
 from strata.publication import read_publication
 from strata.record_store import UNKNOWN_SOURCE
+from strata.set_aside import LabelPattern
 
 if TYPE_CHECKING:
     from strata.fleet_config import FleetConfig
     from strata.record_store import RecordStore
 
-#: the engine's own prefix on a departure line (``scope_manager.departure_label``): the scope it
-#: names is the rule's, written by the engine, not by the summary step
-_DEPARTURE_LABEL_RE = re.compile(r"\ADeparture from \S+ \([^)]*\): ")
+#: the engine's own prefix on a departure line (``scope_manager.departure_label``) or a set-aside
+#: mark (#322): the scope it names is the rule's, written by the engine, not by the summary step
+_DEPARTURE_LABEL_RE = LabelPattern(r"\A{HEAD} \S+ \([^)]*\): ")
 
 #: a line that names a scope its sources do not; one event per line
 FLAG_KIND = "summary_line_unsourced_scope"

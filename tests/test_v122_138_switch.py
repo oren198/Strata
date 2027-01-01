@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata import scope_manager as sm
 from strata.scope_manager import ScopeManager
 from tests.test_scope_manager import NEW_CONTRIBUTION, SCOPE, STRATUM
@@ -52,6 +54,7 @@ def _script(*answers: dict) -> MagicMock:
     return client
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_there_is_no_arm_switch_and_an_unrelated_accept_gets_no_reask() -> None:
     assert not hasattr(sm, "_ATTRIBUTION_REASK_ARM")
     assert not hasattr(sm, "_attribution_reask_arm")
@@ -60,6 +63,7 @@ def test_there_is_no_arm_switch_and_an_unrelated_accept_gets_no_reask() -> None:
     assert manager.attribution_reask_counts == {"accepts_checked": 1, "reasks_fired": 0}
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_counter_counts_checked_accepts_and_fired_reasks() -> None:
     manager = ScopeManager(client=_script(_accept(UNRELATED)))
     assert manager.attribution_reask_counts == {"accepts_checked": 0, "reasks_fired": 0}

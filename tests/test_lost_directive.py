@@ -115,6 +115,7 @@ NAMED_TWO_OPS_ROWS = {
 }
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("path", ["single", "batch"])
 @pytest.mark.parametrize(("kind", "verdict", "left", "single_calls", "batch_calls"), LOST_ROWS)
 def test_a_replacement_is_never_lost(
@@ -141,6 +142,7 @@ def test_a_replacement_is_never_lost(
     w.close()
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("path", ["single", "batch"])
 @pytest.mark.parametrize(("kind", "verdict", "left", "single_calls", "batch_calls"), UNCHANGED_ROWS)
 def test_what_worked_or_was_refused_before_is_unchanged(

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from strata.judgecheck import Bars, load_set, score
 from strata.judgecheck.cli import _exit_for_verdict
 from strata.judgecheck.runner import JudgeSpec, run
@@ -51,6 +53,7 @@ def _relation_item() -> str:
     raise AssertionError("no relation re-ask in the set")
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_clean_run_still_meets() -> None:
     _, s = _go(GoldenClient(ITEMS))
     assert s.verdict == f"meets the judge-check bar for Strata {VERSION}"

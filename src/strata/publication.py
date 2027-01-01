@@ -99,7 +99,7 @@ from typing import TYPE_CHECKING, Literal
 
 import yaml
 
-from strata import list_hit
+from strata import list_hit, set_aside
 from strata.change_events import CLAIM_CORRECTED, emit_restore_notice, new_change_id
 from strata.change_events import emit as emit_change_event
 from strata.locks import scope_lock
@@ -713,6 +713,18 @@ def _relation_rows(check) -> list[dict]:  # noqa: ANN001
     ]
 
 
+def _alert_set_aside(record_store, scope_id: str, item_id: str, check, manager) -> None:  # noqa: ANN001
+    """#322: a publication the set-aside check marked, or refused at ``auto``, raises its alert."""
+    if check is not None:
+        set_aside.alert(
+            record_store,
+            scope_id,
+            item_id,
+            (check.inherited_relation,),
+            config_path=getattr(manager, "config_path", None),
+        )
+
+
 def _flag_list_hit(record_store, scope_id: str, item_id: str, check, manager) -> None:  # noqa: ANN001
     """A published item a word list flagged: publications have no held queue, so it is flagged
     and alerted at every level."""
@@ -746,6 +758,46 @@ def _origin_label(
     return None
 
 
+def _accepts(method: object, name: str) -> bool:
+    """Whether *method* takes the keyword *name* (a named parameter or ``**kwargs``)."""
+    import inspect  # noqa: PLC0415
+
+    try:
+        params = inspect.signature(method).parameters  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
+def _operator_accepted(check, content: str, scope_id: str, summary_store, record_store):  # noqa: ANN001, ANN202
+    """*check* turned to an accept with the operator's mark when the operator accepted the same
+    text as a note of *scope_id* for the same rule (#322); else *check* unchanged."""
+    from strata.review import operator_accepted_set_aside  # noqa: PLC0415
+    from strata.scope_manager import PublicationExceptionCheck, split_departure_label  # noqa: PLC0415
+
+    if record_store is None:
+        return check
+    body = split_departure_label(content)[1]
+    current = summary_store.read(scope_id)
+    label = operator_accepted_set_aside(
+        record_store,
+        scope_id,
+        check.inherited_relation["inherited_id"],
+        body,
+        current.context if current is not None else "",
+    )
+    if label is None:
+        return check
+    return PublicationExceptionCheck(
+        "accept",
+        f"{label}{body.strip()}",
+        label=label,
+        inherited_relation=check.inherited_relation,
+        relation_call=check.relation_call,
+        relation_extras=check.relation_extras,
+    )
+
+
 def _apply_exception_check(
     judgment,  # noqa: ANN001 — a PublicationJudgment
     *,
@@ -759,13 +811,13 @@ def _apply_exception_check(
     operator_memory,  # noqa: ANN001
     relay_origin_scope_id: str | None,
     relay_label: str | None,
+    record_store: RecordStore | None = None,
 ):  # noqa: ANN202
     """Run #243's check on an accepted item. Returns ``(check or None, judgment)``: the judgment
     is unchanged on accept (plus the label marker and the relay's conflict note) and becomes a
     ``decline`` carrying the engine's note when refused, so the record shows the judge's own
     verdict beside the engine's refusal."""
     from strata.perspective import ancestor_directives as _ancestors  # noqa: PLC0415
-    from strata.scope_manager import departure_marker  # noqa: PLC0415
 
     inherited = _ancestors(scope_id, fleet=fleet, summary_store=summary_store)
     if not any(directives for _scope, directives in inherited) and not any(
@@ -775,6 +827,14 @@ def _apply_exception_check(
     # A security check: called directly on the scope-manager, never behind a feature test.
     # A scope-manager (or wrapper) that does not provide it raises here, and the item is
     # not published; there is no skip, noted or silent.
+    level = fleet.effective_automation(scope_id)
+    # #322: the scope's level decides the set-aside check's inconclusive zone; the keyword is
+    # given only at a level that holds, and only to a check that takes it
+    more = (
+        {"automation": level}
+        if level != "auto" and _accepts(scope_manager.check_publication_exception, "automation")
+        else {}
+    )
     check = scope_manager.check_publication_exception(
         scope=scope,
         content=content,
@@ -783,6 +843,7 @@ def _apply_exception_check(
         operator_memory=operator_memory,
         relay_origin_scope_id=relay_origin_scope_id,
         relay_label=relay_label,
+        **more,
     )
     from strata.scope_manager import PublicationExceptionCheck  # noqa: PLC0415
 
@@ -791,16 +852,20 @@ def _apply_exception_check(
             "check_publication_exception returned "
             f"{type(check).__name__}, not a PublicationExceptionCheck; the item is not published."
         )
+    if check.decision == "refuse" and set_aside.is_held(check.inherited_relation):
+        # #322: publications have no hold. The text publishes only when the operator already
+        # accepted the same text as a note for the same rule: then with that mark.
+        check = _operator_accepted(check, content, scope_id, summary_store, record_store)
     if check.decision == "refuse":
         reasoning = f"{judgment.reasoning} (the judge accepted) {check.note}"
         return check, judgment.model_copy(update={"decision": "decline", "reasoning": reasoning})
     extras: list[str] = []
     if check.label is not None:
-        from strata.scope_manager import _DEPARTURE_LABEL_RE  # noqa: PLC0415
+        from strata.scope_manager import label_marker  # noqa: PLC0415
 
-        match = _DEPARTURE_LABEL_RE.match(check.label)
-        if match:
-            extras.append(departure_marker(match.group(1), match.group(2)))
+        marker = label_marker(check.label)
+        if marker:
+            extras.append(marker)
     if check.conflict_note:
         extras.append(check.conflict_note)
     if extras:
@@ -1045,6 +1110,7 @@ def propose_publish(
                     relay_label=_origin_label(
                         relay_source_scope_id, relay_source_item_id, summary_store=summary_store
                     ),
+                    record_store=record_store,
                 )
             except Exception as exc:
                 record_store.record_publication_judgment_attempt(
@@ -1064,6 +1130,7 @@ def propose_publish(
             reasoning=judgment.reasoning,
             relations=_relation_rows(exception_check),
         )
+        _alert_set_aside(record_store, scope_id, act.id, exception_check, scope_manager)
         if judgment.decision == "accept":
             _flag_list_hit(record_store, scope_id, act.id, exception_check, scope_manager)
 
@@ -1820,6 +1887,7 @@ def propose_restore(
                     operator_memory=operator_memory,
                     relay_origin_scope_id=restore_item.origin_scope_id,
                     relay_label=None,
+                    record_store=record_store,
                 )
             except Exception as exc:
                 record_store.record_publication_judgment_attempt(
@@ -1839,6 +1907,7 @@ def propose_restore(
             reasoning=judgment.reasoning,
             relations=_relation_rows(exception_check),
         )
+        _alert_set_aside(record_store, scope_id, act.id, exception_check, scope_manager)
         if judgment.decision == "accept":
             _flag_list_hit(record_store, scope_id, act.id, exception_check, scope_manager)
 
@@ -3492,6 +3561,7 @@ def bootstrap_publication(
                     operator_memory=boot_operator_memory,
                     relay_origin_scope_id=None,
                     relay_label=None,
+                    record_store=record_store,
                 )
             except Exception as exc:
                 record_store.record_publication_judgment_attempt(
@@ -3522,6 +3592,7 @@ def bootstrap_publication(
                 relations=_relation_rows(boot_check),
             )
             _flag_list_hit(record_store, scope_id, act.id, boot_check, scope_manager)
+            _alert_set_aside(record_store, scope_id, act.id, boot_check, scope_manager)
             recorded.append(
                 PublishedItem(
                     id=act.id,

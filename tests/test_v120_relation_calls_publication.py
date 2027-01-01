@@ -42,6 +42,7 @@ def test_a_declined_publication_has_its_relation_row_under_its_act_id(world) -> 
     assert store.get_publication_judgment(outcome.act_id).decision == "decline"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_an_accepted_publication_has_its_relation_row_under_its_act_id(world) -> None:  # noqa: ANN001, F811
     client = t243._client(  # noqa: SLF001
         t243._reask(  # noqa: SLF001
@@ -82,6 +83,7 @@ def test_a_re_ask_that_fails_closed_writes_no_row_and_no_publication(world) -> N
     assert store._conn.execute("SELECT COUNT(*) FROM relation_calls").fetchone()[0] == 0  # noqa: SLF001
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_bootstrap_item_refused_or_accepted_records_its_re_ask(world) -> None:  # noqa: ANN001, F811
     fleet, store, summaries = world
     client = t243._client(  # noqa: SLF001

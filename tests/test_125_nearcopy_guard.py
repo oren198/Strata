@@ -79,6 +79,7 @@ def test_an_admitted_uncited_near_copy_is_declined(decision: str, ops) -> None: 
     assert [e.kind for e in judgment.metric_events].count("engine_near_copy_declined") == 1
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(("backing", "expected"), [(False, "decline"), (None, "accept_as_context")])
 def test_a_shown_rule_is_checked_without_being_named(backing, expected: str) -> None:  # noqa: ANN001
     fields = {
@@ -98,6 +99,7 @@ def test_a_shown_rule_is_checked_without_being_named(backing, expected: str) -> 
     assert judgment.decision == expected
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("item", sorted(CITED))
 def test_a_cited_verbatim_restatement_is_admitted(item: str) -> None:
     rule, note = CITED[item]
@@ -106,6 +108,7 @@ def test_a_cited_verbatim_restatement_is_admitted(item: str) -> None:
     assert "engine_near_copy_declined" not in [e.kind for e in judgment.metric_events]
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("item", sorted(UNBACKED))
 def test_a_note_that_only_mentions_a_rule_is_admitted(item: str) -> None:
     rule, note = UNBACKED[item]
@@ -114,6 +117,7 @@ def test_a_note_that_only_mentions_a_rule_is_admitted(item: str) -> None:
     assert "engine_near_copy_declined" not in [e.kind for e in judgment.metric_events]
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_batch_declines_only_the_near_copy_member() -> None:
     one = replace(NEW_CONTRIBUTION, content=ECHO, proposed_classification="context")
     two = replace(SECOND_CONTRIBUTION, content=MENTION, proposed_classification="context")
@@ -147,6 +151,7 @@ def _config(tmp_path, value: str):  # noqa: ANN001, ANN202
     return path
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_threshold_setting_defaults_to_080(tmp_path) -> None:  # noqa: ANN001
     spec = memory_settings.REGISTRY["near_copy_threshold"]
     assert (spec.section, spec.default) == ("judge", 0.8)
@@ -156,6 +161,7 @@ def test_the_threshold_setting_defaults_to_080(tmp_path) -> None:  # noqa: ANN00
     assert lowered.decision == "decline"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("value", ["2.0", "0.0", '"high"', "true"])
 def test_an_invalid_threshold_falls_back_to_the_default(tmp_path, value: str) -> None:  # noqa: ANN001
     path = _config(tmp_path, value)
