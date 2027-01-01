@@ -1,4 +1,4 @@
-"""One description per agent app Strata knows how to wire (#301, #333).
+"""One description per agent app Strata knows how to wire (#301).
 
 :data:`APPS` is ordered: its order is the order of the ``--harness`` choices, of
 detection and of every per-app list. An app's name is both its ``--harness``
