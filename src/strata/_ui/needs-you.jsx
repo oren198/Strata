@@ -74,6 +74,8 @@ function useAttention() {
   return { ...state, reload };
 }
 
+const NO_JUDGE_KEY = "The server has no judge API key, so it cannot judge from here.";
+
 // Whether the server holds a judge key; null when it cannot be told.
 function useJudgeKey() {
   const [key, setKey] = React.useState(null);
@@ -256,7 +258,7 @@ function NeedsYouEntry({ item, weaker, scopes, hasKey, onPick, onRead, onOpenRec
         <p className="ds-muted">
           {condense
             ? NO_KEY_CONDENSE
-            : "The server has no judge API key, so it cannot judge from here."}
+            : NO_JUDGE_KEY}
         </p>
       )}
       {readOnly.length > 0 && (

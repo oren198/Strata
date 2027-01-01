@@ -85,7 +85,8 @@
     for (const scope of scopes) {
       const { summary, failed } = summaries.get(scope.id) || {};
       out[scope.id] = summary
-        ? { summary, directives: summary.directives.length, notes: noteCount(summary) }
+        // those the operator set at this scope are its own too, and are not in its summary
+        ? { summary, directives: summary.directives.length + (scope.operator_directives_here || 0), notes: noteCount(summary) }
         : { failed };
     }
     return out;
@@ -239,7 +240,7 @@
     const differs = hasAuto && modeInfo.value !== fleetMode;
     const cmp = hasAuto ? SS.modeCompareTag(modeInfo.value, modeInfo.source, fleetMode) : "";
     const modeText = hasAuto ? `automation mode ${modeInfo.value}${differs ? `, own mode, ${cmp}` : ""}` : "";
-    const useModeOutline = hasAuto && !activity && !light;
+    const useModeOutline = hasAuto && !activity;
     let y = node.inside ? node.r + 6 : node.r + 5;
     const line = (step) => { y += step; return y - step * 0.25; };
     return (
@@ -320,6 +321,9 @@
           </ul>
         )}
         {directives.length > PREVIEWED && <p className="ds-muted">and {directives.length - PREVIEWED} more</p>}
+        {scope.operator_directives_here > 0 && (
+          <p className="ds-muted">{scope.operator_directives_here} set here by you, the operator</p>
+        )}
       </div>
     );
   }

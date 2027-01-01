@@ -967,6 +967,7 @@ button.ds-life-name { cursor: pointer; }
 .graph-circle.graph-mode-auto       { stroke: var(--mode-auto); stroke-width: 3; }
 .graph-circle.graph-mode-supervised { stroke: var(--mode-supervised); stroke-width: 3; }
 .graph-circle.graph-mode-manual     { stroke: var(--mode-manual); stroke-width: 3; }
+.graph-near .graph-circle[class*="graph-mode-"] { stroke-width: 5; }
 .graph-mode-swatch {
   width: 14px;
   height: 14px;

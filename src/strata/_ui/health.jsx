@@ -14,6 +14,7 @@ const HEALTH_PAGE_SIZE = 25;
 const FRESHNESS_STATES = {
   no_memory: ["No memory yet", "info"],
   no_summary: ["No summary yet", "warn"],
+  yours: ["Your directives only", "info"],
   stale: ["Stale", "warn"],
   fresh: ["Fresh", "ok"],
 };
@@ -380,10 +381,17 @@ function HealthScreen({ state, onScope, onOpenSettings, onFlash, onAttentionChan
     };
   }, [data, windowDays, scopeNames]);
 
+  const yoursAt = React.useMemo(
+    () => new Set(((state && state.scopes) || []).filter((s) => s.operator_directives_here > 0).map((s) => s.id)),
+    [state && state.scopes],
+  );
+
   const freshnessRows = React.useMemo(() => {
     const mapped = ((data && data.freshness) || []).map((row) => {
       const unlearned = row.last_learned_at === null || row.days_since === null;
-      const never = unlearned && (!row.state || row.state === "no_memory");
+      // a scope with only the operator's directives has memory, though it has learned nothing
+      const yours = unlearned && yoursAt.has(row.scope_id);
+      const never = unlearned && !yours && (!row.state || row.state === "no_memory");
       const reads = row.sessions_read_since || 0;
       return {
         id: row.scope_id,
@@ -392,7 +400,7 @@ function HealthScreen({ state, onScope, onOpenSettings, onFlash, onAttentionChan
         never,
         reads: never ? "—" : `${fmtInt(reads)} ${reads === 1 ? "session" : "sessions"}`,
         // the engine's "no memory" is "no summary"; a scope that has learned has lost its file
-        state: row.state === "no_memory" && !unlearned ? "no_summary" : row.state,
+        state: yours ? "yours" : row.state === "no_memory" && !unlearned ? "no_summary" : row.state,
         learned: never
           ? "No memory yet"
           : unlearned
@@ -409,7 +417,7 @@ function HealthScreen({ state, onScope, onOpenSettings, onFlash, onAttentionChan
       ...mapped.filter((r) => !r.never),
       ...mapped.filter((r) => r.never),
     ];
-  }, [data, scopeNames]);
+  }, [data, scopeNames, yoursAt]);
 
   const judgeScopeChips = React.useMemo(
     () => buildScopeChips(series ? series.judgeRows : [], data && data.freshness),
@@ -934,7 +942,9 @@ function RunPassDialog({ onStarted, onCancel }) {
   const heading = React.useId();
   const [preview, setPreview] = React.useState(null);
   const [previewErr, setPreviewErr] = React.useState(null);
-  const [mode, setMode] = React.useState("judge");
+  const [picked, setMode] = React.useState("judge");
+  const noKey = useJudgeKey() === false;
+  const mode = noKey ? "no" : picked;
   const [busy, setBusy] = React.useState(false);
   const [failure, setFailure] = React.useState(null);
 
@@ -998,6 +1008,7 @@ function RunPassDialog({ onStarted, onCancel }) {
                 value="judge"
                 data-mode="judge"
                 checked={mode === "judge"}
+                disabled={noKey}
                 onChange={() => setMode("judge")}
               />
               <span>
@@ -1006,6 +1017,7 @@ function RunPassDialog({ onStarted, onCancel }) {
                   {preview.expected_calls === 1 ? "call" : "calls"} expected
                 </b>
                 <span>
+                  {noKey && <span className="ds-tone-warn">{NO_JUDGE_KEY} </span>}
                   One for each scope. Cap:{" "}
                   {cap ? `${fmtInt(cap)} ${cap === 1 ? "call" : "calls"} per pass` : "none set"}.
                   {preview.scopes_skipped > 0 && (
@@ -1594,7 +1606,7 @@ function ReviewPassSection({ state, scopeNames, fleetIds, onScope, onFlash, onAt
                   disabled={!isDirty}
                   onClick={() => { setDraft(null); setValidationErr(null); }}
                 >
-                  Undo
+                  Discard edits
                 </button>
               </div>
 

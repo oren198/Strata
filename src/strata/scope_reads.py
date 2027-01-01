@@ -303,6 +303,18 @@ def format_binds(report: dict[str, Any]) -> str:
 # -- the numbers beside each scope --------------------------------------------------------------
 
 
+def _operator_directives_here(
+    scope_id: str, fleet: FleetConfig, summaries: CachedSummaries
+) -> int:
+    """The directives the operator set at *scope_id* itself. ``counts`` has them among the
+    inherited ones, with those from above."""
+    return sum(
+        len(_directives_in(layer))
+        for layer in _binding_layers(scope_id, fleet, summaries)
+        if layer["relation"] == "operator" and layer["scope_id"] == scope_id
+    )
+
+
 def _counts(
     scope: Scope,
     fleet: FleetConfig,
@@ -390,7 +402,8 @@ def scopes_report(
     ``strata scopes --json`` prints them. Each scope has its ``counts``: its own directives, the
     ones it inherits (from the operator, and from its ancestors), the words of its context, when
     it last learned something, and how many sessions read it in the last
-    ``[console] read_window_days`` days."""
+    ``[console] read_window_days`` days. ``operator_directives_here`` is how many of the
+    operator's directives were set at that scope itself."""
     active = fleet.active_scopes()
     active_ids = {s.id for s in active}
     summaries = CachedSummaries(summary_store)
@@ -403,6 +416,7 @@ def scopes_report(
             {
                 **_description_fields(scope, summaries, settings, fleet, config_path),
                 "counts": _counts(scope, fleet, summaries, record_store, states, window_days, now),
+                "operator_directives_here": _operator_directives_here(scope.id, fleet, summaries),
             }
             for scope in active
         ],

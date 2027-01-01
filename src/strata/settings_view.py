@@ -89,7 +89,7 @@ _group(
     ("[alerts] alert_condense_partial_streak", "Partial shortenings in a row"),
     ("[alerts] alert_context_loss_hold", "A rewrite was held"),
     ("[alerts] alert_daily_token_cap", "The daily token limit was reached"),
-    ("[alerts] alert_review_findings", "A review found problems"),
+    ("[alerts] alert_review_findings", "Alert me when a pass finds problems"),
     ("[alerts] alert_list_hit", "An accepted note looks like an exception"),
     ("[alerts] alert_weaker_unverified", "A new rule may be weaker than one above it"),
     ("[alerts] undelivered_notice_hours", "A removal notice not yet delivered after", "hours"),
@@ -104,8 +104,8 @@ _group(
 _group(
     "Review pass",
     ("[review_pass] enabled", "Review the memory regularly"),
-    ("[review_pass] every", "Review after this many decisions"),
-    ("[review_pass] max_judge_calls", "Most judge calls in one review (0 is no limit)"),
+    ("[review_pass] every", "Review after this many judge decisions"),
+    ("[review_pass] max_judge_calls", "Most judge calls in one pass (0 is no limit)"),
     ("[review_pass] stuck_after_minutes", "Report a note never tried after", "minutes"),
     ("[review_pass] lock_stale_minutes", "Treat a review as stopped after", "minutes"),
 )
