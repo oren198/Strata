@@ -10,10 +10,10 @@ import importlib.resources
 import json
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from strata import install
+from strata import install, opencode_config
 from strata.install import (
     HOOK_SCRIPT_NAME as _HOOK_SCRIPT_NAME,
 )
@@ -124,6 +124,8 @@ class RegisterContext:
     #: Set by a register that could not merge a broken JSON file.
     settings_unreadable: bool = False
     mcp_json_unreadable: bool = False
+    #: Any other file an app could not merge (project-relative), for the closing problem line.
+    unreadable: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -136,6 +138,8 @@ class UnregisterContext:
     #: Say an artifact was left in place; the command then exits 1.
     left: Callable[[str], None]
     would: Callable[[str, str], str]
+    #: Every app this run reverses: an ``AGENTS.md`` block another of them reads is not kept.
+    harnesses: tuple[str, ...] = ()
 
 
 def claude_code_wired(project_root: Path) -> bool:
@@ -539,7 +543,7 @@ def register_claude_code(ctx: RegisterContext) -> None:
 
 def register_codex(ctx: RegisterContext) -> None:
     """Wire Codex: its own ``config.toml`` and the project's ``AGENTS.md``."""
-    project_root, diff_mode = ctx.project_root, ctx.diff_mode
+    diff_mode = ctx.diff_mode
     _act, _emit_action_line = ctx.act, ctx.emit_action_line
     _report_self_update = ctx.report_self_update
     _seeded_binding_hint = ctx.seeded_binding_hint
@@ -608,29 +612,7 @@ def register_codex(ctx: RegisterContext) -> None:
     # .claude/skills/) — seed the same memory-move guidance into the
     # project's own AGENTS.md instead, additively (Task 6, harness
     # parity).
-    agents_md = project_root / "AGENTS.md"
-    # read_bytes, not read_text: text-mode I/O strips \r via universal
-    # newline translation before it ever reaches the CRLF-preserving
-    # merge logic (final fix wave, item 2).
-    existing_agents_text = agents_md.read_bytes().decode("utf-8") if agents_md.exists() else ""
-    if _agents_md_present(existing_agents_text):
-        # The marker's already there — this is a self-update check, not
-        # a fresh merge. Block-level (see classify_agents_md_drift):
-        # only the fenced <!-- strata:begin -->...<!-- strata:end -->
-        # block is compared/replaced, so user content outside the fence
-        # is never touched.
-        updated_text, agents_status = _self_update_agents_md_block(existing_agents_text)
-        if agents_status == "match":
-            _act("skip", agents_md, skipped=True)
-        else:
-            _report_self_update(agents_md, agents_status)
-            if agents_status == "stale" and not diff_mode:
-                agents_md.write_bytes(updated_text.encode("utf-8"))
-    else:
-        new_agents_text, agents_added = _merge_agents_md(existing_agents_text)
-        _act("merged strata into", agents_md, skipped=False)
-        if not diff_mode and agents_added:
-            agents_md.write_bytes(new_agents_text.encode("utf-8"))
+    _seed_agents_md(ctx)
 
     single_scope, first_scope = _seeded_binding_hint()
     if single_scope:
@@ -661,6 +643,35 @@ def register_codex(ctx: RegisterContext) -> None:
             'all and continue");\n'
             '  see README "Using Strata with Codex CLI".'
         )
+
+
+def _seed_agents_md(ctx: RegisterContext) -> None:
+    """Add or self-update the Strata block in the project's ``AGENTS.md`` (Codex, OpenCode)."""
+    project_root, diff_mode = ctx.project_root, ctx.diff_mode
+    _act, _report_self_update = ctx.act, ctx.report_self_update
+    agents_md = project_root / "AGENTS.md"
+    # read_bytes, not read_text: text-mode I/O strips \r via universal
+    # newline translation before it ever reaches the CRLF-preserving
+    # merge logic (final fix wave, item 2).
+    existing_agents_text = agents_md.read_bytes().decode("utf-8") if agents_md.exists() else ""
+    if _agents_md_present(existing_agents_text):
+        # The marker's already there — this is a self-update check, not
+        # a fresh merge. Block-level (see classify_agents_md_drift):
+        # only the fenced <!-- strata:begin -->...<!-- strata:end -->
+        # block is compared/replaced, so user content outside the fence
+        # is never touched.
+        updated_text, agents_status = _self_update_agents_md_block(existing_agents_text)
+        if agents_status == "match":
+            _act("skip", agents_md, skipped=True)
+        else:
+            _report_self_update(agents_md, agents_status)
+            if agents_status == "stale" and not diff_mode:
+                agents_md.write_bytes(updated_text.encode("utf-8"))
+    else:
+        new_agents_text, agents_added = _merge_agents_md(existing_agents_text)
+        _act("merged strata into", agents_md, skipped=False)
+        if not diff_mode and agents_added:
+            agents_md.write_bytes(new_agents_text.encode("utf-8"))
 
 
 def claude_code_next_step(step: int, single_scope: bool) -> str:
@@ -962,7 +973,7 @@ def unregister_claude_code(ctx: UnregisterContext) -> None:
 
 def unregister_codex(ctx: UnregisterContext) -> None:
     """Reverse :func:`register_codex`, only where nothing was edited."""
-    project_root, dry_run = ctx.project_root, ctx.dry_run
+    dry_run = ctx.dry_run
     _ok, _left, _would = ctx.ok, ctx.left, ctx.would
     # ---------------------------------------------------------------
     # Step 2 (codex): reverse of `strata register --harness codex` —
@@ -1029,25 +1040,45 @@ def unregister_codex(ctx: UnregisterContext) -> None:
     # Reverse of the AGENTS.md seed in `strata register --harness codex`
     # (Task 6, harness parity). AGENTS.md lives at the project root, not
     # under $CODEX_HOME, unlike config.toml above.
+    _unseed_agents_md(ctx, "codex")
+
+
+def _unseed_agents_md(ctx: UnregisterContext, owner: str) -> None:
+    """Remove the Strata block from ``AGENTS.md`` unless another wired app still reads it."""
+    project_root, dry_run = ctx.project_root, ctx.dry_run
+    _ok, _left, _would = ctx.ok, ctx.left, ctx.would
     agents_md = project_root / "AGENTS.md"
     if not agents_md.exists():
         _ok(f"{agents_md}: nothing to do (no AGENTS.md)")
-    else:
-        # read_bytes/write_bytes, not read_text/write_text — see the
-        # matching comment in _register_codex (final fix wave, item 2).
-        agents_text = agents_md.read_bytes().decode("utf-8")
-        new_agents_text, agents_status = _remove_agents_md(agents_text)
-        if agents_status == "removed":
-            _ok(f"{agents_md}: {_would('remove', 'removed')} the Strata block")
-            if not dry_run:
-                agents_md.write_bytes(new_agents_text.encode("utf-8"))
-        elif agents_status == "edited":
-            _left(
-                f"{agents_md}: Strata block was edited "
-                "(differs from the canonical block) — left in place"
-            )
-        else:  # absent
-            _ok(f"{agents_md}: nothing to do (no Strata block)")
+        return
+    from strata.agent_apps import APPS  # noqa: PLC0415 - agent_apps reaches this module lazily
+
+    sharing = [
+        app.display
+        for name, app in APPS.items()
+        if name != owner
+        and name not in ctx.harnesses
+        and "AGENTS.md" in app.instruction_files
+        and app.wired(project_root)
+    ]
+    if sharing:
+        _ok(f"{agents_md}: Strata block left in place ({', '.join(sharing)} still uses it)")
+        return
+    # read_bytes/write_bytes, not read_text/write_text — see the
+    # matching comment in _register_codex (final fix wave, item 2).
+    agents_text = agents_md.read_bytes().decode("utf-8")
+    new_agents_text, agents_status = _remove_agents_md(agents_text)
+    if agents_status == "removed":
+        _ok(f"{agents_md}: {_would('remove', 'removed')} the Strata block")
+        if not dry_run:
+            agents_md.write_bytes(new_agents_text.encode("utf-8"))
+    elif agents_status == "edited":
+        _left(
+            f"{agents_md}: Strata block was edited "
+            "(differs from the canonical block) — left in place"
+        )
+    else:  # absent
+        _ok(f"{agents_md}: nothing to do (no Strata block)")
 
 
 def _rmdir_if_empty(directory: Path) -> None:
@@ -1057,3 +1088,201 @@ def _rmdir_if_empty(directory: Path) -> None:
             directory.rmdir()
     except OSError:
         pass
+
+
+# ---------------------------------------------------------------------------
+# OpenCode (#301) — see strata.opencode_config for what was verified, and where.
+# ---------------------------------------------------------------------------
+
+
+def opencode_wired(project_root: Path) -> bool:
+    """Whether this project carries register's OpenCode wiring (project files only)."""
+    return opencode_config.wired(project_root)
+
+
+def register_opencode(ctx: RegisterContext) -> None:
+    """Wire OpenCode: ``opencode.json``, the write-back plugin and ``AGENTS.md``."""
+    project_root, diff_mode = ctx.project_root, ctx.diff_mode
+    _act, _glyph, _rel = ctx.act, ctx.glyph, ctx.rel
+
+    config = opencode_config.config_path(project_root)
+    data, problem = opencode_config.load(config)
+    status = opencode_config.merge_entry(data) if data is not None else "blocked"
+    if data is not None and status == "blocked":
+        problem = "has an `mcp` or `mcp.servers` value that is not an object"
+    if status == "added":
+        _act("merged strata into", config)
+        if not diff_mode:
+            config.write_text(opencode_config.dump(data), encoding="utf-8")
+    elif status == "present":
+        _act("skip", config, skipped=True)
+        if opencode_config.entry(data) != opencode_config.MCP_ENTRY:
+            print(
+                f"    (an mcp.servers.strata entry already exists in {config.name} — "
+                "left untouched)"
+            )
+    else:
+        print(
+            f"  {_glyph('fail')} {config.name} exists but is {problem}.\n"
+            "    Fix the file, or add the strata server by hand "
+            f"(mcp.servers.strata = {json.dumps(opencode_config.MCP_ENTRY)}),\n"
+            "    then re-run `strata register --harness opencode`.",
+            file=sys.stderr,
+        )
+        ctx.unreadable.append(str(_rel(config)))
+
+    plugin_dir = project_root / opencode_config.PLUGIN_DIR
+    plugin = opencode_config.plugin_status(project_root)
+    if plugin == "missing":
+        _act("copied", plugin_dir)
+        if not diff_mode:
+            opencode_config.copy_plugin(project_root)
+    else:
+        _act("skip", plugin_dir, skipped=True)
+        if plugin == "edited":
+            print(
+                f"    ({_rel(plugin_dir)} differs from the shipped write-back plugin — left "
+                "in place; delete it and re-run register to restore it)"
+            )
+
+    _seed_agents_md(ctx)
+
+    print(
+        f"\n  OpenCode: the strata MCP server is in {_rel(config)}; the write-back reminder "
+        f"plugin in\n  {_rel(plugin_dir)}/ loads when OpenCode starts in this directory."
+    )
+
+
+def opencode_next_step(step: int, single_scope: bool) -> str:
+    """The line ``register`` prints last: how to open OpenCode."""
+    if single_scope:
+        return f"  {step}. Open OpenCode in this directory: opencode"
+    return (
+        f"  {step}. Start OpenCode bound to a scope: strata launch --harness opencode "
+        "(it runs `opencode --standalone`,\n"
+        "     so the binding reaches the MCP server; OpenCode's shared background service "
+        "keeps the\n"
+        "     environment of whichever `opencode` started it)"
+    )
+
+
+def unregister_opencode(ctx: UnregisterContext) -> None:
+    """Reverse :func:`register_opencode`, only where nothing was edited."""
+    project_root, dry_run = ctx.project_root, ctx.dry_run
+    _ok, _left, _would = ctx.ok, ctx.left, ctx.would
+
+    config = opencode_config.config_path(project_root)
+    name = config.name
+    if not config.exists():
+        _ok(f"{name}: nothing to do (no {name})")
+    else:
+        data, problem = opencode_config.load(config)
+        status = opencode_config.remove_entry(data) if data is not None else None
+        if data is None:
+            _left(f"{name}: {problem} — left untouched (fix it, then re-run)")
+        elif status == "removed":
+            _ok(f"{name}: {_would('remove', 'removed')} mcp.servers.strata entry")
+            if not data:
+                # register creates the file to carry this one entry when there is none,
+                # so an empty result is removed, like `.mcp.json`'s.
+                if not dry_run:
+                    config.unlink()
+                _ok(f"{name}: {_would('remove', 'removed')} (empty after removal)")
+            elif not dry_run:
+                config.write_text(opencode_config.dump(data), encoding="utf-8")
+        elif status == "edited":
+            _left(
+                f"{name}: mcp.servers.strata entry was edited "
+                "(differs from the canonical entry) — left in place"
+            )
+        else:
+            _ok(f"{name}: nothing to do (no mcp.servers.strata entry)")
+
+    plugin_rel = opencode_config.PLUGIN_DIR.as_posix()
+    plugin = opencode_config.plugin_status(project_root)
+    if plugin == "missing":
+        _ok(f"{plugin_rel}: nothing to do (not installed)")
+    elif plugin == "match":
+        if not dry_run:
+            opencode_config.remove_plugin(project_root)
+        _ok(f"{plugin_rel}: {_would('remove', 'removed')} (matched shipped version)")
+    else:
+        _left(
+            f"{plugin_rel}: modified or from an older Strata version "
+            "(differs from shipped) — left in place"
+        )
+
+    _unseed_agents_md(ctx, "opencode")
+
+
+def opencode_doctor_checks(project_root: Path) -> list:
+    """``strata doctor``'s OpenCode checks, for a project wired for OpenCode."""
+    from strata.preflight import Check  # noqa: PLC0415
+
+    checks = []
+    config = opencode_config.config_path(project_root)
+    data, problem = opencode_config.load(config)
+    entry = opencode_config.entry(data) if data is not None else None
+    if data is None:
+        passed, message = False, f"{config.name} is {problem} — fix it, then re-run"
+    elif entry is None:
+        passed, message = (
+            False,
+            f"no mcp.servers.strata in {config.name} — run 'strata register --harness opencode'",
+        )
+    elif entry == opencode_config.MCP_ENTRY:
+        passed, message = True, f"present in {config.name}"
+    else:
+        passed, message = True, f"present in {config.name} (edited by hand)"
+    checks.append(Check(name="OpenCode MCP entry", kind="hard", passed=passed, message=message))
+
+    plugin = opencode_config.plugin_status(project_root)
+    plugin_rel = opencode_config.PLUGIN_DIR.as_posix()
+    plugin_message = {
+        "match": f"{plugin_rel}/ present and matches the shipped version",
+        "missing": (
+            f"{plugin_rel}/ missing: no write-back reminder in OpenCode — run "
+            "'strata register --harness opencode'"
+        ),
+        "edited": f"{plugin_rel}/ differs from the shipped version",
+    }[plugin]
+    checks.append(
+        Check(name="OpenCode plugin", kind="soft", passed=plugin == "match", message=plugin_message)
+    )
+
+    agents_md = project_root / "AGENTS.md"
+    has_block = agents_md.exists() and _agents_md_present(
+        agents_md.read_bytes().decode("utf-8", errors="replace")
+    )
+    checks.append(
+        Check(
+            name="OpenCode AGENTS.md",
+            kind="soft",
+            passed=has_block,
+            message=(
+                "AGENTS.md carries the Strata block"
+                if has_block
+                else "AGENTS.md has no Strata block — run 'strata register --harness opencode'"
+            ),
+        )
+    )
+    return checks
+
+
+def launch_opencode(env: dict[str, str], exec_claude: Callable[[dict[str, str]], int]) -> int:
+    """``strata launch``'s handoff: ``opencode --standalone`` with the Strata env.
+
+    ``--standalone`` gives the session a private server that inherits *env* (OpenCode
+    2.6.7 spawns it with ``extendEnv``); the shared background service would keep the
+    environment of whichever ``opencode`` started it, and the MCP server with it.
+    """
+    from strata.launch import exec_binary  # noqa: PLC0415
+
+    try:
+        return exec_binary("opencode", ["--standalone"], env)
+    except FileNotFoundError:
+        print(
+            "Cannot find 'opencode' on PATH. Install OpenCode and ensure it is on your PATH.",
+            file=sys.stderr,
+        )
+        return 1

@@ -311,6 +311,29 @@ def exec_claude(env: dict[str, str]) -> int:
         signal.signal(signal.SIGINT, previous_handler)
 
 
+def exec_binary(binary: str, args: list[str], env: dict[str, str]) -> int:
+    """Hand the console off to *binary* with *args* and *env*, as :func:`exec_claude` does.
+
+    The same handoff for an agent app other than Claude Code (#301): POSIX
+    replaces this process image; Windows spawns a console-sharing child and
+    returns its exit code. ``FileNotFoundError`` when *binary* is not on PATH.
+    """
+    if os.name != "nt":
+        os.execvpe(binary, [binary, *args], env)
+        return 0  # pragma: no cover — execvpe never returns on success.
+
+    resolved = shutil.which(binary)
+    if resolved is None:
+        raise FileNotFoundError(binary)
+    argv = [*_windows_claude_argv(resolved), *args]
+    previous_handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        child = subprocess.Popen(argv, env=env)
+        return child.wait()
+    finally:
+        signal.signal(signal.SIGINT, previous_handler)
+
+
 def _windows_claude_argv(resolved: str) -> list[str]:
     """Build the spawn argv for a resolved Windows ``claude`` launcher.
 

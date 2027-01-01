@@ -29,7 +29,7 @@ def test_every_entry_has_every_field() -> None:
 
 
 def test_known_harnesses_are_the_apps_in_order() -> None:
-    assert install.KNOWN_HARNESSES == tuple(APPS) == ("claude-code", "codex")
+    assert install.KNOWN_HARNESSES == tuple(APPS) == ("claude-code", "codex", "opencode")
     assert DEFAULT_APP == "claude-code"
 
 
@@ -69,7 +69,7 @@ def test_detect_harnesses(
         ("Codex CLI", "codex"),
         ("claude-codex-bridge", "codex"),
         ("some-other-client", "unknown"),
-        ("opencode", "unknown"),
+        ("opencode", "opencode"),
         ("test", "unknown"),
         ("", "unknown"),
         (None, "unknown"),

@@ -1,7 +1,7 @@
 exit 0
 --- stdout
 usage: strata unregister [-h] [--dry-run] [--purge-data]
-                         [--harness {claude-code,codex}]
+                         [--harness {claude-code,codex,opencode}]
                          [path]
 
 Reverse the wiring `strata register` added, honouring the strict-additive
@@ -27,7 +27,7 @@ options:
                         summaries, config.toml). Off by default — that data is
                         memory, not wiring. Combine with --dry-run to preview
                         what would be purged.
-  --harness {claude-code,codex}
+  --harness {claude-code,codex,opencode}
                         Harness to reverse (repeatable). Default: every
                         harness that is actually WIRED in this project (not
                         every harness installed on this machine — see `strata
@@ -36,5 +36,7 @@ options:
                         [mcp_servers.strata] table and freshness Stop-hook
                         block from the Codex CLI's config.toml instead of
                         .mcp.json — only when they still byte-match what
-                        `strata register --harness codex` wrote.
+                        `strata register --harness codex` wrote. 'opencode'
+                        does the same for opencode.json's mcp.servers.strata
+                        entry and .opencode/plugins/strata/.
 --- stderr

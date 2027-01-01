@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from strata.session_state import HARNESS_CLAUDE_CODE, HARNESS_CODEX
+from strata.session_state import HARNESS_CLAUDE_CODE, HARNESS_CODEX, HARNESS_OPENCODE
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,12 @@ class AgentApp:
     wires_venv: bool = False
     #: What ``--bootstrap-venv`` says for an app it cannot wire a venv into.
     venv_skip_notice: str | None = None
+    #: For ``session_id_source="tool-meta"``: the tool call ``_meta`` key holding the session id.
+    session_meta_key: str | None = None
+    #: Whether plain ``register`` (no ``--harness``) wires the app when it finds it; when
+    #: ``False`` it prints ``detected_hint`` instead and writes nothing for the app.
+    wired_when_detected: bool = True
+    detected_hint: str | None = None
 
 
 def _hand_off(env: dict[str, str], exec_binary: Callable[[dict[str, str]], int]) -> int:
@@ -130,6 +136,38 @@ APPS: dict[str, AgentApp] = {
                 "  Claude Code; install strata normally (pipx/pip) so `strata-mcp` and "
                 "`strata` are on PATH for\n"
                 "  the Codex config register wrote."
+            ),
+        ),
+        AgentApp(
+            name=HARNESS_OPENCODE,
+            display="OpenCode",
+            binaries=("opencode",),
+            home_dirs=(".config/opencode", ".local/share/opencode"),
+            # OpenCode 2.6.7 sends clientInfo {"name": "opencode", "version": "2.6.7"}.
+            client_names=("opencode",),
+            instruction_files=("AGENTS.md",),
+            # One MCP server serves every OpenCode session in a directory (the server's
+            # parent is OpenCode's shared service), so the id comes from each tool call.
+            session_id_source="tool-meta",
+            session_meta_key="ai.opencode/sessionID",
+            wired_when_detected=False,
+            detected_hint=(
+                "OpenCode found on this machine — not wired; add it with: "
+                "strata register --harness opencode"
+            ),
+            write_back="plugin",
+            skills_dir=None,
+            register=_wiring("register_opencode"),
+            unregister=_wiring("unregister_opencode"),
+            next_step=_wiring("opencode_next_step"),
+            wired=_wiring("opencode_wired"),
+            doctor_checks=_wiring("opencode_doctor_checks"),
+            launch=_wiring("launch_opencode"),
+            venv_skip_notice=(
+                "\n  --bootstrap-venv: opencode has no venv-wiring equivalent yet — skipping "
+                "that step for opencode only.\n"
+                "  Install strata normally (pipx/pip) so `strata-mcp` and `strata` are on PATH "
+                "for opencode.json."
             ),
         ),
     )

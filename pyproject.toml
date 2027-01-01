@@ -79,6 +79,7 @@ include = [
     "src/strata/_judgecheck/**/*",
     "src/strata/_templates/**/*",
     "src/strata/_hooks/**/*",
+    "src/strata/_opencode/**/*",
     "src/strata/_ui/**/*",
 ]
 

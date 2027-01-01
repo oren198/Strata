@@ -2,7 +2,8 @@ exit 0
 --- stdout
 usage: strata register [-h] [--description TEXT] [--no-strict] [--adopt PATH]
                        [--fresh] [--yes] [--diff] [--bootstrap-venv]
-                       [--python PYTHON] [--harness {claude-code,codex}]
+                       [--python PYTHON]
+                       [--harness {claude-code,codex,opencode}]
                        [path]
 
 positional arguments:
@@ -44,7 +45,7 @@ options:
                         ≥ 3.11; otherwise the user must supply this flag
                         explicitly. Strata cannot create a 3.11 venv from a
                         3.10 interpreter.
-  --harness {claude-code,codex}
+  --harness {claude-code,codex,opencode}
                         Harness to wire (repeatable). Default: every harness
                         detected on this machine (claude-code and/or codex);
                         if none are detected, claude-code is wired anyway with
@@ -53,4 +54,9 @@ options:
                         block into the Codex CLI's own config.toml instead of
                         .mcp.json; the Stop-hook wiring is schema-verified
                         only (see README 'Using Strata with Codex CLI').
+                        'opencode' (wired only when named; a detected OpenCode
+                        gets a one-line hint) merges strata into the project's
+                        opencode.json, copies the write-back plugin into
+                        .opencode/plugins/strata/ and adds the Strata block to
+                        AGENTS.md.
 --- stderr

@@ -73,6 +73,8 @@ def write_binding(
     token: str,
     scope_id: str,
     skill: str | None,
+    *,
+    rebound_from: tuple[str | None, str | None] | None = None,
 ) -> bool:
     """Persist a confirmed binding (atomic, mode 0600). ``False`` when persistence is off for
     this session (empty token) or the write failed; a failed write never fails a bind."""
@@ -87,6 +89,8 @@ def write_binding(
         "skill": skill,
         "bound_at": datetime.now(UTC).isoformat(),
     }
+    if rebound_from is not None:  # only a server shared by several sessions sets it (#301)
+        body["rebound_from"] = list(rebound_from)
     try:
         final.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -135,6 +139,7 @@ class Restore:
     skill: str | None = None
     message: str = ""
     bound_at: str = ""
+    rebound_from: tuple[str | None, str | None] | None = None
 
 
 NONE = Restore("none")
@@ -195,4 +200,14 @@ def restore_binding(
             skill,
             f"your earlier binding to {scope_id!r} no longer holds: " + "; ".join(errors),
         )
-    return Restore("restored", scope_id, resolved, "", str(data.get("bound_at") or ""))
+    before = data.get("rebound_from")
+    rebound_from = (
+        (before[0], before[1])
+        if isinstance(before, list)
+        and len(before) == 2
+        and all(part is None or isinstance(part, str) for part in before)
+        else None
+    )
+    return Restore(
+        "restored", scope_id, resolved, "", str(data.get("bound_at") or ""), rebound_from
+    )

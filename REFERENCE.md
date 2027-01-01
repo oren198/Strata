@@ -380,7 +380,10 @@ Claude Code (the `claude` binary on `PATH`, or a `~/.claude` directory) and
 Codex CLI (the `codex` binary, or `~/.codex`) independently, and wires
 whichever of those are present — one or both. Pass `--harness claude-code`
 or `--harness codex` (repeatable) to narrow to specific harnesses instead of
-detecting. If neither is detected (a bare CI machine, a container), it wires
+detecting. OpenCode is wired only when named (`--harness opencode`): when plain
+`strata register` finds it (the `opencode` binary, or `~/.config/opencode` or
+`~/.local/share/opencode`), it prints one line saying so and how to add it, and
+writes nothing for it. If neither is detected (a bare CI machine, a container), it wires
 Claude Code anyway, with the notice `no harness detected on this machine —
 wiring claude-code (the default)` — today's behavior, unchanged.
 
@@ -838,6 +841,109 @@ Not verified: a second Codex session sharing a `codex` process (Codex also
 has a shared local app-server daemon behind `codex agents` — sessions started
 through it were not exercised); pid reuse across long gaps (the existing
 caveat on `sess_auto_<pid>` ids).
+
+### Using Strata with OpenCode
+
+```bash
+strata register --harness opencode
+```
+
+OpenCode is wired only when named with `--harness opencode`. When plain `strata
+register` finds it installed (the `opencode` binary on `PATH`, or
+`~/.config/opencode` or `~/.local/share/opencode`), it prints `OpenCode found on
+this machine — not wired; add it with: strata register --harness opencode` and
+writes nothing for it. What was checked, against OpenCode 2.6.7 (`@opencode/cli`),
+and how:
+
+| What | What OpenCode does | How it was checked |
+| --- | --- | --- |
+| MCP config | The project's servers live in `opencode.json` at the project root, under `mcp.servers.<name>` as `{"type": "local", "command": [...]}`; `opencode.jsonc` is read too | `opencode mcp add` in a scratch project wrote that file and shape; `opencode mcp list` connected a scratch server from it |
+| Instructions | Reads the project's `AGENTS.md` (and `CLAUDE.md` only when configured to) | OpenCode's instruction discovery in the installed package |
+| Client name | `clientInfo.name` is `opencode` (version `2.6.7`) | the `initialize` request a scratch MCP server received |
+| Session id | Every `tools/call` carries `_meta["ai.opencode/sessionID"]` | OpenCode's MCP client in the installed package |
+| Session end | Each run ends with one event: `session.execution.succeeded`, `session.execution.interrupted` or `session.execution.failed`; a project plugin in `.opencode/plugins/<name>/` can subscribe to them | the plugin loader and event types in the installed package; a scratch plugin in a scratch project was loaded |
+
+`register --harness opencode` then does three things in the project, each strictly
+additive and idempotent:
+
+- merges `mcp.servers.strata = {"type": "local", "command": ["strata-mcp"]}` into
+  `opencode.json` (creating it when there is none). Other keys and servers stay. An
+  `opencode.json` with comments or trailing commas, which OpenCode accepts, is not
+  rewritten: register says so, exits 1, and leaves the file as it was;
+- copies the write-back plugin into `.opencode/plugins/strata/` (`index.js`,
+  `package.json`);
+- adds the same `AGENTS.md` block Codex gets.
+
+**Session id.** OpenCode runs one MCP server for every session in a directory: the
+server's parent is OpenCode's background service, so the parent-process id that
+names a Claude Code or Codex session would merge every OpenCode session into one.
+For a client that says it is OpenCode, Strata takes each tool call's session from
+`_meta["ai.opencode/sessionID"]` (a plain id; anything else is ignored), and records
+each session's connect on its first tool call. An explicit `STRATA_AGENT_SESSION_ID`
+still wins, as it does everywhere. The binding (scope and skill) belongs to the
+server process, so every OpenCode session in that directory shares it.
+
+**Sessions that share one server have one scope.** This holds for any app whose
+sessions share a Strata server; OpenCode, with one server per folder, is the case
+today: one scope per folder at a time. When one session sets or switches the scope
+(or skill) with `strata_bind`, a first bind of an unbound server included, every
+other session on that server is stopped on its next strata tool call: the answer
+says the scope changed, names the old one (`none` if there was none) and the new
+one, and nothing is read or written for that call. A session that had already
+called goes on once it confirms with `strata_bind(scope_id=<the new scope>)`, or
+binds itself, which stops the others in turn. A session whose first call comes
+after the bind is told once and goes on with its next call. A binding that comes
+from the launch config or environment stops nobody. A call with no usable session
+id is stopped until such a call confirms; all of them count as one session. After
+an MCP reconnect while any session still owed a confirmation, every session has to
+confirm, the one that switched too, also under `strata launch`. Strata
+knows that sessions share a server from the session ids on their calls, so a server
+whose calls name none (Claude Code and Codex, which run one per session) stops
+nobody.
+
+**Write-back reminder.** OpenCode has no Stop hook. The plugin waits for
+`session.execution.succeeded` and asks `strata freshness-hook` (the engine behind the
+Claude Code and Codex Stop hook) about that session. In strict mode (the default),
+when the session read fleet memory and wrote nothing back, the reminder goes back
+into the session as a synthetic message, which starts the agent again: at most two
+per session, the second only if the agent made no strata call after the first, as
+with Claude Code. A run that ends `interrupted` (the user stopped it) or `failed`
+gets nothing. In background mode (`--no-strict`) the plugin does nothing: the
+background evaluator needs a transcript, and OpenCode does not hand one over.
+
+**Binding past one scope.** OpenCode's background service keeps the environment of
+whichever `opencode` started it, and so does the MCP server it starts, so an exported
+`STRATA_AGENT_SCOPE` reaches it only if that `opencode` started the service. `strata
+launch --harness opencode` runs `opencode --standalone` instead: a private server,
+started with your environment, so the binding reaches its MCP server. A project whose
+only wired app is OpenCode launches it without the flag.
+
+`strata doctor` adds three checks for a project wired for OpenCode: the
+`opencode.json` entry, the plugin (matches the shipped version) and the `AGENTS.md`
+block.
+`strata unregister --harness opencode` removes the entry (and `opencode.json` when
+nothing else is left in it), the plugin and the `AGENTS.md` block, each only while
+it is what register wrote; the `AGENTS.md` block stays while Codex is still wired.
+
+Known limits:
+
+- **No reminder outside strict mode.** With `strata register --no-strict` the plugin
+  does nothing: the background evaluator drafts from a transcript, and OpenCode does
+  not hand one over. Only the read-time nudge remains.
+- **No read-side trigger.** Claude Code gets a SessionStart hook that has the agent
+  read its perspective at the start; OpenCode gets nothing like it. It relies on the
+  `AGENTS.md` block telling the agent to read first.
+- **Any session can finish an announced switch.** When a session announces a switch
+  of scope and the switch waits for `strata_bind(..., confirm=True)`, another session
+  on the same server can give that confirmation within the five minutes, not only the
+  one that announced it.
+- **Doctor on an OpenCode-only project.** `strata doctor` still runs its Claude Code
+  checks there, and they fail. Each failed one is named `... (Claude Code)` and says
+  it is about Claude Code only, so the OpenCode checks are the ones to read.
+
+Not verified: a live session against a real model (a lesson written in OpenCode and
+acted on in Claude Code, and back), and the reminder firing inside a real OpenCode
+run: the plugin was checked with a scripted context, not inside OpenCode.
 
 ### Using Strata with Hermes Agent (the `strata` memory provider)
 
@@ -1299,7 +1405,9 @@ so, the same single-scope auto-bind rule the MCP server applies.
    alone), that one.
 4. Otherwise, `claude-code` — today's behavior, unchanged.
 
-`claude-code` continues through the flow described above. `strata launch` does
+`claude-code` continues through the flow described above, and so does
+`opencode`, which starts `opencode --standalone` (see
+[Using Strata with OpenCode](#using-strata-with-opencode)). `strata launch` does
 not launch `codex`: Codex hands its MCP server only the `[mcp_servers.strata.env]`
 table from its own config, never your shell's environment (see
 [Using Strata with Codex CLI](#using-strata-with-codex-cli)), so there is nothing

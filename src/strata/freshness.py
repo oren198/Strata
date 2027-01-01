@@ -553,6 +553,7 @@ def run_stop_hook(
     out: TextIO | None = None,
     spawn_fn: SpawnFn | None = None,
     now: float | None = None,
+    background: bool = True,
 ) -> int:
     """Run the turn-end Stop hook. Always returns ``0`` (never breaks a session).
 
@@ -581,6 +582,9 @@ def run_stop_hook(
             injected in tests.
         now: Monotonic-ish wall-clock seconds for lock TTL (defaults to
             ``time.time()``); injected in tests.
+        background: ``False`` for a caller with no transcript to hand the evaluator
+            (OpenCode's write-back plugin, #301): default mode then starts no
+            background evaluator. Strict mode is unchanged.
     """
     env = os.environ if env is None else env  # type: ignore[assignment]
     out = sys.stdout if out is None else out
@@ -671,7 +675,7 @@ def run_stop_hook(
             )
         )
 
-    if not write_gate_open:
+    if not write_gate_open or not background:
         return 0
 
     # Write-side: spawn the detached evaluator behind the gate and the
