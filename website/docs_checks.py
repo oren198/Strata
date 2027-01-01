@@ -29,6 +29,7 @@ from urllib.parse import unquote, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import docs_build as build  # noqa: E402  (next to this file)
+import docs_generate as gen  # noqa: E402  (next to this file)
 
 ROOT = build.ROOT
 KNOWN_GAPS = build.WEBSITE / "known-gaps.txt"
@@ -260,6 +261,97 @@ def check_environment(
     spans = " ".join(_code_spans(reference))
     missing = {Item("env", n): where for n, where in names.items() if not _word(n).search(spans)}
     return _gap_errors(missing, known)
+
+
+def all_setting_names() -> list[str]:
+    """Every operator setting name: memory_settings, file_settings, Settings, scope overrides."""
+    from strata.file_settings import FILE_KEYS  # noqa: PLC0415
+    from strata.memory_settings import REGISTRY  # noqa: PLC0415
+    from strata.scope_settings import OVERRIDABLE  # noqa: PLC0415
+    from strata.settings import Settings  # noqa: PLC0415
+
+    names: list[str] = []
+    seen: set[str] = set()
+
+    def add(name: str) -> None:
+        if name not in seen:
+            seen.add(name)
+            names.append(name)
+
+    for fk in FILE_KEYS:
+        add(fk.key)
+    for name in REGISTRY:
+        add(name)
+    fk_fields = {fk.name for fk in FILE_KEYS if fk.field}
+    # Top-level file keys are shown by their config.toml name (settings_view), not the field.
+    shown_as = {"db_path": "db", "fleet_yaml_path": "fleet_yaml"}
+    for field_name in Settings.model_fields:
+        if field_name not in fk_fields:
+            add(shown_as.get(field_name, field_name))
+    for name in OVERRIDABLE:
+        add(name)
+    return names
+
+
+def scope_override_names() -> list[str]:
+    from strata.scope_settings import OVERRIDABLE  # noqa: PLC0415
+
+    return list(OVERRIDABLE)
+
+
+def check_generated_pages(
+    pages: dict[str, str],
+    *,
+    commands: list[list[str]] | None = None,
+    tools: list[str] | None = None,
+    setting_names: list[str] | None = None,
+    scope_overrides: list[str] | None = None,
+) -> list[str]:
+    """Every CLI command, MCP tool and operator setting in the code is on its generated page."""
+    errors: list[str] = []
+    for path in gen.GENERATED_PAGES:
+        if path not in pages:
+            errors.append(f"generated: {path} was not produced by website/docs_build.py.")
+
+    if gen.CLI_PAGE in pages:
+        cli_spans = " ".join(_code_spans(pages[gen.CLI_PAGE]))
+        for cmd in commands if commands is not None else cli_commands():
+            full = "strata " + " ".join(cmd)
+            if not _word(full).search(cli_spans):
+                errors.append(
+                    f"generated: CLI command `{full}` (defined in {WHERE['cli']}) "
+                    f"is missing from {gen.CLI_PAGE}. Regenerate the docs pages."
+                )
+
+    if gen.MCP_PAGE in pages:
+        mcp_spans = " ".join(_code_spans(pages[gen.MCP_PAGE]))
+        for tool in tools if tools is not None else mcp_tools():
+            if not _word(tool).search(mcp_spans):
+                errors.append(
+                    f"generated: MCP tool `{tool}` (defined in {WHERE['tool']}) "
+                    f"is missing from {gen.MCP_PAGE}. Regenerate the docs pages."
+                )
+
+    if gen.SETTINGS_PAGE in pages:
+        settings_text = pages[gen.SETTINGS_PAGE]
+        settings_spans = " ".join(_code_spans(settings_text))
+        for name in setting_names if setting_names is not None else all_setting_names():
+            if not _word(name).search(settings_spans):
+                errors.append(
+                    f"generated: setting `{name}` is missing from {gen.SETTINGS_PAGE}. "
+                    "Regenerate the docs pages."
+                )
+        _, _, overrides_section = settings_text.partition("## Per-scope overrides")
+        override_spans = " ".join(_code_spans(overrides_section))
+        for name in scope_overrides if scope_overrides is not None else scope_override_names():
+            if not _word(name).search(override_spans):
+                errors.append(
+                    f"generated: per-scope setting `{name}` (defined in "
+                    f"src/strata/scope_settings.py) is missing from {gen.SETTINGS_PAGE}. "
+                    "Regenerate the docs pages."
+                )
+
+    return errors
 
 
 def _gap_errors(missing: dict[Item, str], known: set[Item]) -> list[str]:
@@ -565,18 +657,36 @@ def _source(key: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--no-build", action="store_true", help="skip the Sphinx build checks")
+    parser.add_argument(
+        "--pages-dir",
+        type=Path,
+        default=None,
+        help="check already-generated Markdown pages in this directory instead of regenerating",
+    )
     args = parser.parse_args(argv)
 
     errors = check_coverage() + check_environment()
-    try:
-        pages = build.generate()
-        _, descriptions = build.make_pages()
-    except build.UnknownAnchor as exc:
-        print(f"FAIL links: {exc}. Fix the link in that source file, or the heading it points to.")
-        return 1
+    if args.pages_dir is not None:
+        pages = {
+            p.relative_to(args.pages_dir).as_posix(): p.read_text(encoding="utf-8")
+            for p in sorted(args.pages_dir.rglob("*.md"))
+        }
+        errors += check_generated_pages(pages)
+        descriptions = None
+    else:
+        try:
+            pages = build.generate()
+            _, descriptions = build.make_pages()
+        except build.UnknownAnchor as exc:
+            print(
+                f"FAIL links: {exc}. Fix the link in that source file, or the heading it points to."
+            )
+            return 1
+        errors += check_generated_pages(pages)
     errors += check_version(pages=pages)
     errors += check_kept_off_the_site(pages)
-    errors += check_descriptions(pages, descriptions)
+    if descriptions is not None:
+        errors += check_descriptions(pages, descriptions)
     if not args.no_build:
         if build.build() != 0:
             errors.append(

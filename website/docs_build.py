@@ -32,6 +32,13 @@ from posixpath import dirname, join, normpath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from docs_generate import (  # noqa: E402  (next to this file)
+    CLI_PAGE,
+    GENERATED_PAGES,
+    MCP_PAGE,
+    SETTINGS_PAGE,
+    generated_pages,
+)
 from docs_versions import add_to_head, page_address  # noqa: E402  (next to this file)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -437,6 +444,9 @@ def make_pages() -> tuple[dict[str, str], dict[str, str]]:
                 FIT_PAGE.removesuffix(".md"),
                 "quick-start",
                 "reference/index",
+                CLI_PAGE.removesuffix(".md"),
+                MCP_PAGE.removesuffix(".md"),
+                SETTINGS_PAGE.removesuffix(".md"),
                 "release-notes/index",
                 "security",
             ],
@@ -453,6 +463,10 @@ def make_pages() -> tuple[dict[str, str], dict[str, str]]:
     add("reference/index.md", intro)
     for page in reference.pages:
         add(f"reference/{page.slug}.md", [f"# {page.title}", *shift_headings(page.lines, 1)])
+
+    # Reference pages generated directly from the code (CLI, MCP tools, settings).
+    for path, lines in generated_pages().items():
+        add(path, lines)
 
     # Release notes, one page per version from FIRST_RELEASE_NOTES.
     found = releases(_read("changelog"))
@@ -560,7 +574,7 @@ def llms_txt(pages: dict[str, str], descriptions: dict[str, str], site: str) -> 
     def lines(paths: list[str]) -> list[str]:
         return [index_line(path, pages, descriptions, site) for path in paths]
 
-    reference = [p for p in pages if p.startswith("reference/")]
+    reference = [p for p in pages if p.startswith("reference/") or p in GENERATED_PAGES]
     notes = [p for p in pages if p.startswith("release-notes/")]
     first = [p for p in pages if p not in {*reference, *notes}]
     return "\n".join(
