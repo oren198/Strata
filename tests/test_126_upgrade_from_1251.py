@@ -306,7 +306,7 @@ def _recorded(opened: EmbeddedStores, scope: str, note: str, text: str) -> None:
     assert text in opened.summary_store.read(scope).context.splitlines()
 
 
-@pytest.mark.usefixtures("set_aside_off")
+@pytest.mark.usefixtures("set_aside_off_child")
 def test_a_new_note_is_recorded_and_lands_in_the_summary(upgraded: Path) -> None:
     text = "The arch by the gate was rebuilt in stone."
     done = _engine(sys.executable, upgraded, "write", "g_roses", text)
@@ -360,7 +360,7 @@ def test_1251_still_reads_an_upgraded_project(python_1251: Path, upgraded: Path)
     assert _query(upgraded, "SELECT name FROM _migrations ORDER BY name") == applied
 
 
-@pytest.mark.usefixtures("set_aside_off")
+@pytest.mark.usefixtures("set_aside_off_child")
 def test_1251_still_writes_and_the_current_version_reads_the_note(
     python_1251: Path, upgraded: Path
 ) -> None:

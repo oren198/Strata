@@ -144,14 +144,19 @@ def batches_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def set_aside_off(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+def set_aside_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """#322: the set-aside check is on by default and asks the judge one more question for each
     admitted context note. For tests written before it, whose judge stubs or call counts have no
-    room for that question: the check reads as ``off``. A Python process the test starts gets the
-    same through a ``sitecustomize`` on its ``PYTHONPATH``. Not autouse."""
+    room for that question: the check reads as ``off`` in this process. Not autouse."""
     from strata import set_aside  # noqa: PLC0415
 
     monkeypatch.setattr(set_aside, "mode", lambda config_path: set_aside.OFF)
+
+
+@pytest.fixture
+def set_aside_off_child(set_aside_off, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``set_aside_off``, and the same in a Python process the test starts, through a
+    ``sitecustomize`` on its ``PYTHONPATH``. Only for the upgrade tests that need it."""
     child = tmp_path / "_set_aside_off"
     child.mkdir()
     (child / "sitecustomize.py").write_text(
