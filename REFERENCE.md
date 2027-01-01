@@ -909,7 +909,9 @@ into the session as a synthetic message, which starts the agent again: at most t
 per session, the second only if the agent made no strata call after the first, as
 with Claude Code. A run that ends `interrupted` (the user stopped it) or `failed`
 gets nothing. In background mode (`--no-strict`) the plugin does nothing: the
-background evaluator needs a transcript, and OpenCode does not hand one over.
+background evaluator needs a transcript, and OpenCode does not hand one over. This
+works in the OpenCode TUI and under `strata launch --harness opencode`; a one-shot
+`opencode run` ends before the reminder (see Known limits).
 
 **Binding past one scope.** OpenCode's background service keeps the environment of
 whichever `opencode` started it, and so does the MCP server it starts, so an exported
@@ -924,9 +926,18 @@ block.
 `strata unregister --harness opencode` removes the entry (and `opencode.json` when
 nothing else is left in it), the plugin and the `AGENTS.md` block, each only while
 it is what register wrote; the `AGENTS.md` block stays while Codex is still wired.
+Register and unregister rewrite `opencode.json` with two-space indentation: every key
+and value is kept, in order, and only the spacing can change. A `.gitignore` or
+`AGENTS.md` that register created is left in place, empty, when unregister removes
+its block.
 
 Known limits:
 
+- **No reminder in a one-shot `opencode run`.** `opencode run` exits as soon as the
+  run succeeds, before the plugin's reminder comes back: with `--standalone` it never
+  arrives, and against a background service it arrives after the command has
+  returned. Use `strata launch --harness opencode` or the OpenCode TUI when the
+  agent should be reminded to write back.
 - **No reminder outside strict mode.** With `strata register --no-strict` the plugin
   does nothing: the background evaluator drafts from a transcript, and OpenCode does
   not hand one over. Only the read-time nudge remains.
@@ -941,9 +952,9 @@ Known limits:
   checks there, and they fail. Each failed one is named `... (Claude Code)` and says
   it is about Claude Code only, so the OpenCode checks are the ones to read.
 
-Not verified: a live session against a real model (a lesson written in OpenCode and
-acted on in Claude Code, and back), and the reminder firing inside a real OpenCode
-run: the plugin was checked with a scripted context, not inside OpenCode.
+Verified live with OpenCode 2.6.7 and a real model: a lesson written in OpenCode was
+acted on in Claude Code, and one written in Claude Code was acted on in OpenCode; the
+reminder fired once in the TUI and on the background service, with no loop.
 
 ### Using Strata with Hermes Agent (the `strata` memory provider)
 
