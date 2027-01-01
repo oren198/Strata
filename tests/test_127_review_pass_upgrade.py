@@ -61,6 +61,11 @@ def old(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 
 def test_0053_keeps_every_row_126_wrote(old: str) -> None:
     columns = _columns(old)
+    # Opening the store moves engine_versions.last_seen_at to today, so that one column is
+    # checked apart: the same or later. Every other column and table is compared whole.
+    columns["engine_versions"] = [c for c in columns["engine_versions"] if c != '"last_seen_at"']
+    seen = {"engine_versions": ['"version"', '"last_seen_at"']}
+    seen_before = dict(_rows(old, seen)["engine_versions"])
     rows = _rows(old, columns)
     assert _applied(old)[-1] == "0052_skill_edits.sql"
 
@@ -71,6 +76,9 @@ def test_0053_keeps_every_row_126_wrote(old: str) -> None:
     assert {t: r for t, r in after.items() if t != "_migrations"} == {
         t: r for t, r in rows.items() if t != "_migrations"
     }
+    seen_after = dict(_rows(old, seen)["engine_versions"])
+    assert seen_after.keys() == seen_before.keys()
+    assert all(seen_after[v] >= seen_before[v] for v in seen_before)
 
 
 def test_126_passes_and_reports_read_as_not_recorded(old: str) -> None:
