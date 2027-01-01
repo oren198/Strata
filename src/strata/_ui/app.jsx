@@ -23,6 +23,10 @@ function reducer(state, action) {
         scopes: action.data.scopes,
         memories: action.data.memories || [],
         edges: action.data.edges,
+        automation: action.data.automation || null,
+        automation_line: action.data.automation_line || null,
+        read_only: Boolean(action.data.read_only),
+        token_required: Boolean(action.data.token_required),
         loaded: true,
         error: null,
         refused: false,
@@ -43,6 +47,10 @@ function makeInitialState() {
     scopes: [],
     memories: [],
     edges: [],
+    automation: null,
+    automation_line: null,
+    read_only: false,
+    token_required: false,
     options: {
       dark_mode: prefs.dark_mode || false,
       graph_charge: prefs.graph_charge || 800,
@@ -228,6 +236,14 @@ function App() {
   }, [state.loaded, state.scopes, openScopeId]);
 
   function flash(text) { setToast(text ? { text, id: Date.now() } : null); }
+  async function refreshFleet() {
+    try {
+      const data = await STRATA_STORE.fetchFleet();
+      dispatch({ type: "hydrate", data });
+    } catch (err) {
+      console.warn("Strata: could not refresh fleet state after save.", err);
+    }
+  }
   const attention = useAttention();
   const [countLate, setCountLate] = React.useState(false); // the count has taken too long to wait for
   React.useEffect(() => {
@@ -283,6 +299,7 @@ function App() {
             onAddScope={() => openPage("fleet", null, { part: { form: "add" } })}
             onEditFleet={() => openPage("fleet")}
             onFlash={flash}
+            onRefreshFleet={refreshFleet}
             onHistory={(id) => openPage("history", null, { part: { id } })}
           />
         )}
@@ -405,3 +422,4 @@ class ErrorBoundary extends React.Component {
 ReactDOM.createRoot(document.getElementById("root")).render(
   <ErrorBoundary><App /></ErrorBoundary>
 );
+

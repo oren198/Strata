@@ -112,6 +112,10 @@
       scopes: [],
       memories: [],
       edges: [],
+      automation: null,
+      automation_line: null,
+      read_only: false,
+      token_required: false,
     };
   }
 
@@ -147,6 +151,10 @@
         to: e.to_scope_id,
         kind: e.kind, // "chain" (child to parent) or "reference" (reader to publisher)
       })),
+      automation: data.automation || null,
+      automation_line: data.automation_line || null,
+      read_only: Boolean(data.read_only),
+      token_required: Boolean(data.token_required),
     };
   }
 
@@ -265,7 +273,11 @@
       body: JSON.stringify(payload),
     });
     const data = await resp.json().catch(() => null);
-    if (!resp.ok) throw new Error(reasonOf(data) || `Request failed (${resp.status})`);
+    if (!resp.ok) {
+      const err = new Error(reasonOf(data) || `Request failed (${resp.status})`);
+      err.status = resp.status;
+      throw err;
+    }
     return data;
   }
 
@@ -442,6 +454,26 @@
     return _post(`${base}/fleet/changes/${encodeURIComponent(change_id)}/reject`, {});
   }
 
+  async function applyFleetSetting(scope_id, key, value) {
+    const base = getApiBase();
+    return _post(`${base}/fleet/apply`, {
+      change_type: "set_setting",
+      payload: { scope_id, key, value },
+    });
+  }
+
+  async function previewFleetSetting(scope_id, key, value) {
+    const base = getApiBase();
+    return _post(`${base}/fleet/dry-run`, {
+      change_type: "set_setting",
+      payload: { scope_id, key, value },
+    });
+  }
+
+  function hasToken() {
+    return Boolean(consoleToken());
+  }
+
   // "Keep withdrawn": acknowledge the withdrawal without restoring it.
   async function acknowledgeCorrectionWithdrawal(scope_id, item_id) {
     const base = getApiBase();
@@ -503,6 +535,9 @@
     fetchFleetActs,
     applyFleetChange,
     rejectFleetChange,
+    applyFleetSetting,
+    previewFleetSetting,
+    hasToken,
     stratumIndex,
     edgeAllowed,
     loadPrefs,
@@ -511,3 +546,4 @@
     REFRESH_INTERVAL_MS,
   };
 })();
+
