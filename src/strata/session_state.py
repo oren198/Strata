@@ -206,7 +206,6 @@ def meta_session_id(
 HARNESS_CLAUDE_CODE = "claude-code"
 HARNESS_CODEX = "codex"
 HARNESS_OPENCODE = "opencode"
-HARNESS_AGY = "agy"
 HARNESS_UNKNOWN = "unknown"
 
 
@@ -216,8 +215,7 @@ def classify_harness(client_name: str | None) -> str:
     The name comes from the client's own ``initialize`` handshake, so it is
     per-connection evidence rather than configuration: Codex (codex-cli 0.153.4,
     verified live) sends ``codex-mcp-client``; Claude Code sends ``claude-code``;
-    OpenCode (2.6.7, verified live) sends ``opencode``; Antigravity CLI (1.6.4,
-    verified live) sends ``antigravity-client``.
+    OpenCode (2.6.7, verified live) sends ``opencode``.
     Anything else — or no client info — is ``unknown``, never a guess.
 
     The substrings are each app's ``client_names``. Later entries are tried

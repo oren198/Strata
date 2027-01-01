@@ -29,7 +29,7 @@ def test_every_entry_has_every_field() -> None:
 
 
 def test_known_harnesses_are_the_apps_in_order() -> None:
-    assert install.KNOWN_HARNESSES == tuple(APPS) == ("claude-code", "codex", "opencode", "agy")
+    assert install.KNOWN_HARNESSES == tuple(APPS) == ("claude-code", "codex", "opencode")
     assert DEFAULT_APP == "claude-code"
 
 

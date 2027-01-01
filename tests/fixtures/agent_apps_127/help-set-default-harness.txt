@@ -8,7 +8,7 @@ Requires a registered workspace (`strata register` first).
 
 positional arguments:
   NAME        Harness to make the default. One of: claude-code, codex,
-              opencode, agy.
+              opencode.
   path        Project root directory (default: current working directory).
 
 options:

@@ -16,12 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from strata.session_state import (
-    HARNESS_AGY,
-    HARNESS_CLAUDE_CODE,
-    HARNESS_CODEX,
-    HARNESS_OPENCODE,
-)
+from strata.session_state import HARNESS_CLAUDE_CODE, HARNESS_CODEX, HARNESS_OPENCODE
 
 
 @dataclass(frozen=True)
@@ -173,36 +168,6 @@ APPS: dict[str, AgentApp] = {
                 "that step for opencode only.\n"
                 "  Install strata normally (pipx/pip) so `strata-mcp` and `strata` are on PATH "
                 "for opencode.json."
-            ),
-        ),
-        AgentApp(
-            name=HARNESS_AGY,
-            display="Antigravity CLI",
-            binaries=("agy",),
-            home_dirs=(".gemini/antigravity-cli",),
-            # Antigravity CLI 1.6.4 sends clientInfo
-            # {"name": "antigravity-client", "version": "v1.0.0"}.
-            client_names=("antigravity",),
-            instruction_files=("AGENTS.md",),
-            session_id_source="hook-parent",
-            write_back="stop-hook",
-            skills_dir=None,
-            wired_when_detected=False,
-            detected_hint=(
-                "Antigravity CLI found on this machine — not wired; add it with: "
-                "strata register --harness agy"
-            ),
-            register=_wiring("register_agy"),
-            unregister=_wiring("unregister_agy"),
-            next_step=_wiring("agy_next_step"),
-            wired=_wiring("agy_wired"),
-            doctor_checks=_wiring("agy_doctor_checks"),
-            launch=_wiring("launch_agy"),
-            venv_skip_notice=(
-                "\n  --bootstrap-venv: agy has no venv-wiring equivalent yet — skipping "
-                "that step for agy only.\n"
-                "  Install strata normally (pipx/pip) so `strata-mcp` and `strata` are on PATH "
-                "for .agents/mcp_config.json and .agents/hooks.json."
             ),
         ),
     )

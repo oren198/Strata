@@ -4,6 +4,6 @@ exit 2
 usage: strata register [-h] [--description TEXT] [--no-strict] [--adopt PATH]
                        [--fresh] [--yes] [--diff] [--bootstrap-venv]
                        [--python PYTHON]
-                       [--harness {claude-code,codex,opencode,agy}]
+                       [--harness {claude-code,codex,opencode}]
                        [path]
-strata register: error: argument --harness: invalid choice: 'nope' (choose from 'claude-code', 'codex', 'opencode', 'agy')
+strata register: error: argument --harness: invalid choice: 'nope' (choose from 'claude-code', 'codex', 'opencode')
