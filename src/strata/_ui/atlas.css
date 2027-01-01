@@ -715,7 +715,7 @@ button.ds-life-name { cursor: pointer; }
 .ds-rp-option input { margin-top: 4px; }
 .ds-rp-option b { display: block; }
 .ds-health [data-part="passes"] button[aria-pressed="true"] {
-  padding: 2px 6px; border-radius: 6px; background: var(--hi);
+  padding: 2px 6px; border-radius: 6px; background: var(--hi); color: var(--ink);
 }
 @media (max-width: 900px) {
   .ds-health-grid { grid-template-columns: minmax(0, 1fr); }

@@ -612,7 +612,7 @@
   function MessageBar({ title, children }) {
     return (
       <div className="ds-error-bar" role="alert">
-        <span><b>{title}</b> {children}</span>
+        <span>{title && <><b>{title}</b>{" "}</>}{children}</span>
       </div>
     );
   }
