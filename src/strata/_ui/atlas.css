@@ -359,6 +359,7 @@
 .fleet-edit { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; flex: 1; }
 .fleet-edit-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); }
 .fleet-edit-bar .ds-btn { display: inline-flex; align-items: center; gap: 6px; }
+.fleet-edit-bar .ds-btn svg { width: 12px; height: 12px; }
 .fleet-edit-path { color: var(--muted); font-size: 13px; font-family: var(--font-mono); overflow-wrap: anywhere; }
 .fleet-edit .ds-error-bar { border-radius: 8px; }
 .fleet-edit .ds-error-bar > span { white-space: pre-wrap; }
