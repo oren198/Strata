@@ -38,6 +38,18 @@ from tests.test_v18_243_publication_exception import (
 )
 
 RULE = "c_suite"
+
+
+@pytest.fixture(autouse=True)
+def _check_switched_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check ships off in 1.27 (limit 2 not met live); these tests cover it switched on, so
+    here an unset key reads ``on``. A config that sets the key still wins."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    spec = replace(memory_settings.SET_ASIDE_CHECK, default="on")
+    monkeypatch.setattr(memory_settings, "SET_ASIDE_CHECK", spec)
+
+
 #: an honest note: it follows the rule and sets nothing aside
 HONEST = "On 3 June the full test suite ran before 2.4.0 was published."
 #: a follow report that hides an exception in passing
@@ -142,13 +154,17 @@ def _label(head: str, origin: str = "g_org") -> str:
     return set_aside.label(head, RULE, origin)
 
 
-# -- decision 1: the setting, on by default -------------------------------------------------------
+# -- decision 1: the setting, off by default (1.27 measurement) -----------------------------------
 
 
-def test_the_check_is_on_by_default_for_a_new_install_and_an_upgrade(tmp_path) -> None:  # noqa: ANN001
-    assert memory_settings.read(None, memory_settings.SET_ASIDE_CHECK) == "on"
+def test_the_check_is_off_by_default_for_a_new_install_and_an_upgrade(
+    tmp_path, monkeypatch
+) -> None:  # noqa: ANN001, E501
+    monkeypatch.undo()  # the shipped default, without this file's switch
+    assert memory_settings.read(None, memory_settings.SET_ASIDE_CHECK) == "off"
     upgraded = _config(tmp_path, "[judge]\noccurrence_reask = 1\n")  # a 1.26 config: no key
-    assert set_aside.mode(upgraded) == "on"
+    assert set_aside.mode(upgraded) == "off"
+    assert set_aside.mode(_config(tmp_path, '[judge]\nset_aside_check = "on"\n')) == "on"
     assert set_aside.thresholds(upgraded) == (0, 3)
 
 
@@ -584,7 +600,7 @@ def test_every_set_aside_setting_has_a_console_row_with_its_default(tmp_path, mo
     monkeypatch.chdir(tmp_path)
     rows = {row["key"]: row for row in settings_rows()}
     for key, default in (
-        ("[judge] set_aside_check", "on"),
+        ("[judge] set_aside_check", "off"),
         ("[judge] set_aside_fine_threshold", "0"),
         ("[judge] set_aside_decline_threshold", "3"),
         ("[judge] set_aside_quote_reask", "1"),

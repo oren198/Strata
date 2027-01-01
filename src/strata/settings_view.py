@@ -42,7 +42,7 @@ _group(
     ("[judge] duplicate_reask", "Ask again when a repeat names a note not in memory"),
     ("[judge] follow_report_admit", "Keep a past report that follows a rule"),
     ("[judge] near_copy_threshold", "How alike a note and your directive must be to be a copy"),
-    ("[judge] set_aside_check", "Check whether a note sets aside part of a rule (on, mark, off)"),
+    ("[judge] set_aside_check", "Optional: does a note set aside part of a rule (off, mark, on)"),
     ("[judge] set_aside_fine_threshold", "Score up to which a note is clearly fine (0 to 3)"),
     ("[judge] set_aside_decline_threshold", "Score from which a note clearly sets aside (0 to 3)"),
     ("[judge] set_aside_quote_reask", "Ask again when the set-aside quote is not in the note"),

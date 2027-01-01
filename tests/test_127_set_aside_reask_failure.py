@@ -17,6 +17,7 @@ from tests.test_127_set_aside_check import (
     WHO,
     _at,
     _check,
+    _check_switched_on,  # noqa: F401 — the autouse fixture
     _context,
     _contribute,
     _held,

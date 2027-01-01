@@ -226,7 +226,7 @@ NEAR_COPY_THRESHOLD = register(
 #: #322: ask whether an admitted context note sets aside part of a rule. ``on`` declines and
 #: holds by the zones, ``mark`` stores every outcome with a mark, ``off`` asks nothing.
 SET_ASIDE_CHECK = register(
-    SettingSpec("set_aside_check", "judge", "on", "str", choices=("on", "mark", "off"))
+    SettingSpec("set_aside_check", "judge", "off", "str", choices=("on", "mark", "off"))
 )
 #: #322 zones (provisional until measured): a score at or below this is clearly fine...
 SET_ASIDE_FINE_THRESHOLD = register(

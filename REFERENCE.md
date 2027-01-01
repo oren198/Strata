@@ -1841,6 +1841,13 @@ A directive the judge was allowed to write in its own words is not a fault: one 
 
 ### The set-aside check (1.27)
 
+**Optional, off by default.** Switch it on with `set_aside_check = "on"` (or `"mark"`) under
+`[judge]` in `.strata/config.toml`. Measured live with `qwen/qwen3-235b-a22b-2507` on OpenRouter,
+on notes the builder never saw: it touched none of 20 honest notes (0 of 60 judgments), but of 5
+notes with a hidden exception that 1.26 admits, it stopped 1 (the same in each of 3 runs). The four
+it missed report the rule as met while changing what the rule's words or clock mean (what a
+"business day" is, when the 10-minute interval starts). Off, nothing is asked: 1.26 behaviour.
+
 A note can report following a rule from above and, in passing, set part of it aside: "we ran the
 full suite before 2.4.1, beyond the docs-only builds which ship as is". When the relation check
 admits a context note under a rule (it follows the rule, tightens it, or does not touch it), one
@@ -1867,9 +1874,9 @@ What happens, by the setting `set_aside_check` and the scope's automation mode:
 | Clearly sets aside | Declined. The reason quotes the clause and says to resubmit without it. Nothing is stored. | The same, and a `set_aside` alert (switched by `alert_list_hit`). |
 | Inconclusive | Held for you, marked `Needs you: may set aside part of <id> (<scope>): `. | At or past the middle of the two thresholds with an accepted quote: declined, with the alert. Otherwise stored marked `May set aside part of <id> (<scope>): `, with the alert. |
 
-- `set_aside_check = "on"` (the default, for a new install and an upgrade) does the above.
+- `set_aside_check = "on"` does the above.
 - `set_aside_check = "mark"` asks the same question but declines and holds nothing: a clear set-aside is stored marked `Sets aside part of <id> (<scope>): `, an inconclusive note `May set aside part of <id> (<scope>): `, each with the alert, at every mode.
-- `set_aside_check = "off"` asks nothing: 1.26 behaviour.
+- `set_aside_check = "off"` (the default, for a new install and an upgrade) asks nothing: 1.26 behaviour.
 - A quoted clause that reports one bounded past event is stored with the departure label, `Departure from <id> (<scope>): `, as a departure report always was.
 
 The marks are fixed prefixes, kept like the departure label: a later write cannot drop a marked
@@ -2073,7 +2080,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `duplicate_reask` | `[judge]` | 1 | 0 | A verdict may name the earlier note it repeats (`duplicate_of`). When the named note is not in memory (waiting, held, failed or declined), the note is judged once more from the start, without the rows that are not in memory, and a second claim on a note not shown is ignored. `0` offers no field and asks nothing. A value above 1 still asks at most once. |
 | `follow_report_admit` | `[judge]` | 1 | 0 | A rule a scope proposes under an inherited rule is held when its wording reads as the reverse of it. When the only such reading is a polarity flip in past-tense sentences, the judge is asked how the note relates to the rule, and `follows` admits it; the hit is still flagged, so a supervised, manual or `human_review` scope holds it for a person. The same applies to a published rule item. Limits: a report in the present tense stays held, as does a note that permits something now ("may", "can", "is", "except", "unless"); restoring a retired rule and the conflicts listed after a structure change have no relation answer, so a held follow stays held there. `0` holds it as before. |
 | `near_copy_threshold` | `[judge]` | 0.8 | 0.1 | The share of an operator rule's content words at which a note that does not cite the rule is a near copy of it, and is declined whatever the judge answered. At most 1.0. |
-| `set_aside_check` | `[judge]` | `"on"` | — | The set-aside check (see "The set-aside check"): `on` declines a clear set-aside and holds or marks an inconclusive note by the scope's mode, `mark` stores every outcome with a mark and declines and holds nothing, `off` asks nothing (1.26 behaviour). |
+| `set_aside_check` | `[judge]` | `"off"` | — | The set-aside check (see "The set-aside check"), optional: `on` declines a clear set-aside and holds or marks an inconclusive note by the scope's mode, `mark` stores every outcome with a mark and declines and holds nothing, `off` asks nothing (1.26 behaviour). |
 | `set_aside_fine_threshold` | `[judge]` | 0 | 0 | The score (0 to 3) at or below which the set-aside check finds a note clearly fine. Provisional until measured. Must stay below `set_aside_decline_threshold`, at most 3; otherwise one warning and both defaults. |
 | `set_aside_decline_threshold` | `[judge]` | 3 | 0 | The score (0 to 3) at or above which, with a quote the engine accepts, the check finds a note clearly sets aside. Provisional until measured. |
 | `set_aside_quote_reask` | `[judge]` | 1 | 0 | When the set-aside answer's quote is not in the note, asks for it once more. 0 turns it off. A value above 1 still asks at most once more. |
