@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,7 +23,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 WEBSITE = ROOT / "website"
-BASE = "b32eba7"
 
 pytestmark = pytest.mark.skipif(
     not (WEBSITE / "docs_build.py").exists(),
@@ -224,34 +224,89 @@ def test_docs_checks_fail_when_a_generated_page_is_missing(build, gen, tmp_path:
 # --- row 3: old versioned docs pages are unchanged ----------------------------------------------
 
 
-def _git(*args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=ROOT, capture_output=True, text=True, check=True
-    ).stdout
+def _snapshot(folder: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(folder).as_posix(): p.read_bytes()
+        for p in sorted(folder.rglob("*"))
+        if p.is_file()
+    }
 
 
-@pytest.mark.skipif(
-    shutil.which("git") is None or not (ROOT / ".git").exists(),
-    reason="needs a git checkout (a git archive copy has none)",
-)
-def test_old_versioned_docs_pages_are_unchanged() -> None:
-    if subprocess.run(
-        ["git", "cat-file", "-e", f"{BASE}^{{commit}}"], cwd=ROOT, capture_output=True
-    ).returncode:
-        pytest.skip(f"base commit {BASE} is not available")
-    changed = _git("diff", "--name-only", BASE).splitlines()
-    changed += _git("ls-files", "--others", "--exclude-standard").splitlines()
-    versioned = [
-        p
-        for p in changed
-        if p.startswith("versions/")
-        or "/versions/" in p
-        or p == "website/docs_versions.py"
-        or (p.split("/", 1)[0][:1].isdigit() and p.endswith(".html"))
-    ]
-    assert versioned == [], f"old versioned docs changed: {versioned}"
-    # The deploy script that writes each old version's folder is byte-identical to the base.
-    assert _git("diff", BASE, "--", "website/docs_versions.py") == ""
+def test_old_versioned_docs_pages_are_unchanged(build, gen, tmp_path: Path) -> None:
+    versions = _load("docs_versions")
+    base = "https://example.test/Strata"
+
+    # The tests' Python has no Sphinx: a stand-in HTML file per page takes the place of its output,
+    # as in tests/test_docs_for_agents.py.
+    source = tmp_path / "source"
+    pages = build.generate(source)
+    _, descriptions = build.make_pages()
+    site = tmp_path / "site"
+    site.mkdir()
+    for name in pages:
+        page = (site / name).with_suffix(".html")
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_bytes(
+            b"<html>\n<head>\n<title>New page</title>\n</head>\n"
+            b"<body>\nNew page\n</body>\n</html>\n"
+        )
+    build.finish(site, pages, descriptions, f"{base}/1.27.0")
+
+    deployed = tmp_path / "pages"
+    old = deployed / "1.26.0"
+    for name in ("index.html", "reference/index.html", "removed-in-later-version.html"):
+        page = old / name
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_bytes(
+            (
+                "<html>\r\n<head>\r\n<title>Old page</title>\r\n"
+                f'<link rel="canonical" href="{base}/1.26.0/{name}" />\r\n'
+                f"</head>\r\n<body>\r\nOld content of {name}.\r\n</body>\r\n</html>\r\n"
+            ).encode()
+        )
+    (old / "index.md").write_bytes(
+        f'# Old home\n\n<link rel="canonical" href="{base}/1.26.0/" />\n'.encode()
+    )
+    (old / "img").mkdir()
+    (old / "img" / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\xff")
+    (old / "llms.txt").write_bytes(b"# Old documentation\n")
+    before = _snapshot(old)
+
+    assert versions.deploy(site, deployed, "1.27.0", base) == ["1.27.0", "1.26.0"]
+
+    after = _snapshot(old)
+    assert set(after) == set(before), "files were added to or removed from the old version"
+    canonical = re.compile(rb'<link rel="canonical" href="[^"]*" />\r?\n')
+    changed: list[str] = []
+    for name, original in before.items():
+        current = after[name]
+        if current == original:
+            continue
+        changed.append(name)
+        assert name.endswith(".html"), f"{name} changed in the old version"
+        original_lines = original.splitlines(keepends=True)
+        current_lines = current.splitlines(keepends=True)
+        assert len(original_lines) == len(current_lines), f"{name} changed in the old version"
+        differences = [(a, b) for a, b in zip(original_lines, current_lines, strict=True) if a != b]
+        assert len(differences) == 1, f"{name} changed in the old version"
+        a, b = differences[0]
+        assert canonical.fullmatch(a) and canonical.fullmatch(b), (
+            f"{name} changed beyond its canonical line in the old version"
+        )
+    # Pages that the new version also has now point at it; the page only the old version has stays.
+    assert sorted(changed) == ["index.html", "reference/index.html"]
+
+    generated = ("cli-reference.md", "mcp-tools.md", "settings.md")
+    assert set(gen.GENERATED_PAGES) == set(generated)
+    for name in generated:
+        html = Path(name).with_suffix(".html").as_posix()
+        locations = sorted(
+            p.relative_to(deployed).as_posix()
+            for p in deployed.rglob("*")
+            if p.is_file() and p.name in (name, html)
+        )
+        assert locations == sorted([f"1.27.0/{name}", f"1.27.0/{html}"]), locations
+        assert (deployed / "1.27.0" / name).read_bytes() == (site / name).read_bytes()
 
 
 # --- row 4: nothing is copied by hand -----------------------------------------------------------
