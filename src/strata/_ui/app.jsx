@@ -316,6 +316,8 @@ function App() {
             state={state}
             onScope={openScope}
             onOpenSettings={() => openPage("settings")}
+            onFlash={flash}
+            onAttentionChange={attention.reload}
           />
         )}
 

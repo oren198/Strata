@@ -157,15 +157,15 @@ def test_review_pass_off_and_never_run(env_world: tuple[World, Path]) -> None:
                 && page.text('[data-section="review-pass"]').includes("No pass has run yet"),
               "review pass off and never run"
             );
-            const gridOrder = page.all(".ds-health-grid > section").map(
-              (s) => s.getAttribute("data-section")
-            );
+            const gridOrder = page.one(".ds-health-grid").childNodes
+              .filter((s) => s.nodeType === 1 && s.localName === "section")
+              .map((s) => s.getAttribute("data-section"));
             const rp = page.one('[data-section="review-pass"]');
             const controlBtn = rp.querySelector('[data-part="control"] .ds-section-head');
             const expandedBefore = controlBtn.getAttribute("aria-expanded");
-            const firstChildPart = [...rp.children].map(
-              (el) => el.getAttribute("data-part") || el.tagName.toLowerCase()
-            );
+            const firstChildPart = rp.childNodes
+              .filter((el) => el.nodeType === 1)
+              .map((el) => el.getAttribute("data-part") || el.localName);
             await page.click(controlBtn);
             const expandedAfter = controlBtn.getAttribute("aria-expanded");
             const text = rp.textContent;
@@ -229,9 +229,16 @@ def test_review_pass_on_passes_paging_and_not_recorded_fields(
         judge=_judge(),
         trigger="counter",
         pass_id=started[0],
+        max_judge_calls=0,
     )
     rp.run(world.store, world.fleet, world.summaries, judge=_judge(), max_judge_calls=2)
-    rp.run(world.store, world.fleet, world.summaries, judge=_judge(fail=("g_web",)))
+    rp.run(
+        world.store,
+        world.fleet,
+        world.summaries,
+        judge=_judge(fail=("g_web",)),
+        max_judge_calls=0,
+    )
     rp.run(world.store, world.fleet, world.summaries, judge=None)
     rp.run(world.store, world.fleet, world.summaries, judge=_judge({"g_org": ["c_suite"]}))
     rp.run(world.store, world.fleet, world.summaries, judge=_judge())
@@ -340,31 +347,24 @@ def test_findings_open_default_load_more_acted_on_and_dismiss(
         summaries_dir=world.summaries.summaries_dir,
         fleet=world.fleet,
     ).id
-    retired_rule = operator_publish(
-        "g_org",
-        "Legacy cron job runs hourly.",
-        None,
-        record_store=world.store,
-        summaries_dir=world.summaries.summaries_dir,
-        fleet=world.fleet,
-    ).id
     p1 = rp.run(world.store, world.fleet, world.summaries, judge=_judge())["pass_id"]
 
-    # 13 open findings: my_rule + c_tokens (unrecorded edit test) + 11 stuck items
+    # 13 open findings: my_rule + c_tokens (unrecorded edit test) + 11 stuck items, plus c_suite
+    # which we retire below so its recorded act marks it "acted".
     rp.add_operator_report(world.store, p1, "stale_directive", [my_rule], "g_org", "Old rule.")
     rp.add_operator_report(world.store, p1, "stale_directive", ["c_tokens"], "g_org", "Check it.")
     rp.add_operator_report(
-        world.store, p1, "stale_directive", [retired_rule], "g_org", "Cron retired."
+        world.store, p1, "stale_directive", ["c_suite"], "g_org", "Suite rule retired."
     )
     for n in range(11):
         rp.add_operator_report(
             world.store, p1, "stuck_item", [f"c_stuck_{n}"], "g_web", f"Stuck #{n}."
         )
 
-    # Retire retired_rule -> recorded act ("acted").
+    # Retire c_suite -> recorded act ("acted").
     operator_retire(
         "g_org",
-        retired_rule,
+        "c_suite",
         "No longer needed.",
         fleet=world.fleet,
         record_store=world.store,
@@ -407,7 +407,7 @@ def test_findings_open_default_load_more_acted_on_and_dismiss(
             await page.click(actedChip);
             await page.until(
               () => findCards().length === 1
-                && findCards()[0].textContent.includes("Legacy cron"),
+                && findCards()[0].textContent.includes("c_suite"),
               "1 acted finding"
             );
             const actedText = findCards()[0].textContent;
@@ -427,7 +427,7 @@ def test_findings_open_default_load_more_acted_on_and_dismiss(
             const submitBtn = page.one('dialog button[type="submit"]');
             const submitDisabledBlank = submitBtn.hasAttribute("disabled");
             await page.set(page.one('dialog input[type="text"]'), "Reviewed and still applies.");
-            await page.click(page.one('dialog button[type="submit"]'));
+            await page.fire(page.one("dialog form"), "submit");
             await page.until(() => page.all("dialog").length === 0, "dismiss closed");
 
             // Check Dismissed filter now shows my_rule with our reason.
@@ -436,6 +436,24 @@ def test_findings_open_default_load_more_acted_on_and_dismiss(
             await page.until(() => findCards().length === 1, "1 dismissed finding");
             const dismissedText = findCards()[0].textContent;
 
+            // Back to Open, filter by kind ("Stuck item") and test Open in scope link.
+            await page.click(stateBtns().find((b) => b.textContent.trim().startsWith("Open")));
+            await page.until(() => findCards().length === 10, "open again for kind filter");
+            const stuckChip = page.all('[data-filter="rp-kind"] button').find(
+              (b) => b.textContent.trim().startsWith("Stuck item")
+            );
+            await page.click(stuckChip);
+            await page.until(
+              () => findCards().every((el) => el.textContent.includes("Stuck item")),
+              "stuck kind filtered"
+            );
+            const openScopeBtn = findCards()[0].querySelectorAll("button").find(
+              (b) => b.textContent.trim().startsWith("Open in ")
+            );
+            await page.click(openScopeBtn);
+            await page.until(() => page.all(".ds-panel").length === 1, "scope panel opened");
+            const openedScopeTitle = page.text(".ds-panel h2");
+
             return {{
               openChipPressed,
               initialCount,
@@ -443,6 +461,7 @@ def test_findings_open_default_load_more_acted_on_and_dismiss(
               actedText,
               submitDisabledBlank,
               dismissedText,
+              openedScopeTitle,
               errors: page.errors,
             }};
             """,
@@ -455,6 +474,7 @@ def test_findings_open_default_load_more_acted_on_and_dismiss(
         assert "Retired" in out["actedText"] or "retire" in out["actedText"].lower()
         assert out["submitDisabledBlank"] is True
         assert "Reviewed and still applies." in out["dismissedText"]
+        assert out["openedScopeTitle"] == "Web"
 
         # Same report is now settled on Needs you too.
         after_att = httpx.get(f"{base}/attention").json()["items"]
@@ -499,9 +519,12 @@ def test_run_now_shows_expected_calls_and_runs_only_after_confirm(
 
             // Open again, pick without the judge, and confirm.
             await page.click(page.one(runSel));
-            await page.until(() => page.all("dialog").length === 1, "dialog reopened");
-            await page.click(page.one('dialog input[value="no"]'));
-            await page.click(page.one('dialog button[type="submit"]'));
+            await page.until(
+              () => page.all('dialog input[data-mode="no"]').length === 1,
+              "dialog reopened with options"
+            );
+            await page.click(page.one('dialog input[data-mode="no"]'));
+            await page.fire(page.one("dialog form"), "submit");
             await page.until(() => page.all("dialog").length === 0, "dialog confirmed");
             await page.until(
               () => page.all('[data-part="passes"] tbody tr').length >= 1,
@@ -562,7 +585,7 @@ def test_settings_edited_together_with_before_and_after_confirm(
             const dialogText = page.text("dialog");
             // Nothing written before confirm.
             const beforeConfirm = await served(base + "/review-pass").then((r) => r.json());
-            await page.click(page.one('dialog button[type="submit"]'));
+            await page.fire(page.one("dialog form"), "submit");
             await page.until(() => page.all("dialog").length === 0, "settings dialog closed");
             await page.until(
               () => page.text('[data-section="review-pass"] [data-part="head"]').includes("On"),
@@ -596,6 +619,91 @@ def test_settings_edited_together_with_before_and_after_confirm(
             for r in world.store._conn.execute("SELECT action FROM review_pass_acts")  # noqa: SLF001
         ]
         assert acts == ["enable"]
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+# ---------------------------------------------------------------------------
+# 6. Brand-new empty store renders Review pass below DS.EmptyState (no second .ds-empty)
+# ---------------------------------------------------------------------------
+
+
+def test_review_pass_renders_on_empty_health_store(env_world: tuple[World, Path]) -> None:
+    _world, _cfg = env_world
+    base, server, thread = _serve()
+    try:
+        out = _node(
+            OPEN
+            + """
+            await page.until(
+              () => page.all(".ds-empty").length === 1
+                && page.all('[data-section="review-pass"]').length === 1
+                && page.text('[data-section="review-pass"]').includes("No pass has run yet"),
+              "empty store with review pass"
+            );
+            return {
+              emptyCount: page.all(".ds-empty").length,
+              emptyText: page.text(".ds-empty"),
+              rpText: page.text('[data-section="review-pass"]'),
+              errors: page.errors,
+            };
+            """,
+            base=base,
+        )
+        assert out["errors"] == []
+        assert out["emptyCount"] == 1
+        assert "Nothing recorded yet" in out["emptyText"]
+        assert "No pass has run yet." in out["rpText"]
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+# ---------------------------------------------------------------------------
+# 7. Picking a pass filters findings to that pass; Show all passes clears it
+# ---------------------------------------------------------------------------
+
+
+def test_picking_a_pass_filters_findings_and_clears(env_world: tuple[World, Path]) -> None:
+    world, _cfg = env_world
+    _seed_activity(world)
+    p1 = rp.run(world.store, world.fleet, world.summaries, judge=_judge())["pass_id"]
+    p2 = rp.run(world.store, world.fleet, world.summaries, judge=_judge())["pass_id"]
+    rp.add_operator_report(world.store, p1, "stuck_item", ["c_pass_one"], "g_web", "First pass.")
+    rp.add_operator_report(world.store, p2, "stuck_item", ["c_pass_two"], "g_api", "Second pass.")
+
+    base, server, thread = _serve()
+    try:
+        out = _node(
+            OPEN
+            + """
+            const findCards = () => page.all('[data-part="findings"] [data-finding]');
+            await page.until(
+              () => page.all('[data-part="passes"] tbody tr').length === 2
+                && findCards().length === 2,
+              "two passes and two findings"
+            );
+            const passButtons = page.all('[data-part="passes"] tbody button.ds-link');
+            // Row 0 is newest (p2).
+            await page.click(passButtons[0]);
+            await page.until(
+              () => findCards().length === 1
+                && findCards()[0].textContent.includes("c_pass_two")
+                && page.text('[data-part="findings"]').includes("Show all passes"),
+              "filtered to newest pass"
+            );
+            const filteredText = findCards()[0].textContent;
+            await page.click(page.button("Show all passes"));
+            await page.until(() => findCards().length === 2, "back to all passes");
+            return { filteredText, afterClear: findCards().length, errors: page.errors };
+            """,
+            base=base,
+        )
+        assert out["errors"] == []
+        assert "c_pass_two" in out["filteredText"]
+        assert "c_pass_one" not in out["filteredText"]
+        assert out["afterClear"] == 2
     finally:
         server.should_exit = True
         thread.join(timeout=10)
