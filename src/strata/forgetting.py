@@ -244,7 +244,11 @@ def _retire_locked(
     from strata import memory_settings, metrics  # noqa: PLC0415
 
     metrics.check_directive_size(
-        record_store, scope_id, written, config_path=memory_settings.project_config_path()
+        record_store,
+        scope_id,
+        written,
+        config_path=memory_settings.project_config_path(),
+        scope=fleet.get_scope(scope_id),
     )
     retirement = apply_retire_effects(
         plan,
@@ -599,7 +603,11 @@ def restore_locked(
         from strata import memory_settings, metrics  # noqa: PLC0415
 
         metrics.check_directive_size(
-            record_store, scope_id, written, config_path=memory_settings.project_config_path()
+            record_store,
+            scope_id,
+            written,
+            config_path=memory_settings.project_config_path(),
+            scope=fleet.get_scope(scope_id),
         )
         record_store.mark_retirement_restored(retirement.id, restored_by=restored_by)
         change_id = new_change_id()
@@ -802,15 +810,17 @@ def sweep_for_read(
                 now=now,
             )
         from strata import memory_settings  # noqa: PLC0415
+        from strata.scope_settings import memory_value  # noqa: PLC0415
 
         config = memory_settings.project_config_path()
+        scope = fleet.get_scope(scope_id)
         compute_retirement_candidates(
             scope_id,
             record_store=record_store,
             summary_store=summary_store,
             now=now,
-            age_days=memory_settings.read(config, memory_settings.CANDIDATE_AGE_DAYS_SETTING),
-            disuse_days=memory_settings.read(config, memory_settings.CANDIDATE_DISUSE_DAYS_SETTING),
+            age_days=memory_value(scope, "candidate_age_days", config)[0],
+            disuse_days=memory_value(scope, "candidate_disuse_days", config)[0],
             date_near_days=memory_settings.read(config, memory_settings.DATE_NEAR_DAYS_SETTING),
         )
     except Exception:  # noqa: BLE001

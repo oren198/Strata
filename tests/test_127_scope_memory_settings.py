@@ -24,8 +24,8 @@ from strata.fleet_changes import Actor, cli_fleet, parse_change, propose
 from strata.fleet_config import FleetConfig
 from strata.forgetting import sweep_for_read
 from strata.migrator import run_migrations
-from strata.operator import operator_supersede
-from strata.record_store import RecordStore
+from strata.operator import operator_retire
+from strata.record_store import ContributorRef, RecordStore
 from strata.scope_settings import problems
 from strata.settings import Settings, get_settings
 from strata.summary_store import Directive, ScopeSummary, SummaryStore
@@ -167,15 +167,30 @@ def test_a_write_path_uses_the_scope_value(tmp_path, monkeypatch) -> None:
     fleet = _fleet(tmp_path, {WARN: 5})
     store, summaries = _stores(tmp_path)
     for scope_id in ("g_x", "g_y"):
-        summaries.write(scope_id, _summary(scope_id, 2))
-        operator_supersede(
-            scope_id,
-            f"c_{scope_id}",
-            "one two three four five six seven eight",
-            fleet=fleet,
-            record_store=store,
-            summary_store=summaries,
-        )
+        seeded = _summary(scope_id, 8)
+        ids = []
+        for content in ("one two three four five six seven eight", "two words"):
+            ids.append(
+                store.append_contribution(
+                    scope_id=scope_id,
+                    content=content,
+                    proposed_classification="directive",
+                    subject=None,
+                    supersedes=None,
+                    contributor=ContributorRef(
+                        scope_id=scope_id,
+                        skill="s",
+                        session_id="s1",
+                        ts="2026-07-01T00:00:00+00:00",
+                    ),
+                ).id
+            )
+        seeded.directives = [
+            seeded.directives[0].model_copy(update={"id": i, "content": c})
+            for i, c in zip(ids, (seeded.directives[0].content, "two words"), strict=True)
+        ]
+        summaries.write(scope_id, seeded)
+        operator_retire(scope_id, ids[1], fleet=fleet, record_store=store, summary_store=summaries)
 
     assert {a["scope_id"] for a in store.list_open_size_alerts()} == {"g_x"}
 
@@ -324,7 +339,9 @@ def _effective(tmp_path: Path, scope_id: str) -> dict:
 
 def _app_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> None:
     (tmp_path / ".strata").mkdir()
-    (tmp_path / ".strata" / "config.toml").write_text(body, encoding="utf-8")
+    paths = {"db": "strata.db", "fleet_yaml": "fleet.yaml", "summaries_dir": "summaries"}
+    head = "".join(f'{k} = "{tmp_path / v}"\n' for k, v in paths.items())
+    (tmp_path / ".strata" / "config.toml").write_text(head + body, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
 
@@ -364,17 +381,13 @@ def test_get_scopes_with_nothing_set_shows_the_defaults(tmp_path, monkeypatch) -
 
     x = _effective(tmp_path, "g_x")
 
-    assert {k: x[k] for k in KEYS} == {
-        k: {"value": BUILT_IN[k], "source": "default"} for k in KEYS
-    }
+    assert {k: x[k] for k in KEYS} == {k: {"value": BUILT_IN[k], "source": "default"} for k in KEYS}
 
 
 # -- row 5: fleet set and --unset ---------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("key", "value"), [(WARN, 200), (ALERT, 600), (AGE, 30), (DISUSE, 20)]
-)
+@pytest.mark.parametrize(("key", "value"), [(WARN, 200), (ALERT, 600), (AGE, 30), (DISUSE, 20)])
 def test_fleet_set_and_unset_write_record_and_read_back(
     tmp_path, monkeypatch, key: str, value: int
 ) -> None:

@@ -27,6 +27,7 @@ import yaml
 from pydantic import ValidationError
 
 import strata.change_events as change_events
+from strata import memory_settings
 from strata.fleet_config import (
     AUTOMATION_LEVELS,
     FleetConfig,
@@ -41,7 +42,14 @@ from strata.ids import check_added_ids as _id_report
 from strata.ids import check_new_id
 from strata.operator import record_fleet_structure_act
 from strata.record_store import FleetChangeProposal, RecordStore
-from strata.scope_settings import OVERRIDABLE, caution, refusal, scope_setting
+from strata.scope_settings import (
+    OVERRIDABLE,
+    PAIR,
+    caution,
+    refusal,
+    resulting_pair_refusal,
+    scope_setting,
+)
 from strata.settings import get_settings
 from strata.single_line import collapse, collapse_noting
 from strata.skill_folders import format_skills, skill_list, skills_on_disk
@@ -1062,6 +1070,10 @@ def _transform_set_setting(raw: dict, scope_id: str, key: str, value: int | None
                 settings.pop(key, None)
             else:
                 settings[key] = value
+            if key in PAIR:
+                why = resulting_pair_refusal(settings, memory_settings.project_config_path())
+                if why is not None:
+                    raise FleetChangeError("invalid_change", f"{why}.")
             entry.pop(key, None)  # a flat one did nothing; do not leave two
             if settings:
                 entry["settings"] = settings

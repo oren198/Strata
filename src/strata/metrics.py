@@ -162,18 +162,21 @@ def check_directive_size(
     summary: Any,  # noqa: ANN401 — the ScopeSummary just written
     *,
     config_path: Any = None,  # noqa: ANN401 — Path | None
+    scope: Any = None,  # noqa: ANN401 — fleet_config.Scope | None
 ) -> list[str]:
     """The own-directive size alerts (ADR 0020 D4). Called AFTER a scope's summary was written.
 
     Counts the words of the scope's OWN directives (inherited and operator ones excluded) and
     writes ONE ``directive_size_warn`` / ``directive_size_alert`` row per upward crossing of
     ``[memory] directive_warn_words`` / ``directive_alert_words`` (the state is remembered per
-    scope and level; going back below resets it silently). Never trims, refuses or re-asks, and
+    scope and level; going back below resets it silently). A *scope* that sets its own warn or
+    alert words in ``fleet.yaml`` is measured against those. Never trims, refuses or re-asks, and
     never raises: the judgment it follows is unaffected. Returns the kinds written."""
     try:
         from strata import memory_settings  # noqa: PLC0415 — keeps this module import-light
+        from strata.scope_settings import PAIR, memory_value  # noqa: PLC0415
 
-        warn, alert = memory_settings.alert_levels(config_path)
+        warn, alert = (memory_value(scope, key, config_path)[0] for key in PAIR)
         listed = memory_settings.read(config_path, memory_settings.ALERT_OLDEST_LISTED)
         own = sorted(
             (d for d in summary.directives if d.source_scope_id == scope_id),

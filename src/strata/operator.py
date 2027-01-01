@@ -1053,7 +1053,7 @@ def operator_supersede(
         )
         written = summary_store.write(scope_id, to_write)
         record_store.stamp_summary_version([contribution.id], version=written.version)
-        _check_size(record_store, scope_id, written)
+        _check_size(record_store, scope_id, written, fleet=fleet)
 
         # ADR 0007 D3 mechanical propagation: the superseded directive's id
         # just vanished from the summary — withdraw any published item
@@ -1153,7 +1153,7 @@ def operator_retire(
         to_write = current_summary.model_copy(
             update={"directives": new_directives, "updated_at": ts}
         )
-        _check_size(record_store, scope_id, summary_store.write(scope_id, to_write))
+        _check_size(record_store, scope_id, summary_store.write(scope_id, to_write), fleet=fleet)
 
         # ADR 0007 D3 mechanical propagation: same as operator_supersede's —
         # withdraw any published item anchored only to the retired directive.
@@ -1235,16 +1235,22 @@ def operator_clear_end(
                 }
             ),
         )
-        _check_size(record_store, scope_id, written)
+        _check_size(record_store, scope_id, written, fleet=fleet)
     return note.id
 
 
-def _check_size(record_store: RecordStore, scope_id: str, written: ScopeSummary) -> None:
+def _check_size(
+    record_store: RecordStore, scope_id: str, written: ScopeSummary, *, fleet: FleetConfig
+) -> None:
     """The own-directive size alerts after an operator write (slice 2); never raises."""
     from strata import memory_settings, metrics  # noqa: PLC0415
 
     metrics.check_directive_size(
-        record_store, scope_id, written, config_path=memory_settings.project_config_path()
+        record_store,
+        scope_id,
+        written,
+        config_path=memory_settings.project_config_path(),
+        scope=fleet.get_scope(scope_id),
     )
 
 
