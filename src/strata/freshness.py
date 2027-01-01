@@ -755,7 +755,10 @@ def run_agy_stop_hook(
     translated = json.dumps(
         {
             "session_id": conv_id,
-            "transcript_path": str(data.get("transcriptPath") or ""),
+            # Never forward Antigravity's transcriptPath: the background evaluator's
+            # reader is built for Claude Code's JSONL, so passing "" keeps it out of
+            # memory writes (same as OpenCode's plugin, #333).
+            "transcript_path": "",
             "stop_hook_active": False,
         }
     )

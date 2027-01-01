@@ -1007,6 +1007,10 @@ Known limits:
 
 - **No read-side trigger.** Claude Code gets a `SessionStart` hook that tells the
   agent to read its perspective at startup; `agy` relies on the `AGENTS.md` block.
+- **Stale-memory notice in default mode.** In the default mode the stale-memory
+  notice is not shown in Antigravity CLI (Antigravity's `Stop` hook only accepts
+  `{"decision": "continue", "reason": "..."}` or `{}`, so the non-blocking
+  `systemMessage` maps to `{}`).
 - **Workspace trust.** Interactive `agy` sessions prompt to trust a workspace before
   running repository `.agents/mcp_config.json` and `.agents/hooks.json`.
 - **Doctor on an `agy`-only project.** `strata doctor` still runs its Claude Code

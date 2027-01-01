@@ -762,3 +762,38 @@ def test_agy_stop_hook_cli_works_from_dot_agents_cwd(root: Path) -> None:
     )
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout) == {"decision": "continue", "reason": STRICT_BLOCK_REASON}
+
+
+def test_agy_stop_hook_does_not_forward_transcript_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _store(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".strata" / "config.toml").write_text(
+        (tmp_path / ".strata" / "config.toml").read_text(encoding="utf-8")
+        + "\n[freshness]\nstrict = false\n",
+        encoding="utf-8",
+    )
+    store = SessionStateStore(sessions_dir_for(tmp_path / ".strata" / "summaries"))
+    store.record_read("sess-agy-bg", "g_root", harness="agy")
+    env = {
+        "STRATA_AGENT_SESSION_ID": "sess-agy-bg",
+        "ANTHROPIC_API_KEY": "sk-test-not-used",
+    }
+    spawned: list[tuple[str, str, dict[str, str]]] = []
+    out = io.StringIO()
+    payload = _agy_stop_payload(transcriptPath="/tmp/agy/brain/conv-1/transcript_full.jsonl")
+
+    assert (
+        run_agy_stop_hook(
+            payload,
+            env=env,
+            out=out,
+            spawn_fn=lambda sid, tp, e: spawned.append((sid, tp, e)),
+        )
+        == 0
+    )
+    assert json.loads(out.getvalue()) == {}
+    assert len(spawned) == 1
+    assert spawned[0][0] == "sess-agy-bg"
+    assert spawned[0][1] == ""
