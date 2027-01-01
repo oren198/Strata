@@ -517,7 +517,11 @@ def test_row6_real_engine_get_scopes_rendered_and_updated(
                         "name": "Web",
                         "stratum_id": "teams",
                         "description": "Web team.",
-                        "settings": {"automation": "auto", "summary_max_words": 400},
+                        "settings": {
+                            "automation": "auto",
+                            "summary_max_words": 400,
+                            "directive_warn_words": 350,
+                        },
                     },
                     {
                         "id": "g_ops",
@@ -525,6 +529,7 @@ def test_row6_real_engine_get_scopes_rendered_and_updated(
                         "stratum_id": "teams",
                         "description": "Ops team.",
                         "human_review": 1,
+                        "settings": {"candidate_age_days": 45},
                     },
                 ],
                 "edges": [
@@ -561,11 +566,17 @@ def test_row6_real_engine_get_scopes_rendered_and_updated(
             await openAbout("g_web");
             const webAuto = settingEl("automation").textContent;
             const webBudget = settingEl("summary_max_words").textContent;
+            const webWarn = settingEl("directive_warn_words").textContent;
+            const webWarnOwn = !btnIn(settingEl("directive_warn_words"), "Use the fleet's").hasAttribute("disabled");
+            const webAge = settingEl("candidate_age_days").textContent;
             await openAbout("g_ops");
             const opsAuto = settingEl("automation").textContent;
+            const opsAge = settingEl("candidate_age_days").textContent;
+            const opsAgeOwn = !btnIn(settingEl("candidate_age_days"), "Use the fleet's").hasAttribute("disabled");
+            const opsWarn = settingEl("directive_warn_words").textContent;
             await openAbout("g_org");
             const orgAuto = settingEl("automation").textContent;
-            return { bar, webAuto, webBudget, opsAuto, orgAuto, errors: page.errors };
+            return { bar, webAuto, webBudget, webWarn, webWarnOwn, webAge, opsAuto, opsAge, opsAgeOwn, opsWarn, orgAuto, errors: page.errors };
             """,
         )
         assert out["errors"] == []
@@ -575,6 +586,18 @@ def test_row6_real_engine_get_scopes_rendered_and_updated(
         assert "manual (set by human_review)" in out["opsAuto"]
         assert "set by human_review" in out["opsAuto"]
         assert "manual" in out["orgAuto"] and "the fleet's" in out["orgAuto"]
+
+        scopes = {s["id"]: s["effective_settings"] for s in real["/scopes"]["scopes"]}
+        assert scopes["g_web"]["directive_warn_words"] == {"value": 350, "source": "scope"}
+        assert scopes["g_ops"]["candidate_age_days"] == {"value": 45, "source": "scope"}
+        assert scopes["g_org"]["directive_warn_words"]["source"] in ("fleet", "default")
+        assert "Warn when directives pass" in out["webWarn"] and "350 words" in out["webWarn"]
+        assert "set by the operator" in out["webWarn"]
+        assert out["webWarnOwn"] is True
+        assert "Ask about a directive older than" in out["opsAge"] and "45 days" in out["opsAge"]
+        assert "set by the operator" in out["opsAge"]
+        assert out["opsAgeOwn"] is True
+        assert "set by the operator" not in out["opsWarn"]
 
         resp = client.post(
             "/fleet/apply",
@@ -592,4 +615,68 @@ def test_row6_real_engine_get_scopes_rendered_and_updated(
         }
         assert ops_after["human_review"] == 1
         assert "g_ops: supervised" in updated["automation_line"]
+    get_settings.cache_clear()
+
+
+def test_c3_engine_refuses_an_alert_at_or_below_the_warn_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real engine refuses directive_alert_words at or below the warn value in force."""
+    fleet_path = tmp_path / "fleet.yaml"
+    fleet_path.write_text(
+        yaml.safe_dump(
+            {
+                "automation": "manual",
+                "strata": [
+                    {"id": "top", "name": "Company", "ordinal": 0},
+                    {"id": "teams", "name": "Teams", "ordinal": 1},
+                ],
+                "scopes": [
+                    {"id": "g_org", "name": "Org", "stratum_id": "top"},
+                    {
+                        "id": "g_web",
+                        "name": "Web",
+                        "stratum_id": "teams",
+                        "settings": {"directive_warn_words": 350},
+                    },
+                ],
+                "edges": [{"from": "g_web", "to": "g_org", "kind": "chain"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    get_settings.cache_clear()
+    settings = Settings(
+        db_path=str(tmp_path / "strata.db"),
+        summaries_dir=str(tmp_path / "summaries"),
+        fleet_yaml_path=str(fleet_path),
+        manager_model="claude-haiku-4-5",
+        anthropic_api_key="test-key",
+    )
+    with TestClient(create_app(settings=settings)) as client:
+        before = client.get("/scopes").json()
+        web = next(s for s in before["scopes"] if s["id"] == "g_web")
+        assert web["effective_settings"]["directive_warn_words"] == {
+            "value": 350,
+            "source": "scope",
+        }
+        refused = client.post(
+            "/fleet/apply",
+            json={
+                "change_type": "set_setting",
+                "payload": {"scope_id": "g_web", "key": "directive_alert_words", "value": 350},
+            },
+        )
+        assert refused.status_code == 422, refused.text
+        detail = refused.json()["detail"]
+        text = detail["detail"] if isinstance(detail, dict) else str(detail)
+        assert "directive_alert_words" in text and "directive_warn_words" in text
+        after = client.get("/scopes").json()
+        web_after = next(s for s in after["scopes"] if s["id"] == "g_web")
+        assert "directive_alert_words" not in (
+            yaml.safe_load(fleet_path.read_text(encoding="utf-8"))["scopes"][1].get("settings")
+            or {}
+        )
+        assert web_after["effective_settings"]["directive_alert_words"]["source"] != "scope"
     get_settings.cache_clear()
