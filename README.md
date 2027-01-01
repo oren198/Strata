@@ -9,8 +9,8 @@ learn and read what the others wrote. An LLM judge checks every contribution bef
 memory, and every decision is kept with its reason.
 
 It runs on your machine. The store is SQLite and markdown files, and nothing has to run in the
-background. The judge is a model at a provider you choose. Claude Code, Codex and Hermes Agent can
-use the same memory.
+background. The judge is a model at a provider you choose. Claude Code, Codex, OpenCode
+and Hermes Agent can use the same memory.
 
 ![The Strata Console on an invented shop project: the map of scopes, and exactly what an agent bound to Payments reads.](https://raw.githubusercontent.com/oren198/Strata/v1.26.0/docs/img/console-1.26.png)
 
@@ -53,8 +53,8 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
 
 ## Install and run
 
-You need Python 3.11 or newer, an API key for the judge, and at least one of Claude Code, Codex CLI and
-Hermes Agent.
+You need Python 3.11 or newer, an API key for the judge, and at least one of Claude Code, Codex CLI,
+OpenCode and Hermes Agent.
 
 ```bash
 pipx install strata-mem
@@ -205,7 +205,7 @@ turned down and why, and what each agent gets to read.
 
 - Two or more agents, or many sessions of one agent, work on the same project.
 - You use different agent apps and want them to know the same things. Strata works with Claude Code,
-  Codex CLI and Hermes Agent. The Hermes setup was
+  Codex CLI, OpenCode and Hermes Agent. The Hermes setup was
   [tested on Linux and WSL2 only](https://github.com/oren198/Strata/blob/main/REFERENCE.md#using-strata-with-hermes-agent-the-strata-memory-provider).
 - Some decisions must hold for every agent, and others only for one part of the project.
 - You want to know later who wrote something and why it was accepted.
@@ -223,7 +223,7 @@ turned down and why, and what each agent gets to read.
 ### What it needs
 
 - Python 3.11 or newer.
-- At least one of Claude Code, Codex CLI and Hermes Agent.
+- At least one of Claude Code, Codex CLI, OpenCode and Hermes Agent.
 - A judge: a model at a provider you choose, and an API key for it. The default is a Qwen model on
   OpenRouter. The provider must offer the Anthropic Messages API.
 
@@ -285,6 +285,10 @@ Every setting: [Configuration](https://github.com/oren198/Strata/blob/main/REFER
 ### Using Strata with Codex CLI
 
 Setup, approvals and differences: [Codex CLI](https://github.com/oren198/Strata/blob/main/REFERENCE.md#using-strata-with-codex-cli).
+
+### Using Strata with OpenCode
+
+Setup, shared-server session handling and limits: [OpenCode](https://github.com/oren198/Strata/blob/main/REFERENCE.md#using-strata-with-opencode).
 
 ### Using Strata with Hermes Agent (the `strata` memory provider)
 
