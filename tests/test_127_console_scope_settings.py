@@ -471,8 +471,9 @@ def test_row4_graph_mode_outlines_labels_legend_tooltips_and_list_columns() -> N
 
 def test_row5_read_only_view_hides_change_buttons_and_shows_cli_commands() -> None:
     out = _run(
-        _fixture_fleet(token_required=True),
+        _fixture_fleet(),
         """
+        window.location.search = "?readonly=true";
         await openAbout("g_dock");
         const sec = page.all(".ds-section").find((s) => s.querySelector(".ds-section-head").textContent.startsWith("Settings"));
         const buttons = sec.querySelectorAll("button").map((b) => b.textContent.trim());
