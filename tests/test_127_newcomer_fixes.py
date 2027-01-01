@@ -255,3 +255,28 @@ def test_the_unsaved_edits_button_is_not_called_undo() -> None:
     source = HEALTH_JSX.read_text(encoding="utf-8")
     button = source[source.index('data-action="undo-settings"') :]
     assert button[: button.index("</button>")].rstrip().endswith("Discard edits")
+
+
+# -- the host list `strata start` passes on is a change only when a host is in it --
+
+
+@pytest.mark.parametrize(
+    ("passed", "row"),
+    [
+        ("[]", {"value": "this machine", "source": "default", "changed": False}),
+        (
+            '["console.example"]',
+            {"value": '["console.example"]', "source": "strata start", "changed": True},
+        ),
+    ],
+    ids=["no-host-passed", "a-host-passed"],
+)
+def test_allowed_hosts_counts_as_changed_only_with_a_host(
+    served: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, passed: str, row: dict
+) -> None:
+    import httpx
+
+    monkeypatch.setenv("STRATA_CONSOLE_ALLOWED_HOSTS", passed)
+    rows = {r["key"]: r for r in httpx.get(f"{served.base}/settings").json()["settings"]}
+    shown = rows["[console] allowed_hosts"]
+    assert {k: shown[k] for k in row} == row
