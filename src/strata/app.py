@@ -2846,7 +2846,11 @@ def _write_amendment(
         scope.id, judgment.new_summary.model_copy(update={"condensed": condensed})
     )
     _metrics.check_directive_size(
-        record_store, scope.id, written, config_path=_memory_settings.project_config_path()
+        record_store,
+        scope.id,
+        written,
+        config_path=_memory_settings.project_config_path(),
+        scope=scope,
     )
     _record_context_rows(
         record_store,
@@ -4828,6 +4832,7 @@ def _unsplice_legacy_copies(
         scope.id,
         summary_store.write(scope.id, current.model_copy(update={"directives": kept})),
         config_path=_memory_settings.project_config_path(),
+        scope=scope,
     )
 
     # The record says what moved and why. Stamped processed at birth (ADR 0014

@@ -17,7 +17,7 @@ from strata.operator import OPERATOR_PROVENANCE_SCOPE, read_operator_layer
 from strata.perspective import compose_perspective
 from strata.record_store import UNKNOWN_SOURCE, ContextLine, read_as
 from strata.scope_manager import IMPLIED_PURPOSE_MIN_WORDS, suggest_description
-from strata.scope_settings import scope_setting
+from strata.scope_settings import memory_value, scope_setting
 from strata.session_state import last_learned_at, sessions_reading
 from strata.single_line import collapse
 
@@ -332,8 +332,21 @@ def _counts(
     }
 
 
+#: Settings a scope may override whose fleet-wide value is in ``.strata/config.toml`` (#318).
+_SCOPE_MEMORY_KEYS = (
+    "directive_warn_words",
+    "directive_alert_words",
+    "candidate_age_days",
+    "candidate_disuse_days",
+)
+
+
 def _description_fields(
-    scope: Scope, summaries: CachedSummaries, settings: Settings, fleet: FleetConfig
+    scope: Scope,
+    summaries: CachedSummaries,
+    settings: Settings,
+    fleet: FleetConfig,
+    config_path: Path | None,
 ) -> dict[str, Any]:
     """A scope's Console row plus, only when the scope has no description of its own, a
     report-only suggestion from its own memory."""
@@ -356,6 +369,9 @@ def _description_fields(
         "summary_max_words": {"value": value, "source": source},
         "automation": {"value": mode, "source": mode_source},
     }
+    for key in _SCOPE_MEMORY_KEYS:
+        own, where = memory_value(scope, key, config_path)
+        row["effective_settings"][key] = {"value": own, "source": where}
     return row
 
 
@@ -385,7 +401,7 @@ def scopes_report(
         "strata": [s.model_dump() for s in fleet.strata],
         "scopes": [
             {
-                **_description_fields(scope, summaries, settings, fleet),
+                **_description_fields(scope, summaries, settings, fleet, config_path),
                 "counts": _counts(scope, fleet, summaries, record_store, states, window_days, now),
             }
             for scope in active

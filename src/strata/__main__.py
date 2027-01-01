@@ -7655,7 +7655,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fleet_automation.add_argument("level", choices=["auto", "supervised", "manual"])
     p_fleet_automation.set_defaults(func=cmd_fleet)
     p_fleet_set = fleet_sub.add_parser(
-        "set", help="Set a setting for one scope (summary_max_words, automation)."
+        "set",
+        help="Set a setting for one scope (summary_max_words, automation, directive_warn_words, "
+        "directive_alert_words, candidate_age_days, candidate_disuse_days).",
     )
     p_fleet_set.add_argument("scope_id")
     p_fleet_set.add_argument("key")

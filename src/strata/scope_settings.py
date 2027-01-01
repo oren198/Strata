@@ -1,5 +1,6 @@
 """Settings a scope may override in fleet.yaml (#306), under ``scopes[].settings``:
-``summary_max_words`` (#306) and ``automation`` (#318).
+``summary_max_words`` (#306), and ``automation``, the directive size warn and alert words and
+the two retirement candidate ages (#318).
 
 A value that is not accepted never stops the fleet from loading: the fleet-wide value is used,
 with a warning and a soft ``strata doctor`` check. Writes through :mod:`strata.fleet_changes`
@@ -15,6 +16,8 @@ from typing import TYPE_CHECKING, Literal
 from strata import memory_settings
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from strata.fleet_config import Scope
 
 logger = logging.getLogger("strata.scope_settings")
@@ -39,7 +42,24 @@ class Override:
 OVERRIDABLE: dict[str, Override] = {
     "summary_max_words": Override(minimum=1, warn_above=5000),
     "automation": Override(choices=AUTOMATION_LEVELS),
+    "directive_warn_words": Override(),
+    "directive_alert_words": Override(),
+    "candidate_age_days": Override(),
+    "candidate_disuse_days": Override(),
 }
+
+#: The overridable settings whose fleet-wide value lives in ``.strata/config.toml``.
+_MEMORY_SPECS = {
+    spec.name: spec
+    for spec in (
+        memory_settings.DIRECTIVE_WARN_WORDS,
+        memory_settings.DIRECTIVE_ALERT_WORDS,
+        memory_settings.CANDIDATE_AGE_DAYS_SETTING,
+        memory_settings.CANDIDATE_DISUSE_DAYS_SETTING,
+    )
+}
+#: Read as a pair: the alert must be greater than the warn.
+PAIR = ("directive_warn_words", "directive_alert_words")
 
 Source = Literal["scope", "fleet", "default"]
 
@@ -95,6 +115,35 @@ def cautions(scope: Scope) -> list[str]:
     return [f"scope {scope.id}: {sentence}" for sentence in found if sentence is not None]
 
 
+def pair_refusal(warn: int, alert: int) -> str | None:
+    """Why *warn* and *alert* cannot be in force together, or ``None`` when they can."""
+    if alert > warn:
+        return None
+    return f"directive_alert_words ({alert}) must be greater than directive_warn_words ({warn})"
+
+
+def own_values(settings: object) -> dict[str, int]:
+    """The pair entries of a scope's ``settings`` that are accepted on their own."""
+    if not isinstance(settings, dict):
+        return {}
+    return {k: settings[k] for k in PAIR if k in settings and refusal(k, settings[k]) is None}
+
+
+def resulting_pair_refusal(settings: object, config_path: Path | None) -> str | None:
+    """Why the pair a scope with *settings* would be judged with is not allowed. A scope that
+    sets neither has the fleet's pair, which is always allowed."""
+    own = own_values(settings)
+    if not own:
+        return None
+    fleet = dict(zip(PAIR, memory_settings.alert_levels(config_path), strict=True))
+    return pair_refusal(*({**fleet, **own}[k] for k in PAIR))
+
+
+def _pair_problem(scope: Scope, config_path: Path | None) -> str | None:
+    why = resulting_pair_refusal(scope.settings, config_path)
+    return None if why is None else f"scope {scope.id}: {why}; the fleet-wide pair is used"
+
+
 def problems(scope: Scope) -> list[str]:
     """One sentence for each entry on *scope* that is ignored."""
     lead = f"scope {scope.id}:"
@@ -116,6 +165,10 @@ def problems(scope: Scope) -> list[str]:
                 else "the fleet-wide value is used"
             )
             found.append(f"{lead} {why}; {used}")
+    if own_values(settings):
+        broken = _pair_problem(scope, memory_settings.project_config_path())
+        if broken is not None:
+            found.append(broken)
     return found
 
 
@@ -142,6 +195,33 @@ def scope_setting(
     if isinstance(settings, dict) and key in settings and refusal(key, settings[key]) is None:
         return settings[key], "scope"
     return fleet_value, "fleet" if fleet_set else "default"
+
+
+def memory_value(scope: Scope | None, key: str, config_path: Path | None) -> tuple[int, Source]:
+    """``(value, source)`` in force for *scope* of a setting whose fleet-wide value is in
+    *config_path*: the scope's own, else the fleet's, else the default. A *scope* of ``None``
+    has the fleet's. The warn and alert words are read as a pair: when the scope's own values
+    make a pair that is not allowed, the fleet's pair is used."""
+    spec = _MEMORY_SPECS[key]
+    if key in PAIR:
+        fleet_value = memory_settings.alert_levels(config_path)[PAIR.index(key)]
+    else:
+        fleet_value = memory_settings.read(config_path, spec)
+    # "fleet" only when the file's value is the one in force: a refused pair puts both words
+    # on the default, even the one that equals it
+    in_file = memory_settings.is_set(config_path, spec)
+    if key in PAIR:
+        words = (memory_settings.read(config_path, _MEMORY_SPECS[k]) for k in PAIR)
+        in_file = in_file and pair_refusal(*words) is None
+    source: Source = "fleet" if in_file else "default"
+    if scope is None:
+        return fleet_value, source
+    if key in PAIR:
+        broken = _pair_problem(scope, config_path)
+        if broken is not None:
+            _warn_once([broken])
+            return fleet_value, source
+    return scope_setting(scope, key, fleet_value, fleet_set=in_file)
 
 
 def summary_budget(scope: Scope, fleet_value: int) -> int:

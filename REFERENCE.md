@@ -1808,6 +1808,12 @@ The settings a scope can override under `settings:`:
 |---|---|---|---|
 | `summary_max_words` | a whole number, at least 1 | the fleet-wide `[memory] summary_max_words`, 500 | `strata fleet set <scope> summary_max_words <words>` |
 | `automation` (1.27) | `auto`, `supervised`, `manual` | `manual` with `human_review: 1`, else the fleet's `automation`, else `auto` | `strata fleet set <scope> automation <mode>` |
+| `directive_warn_words` (1.27) | a whole number, at least 1 | the fleet-wide `[memory] directive_warn_words`, 300 | `strata fleet set <scope> directive_warn_words <words>` |
+| `directive_alert_words` (1.27) | a whole number, greater than the scope's warn words | the fleet-wide `[memory] directive_alert_words`, 400 | `strata fleet set <scope> directive_alert_words <words>` |
+| `candidate_age_days` (1.27) | a whole number, at least 1 | the fleet-wide `[forgetting] candidate_age_days`, 90 | `strata fleet set <scope> candidate_age_days <days>` |
+| `candidate_disuse_days` (1.27) | a whole number, at least 1 | the fleet-wide `[forgetting] candidate_disuse_days`, 60 | `strata fleet set <scope> candidate_disuse_days <days>` |
+
+The warn and alert words are read as a pair: a scope that sets one takes the fleet's value for the other, and the alert must stay greater than the warn. A change that would break this is refused, so set or unset the two in the order that keeps it (raise the alert before the warn). A broken pair written by hand is warned about (the log and `strata doctor`) and the fleet's pair is used for that scope. `--unset` goes back to the fleet-wide value, and `GET /scopes` gives each of the four with its source. An engine older than 1.27 ignores them, with a warning.
 
 Approving a held item writes one `rule_change` metrics row per op it applies, naming the scope that asked (`requester`) and who approved (`approved_by`). A lapse, a refused approval and a reject write none.
 

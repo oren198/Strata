@@ -152,6 +152,14 @@ def _valid(spec: SettingSpec, value: Any) -> bool:  # noqa: ANN401
     return isinstance(value, str) and (spec.choices is None or value in spec.choices)
 
 
+def is_set(config_path: Path | None, spec: SettingSpec) -> bool:
+    """Whether *config_path* gives *spec* a value that is accepted."""
+    if config_path is None:
+        return False
+    section = _table(Path(config_path)).get(spec.section)
+    return isinstance(section, dict) and spec.name in section and _valid(spec, section[spec.name])
+
+
 def read(config_path: Path | None, spec: SettingSpec) -> Any:  # noqa: ANN401
     """The value of *spec* in *config_path*, or its default."""
     if config_path is None:

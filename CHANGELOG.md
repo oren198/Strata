@@ -10,6 +10,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 ### Added
 - A held note found weaker than an inherited rule takes a third answer, `strata operator review keep-context <id>` (also on the Needs you page): store it as context, not as a rule. Operator only. (#321)
 - Settings `[judge] weaker_tightening_check` (default 1) and `[alerts] alert_weaker_unverified` (default true). (#321)
+- A scope can set its own `directive_warn_words`, `directive_alert_words`, `candidate_age_days` and `candidate_disuse_days` under `settings:` in `fleet.yaml`: `strata fleet set <scope> <key> <n>` (or `--unset`). The warn and alert words are checked as a pair, and `GET /scopes` gives all four with their source. A fleet that sets none behaves as before. (#318)
 - HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
   and dismiss (`/review-pass...`, #319).
 - A pass now records why each scope was skipped, whether it ran without the judge, the decision
