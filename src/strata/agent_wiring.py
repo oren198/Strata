@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from strata import install, opencode_config
+from strata import agy_config, install, opencode_config
 from strata.install import (
     HOOK_SCRIPT_NAME as _HOOK_SCRIPT_NAME,
 )
@@ -1283,6 +1283,258 @@ def launch_opencode(env: dict[str, str], exec_claude: Callable[[dict[str, str]],
     except FileNotFoundError:
         print(
             "Cannot find 'opencode' on PATH. Install OpenCode and ensure it is on your PATH.",
+            file=sys.stderr,
+        )
+        return 1
+
+
+# ---------------------------------------------------------------------------
+# Antigravity CLI (#333) — see strata.agy_config for what was verified, and where.
+# ---------------------------------------------------------------------------
+
+
+def agy_wired(project_root: Path) -> bool:
+    """Whether this project carries register's Antigravity CLI wiring (project files only)."""
+    return agy_config.wired(project_root)
+
+
+def register_agy(ctx: RegisterContext) -> None:
+    """Wire Antigravity CLI: ``.agents/mcp_config.json``, ``.agents/hooks.json``, ``AGENTS.md``."""
+    project_root, diff_mode = ctx.project_root, ctx.diff_mode
+    _act, _glyph, _rel = ctx.act, ctx.glyph, ctx.rel
+
+    mcp_path = agy_config.mcp_config_path(project_root)
+    mcp_existed = mcp_path.exists()
+    mcp_data, mcp_problem = agy_config.load_json_object(mcp_path)
+    mcp_status = agy_config.merge_mcp_entry(mcp_data) if mcp_data is not None else "blocked"
+    if mcp_data is not None and mcp_status == "blocked":
+        mcp_problem = "has an `mcpServers` value that is not an object"
+    if mcp_status == "added":
+        _act("merged strata into", mcp_path)
+        if not diff_mode:
+            mcp_path.parent.mkdir(parents=True, exist_ok=True)
+            mcp_path.write_text(agy_config.dump(mcp_data), encoding="utf-8")
+            if not mcp_existed:
+                agy_config.record_created_file(project_root, mcp_path.name)
+    elif mcp_status == "present":
+        _act("skip", mcp_path, skipped=True)
+        if agy_config.mcp_entry(mcp_data) != agy_config.MCP_ENTRY:
+            print(
+                f"    (an mcpServers.strata entry already exists in {_rel(mcp_path)} — "
+                "left untouched)"
+            )
+    else:
+        print(
+            f"  {_glyph('fail')} {_rel(mcp_path)} exists but is {mcp_problem}.\n"
+            "    Fix the file, or add the strata server by hand "
+            f"(mcpServers.strata = {json.dumps(agy_config.MCP_ENTRY)}),\n"
+            "    then re-run `strata register --harness agy`.",
+            file=sys.stderr,
+        )
+        ctx.unreadable.append(str(_rel(mcp_path)))
+
+    hooks_path = agy_config.hooks_config_path(project_root)
+    hooks_existed = hooks_path.exists()
+    hooks_data, hooks_problem = agy_config.load_json_object(hooks_path)
+    hooks_status = agy_config.merge_hook_entry(hooks_data) if hooks_data is not None else "blocked"
+    if hooks_status == "added":
+        _act("merged Stop hook into", hooks_path)
+        if not diff_mode:
+            hooks_path.parent.mkdir(parents=True, exist_ok=True)
+            hooks_path.write_text(agy_config.dump(hooks_data), encoding="utf-8")
+            if not hooks_existed:
+                agy_config.record_created_file(project_root, hooks_path.name)
+    elif hooks_status == "present":
+        _act("skip", hooks_path, skipped=True)
+        if agy_config.hook_entry(hooks_data) != agy_config.HOOK_ENTRY:
+            print(
+                f"    (a {agy_config.HOOK_KEY} hook already exists in {_rel(hooks_path)} — "
+                "left untouched)"
+            )
+    else:
+        print(
+            f"  {_glyph('fail')} {_rel(hooks_path)} exists but is {hooks_problem}.\n"
+            "    Fix the file, then re-run `strata register --harness agy`.",
+            file=sys.stderr,
+        )
+        ctx.unreadable.append(str(_rel(hooks_path)))
+
+    _seed_agents_md(ctx)
+
+    print(
+        f"\n  Antigravity CLI: the strata MCP server is in {_rel(mcp_path)}; the write-back "
+        f"Stop hook is in\n  {_rel(hooks_path)}. Your global ~/.gemini/ settings were not touched."
+    )
+
+
+def agy_next_step(step: int, single_scope: bool) -> str:
+    """The line ``register`` prints last: how to open Antigravity CLI."""
+    if single_scope:
+        return f"  {step}. Open Antigravity CLI in this directory: agy"
+    return (
+        f"  {step}. Start Antigravity CLI bound to a scope: strata launch --harness agy "
+        "(it runs `agy --no-server`,\n"
+        "     so the binding reaches the MCP server even if a shared local server is enabled)"
+    )
+
+
+def unregister_agy(ctx: UnregisterContext) -> None:
+    """Reverse :func:`register_agy`, only where nothing was edited."""
+    project_root, dry_run = ctx.project_root, ctx.dry_run
+    _ok, _left, _would = ctx.ok, ctx.left, ctx.would
+    created_files = agy_config.load_created_files(project_root)
+
+    mcp_path = agy_config.mcp_config_path(project_root)
+    mcp_rel = agy_config.MCP_CONFIG_PATH.as_posix()
+    if not mcp_path.exists():
+        _ok(f"{mcp_rel}: nothing to do (no {mcp_rel})")
+    else:
+        data, problem = agy_config.load_json_object(mcp_path)
+        status = agy_config.remove_mcp_entry(data) if data is not None else None
+        if data is None:
+            _left(f"{mcp_rel}: {problem} — left untouched (fix it, then re-run)")
+        elif status == "removed":
+            _ok(f"{mcp_rel}: {_would('remove', 'removed')} mcpServers.strata entry")
+            if not data:
+                if mcp_path.name in created_files:
+                    if not dry_run:
+                        mcp_path.unlink()
+                        agy_config.unrecord_created_file(project_root, mcp_path.name)
+                    _ok(f"{mcp_rel}: {_would('remove', 'removed')} (empty after removal)")
+                else:
+                    if not dry_run:
+                        mcp_path.write_text(agy_config.dump(data), encoding="utf-8")
+                    _ok(
+                        f"{mcp_rel}: now an empty object — left in place "
+                        "(register's authorship is not detectable)"
+                    )
+            elif not dry_run:
+                mcp_path.write_text(agy_config.dump(data), encoding="utf-8")
+                agy_config.unrecord_created_file(project_root, mcp_path.name)
+        elif status == "edited":
+            _left(
+                f"{mcp_rel}: mcpServers.strata entry was edited "
+                "(differs from the canonical entry) — left in place"
+            )
+        else:
+            _ok(f"{mcp_rel}: nothing to do (no mcpServers.strata entry)")
+
+    hooks_path = agy_config.hooks_config_path(project_root)
+    hooks_rel = agy_config.HOOKS_CONFIG_PATH.as_posix()
+    if not hooks_path.exists():
+        _ok(f"{hooks_rel}: nothing to do (no {hooks_rel})")
+    else:
+        data, problem = agy_config.load_json_object(hooks_path)
+        status = agy_config.remove_hook_entry(data) if data is not None else None
+        if data is None:
+            _left(f"{hooks_rel}: {problem} — left untouched (fix it, then re-run)")
+        elif status == "removed":
+            _ok(f"{hooks_rel}: {_would('remove', 'removed')} {agy_config.HOOK_KEY} Stop hook")
+            if not data:
+                if hooks_path.name in created_files:
+                    if not dry_run:
+                        hooks_path.unlink()
+                        agy_config.unrecord_created_file(project_root, hooks_path.name)
+                    _ok(f"{hooks_rel}: {_would('remove', 'removed')} (empty after removal)")
+                else:
+                    if not dry_run:
+                        hooks_path.write_text(agy_config.dump(data), encoding="utf-8")
+                    _ok(
+                        f"{hooks_rel}: now an empty object — left in place "
+                        "(register's authorship is not detectable)"
+                    )
+            elif not dry_run:
+                hooks_path.write_text(agy_config.dump(data), encoding="utf-8")
+                agy_config.unrecord_created_file(project_root, hooks_path.name)
+        elif status == "edited":
+            _left(
+                f"{hooks_rel}: {agy_config.HOOK_KEY} Stop hook was edited "
+                "(differs from the canonical entry) — left in place"
+            )
+        else:
+            _ok(f"{hooks_rel}: nothing to do (no {agy_config.HOOK_KEY} Stop hook)")
+
+    if not dry_run:
+        _rmdir_if_empty(project_root / agy_config.AGENTS_DIR)
+
+    _unseed_agents_md(ctx, "agy")
+
+
+def agy_doctor_checks(project_root: Path) -> list:
+    """``strata doctor``'s Antigravity CLI checks, for a project wired for ``agy``."""
+    from strata.preflight import Check  # noqa: PLC0415
+
+    checks = []
+    mcp_path = agy_config.mcp_config_path(project_root)
+    mcp_rel = agy_config.MCP_CONFIG_PATH.as_posix()
+    mcp_data, mcp_problem = agy_config.load_json_object(mcp_path)
+    mcp_val = agy_config.mcp_entry(mcp_data) if mcp_data is not None else None
+    if mcp_data is None:
+        passed, message = False, f"{mcp_rel} is {mcp_problem} — fix it, then re-run"
+    elif mcp_val is None:
+        passed, message = (
+            False,
+            f"no mcpServers.strata in {mcp_rel} — run 'strata register --harness agy'",
+        )
+    elif mcp_val == agy_config.MCP_ENTRY:
+        passed, message = True, f"present in {mcp_rel}"
+    else:
+        passed, message = True, f"present in {mcp_rel} (edited by hand)"
+    checks.append(
+        Check(name="Antigravity CLI MCP entry", kind="hard", passed=passed, message=message)
+    )
+
+    hooks_path = agy_config.hooks_config_path(project_root)
+    hooks_rel = agy_config.HOOKS_CONFIG_PATH.as_posix()
+    hooks_data, hooks_problem = agy_config.load_json_object(hooks_path)
+    hook_val = agy_config.hook_entry(hooks_data) if hooks_data is not None else None
+    if hooks_data is None:
+        hook_passed, hook_msg = False, f"{hooks_rel} is {hooks_problem} — fix it, then re-run"
+    elif hook_val is None:
+        hook_passed, hook_msg = (
+            False,
+            f"no {agy_config.HOOK_KEY} in {hooks_rel} — run 'strata register --harness agy'",
+        )
+    elif hook_val == agy_config.HOOK_ENTRY:
+        hook_passed, hook_msg = True, f"present in {hooks_rel} and matches the shipped version"
+    else:
+        hook_passed, hook_msg = False, f"{hooks_rel} differs from the shipped version"
+    checks.append(
+        Check(name="Antigravity CLI Stop hook", kind="soft", passed=hook_passed, message=hook_msg)
+    )
+
+    agents_md = project_root / "AGENTS.md"
+    has_block = agents_md.exists() and _agents_md_present(
+        agents_md.read_bytes().decode("utf-8", errors="replace")
+    )
+    checks.append(
+        Check(
+            name="Antigravity CLI AGENTS.md",
+            kind="soft",
+            passed=has_block,
+            message=(
+                "AGENTS.md carries the Strata block"
+                if has_block
+                else "AGENTS.md has no Strata block — run 'strata register --harness agy'"
+            ),
+        )
+    )
+    return checks
+
+
+def launch_agy(env: dict[str, str], exec_claude: Callable[[dict[str, str]], int]) -> int:
+    """``strata launch``'s handoff: ``agy --no-server`` with the Strata env.
+
+    ``--no-server`` runs an embedded local server that inherits *env* even if
+    the user configured ``sharedServer`` in ``~/.gemini/antigravity-cli/settings.json``.
+    """
+    from strata.launch import exec_binary  # noqa: PLC0415
+
+    try:
+        return exec_binary("agy", ["--no-server"], env)
+    except FileNotFoundError:
+        print(
+            "Cannot find 'agy' on PATH. Install Antigravity CLI and ensure it is on your PATH.",
             file=sys.stderr,
         )
         return 1
