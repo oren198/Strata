@@ -29,7 +29,10 @@
     ));
   }
 
-  function About({ state, scope, lane, summary, onScope, onEditFleet }) {
+  function About({ state, scope, lane, summary, onScope, onEditFleet, onRefreshFleet, onFlash }) {
+    const showSettings = window.SCOPE_SETTINGS && window.SCOPE_SETTINGS.hasAutomationData(state);
+    const [authRefused, setAuthRefused] = React.useState(false);
+    const readOnly = authRefused || Boolean(window.SCOPE_SETTINGS && window.SCOPE_SETTINGS.isReadOnly());
     const { counts } = scope;
     const budget = scope.effective_settings && scope.effective_settings.summary_max_words;
     const to = (kind) => state.edges.filter((e) => e.from === scope.id && e.kind === kind).map((e) => e.to);
@@ -44,9 +47,11 @@
                 None. Without one the judge cannot tell what belongs here, so no note is declined as irrelevant.
                 {scope.description_suggestion && <React.Fragment> Its memory suggests: “{scope.description_suggestion}”</React.Fragment>}
               </p>
-              <div className="ds-actions">
-                <button type="button" className="ds-btn" onClick={onEditFleet}>Edit fleet</button>
-              </div>
+              {!readOnly && (
+                <div className="ds-actions">
+                  <button type="button" className="ds-btn" onClick={onEditFleet}>Edit fleet</button>
+                </div>
+              )}
               <DS.Explain>
                 Add it there, or run <code>strata fleet describe {scope.id} --description "…"</code>.
               </DS.Explain>
@@ -62,6 +67,17 @@
           </dl>
           <DS.Explain>Directives come from the scopes above. A scope reads what the scopes under “Reads” publish, without being bound by it.</DS.Explain>
         </DS.Section>
+        {showSettings && (
+          <window.SCOPE_SETTINGS.ScopeSettings
+            state={state}
+            scope={scope}
+            onScope={onScope}
+            onRefreshFleet={onRefreshFleet}
+            onFlash={onFlash}
+            refused={authRefused}
+            onRefusedAuth={() => setAuthRefused(true)}
+          />
+        )}
         <DS.Section title="Details">
           <dl className="scope-facts">
             {row("Name", scope.name)}
@@ -71,14 +87,14 @@
             {counts && row("Last learned", counts.last_learned ? <When at={counts.last_learned} /> : "Never")}
             {counts && row("Read", `in ${plural(counts.read.sessions, "session")} of the last ${counts.read.window_days} days`)}
             {summary && row("Summary version", formatNumber(summary.version))}
-            {budget && row("Word budget", (
+            {!showSettings && budget && row("Word budget", (
               <React.Fragment>
                 {plural(budget.value, "word")} of context, {BUDGET_FROM[budget.source] || budget.source}
                 {counts && ` · ${formatNumber(counts.context_words)} used`}
               </React.Fragment>
             ))}
           </dl>
-          {budget && (
+          {!showSettings && budget && (
             <DS.Explain>Change it for this scope with <code>strata fleet set {scope.id} summary_max_words</code> and a number.</DS.Explain>
           )}
         </DS.Section>
@@ -90,7 +106,7 @@
   // held: what graph.jsx read of the scope's summary, { summary } or { failed }.
   // version: the newest summary version known, from GET /staleness.
   // start: { tab, entry, directive }, all optional: the part a link led to.
-  function ScopePanel({ state, scope, held, version, start = {}, onScope, onClose, onBound, onEditFleet, onFlash, onHistory, onChanged }) {
+  function ScopePanel({ state, scope, held, version, start = {}, onScope, onClose, onBound, onEditFleet, onFlash, onRefreshFleet, onHistory, onChanged }) {
     const [tab, setTab] = React.useState(start.tab || "holds");
     const [entry, setEntry] = React.useState(start.entry || null); // the one entry Record shows
     const [directive, setDirective] = React.useState(start.directive || null);
@@ -158,7 +174,7 @@
               )}
               {tab === "record" && <Record key={entry} state={state} scope={scope} news={news} focus={entry} onEntry={setEntry} />}
               {tab === "about" && (
-                <About state={state} scope={scope} lane={lane} summary={held.summary} onScope={onScope} onEditFleet={onEditFleet} />
+                <About state={state} scope={scope} lane={lane} summary={held.summary} onScope={onScope} onEditFleet={onEditFleet} onRefreshFleet={onRefreshFleet} onFlash={onFlash} />
               )}
             </Safe>
           )}
@@ -338,3 +354,4 @@
 
   Object.assign(window.SCOPE_PARTS, { ScopePanel, SearchResults, useSearch, searchLights });
 })();
+
