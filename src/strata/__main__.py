@@ -6330,19 +6330,10 @@ def cmd_freshness_hook(args: argparse.Namespace) -> int:
     must never break the user's session — so the return code is fixed at 0 and
     any strict-mode decision rides on stdout.
     """
-    from strata.freshness import run_agy_stop_hook, run_stop_hook  # noqa: PLC0415
+    from strata.freshness import run_stop_hook  # noqa: PLC0415
     from strata.safe_paths import UnsafeIdError  # noqa: PLC0415
 
-    agy_mode = getattr(args, "agy", False)
-    try:
-        stdin_text = sys.stdin.read() if not sys.stdin.isatty() else ""
-    except OSError:
-        if agy_mode:
-            sys.stdout.write("{}\n")
-        return 0
-    if agy_mode:
-        run_agy_stop_hook(stdin_text, out=sys.stdout, background=getattr(args, "background", True))
-        return 0
+    stdin_text = sys.stdin.read() if not sys.stdin.isatty() else ""
     try:
         run_stop_hook(stdin_text, out=sys.stdout, background=getattr(args, "background", True))
     except UnsafeIdError as exc:
@@ -7412,8 +7403,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "currently exits 1 — `strata launch` cannot bind Codex, whose MCP server "
             "does not inherit your shell (see README 'Using Strata with Codex CLI'). "
             "'opencode' runs `opencode --standalone`, whose private server passes "
-            "the binding on to its MCP server. 'agy' runs `agy --no-server`, "
-            "whose embedded local server passes the binding on to its MCP server."
+            "the binding on to its MCP server."
         ),
     )
     p_launch.set_defaults(func=cmd_launch)
@@ -7567,10 +7557,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "when named; a detected OpenCode gets a one-line hint) merges "
             "strata into the project's opencode.json, copies the write-back "
             "plugin into .opencode/plugins/strata/ and adds the Strata block to "
-            "AGENTS.md. 'agy' (wired only when named; a detected Antigravity CLI "
-            "gets a one-line hint) merges strata into .agents/mcp_config.json, "
-            "adds the freshness Stop hook to .agents/hooks.json and adds the "
-            "Strata block to AGENTS.md."
+            "AGENTS.md."
         ),
     )
     p_register.set_defaults(func=cmd_register)
@@ -7634,9 +7621,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "block from the Codex CLI's config.toml instead of "
             ".mcp.json — only when they still byte-match what "
             "`strata register --harness codex` wrote. 'opencode' does the same for "
-            "opencode.json's mcp.servers.strata entry and .opencode/plugins/strata/. "
-            "'agy' does the same for .agents/mcp_config.json's mcpServers.strata "
-            "entry and .agents/hooks.json's strata-freshness Stop hook."
+            "opencode.json's mcp.servers.strata entry and .opencode/plugins/strata/."
         ),
     )
     p_unregister.set_defaults(func=cmd_unregister)
@@ -7803,8 +7788,6 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fresh_hook.add_argument(
         "--no-background", dest="background", action="store_false", help=argparse.SUPPRESS
     )
-    # Antigravity CLI (#333) uses camelCase Stop-hook JSON and {"decision": "continue"}.
-    p_fresh_hook.add_argument("--agy", dest="agy", action="store_true", help=argparse.SUPPRESS)
     p_fresh_hook.set_defaults(func=cmd_freshness_hook)
 
     p_fresh_eval = sub.add_parser("freshness-evaluator")

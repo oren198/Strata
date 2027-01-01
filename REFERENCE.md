@@ -380,11 +380,10 @@ Claude Code (the `claude` binary on `PATH`, or a `~/.claude` directory) and
 Codex CLI (the `codex` binary, or `~/.codex`) independently, and wires
 whichever of those are present — one or both. Pass `--harness claude-code`
 or `--harness codex` (repeatable) to narrow to specific harnesses instead of
-detecting. OpenCode (`--harness opencode`) and Antigravity CLI (`--harness agy`)
-are wired only when named: when plain `strata register` finds OpenCode (the
-`opencode` binary, or `~/.config/opencode` or `~/.local/share/opencode`) or
-Antigravity CLI (the `agy` binary, or `~/.gemini/antigravity-cli`), it prints
-one line saying so and how to add it, and writes nothing for it. If neither is detected (a bare CI machine, a container), it wires
+detecting. OpenCode is wired only when named (`--harness opencode`): when plain
+`strata register` finds it (the `opencode` binary, or `~/.config/opencode` or
+`~/.local/share/opencode`), it prints one line saying so and how to add it, and
+writes nothing for it. If neither is detected (a bare CI machine, a container), it wires
 Claude Code anyway, with the notice `no harness detected on this machine —
 wiring claude-code (the default)` — today's behavior, unchanged.
 
@@ -957,80 +956,6 @@ Verified live with OpenCode 2.6.7 and a real model: a lesson written in OpenCode
 acted on in Claude Code, and one written in Claude Code was acted on in OpenCode; the
 reminder fired once in the TUI and on the background service, with no loop.
 
-### Using Strata with Antigravity CLI (`agy`)
-
-```bash
-strata register --harness agy
-```
-
-Antigravity CLI (`agy`) is wired only when named with `--harness agy`. When plain
-`strata register` finds it installed (the `agy` binary on `PATH`, or
-`~/.gemini/antigravity-cli`), it prints `Antigravity CLI found on this machine —
-not wired; add it with: strata register --harness agy` and writes nothing for it.
-What was checked, against Antigravity CLI 1.6.4 (`agy`) and the public docs on
-`antigravity.google/docs`, and how:
-
-| What | What Antigravity CLI does | How it was checked |
-| --- | --- | --- |
-| Settings & MCP config | CLI settings live in `~/.gemini/antigravity-cli/settings.json`; MCP servers load from global `~/.gemini/config/mcp_config.json` (`agy mcp add`) and workspace `<project>/.agents/mcp_config.json` under `mcpServers.<name>` as `{"command": "..."}` | `https://antigravity.google/docs/cli/reference.md`, `https://antigravity.google/docs/mcp.md`, `agy mcp add` in a temp `HOME`, and live launch of a scratch stdio server from `.agents/mcp_config.json` |
-| Instructions | Reads `<project>/AGENTS.md` (and `GEMINI.md`), always active with no frontmatter | `https://antigravity.google/docs/rules.md` |
-| Client name | `clientInfo.name` is `antigravity-client` (version `v1.0.0`) | the `initialize` request a scratch MCP server received from `agy` 1.6.4 |
-| Env & process model | Spawns the stdio MCP server directly (`ppid=<agy pid>`) with `cwd=<project>`, inheriting `STRATA_AGENT_SCOPE` / `STRATA_AGENT_SKILL`; hooks run via `sh` with grandparent PID `<agy pid>` (matching `hook-parent`). `--no-server` forces an embedded local server even if `sharedServer` is enabled | `agy --help`, `https://antigravity.google/docs/cli/reference.md`, and live process-tree / env capture on `agy` 1.6.4 |
-| Session end | Native `Stop` hook in `<project>/.agents/hooks.json` (`https://antigravity.google/docs/hooks.md`). Stdin carries `terminationReason` (`"NO_TOOL_CALL"` for normal turn end vs `"USER_CANCELED"`, `"ERROR"`, `"MAX_INVOCATIONS"`, etc.), `fullyIdle`, `continuationActive`, `conversationId`, `rootConversationId`, `transcriptPath`; stdout is strict protojson (`{"decision": "continue", "reason": "..."}` or `{}`) | `https://antigravity.google/docs/hooks.md` and live `Stop`-hook capture on `agy` 1.6.4 |
-
-`register --harness agy` does three things in the project, each strictly additive
-and idempotent, without touching `~/.gemini/*`:
-
-- merges `mcpServers.strata = {"command": "strata-mcp"}` into
-  `.agents/mcp_config.json` (creating it when there is none). Other keys and
-  servers stay;
-- merges `strata-freshness` into `.agents/hooks.json` running
-  `strata freshness-hook --agy` on `Stop`. Other hooks stay;
-- adds the same `AGENTS.md` block Codex and OpenCode get.
-
-**Write-back reminder.** `strata freshness-hook --agy` wraps `strata freshness-hook`
-for Antigravity's `Stop` contract. It reminds only on a finished top-level turn
-(`terminationReason == "NO_TOOL_CALL"`, `fullyIdle` not `false`, `rootConversationId ==
-conversationId`) when `continuationActive` is `false` (so our own `"continue"` cannot
-loop). Interrupted runs (`USER_CANCELED`) and errors get `{}` and never restart.
-In strict mode (the default), a `block` from `freshness-hook` maps to
-`{"decision": "continue", "reason": "..."}`, capped at 2 reminders per session;
-everything else — including malformed stdin — outputs `{}` and exits `0`.
-
-**Binding past one scope.** `strata launch --harness agy` runs `agy --no-server`
-with `STRATA_AGENT_SCOPE`, `STRATA_AGENT_SKILL` and `STRATA_AGENT_SESSION_ID` in
-its environment, so the binding reaches the MCP server even if the user enabled
-`sharedServer` in `~/.gemini/antigravity-cli/settings.json`. A project whose only
-wired app is `agy` launches it without `--harness`.
-
-**Session counting.** `agy`'s MCP `initialize` sends `clientInfo.name = "antigravity-client"`,
-so Strata records its sessions under `agy` (not `unknown`) in `strata stats writeback`.
-
-`strata doctor` adds three checks for a project wired for `agy`: the
-`.agents/mcp_config.json` entry, the `.agents/hooks.json` `strata-freshness` Stop
-hook (matching the shipped entry), and the `AGENTS.md` block.
-`strata unregister --harness agy` removes only what Strata added, leaving other
-keys/servers/hooks untouched, preserving any pre-existing empty-object file the
-user already had before register, and keeping the `AGENTS.md` block while Codex
-or OpenCode is still wired.
-
-Known limits:
-
-- **No read-side trigger.** Claude Code gets a `SessionStart` hook that tells the
-  agent to read its perspective at startup; `agy` relies on the `AGENTS.md` block.
-- **Stale-memory notice in default mode.** In the default mode the stale-memory
-  notice is not shown in Antigravity CLI (Antigravity's `Stop` hook only accepts
-  `{"decision": "continue", "reason": "..."}` or `{}`, so the non-blocking
-  `systemMessage` maps to `{}`).
-- **Workspace trust.** Interactive `agy` sessions prompt to trust a workspace before
-  running repository `.agents/mcp_config.json` and `.agents/hooks.json`.
-- **Doctor on an `agy`-only project.** `strata doctor` still runs its Claude Code
-  checks there, and they fail. Each failed one is named `... (Claude Code)` and says
-  it is about Claude Code only, so the Antigravity CLI checks are the ones to read.
-
-Not verified: a live session round trip against real models (a lesson written in
-`agy` and read/acted on in Claude Code, and back).
-
 ### Using Strata with Hermes Agent (the `strata` memory provider)
 
 A [Hermes Agent](https://github.com/NousResearch/hermes-agent) profile can be an agent on a Strata
@@ -1491,11 +1416,9 @@ so, the same single-scope auto-bind rule the MCP server applies.
    alone), that one.
 4. Otherwise, `claude-code` — today's behavior, unchanged.
 
-`claude-code` continues through the flow described above, and so do
+`claude-code` continues through the flow described above, and so does
 `opencode`, which starts `opencode --standalone` (see
-[Using Strata with OpenCode](#using-strata-with-opencode)), and `agy`, which
-starts `agy --no-server` (see
-[Using Strata with Antigravity CLI (`agy`)](#using-strata-with-antigravity-cli-agy)). `strata launch` does
+[Using Strata with OpenCode](#using-strata-with-opencode)). `strata launch` does
 not launch `codex`: Codex hands its MCP server only the `[mcp_servers.strata.env]`
 table from its own config, never your shell's environment (see
 [Using Strata with Codex CLI](#using-strata-with-codex-cli)), so there is nothing

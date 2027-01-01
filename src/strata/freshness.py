@@ -47,7 +47,6 @@ directive, context.
 from __future__ import annotations
 
 import contextlib
-import io
 import json
 import logging
 import os
@@ -702,97 +701,6 @@ def run_stop_hook(
         _logger.debug("freshness hook: evaluator spawn failed: %s", exc)
         # The evaluator never started, so release the lock we just took.
         release_evaluator_lock(lock_path, token=token)
-    return 0
-
-
-def run_agy_stop_hook(
-    stdin_text: str,
-    *,
-    env: dict[str, str] | None = None,
-    out: TextIO | None = None,
-    spawn_fn: SpawnFn | None = None,
-    now: float | None = None,
-    background: bool = True,
-) -> int:
-    """Antigravity CLI (``agy``) Stop-hook adapter around :func:`run_stop_hook` (#333).
-
-    Antigravity sends camelCase stdin (``terminationReason``, ``fullyIdle``,
-    ``continuationActive``, ``conversationId``, ``rootConversationId``,
-    ``transcriptPath``) and parses stdout strictly with protojson
-    (``{"decision": "continue", "reason": "..."}`` or ``{}``).
-
-    Only reminds on a finished top-level turn (``terminationReason ==
-    "NO_TOOL_CALL"``, ``fullyIdle is not False``, not a subagent, and
-    ``continuationActive`` is False so our own ``continue`` cannot loop).
-    Never reminds after an interrupt (``USER_CANCELED``) or error. Any
-    malformed stdin or internal error outputs ``{}`` and returns ``0``.
-    """
-    out = sys.stdout if out is None else out
-    try:
-        data = json.loads(stdin_text)
-    except (json.JSONDecodeError, TypeError):
-        out.write("{}\n")
-        return 0
-    if not isinstance(data, dict):
-        out.write("{}\n")
-        return 0
-
-    if data.get("terminationReason") != "NO_TOOL_CALL":
-        out.write("{}\n")
-        return 0
-    if data.get("fullyIdle") is False:
-        out.write("{}\n")
-        return 0
-    if bool(data.get("continuationActive", False)):
-        out.write("{}\n")
-        return 0
-    conv_id = str(data.get("conversationId") or "")
-    root_id = str(data.get("rootConversationId") or "")
-    if root_id and conv_id and root_id != conv_id:
-        out.write("{}\n")
-        return 0
-
-    translated = json.dumps(
-        {
-            "session_id": conv_id,
-            # Never forward Antigravity's transcriptPath: the background evaluator's
-            # reader is built for Claude Code's JSONL, so passing "" keeps it out of
-            # memory writes (same as OpenCode's plugin, #333).
-            "transcript_path": "",
-            "stop_hook_active": False,
-        }
-    )
-    buf = io.StringIO()
-    try:
-        run_stop_hook(
-            translated,
-            env=env,
-            out=buf,
-            spawn_fn=spawn_fn,
-            now=now,
-            background=background,
-        )
-    except Exception as exc:  # noqa: BLE001 — hook must never break the user's session
-        _logger.debug("agy freshness hook failed: %s", exc)
-        out.write("{}\n")
-        return 0
-
-    raw_out = buf.getvalue().strip()
-    if raw_out:
-        try:
-            decision = json.loads(raw_out)
-        except json.JSONDecodeError:
-            decision = None
-        if (
-            isinstance(decision, dict)
-            and decision.get("decision") == "block"
-            and isinstance(decision.get("reason"), str)
-            and decision["reason"]
-        ):
-            out.write(json.dumps({"decision": "continue", "reason": decision["reason"]}) + "\n")
-            return 0
-
-    out.write("{}\n")
     return 0
 
 
