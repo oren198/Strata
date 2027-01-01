@@ -31,6 +31,8 @@
 
   function About({ state, scope, lane, summary, onScope, onEditFleet, onRefreshFleet, onFlash }) {
     const showSettings = window.SCOPE_SETTINGS && window.SCOPE_SETTINGS.hasAutomationData(state);
+    const [authRefused, setAuthRefused] = React.useState(false);
+    const readOnly = authRefused || Boolean(window.SCOPE_SETTINGS && window.SCOPE_SETTINGS.isReadOnly());
     const { counts } = scope;
     const budget = scope.effective_settings && scope.effective_settings.summary_max_words;
     const to = (kind) => state.edges.filter((e) => e.from === scope.id && e.kind === kind).map((e) => e.to);
@@ -45,9 +47,11 @@
                 None. Without one the judge cannot tell what belongs here, so no note is declined as irrelevant.
                 {scope.description_suggestion && <React.Fragment> Its memory suggests: “{scope.description_suggestion}”</React.Fragment>}
               </p>
-              <div className="ds-actions">
-                <button type="button" className="ds-btn" onClick={onEditFleet}>Edit fleet</button>
-              </div>
+              {!readOnly && (
+                <div className="ds-actions">
+                  <button type="button" className="ds-btn" onClick={onEditFleet}>Edit fleet</button>
+                </div>
+              )}
               <DS.Explain>
                 Add it there, or run <code>strata fleet describe {scope.id} --description "…"</code>.
               </DS.Explain>
@@ -70,6 +74,8 @@
             onScope={onScope}
             onRefreshFleet={onRefreshFleet}
             onFlash={onFlash}
+            refused={authRefused}
+            onRefusedAuth={() => setAuthRefused(true)}
           />
         )}
         <DS.Section title="Details">

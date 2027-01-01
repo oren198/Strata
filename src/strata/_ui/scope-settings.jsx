@@ -424,16 +424,17 @@
     );
   }
 
-  function ScopeSettings({ state, scope, onScope, onRefreshFleet, onFlash }) {
+  function ScopeSettings({ state, scope, onScope, onRefreshFleet, onFlash, refused, onRefusedAuth }) {
     const [edit, setEdit] = React.useState(null);
-    const [authRefused, setAuthRefused] = React.useState(false);
+    const [localRefused, setLocalRefused] = React.useState(false);
+    const authRefused = refused || localRefused;
 
     const es = scope.effective_settings || {};
     const auto = scopeAutomationOf(scope, state);
     const budget = es.summary_max_words;
     const fleetMode = fleetModeOf(state);
     const cmp = modeCompareTag(auto.value, auto.source, fleetMode);
-    const readOnly = isReadOnly(state) || authRefused;
+    const readOnly = isReadOnly() || authRefused;
     const counts = scope.counts;
 
     const presentC3Pairs = C3_PAIRS
@@ -565,7 +566,7 @@
             edit={edit}
             onClose={() => setEdit(null)}
             onSaved={handleSaved}
-            onRefusedAuth={() => setAuthRefused(true)}
+            onRefusedAuth={() => { setLocalRefused(true); if (onRefusedAuth) onRefusedAuth(); }}
           />
         )}
       </DS.Section>
