@@ -105,10 +105,46 @@ AUTO_HEAD = "May set aside part of"
 OPERATOR_HEAD = "Accepted by the operator, may set aside part of"
 CLEAR_HEAD = "Sets aside part of"
 HEADS: tuple[str, ...] = (DEPARTURE_HEAD, HELD_HEAD, AUTO_HEAD, OPERATOR_HEAD, CLEAR_HEAD)
-#: any engine label's head, without a group
+#: any engine label's head, without a group (the set-aside heads count only while the switch is on)
 HEAD_PATTERN = "(?:" + "|".join(re.escape(h) for h in HEADS) + ")"
+#: the one head 1.26 knows: what a label is while the internal switch is off
+DEPARTURE_HEAD_PATTERN = "(?:" + re.escape(DEPARTURE_HEAD) + ")"
+
+
+def head_pattern() -> str:
+    """The head pattern in force: every head while the check runs, only the departure head while
+    :data:`INTERNAL_MODE` is off, so a note a user types that starts like a mark is left alone."""
+    return HEAD_PATTERN if mode(None) != OFF else DEPARTURE_HEAD_PATTERN
+
+
+class LabelPattern:
+    """A label regex whose ``{HEAD}`` is :func:`head_pattern` at the time of each call."""
+
+    def __init__(self, template: str, flags: int = 0) -> None:
+        self.template = template
+        self.flags = flags
+
+    def compiled(self) -> re.Pattern[str]:
+        return re.compile(self.template.replace("{HEAD}", head_pattern()), self.flags)
+
+    def match(self, text: str) -> re.Match[str] | None:
+        return self.compiled().match(text)
+
+    def search(self, text: str) -> re.Match[str] | None:
+        return self.compiled().search(text)
+
+    def fullmatch(self, text: str) -> re.Match[str] | None:
+        return self.compiled().fullmatch(text)
+
+    def findall(self, text: str) -> list:
+        return self.compiled().findall(text)
+
+    def sub(self, repl: str, text: str) -> str:
+        return self.compiled().sub(repl, text)
+
+
 #: ``<head> <rule id> (<scope>): `` at the start of a text: group 1 the head, 2 the id, 3 the scope
-LABEL_RE = re.compile(rf"\A({HEAD_PATTERN}) (\S+) \(([^)]*)\): ")
+LABEL_RE = LabelPattern(r"\A({HEAD}) (\S+) \(([^)]*)\): ")
 
 
 def label(head: str, rule_id: str, origin: str) -> str:

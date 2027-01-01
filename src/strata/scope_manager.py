@@ -10984,7 +10984,7 @@ def _inherited_relation_note(outcome: dict) -> str:
 # ---------------------------------------------------------------------------
 
 #: every engine label: the departure label and the set-aside marks (#322), one prefix pattern
-_DEPARTURE_LABEL_RE = re.compile(rf"\A{set_aside.HEAD_PATTERN} (\S+) \(([^)]*)\): ")
+_DEPARTURE_LABEL_RE = set_aside.LabelPattern(r"\A{HEAD} (\S+) \(([^)]*)\): ")
 _DEPARTURE_MARKER_RE = re.compile(r"\[Published as a departure from (\S+) \(([^)]*)\)\.\]")
 
 
@@ -11008,7 +11008,7 @@ def departure_marker(directive_id: str, origin: str) -> str:
 
 
 #: #322: the same line for a set-aside mark, naming the whole label
-_MARKED_MARKER_RE = re.compile(rf"\[Published marked: ({set_aside.HEAD_PATTERN} \S+ \([^)]*\))\.\]")
+_MARKED_MARKER_RE = set_aside.LabelPattern(r"\[Published marked: ({HEAD} \S+ \([^)]*\))\.\]")
 
 
 def label_marker(label: str) -> str:
@@ -11038,7 +11038,7 @@ def with_departure_label(text: str, label: str | None) -> str:
     return f"{label}{text}"
 
 
-_LABELLED_LINE_RE = re.compile(rf"^{set_aside.HEAD_PATTERN} \S+ \([^)]*\): .*$", re.MULTILINE)
+_LABELLED_LINE_RE = set_aside.LabelPattern(r"^{HEAD} \S+ \([^)]*\): .*$", re.MULTILINE)
 
 
 def _departure_label_for(outcome: dict) -> str:
