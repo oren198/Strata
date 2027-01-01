@@ -207,11 +207,12 @@ def memory_value(scope: Scope | None, key: str, config_path: Path | None) -> tup
         fleet_value = memory_settings.alert_levels(config_path)[PAIR.index(key)]
     else:
         fleet_value = memory_settings.read(config_path, spec)
-    # a fleet value that was refused and replaced by the default is the default's
-    in_file = (
-        memory_settings.is_set(config_path, spec)
-        and memory_settings.read(config_path, spec) == fleet_value
-    )
+    # "fleet" only when the file's value is the one in force: a refused pair puts both words
+    # on the default, even the one that equals it
+    in_file = memory_settings.is_set(config_path, spec)
+    if key in PAIR:
+        words = (memory_settings.read(config_path, _MEMORY_SPECS[k]) for k in PAIR)
+        in_file = in_file and pair_refusal(*words) is None
     source: Source = "fleet" if in_file else "default"
     if scope is None:
         return fleet_value, source
