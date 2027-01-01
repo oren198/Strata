@@ -28,6 +28,11 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - A docs review before each release PR, and the reason the docs site has no robots.txt (#285).
 
 ### Fixed
+- Graph, List, Holds and Health count the directives you set at a scope as that scope's own; "from above" is only what comes from above. `GET /scopes` adds `operator_directives_here`; existing fields keep their meaning.
+- "Run now" without a judge API key says so and offers only the pass without the judge.
+- A search on the graph in dark mode keeps the automation-mode outlines the legend explains.
+- Health and Settings use one name for each setting, and the "Undo" button under Health's settings reads "Discard edits".
+- The read-only batch cap note no longer names an old version.
 - Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
 - Strata started in a subfolder of a project with no `.env` of its own, with no judge key, token or address in the environment (`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS` count), now reads the project root's `.env`, and the engine, the Stop hook and the background evaluator all read the same file. (#315)
 - A contribution that leaves the scope summary's directives and context as they were now reports `summary_updated: false` (#334).

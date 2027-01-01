@@ -303,9 +303,7 @@ def format_binds(report: dict[str, Any]) -> str:
 # -- the numbers beside each scope --------------------------------------------------------------
 
 
-def _operator_directives_here(
-    scope_id: str, fleet: FleetConfig, summaries: CachedSummaries
-) -> int:
+def _operator_directives_here(scope_id: str, fleet: FleetConfig, summaries: CachedSummaries) -> int:
     """The directives the operator set at *scope_id* itself. ``counts`` has them among the
     inherited ones, with those from above."""
     return sum(

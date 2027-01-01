@@ -199,8 +199,14 @@ def test_run_now_without_a_judge_key_offers_only_the_no_judge_pass(
         await page.wait(300);
         const radio = (mode) => page.one(`dialog input[data-mode="${mode}"]`);
         return {
-          full: { disabled: radio("judge").hasAttribute("disabled"), checked: !!radio("judge").checked },
-          noJudge: { disabled: radio("no").hasAttribute("disabled"), checked: !!radio("no").checked },
+          full: {
+            disabled: radio("judge").hasAttribute("disabled"),
+            checked: !!radio("judge").checked,
+          },
+          noJudge: {
+            disabled: radio("no").hasAttribute("disabled"),
+            checked: !!radio("no").checked,
+          },
           text: page.text("dialog"),
         };
         """,
