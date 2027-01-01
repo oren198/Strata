@@ -10,7 +10,9 @@ clause. The engine scores the answer and decides by three zones:
 - inconclusive: held for the operator at ``manual`` and ``supervised``; at ``auto`` stored with a
   mark, or declined when the score is past the middle and the quote is verified.
 
-``set_aside_check`` = ``mark`` stores every outcome with a mark instead, and ``off`` asks nothing.
+Mode ``mark`` stores every outcome with a mark instead, and ``off`` asks nothing.
+In 1.27 the check is internal and off: no config key, Console row or documented setting turns it
+on. Only the engine's own tests and its measurement change :data:`INTERNAL_MODE` in their process.
 Pure rules only: the call itself and the quote checks live in :mod:`strata.scope_manager`.
 """
 
@@ -123,28 +125,40 @@ def head_of(text: str) -> str | None:
 # -- the settings ---------------------------------------------------------------------------------
 
 
-def mode(config_path: Path | None) -> str:
-    """``off``, ``mark`` or ``on``."""
-    return memory_settings.read(config_path, memory_settings.SET_ASIDE_CHECK)
+#: The internal switch (1.27, not a setting): ``off`` for every user. A config key of the same
+#: name is not read; it is an unknown key like any other.
+INTERNAL_MODE = OFF
+#: The zones' thresholds and the quote re-ask, internal with the switch.
+INTERNAL_FINE_THRESHOLD = 0
+INTERNAL_DECLINE_THRESHOLD = 3
+INTERNAL_QUOTE_REASK = 1
 
 
-def thresholds(config_path: Path | None) -> tuple[int, int]:
+def mode(config_path: Path | None = None) -> str:
+    """``off``, ``mark`` or ``on``: :data:`INTERNAL_MODE`; *config_path* is not read."""
+    del config_path
+    return INTERNAL_MODE if INTERNAL_MODE in (OFF, MARK, ON) else OFF
+
+
+def quote_reask(config_path: Path | None = None) -> int:
+    """How many times to ask again for a quote not in the note (at most once is used)."""
+    del config_path
+    return INTERNAL_QUOTE_REASK
+
+
+def thresholds(config_path: Path | None = None) -> tuple[int, int]:
     """``(fine, decline)``. They must keep ``0 <= fine < decline <= 3``; if not, ONE warning is
-    given and both fall back to their defaults."""
-    fine = memory_settings.read(config_path, memory_settings.SET_ASIDE_FINE_THRESHOLD)
-    decline = memory_settings.read(config_path, memory_settings.SET_ASIDE_DECLINE_THRESHOLD)
+    given and both fall back to 0 and 3."""
+    fine, decline = INTERNAL_FINE_THRESHOLD, INTERNAL_DECLINE_THRESHOLD
     if 0 <= fine < decline <= 3:
         return fine, decline
-    default_fine = memory_settings.SET_ASIDE_FINE_THRESHOLD.default
-    default_decline = memory_settings.SET_ASIDE_DECLINE_THRESHOLD.default
     memory_settings._warn_once(  # noqa: SLF001 — the module's own once-only warning
-        str(config_path),
+        "set_aside",
         "set_aside_thresholds",
-        f"[judge] set_aside_fine_threshold ({fine}) must be below set_aside_decline_threshold "
-        f"({decline}), both from 0 to 3, in {config_path}; using the defaults ({default_fine} "
-        f"and {default_decline}).",
+        f"set-aside fine threshold ({fine}) must be below the decline threshold ({decline}), "
+        f"both from 0 to 3; using 0 and 3 (config {config_path}).",
     )
-    return default_fine, default_decline
+    return 0, 3
 
 
 # -- reading and scoring the answer ---------------------------------------------------------------

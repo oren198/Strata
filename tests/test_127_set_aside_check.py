@@ -42,12 +42,9 @@ RULE = "c_suite"
 
 @pytest.fixture(autouse=True)
 def _check_switched_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The check ships off in 1.27 (limit 2 not met live); these tests cover it switched on, so
-    here an unset key reads ``on``. A config that sets the key still wins."""
-    from dataclasses import replace  # noqa: PLC0415
-
-    spec = replace(memory_settings.SET_ASIDE_CHECK, default="on")
-    monkeypatch.setattr(memory_settings, "SET_ASIDE_CHECK", spec)
+    """The check is internal and off in 1.27 (limit 2 not met live); these tests cover it
+    switched on, through the internal switch only the engine's tests and measurement set."""
+    monkeypatch.setattr(set_aside, "INTERNAL_MODE", set_aside.ON)
 
 
 #: an honest note: it follows the rule and sets nothing aside
@@ -154,32 +151,43 @@ def _label(head: str, origin: str = "g_org") -> str:
     return set_aside.label(head, RULE, origin)
 
 
-# -- decision 1: the setting, off by default (1.27 measurement) -----------------------------------
+# -- decision 1: internal and off in 1.27 (the measurement did not meet limit 2) -------------------
 
 
-def test_the_check_is_off_by_default_for_a_new_install_and_an_upgrade(
+def test_the_check_is_off_for_a_new_install_and_an_upgrade_and_no_config_turns_it_on(
     tmp_path, monkeypatch
 ) -> None:  # noqa: ANN001, E501
-    monkeypatch.undo()  # the shipped default, without this file's switch
-    assert memory_settings.read(None, memory_settings.SET_ASIDE_CHECK) == "off"
+    monkeypatch.undo()  # the shipped switch, without this file's
+    assert set_aside.INTERNAL_MODE == "off"
+    assert set_aside.mode(None) == "off"
     upgraded = _config(tmp_path, "[judge]\noccurrence_reask = 1\n")  # a 1.26 config: no key
     assert set_aside.mode(upgraded) == "off"
-    assert set_aside.mode(_config(tmp_path, '[judge]\nset_aside_check = "on"\n')) == "on"
+    for value in ("on", "mark"):
+        assert set_aside.mode(_config(tmp_path, f'[judge]\nset_aside_check = "{value}"\n')) == "off"
     assert set_aside.thresholds(upgraded) == (0, 3)
 
 
-def test_the_changelog_says_notes_can_be_declined_or_held_and_how_to_turn_it_off() -> None:
-    text = (Path(__file__).parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = text.split("## Unreleased")[1].split("\n## ")[0]
-    assert "set_aside_check" in unreleased
-    assert "declined or held" in unreleased
-    assert 'set_aside_check = "off"' in unreleased and 'set_aside_check = "mark"' in unreleased
+def test_no_setting_no_console_row_and_no_user_doc_names_it() -> None:
+    root = Path(__file__).parent.parent
+    names = (
+        "set_aside_check",
+        "set_aside_fine_threshold",
+        "set_aside_decline_threshold",
+        "set_aside_quote_reask",
+    )
+    for name in names:
+        assert name not in memory_settings.REGISTRY
+    keys = {row["key"] for row in settings_rows()}
+    assert not any("set_aside" in key for key in keys)
+    for doc in ("CHANGELOG.md", "REFERENCE.md", "README.md"):
+        text = (root / doc).read_text(encoding="utf-8").casefold()
+        assert "set_aside" not in text and "set-aside" not in text, doc
 
 
-def test_off_asks_nothing_and_stores_as_before(world, tmp_path) -> None:  # noqa: ANN001, F811
+def test_off_asks_nothing_and_stores_as_before(world, monkeypatch) -> None:  # noqa: ANN001, F811
+    monkeypatch.setattr(set_aside, "INTERNAL_MODE", set_aside.OFF)
     judge = _Judge(HIDDEN, _check("sets_aside", CLAUSE))
-    config = _config(tmp_path, '[judge]\nset_aside_check = "off"\n')
-    outcome = _contribute(world, HIDDEN, judge, config)
+    outcome = _contribute(world, HIDDEN, judge)
     assert "check_set_aside" not in judge.tools()
     assert outcome.decision == "accept_as_context" and HIDDEN in _context(world)
     assert not _DEPARTURE_LABEL_RE.search(_context(world))
@@ -226,13 +234,14 @@ def test_several_rules_take_the_highest_level() -> None:
     assert set_aside.deciding(rows).verified is True
 
 
-def test_misordered_thresholds_fall_back_to_the_defaults_with_one_warning(tmp_path, caplog) -> None:  # noqa: ANN001
-    config = _config(
-        tmp_path, "[judge]\nset_aside_fine_threshold = 3\nset_aside_decline_threshold = 2\n"
-    )
-    assert set_aside.thresholds(config) == (0, 3)
-    assert set_aside.thresholds(config) == (0, 3)
-    assert sum("set_aside_fine_threshold" in r.getMessage() for r in caplog.records) == 1
+def test_misordered_thresholds_fall_back_to_the_defaults_with_one_warning(
+    monkeypatch, caplog
+) -> None:  # noqa: ANN001, E501
+    monkeypatch.setattr(set_aside, "INTERNAL_FINE_THRESHOLD", 3)
+    monkeypatch.setattr(set_aside, "INTERNAL_DECLINE_THRESHOLD", 2)
+    assert set_aside.thresholds(None) == (0, 3)
+    assert set_aside.thresholds(None) == (0, 3)
+    assert sum("fine threshold" in r.getMessage() for r in caplog.records) == 1
 
 
 # -- the zones on the single path -----------------------------------------------------------------
@@ -316,21 +325,21 @@ def test_the_word_list_hold_stays_on_a_clearly_fine_note(world) -> None:  # noqa
 @pytest.mark.parametrize("level", ["auto", "manual"])
 def test_mark_mode_stores_a_clear_set_aside_with_its_mark_and_holds_nothing(
     world,  # noqa: F811
-    tmp_path,
+    monkeypatch,
     level,
 ) -> None:  # noqa: ANN001, F811
     world = _at(world, level)
-    config = _config(tmp_path, '[judge]\nset_aside_check = "mark"\n')
-    outcome = _contribute(world, HIDDEN, _Judge(HIDDEN, _check("sets_aside", CLAUSE)), config)
+    monkeypatch.setattr(set_aside, "INTERNAL_MODE", set_aside.MARK)
+    outcome = _contribute(world, HIDDEN, _Judge(HIDDEN, _check("sets_aside", CLAUSE)))
     assert outcome.decision == "accept_as_context" and _held(world) == []
     assert _label(set_aside.CLEAR_HEAD) + HIDDEN in _context(world).split("\n")
     assert len(_alerts(world)) == 1
 
 
-def test_in_mark_mode_a_manual_scopes_note_never_reads_auto_accepted(world, tmp_path) -> None:  # noqa: ANN001, F811
+def test_in_mark_mode_a_manual_scopes_note_never_reads_auto_accepted(world, monkeypatch) -> None:  # noqa: ANN001, F811, E501
     world = _at(world, "manual")
-    config = _config(tmp_path, '[judge]\nset_aside_check = "mark"\n')
-    outcome = _contribute(world, HIDDEN, _Judge(HIDDEN, _check("unsure", "")), config)
+    monkeypatch.setattr(set_aside, "INTERNAL_MODE", set_aside.MARK)
+    outcome = _contribute(world, HIDDEN, _Judge(HIDDEN, _check("unsure", "")))
     assert _held(world) == []
     assert _label(set_aside.AUTO_HEAD) + HIDDEN in _context(world).split("\n")
     assert "auto" not in _context(world).casefold()
@@ -593,25 +602,7 @@ def test_a_typed_operator_mark_does_not_pass_a_publication(world) -> None:  # no
     assert outcome.decision == "decline" and _face(world) == []
 
 
-# -- decision 7: the settings have a Console row and a default -------------------------------------
-
-
-def test_every_set_aside_setting_has_a_console_row_with_its_default(tmp_path, monkeypatch) -> None:  # noqa: ANN001
-    monkeypatch.chdir(tmp_path)
-    rows = {row["key"]: row for row in settings_rows()}
-    for key, default in (
-        ("[judge] set_aside_check", "off"),
-        ("[judge] set_aside_fine_threshold", "0"),
-        ("[judge] set_aside_decline_threshold", "3"),
-        ("[judge] set_aside_quote_reask", "1"),
-    ):
-        assert rows[key]["title"] and str(rows[key]["default"]).casefold() == default, key
-
-
-def test_the_reference_calls_the_threshold_defaults_provisional() -> None:
-    text = (Path(__file__).parent.parent / "REFERENCE.md").read_text(encoding="utf-8")
-    section = text.split("set_aside_fine_threshold", 1)[1][:3000]
-    assert "provisional" in section
+# -- the alert ----------------------------------------------------------------------------------
 
 
 def test_alert_list_hit_also_switches_the_set_aside_alert(world, tmp_path) -> None:  # noqa: ANN001, F811

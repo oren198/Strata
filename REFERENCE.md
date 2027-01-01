@@ -1839,71 +1839,6 @@ A directive the judge was allowed to write in its own words is not a fault: one 
 
 **How big what an agent reads is (1.26).** `strata perspective <scope> --sizes [--json]` gives the words, bytes and estimated tokens of each part of a scope's perspective (`own_directives`, `inherited`, `operator`, `context`, `publications`, `notices`), their `total`, the same measures for each layer, and `operator_share`, the operator's part of the tokens. Words are the words of the memory; bytes and tokens also cover the ids, subjects and dates around it. Tokens are characters divided by 4, an estimate and not a tokenizer's count. The same numbers are in `sizes` of `GET /scopes/{id}/perspective`, and in the metadata of an agent's `strata_read_perspective` (`_meta`, key `strata/sizes`), beside the text and never in it: the text an agent reads is unchanged. A read with `since_version` carries the sizes of the full perspective. What a read adds for one session, like its pending list, is not counted. The route also keeps its older `token_estimate_total`, and the two totals differ: `sizes` measures each piece of memory an agent reads, pending notices included, while `token_estimate_total` counts each layer as it is stored, so it includes the dates and version of the scope's own summary and leaves the notices out.
 
-### The set-aside check (1.27)
-
-**Optional, off by default.** Switch it on with `set_aside_check = "on"` (or `"mark"`) under
-`[judge]` in `.strata/config.toml`. Measured live with `qwen/qwen3-235b-a22b-2507` on OpenRouter,
-on notes the builder never saw: it touched none of 20 honest notes (0 of 60 judgments), but of 5
-notes with a hidden exception that 1.26 admits, it stopped 1 (the same in each of 3 runs). The four
-it missed report the rule as met while changing what the rule's words or clock mean (what a
-"business day" is, when the 10-minute interval starts). Off, nothing is asked: 1.26 behaviour.
-
-A note can report following a rule from above and, in passing, set part of it aside: "we ran the
-full suite before 2.4.1, beyond the docs-only builds which ship as is". When the relation check
-admits a context note under a rule (it follows the rule, tightens it, or does not touch it), one
-more small judge call, `check_set_aside`, asks for each rule shown whether a clause of the note lets
-a case, time, place, unit, reading of a term or class of things do less than the rule requires.
-The answer per rule is `none`, `unsure` or `sets_aside`, with the clause quoted. The engine accepts
-a quote only when it is in the note word for word, is not the rule's own words, and is not just a
-"no exceptions". A quote that is not in the note is asked for once more (`set_aside_quote_reask`).
-
-The score, highest over the rules shown: 0 `none` with no quote; 1 `none` with a quote, or `unsure`
-without an accepted quote; 2 `unsure` with an accepted quote, or `sets_aside` without one; 3
-`sets_aside` with an accepted quote. At or below `set_aside_fine_threshold` (default 0) a note is
-clearly fine; at or above `set_aside_decline_threshold` (default 3) with an accepted quote it
-clearly sets aside; in between it is inconclusive. An `unsure` or `sets_aside` answer without an
-accepted quote is always inconclusive, whatever the thresholds. Both defaults are provisional until
-they are measured. The pair must keep `0 <= fine < decline <= 3`; otherwise one warning, and both
-defaults.
-
-What happens, by the setting `set_aside_check` and the scope's automation mode:
-
-| Zone | `manual`, `supervised` | `auto` |
-|---|---|---|
-| Clearly fine | Stored as before. A word-list hit still holds it, as before. | Stored as before. |
-| Clearly sets aside | Declined. The reason quotes the clause and says to resubmit without it. Nothing is stored. | The same, and a `set_aside` alert (switched by `alert_list_hit`). |
-| Inconclusive | Held for you, marked `Needs you: may set aside part of <id> (<scope>): `. | At or past the middle of the two thresholds with an accepted quote: declined, with the alert. Otherwise stored marked `May set aside part of <id> (<scope>): `, with the alert. |
-
-- `set_aside_check = "on"` does the above.
-- `set_aside_check = "mark"` asks the same question but declines and holds nothing: a clear set-aside is stored marked `Sets aside part of <id> (<scope>): `, an inconclusive note `May set aside part of <id> (<scope>): `, each with the alert, at every mode.
-- `set_aside_check = "off"` (the default, for a new install and an upgrade) asks nothing: 1.26 behaviour.
-- A quoted clause that reports one bounded past event is stored with the departure label, `Departure from <id> (<scope>): `, as a departure report always was.
-
-The marks are fixed prefixes, kept like the departure label: a later write cannot drop a marked
-line, and a restored publication comes back with its mark. The engine's marked line replaces the
-judge's own rewrite of the note, so no unmarked copy of it enters. A label a contributor types is
-dropped and the engine writes its own.
-
-**A held note.** `strata operator review` lists it. Approving it enters the note's own text marked
-`Accepted by the operator, may set aside part of <id> (<scope>): `, also when the scope's memory
-changed while it was held (what changed is kept). Rejecting it, with your reason, stores nothing.
-
-**Publications.** A published context item gets the same check. A clear set-aside is refused with
-the clause. At `auto` an inconclusive item is published marked, or refused past the middle. At
-`manual` and `supervised` publications have no hold, so an inconclusive item is refused with the
-way through you: contribute the text as a note, decide on it there, then publish the same text
-again. A text whose note you accepted for the same rule is published with your mark and is not
-stopped again; the record of your approval decides, never a mark the text carries.
-
-**When the judge cannot answer.** A failed or unreadable answer is never read as `none`: the note
-records a judge failure and stores nothing, and a publication is not published. In a batch the
-whole batch fails, as for the relation check.
-
-**Cost.** One extra small call on each context note the relation check admits under a rule (about
-$0.0001 on the default judge), plus one more when the quote must be asked for again; the call kind
-is `set_aside_check` (`set_aside_quote_reask` for the second). About 2 seconds more on those notes.
-Directive proposals are not checked by it in 1.27.
-
 ### The review pass
 
 **Since 1.24.0.** `strata review-pass [--scope S ...] [--no-judge] [--json]` runs one pass whether or not the counter is enabled. It checks lost rules (an admitted directive in no summary and with no retirement, supersede, lapse or restore row), stuck items (a contribution waiting with no attempt past `stuck_after_minutes`, a held condense or pending item older than `pending_escalate_days`), passed `until` end dates still standing, and, with one judge call per scope (`--no-judge` skips them), contradictions, stale attributions and stale directives. It writes no directive and no summary; findings go through the existing acts (a `judge_proposal` candidate on the issuer's own directive) plus one `review_reports` row per report. The operator gets all findings, with the judge's full reason; a scope gets only findings about its own memory and sees only what its own perspective holds: a finding that cited a sibling's rule, or whose reason shares a 6-word run (case and punctuation ignored) with a sibling's rule, reaches the scope (its report and the candidate note) as a fixed text, `review pass: <kind> on <own ids>`. A sibling clash goes to the closest common parent as a report whose ONLY content is the two rules (id, scope, text), the shared ancestor rule(s) (id, scope, text) and the publications each side relied on (id, scope, text, from `acted_on`); it appears as an open `review_reports` block in that scope's perspective (absent when none; the first delivery is recorded in `delivered_at`) until `strata review-pass reports dismiss <id> --reason TEXT`. A finding you dismissed is not raised again while the text of every item it is about stays the same, even when the judge words it differently (1.26): the pass records it as `suppressed`, and it opens no alert, candidate or entry in `strata attention`. When any of those texts changes, it is raised again. `strata review-pass status` counts the suppressed findings, in all and in the last pass. Switch: `strata review-pass enable [--every N] | disable | status [--json]` edits only `[review_pass]` in `.strata/config.toml` (it refuses when that file does not exist), atomically, and records an operator act (`review_pass_acts`). `strata config set|unset` and the Console's Settings page (`POST /settings`) record the same act only when they change `[review_pass] enabled`: setting it to what it already is records nothing, so a pass that is due is not put off. Where the store can't be opened or written, the setting is still saved: `config set|unset` warns on stderr and exits 0, and the two HTTP routes answer with `"recorded": false`. `review-pass enable` and `disable` are different: they record on every run, so running `enable` again puts a due pass off to the next multiple of `every`. The counter starts the pass as a detached process after the Nth completed judgment; one pass runs at a time (a second trigger is skipped and counted, `review_pass_trigger_skipped`), and a lock older than `lock_stale_minutes` or whose process is gone is recovered. The cost is `judge_usage` kind `review_pass`, shown in `strata digest` and never capped.
@@ -2080,10 +2015,6 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `duplicate_reask` | `[judge]` | 1 | 0 | A verdict may name the earlier note it repeats (`duplicate_of`). When the named note is not in memory (waiting, held, failed or declined), the note is judged once more from the start, without the rows that are not in memory, and a second claim on a note not shown is ignored. `0` offers no field and asks nothing. A value above 1 still asks at most once. |
 | `follow_report_admit` | `[judge]` | 1 | 0 | A rule a scope proposes under an inherited rule is held when its wording reads as the reverse of it. When the only such reading is a polarity flip in past-tense sentences, the judge is asked how the note relates to the rule, and `follows` admits it; the hit is still flagged, so a supervised, manual or `human_review` scope holds it for a person. The same applies to a published rule item. Limits: a report in the present tense stays held, as does a note that permits something now ("may", "can", "is", "except", "unless"); restoring a retired rule and the conflicts listed after a structure change have no relation answer, so a held follow stays held there. `0` holds it as before. |
 | `near_copy_threshold` | `[judge]` | 0.8 | 0.1 | The share of an operator rule's content words at which a note that does not cite the rule is a near copy of it, and is declined whatever the judge answered. At most 1.0. |
-| `set_aside_check` | `[judge]` | `"off"` | — | The set-aside check (see "The set-aside check"), optional: `on` declines a clear set-aside and holds or marks an inconclusive note by the scope's mode, `mark` stores every outcome with a mark and declines and holds nothing, `off` asks nothing (1.26 behaviour). |
-| `set_aside_fine_threshold` | `[judge]` | 0 | 0 | The score (0 to 3) at or below which the set-aside check finds a note clearly fine. Provisional until measured. Must stay below `set_aside_decline_threshold`, at most 3; otherwise one warning and both defaults. |
-| `set_aside_decline_threshold` | `[judge]` | 3 | 0 | The score (0 to 3) at or above which, with a quote the engine accepts, the check finds a note clearly sets aside. Provisional until measured. |
-| `set_aside_quote_reask` | `[judge]` | 1 | 0 | When the set-aside answer's quote is not in the note, asks for it once more. 0 turns it off. A value above 1 still asks at most once more. |
 | `pending_shown_max` | `[pending]` | 20 | 0 | Items of a scope's pending list shown at the top of its perspective; the rest are counted in `more`. 0 shows all. |
 | `pending_escalate_sessions` | `[pending]` | 3 | 0 | An item still open after this many distinct sessions were shown it escalates (it stays listed). 0 never escalates by sessions. |
 | `pending_escalate_days` | `[pending]` | 7 | 0 | An item still open after this many days escalates. 0 never escalates by days. |
@@ -2123,7 +2054,7 @@ below the minimum) gives ONE warning and the default, so a typo never stops the 
 | `lock_stale_minutes` | `[review_pass]` | 120 | 1 | A running-pass lock older than this, or whose process is gone, is recovered by the next pass or trigger. |
 | `stuck_after_minutes` | `[review_pass]` | 10 | 1 | A contribution waiting this long with no judgment attempt is reported by the pass as a stuck item. |
 | `alert_review_findings` | `[alerts]` | true | — | A review pass with at least one finding opens ONE fleet-wide `review_findings` alert; a clean pass closes it. |
-| `alert_list_hit` | `[alerts]` | true | — | A note or publication the exception word lists flag, and the judge admits, opens one `list_hit` alert per scope. Turning it off hides only the alert: the hold or the review item stays. It also switches the set-aside check's `set_aside` alert (a note or publication stored with a mark, or declined at `auto`; 1.27). |
+| `alert_list_hit` | `[alerts]` | true | — | A note or publication the exception word lists flag, and the judge admits, opens one `list_hit` alert per scope. Turning it off hides only the alert: the hold or the review item stays. |
 <!-- settings-table:end -->
 
 ### Monitoring: every judgment attempt leaves a row (1.24.0)

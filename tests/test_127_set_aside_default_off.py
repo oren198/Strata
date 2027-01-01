@@ -1,4 +1,4 @@
-"""1.27 ships the set-aside check off (#322: limit 2 of the live measurement was not met).
+"""1.27 ships the set-aside check internal and off (#322: live limit 2 was not met).
 
 With no key set, as after an upgrade from 1.26, the engine must ask nothing new and store,
 decline and publish exactly as 1.26 did, at every automation mode.
@@ -27,12 +27,14 @@ from tests.test_127_set_aside_check import (
 
 LEVELS = ("auto", "supervised", "manual")
 A_1_26_CONFIG = "[judge]\noccurrence_reask = 1\n"
-OFF = '[judge]\nset_aside_check = "off"\n'
+#: a user who writes the old key anyway: it is an unknown key and changes nothing
+KEY_ON = '[judge]\nset_aside_check = "on"\nset_aside_quote_reask = 1\n'
 MARKS = ("Sets aside part of", "May set aside part of", "Needs you:")
 
 
 def test_the_shipped_default_is_off_for_a_new_install_and_a_1_26_config(tmp_path) -> None:  # noqa: ANN001
-    assert memory_settings.SET_ASIDE_CHECK.default == "off"
+    assert set_aside.INTERNAL_MODE == "off"
+    assert "set_aside_check" not in memory_settings.REGISTRY
     assert set_aside.mode(None) == "off"
     assert set_aside.mode(_config(tmp_path, A_1_26_CONFIG)) == "off"
 
@@ -52,12 +54,14 @@ def test_with_no_key_a_note_is_stored_as_with_off(world, tmp_path, level, note) 
 
 
 @pytest.mark.parametrize("level", LEVELS)
-def test_with_no_key_the_judge_sees_the_same_calls_as_with_off(world, tmp_path, level) -> None:  # noqa: ANN001, F811, E501
+def test_the_key_in_config_toml_changes_nothing(world, tmp_path, level) -> None:  # noqa: ANN001, F811
     unset = _Judge(HIDDEN, _check("sets_aside", CLAUSE))
-    _contribute(_at(world, level), HIDDEN, unset, _config(tmp_path, A_1_26_CONFIG))
-    off = _Judge(HIDDEN, _check("sets_aside", CLAUSE))
-    _contribute(_at(world, level), HIDDEN, off, _config(tmp_path, OFF))
-    assert unset.tools() == off.tools()
+    first = _contribute(_at(world, level), HIDDEN, unset, _config(tmp_path, A_1_26_CONFIG))
+    keyed = _Judge(HIDDEN, _check("sets_aside", CLAUSE))
+    second = _contribute(_at(world, level), HIDDEN, keyed, _config(tmp_path, KEY_ON))
+    assert unset.tools() == keyed.tools() and "check_set_aside" not in keyed.tools()
+    assert first.decision == second.decision == "accept_as_context"
+    assert not any(mark in _context(world) for mark in MARKS)
 
 
 def test_with_no_key_a_publication_is_not_checked(world) -> None:  # noqa: ANN001, F811

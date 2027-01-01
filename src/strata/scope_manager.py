@@ -15806,7 +15806,7 @@ class ScopeManager:
             raise InheritedReaskUnavailable(
                 "set-aside answer unreadable; nothing was decided on it"
             )
-        reask = memory_settings.read(self.config_path, memory_settings.SET_ASIDE_QUOTE_REASK)
+        reask = set_aside.quote_reask(self.config_path)
         missing = set_aside.unverified(rows)
         if missing and reask:
             self.set_aside_counts["quote_reasks"] += 1
