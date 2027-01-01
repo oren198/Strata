@@ -260,7 +260,9 @@ def test_register_keeps_existing_home_and_project_settings_and_unregister_restor
     (home / ".gemini" / "antigravity-cli").mkdir(parents=True)
     (home / ".gemini" / "config").mkdir(parents=True)
     user_settings_bytes = b'{\n  "model": "gemini-4-neon-high",\n  "notifications": true\n}\n'
-    user_global_mcp_bytes = b'{\n  "mcpServers": {\n    "global-db": {"command": "db-mcp"}\n  }\n}\n'
+    user_global_mcp_bytes = (
+        b'{\n  "mcpServers": {\n    "global-db": {"command": "db-mcp"}\n  }\n}\n'
+    )
     user_global_hooks_bytes = b'{\n  "global-lint": {"PostToolUse": []}\n}\n'
     (home / ".gemini" / "antigravity-cli" / "settings.json").write_bytes(user_settings_bytes)
     (home / ".gemini" / "config" / "mcp_config.json").write_bytes(user_global_mcp_bytes)
@@ -399,8 +401,7 @@ def test_unregister_leaves_edited_agy_wiring(root: Path) -> None:
 def test_unregistering_agy_keeps_agents_md_while_other_app_is_wired(root: Path) -> None:
     project = root / "project"
     assert (
-        _strata(root, "register", "--yes", "--harness", "codex", "--harness", "agy").returncode
-        == 0
+        _strata(root, "register", "--yes", "--harness", "codex", "--harness", "agy").returncode == 0
     )
     done = _strata(root, "unregister", "--harness", "agy")
     assert done.returncode == 0, done.stderr
@@ -431,8 +432,7 @@ def _plain_register(root: Path, bin_dir: Path):
 
 
 _HINT = (
-    "Antigravity CLI found on this machine — not wired; add it with: "
-    "strata register --harness agy"
+    "Antigravity CLI found on this machine — not wired; add it with: strata register --harness agy"
 )
 
 
@@ -467,7 +467,6 @@ def test_plain_register_says_nothing_about_agy_when_not_found(root: Path) -> Non
 
 
 def test_doctor_checks_agy_good_and_broken(root: Path) -> None:
-    project = root / "project"
     assert _strata(root, "register", "--yes", "--harness", "claude-code").returncode == 0
     assert "Antigravity CLI" not in _strata(root, "doctor").stdout
 
