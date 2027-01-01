@@ -1491,7 +1491,8 @@ def _conflict_lines_from_core(events: list[dict]) -> list[str]:
     found: list[str] = []
     seen: set[str] = set()
     for event in events:
-        for line in change_events.structure_conflict_lines(event):
+        lines = change_events.structure_conflict_lines(event)
+        for line in change_events.label_unchecked(event, lines):
             if isinstance(line, str) and line not in seen:
                 seen.add(line)
                 found.append(line)

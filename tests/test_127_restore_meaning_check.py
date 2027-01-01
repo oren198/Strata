@@ -295,6 +295,61 @@ def test_the_setting_at_0_leaves_the_operator_door_as_1_26(world, config: Path) 
 # -- 6: the operator's door ---------------------------------------------------------------------
 
 
+def test_with_no_judge_the_operator_command_warns_by_wording_and_can_go_on(
+    world, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:  # noqa: ANN001
+    import strata.stores as stores_module  # noqa: PLC0415
+    from strata import __main__ as cli  # noqa: PLC0415
+
+    fleet, store, summaries = world
+
+    class _Stores:
+        fleet_config = fleet
+        record_store = store
+        summary_store = summaries
+
+        def __enter__(self):  # noqa: ANN204
+            return self
+
+        def __exit__(self, *exc):  # noqa: ANN002, ANN204
+            return False
+
+    _retired(world)
+    monkeypatch.setattr(stores_module, "open_embedded_stores", lambda: _Stores())
+    args = argparse.Namespace(scope_id="g_web", directive_id="c_web_tokens", reason=REASON)
+    assert cli.cmd_operator_restore_directive(args) == 1
+    said = capsys.readouterr().err
+    assert "Restore refused: Contradicts inherited c_tokens" in said
+    assert "Access tokens expire after at most 15 minutes." in said
+    assert "--despite-conflict" in said
+    assert "c_web_tokens" not in _web_ids(world)
+
+    args.despite_conflict = True
+    assert cli.cmd_operator_restore_directive(args) == 0
+    out = capsys.readouterr().out
+    assert "Warning: By wording, it conflicts with inherited c_tokens" in out
+    assert NOT_CHECKED in out and "c_web_tokens" in _web_ids(world)
+    (row,) = store.list_metric_events(kind="directive_restored", scope_id="g_web")
+    assert row["detail"]["accepted_conflict"]["conflict"]["inherited_id"] == "c_tokens"
+
+
+def test_with_no_judge_the_console_warns_by_wording_and_restores_anyway(world, console) -> None:  # noqa: ANN001
+    from strata import app  # noqa: PLC0415
+
+    _retired(world)
+    console.app.dependency_overrides[app.get_restore_judge] = lambda: None
+    rows = console.get("/operator/restorable?scope_id=g_web").json()["directives"]
+    assert [r["restorable"] for r in rows if r["directive_id"] == "c_web_tokens"] == [True]
+    url = "/operator/scopes/g_web/directives/c_web_tokens/restore"
+    first = console.post(url, json={"reason": REASON})
+    assert first.status_code == 409 and first.json()["needs_confirmation"] is True
+    assert "c_tokens" in first.json()["detail"]
+    assert "c_web_tokens" not in _web_ids(world)
+    again = console.post(url, json={"reason": REASON, "despite_conflict": True})
+    assert again.status_code == 200 and again.json()["meaning_check"] == NOT_CHECKED
+    assert "c_web_tokens" in _web_ids(world)
+
+
 @pytest.mark.parametrize(
     ("verdict", "said"), [("reject", "c_tokens"), (RuntimeError("down"), UNAVAILABLE_LABEL)]
 )

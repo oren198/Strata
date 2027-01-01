@@ -281,7 +281,7 @@
           <DS.ConfirmDialog
             title="Restore it anyway?"
             before={warning.detail}
-            after="It binds agents again, although the meaning check did not clear it."
+            after="It binds agents again, despite the warning above."
             confirmLabel="Restore anyway"
             onConfirm={() => bring(warning.reason, true)} onCancel={() => setWarning(null)}
           />

@@ -212,6 +212,7 @@ from strata.perspective import (
     ancestor_directives,
     compose_perspective,
     dropped_context_contribution_ids,
+    label_for_operator,
     perspective_watermark,
     present_context_contributions,
 )
@@ -6455,7 +6456,6 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         scope_id: str | None = None,
         record_store: RecordStore = Depends(get_record_store),
         summary_store: SummaryStore = Depends(get_summary_store),
-        settings: Settings = Depends(get_settings),
     ) -> dict:
         """Which retired or removed directives the engine would bring back now, and why not."""
         from strata.forgetting import restorables  # noqa: PLC0415
@@ -6466,8 +6466,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 fleet=request.app.state.fleet_reloader.get(),
                 record_store=record_store,
                 summary_store=summary_store,
-                # with the meaning check the wording never rules a restore out
-                wording=not (meaning_check.enabled() and meaning_check.judge_configured(settings)),
+                # with the meaning check the operator can always go on after a warning
+                wording=not meaning_check.enabled(),
             )
         }
 
@@ -6765,6 +6765,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         composed["token_estimate_total"] = total
         composed["token_estimate_method"] = perspective_view.METHOD
+        # after the sizes and estimates, which measure what an agent reads
+        label_for_operator(composed, scope_id, record_store.list_change_events(scope_id=scope_id))
         # A conflicting own directive's ``annotation`` is written by the core
         # onto the self layer (perspective.py). This route does not compute one.
         # Slice 3: the same pending block the MCP read returns, first, and the flagged marks. The

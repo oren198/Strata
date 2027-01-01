@@ -902,9 +902,7 @@ def _operator_line(line: str, conflict: dict | None, configured: bool) -> str:
             f"judged: no conflict (own {conflict.get('own_id')}, "
             f"inherited {conflict.get('inherited_id')})"
         )
-    if configured:
-        return f"{meaning_check.NOT_JUDGED}: {line}"
-    return f"{line} ({meaning_check.NOT_CHECKED})"
+    return f"{meaning_check.NOT_JUDGED}: {line}" if configured else line
 
 
 def structure_conflict_lines(event_row: dict) -> list[str]:
@@ -929,6 +927,24 @@ def structure_conflict_lines(event_row: dict) -> list[str]:
     }
     configured = meaning_check.judge_configured()
     return [_operator_line(line, pairs.get(line), configured) for line in found]
+
+
+def label_unchecked(event_row: dict, lines: list[str]) -> list[str]:
+    """*lines* of :func:`structure_conflict_lines` for an operator view: with no judge to look at
+    a wording pair, the pair says so (1.27, #331). A notice and an agent's read never get this."""
+    if (
+        event_row.get("kind") != CHAIN_CHANGED
+        or not meaning_check.enabled()
+        or meaning_check.judge_configured()
+    ):
+        return lines
+    unjudged = {
+        c.get("line")
+        for c in (event_row.get("payload") or {}).get("conflicts") or []
+        if isinstance(c, dict)
+        and c.get("judged") not in (meaning_check.CONTRADICTS, meaning_check.FINE)
+    }
+    return [f"{line} ({meaning_check.NOT_CHECKED})" if line in unjudged else line for line in lines]
 
 
 # ---------------------------------------------------------------------------

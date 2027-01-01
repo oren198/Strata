@@ -3572,9 +3572,9 @@ def cmd_operator_restore_directive(args: argparse.Namespace) -> int:
     directive back under its original id and bytes. The retirement's readers are told. Not
     ``strata operator restore`` (that restores a publication).
 
-    With a judge configured the directive is checked for meaning first. A conflict, or a check
-    that could not be made, is shown and nothing is restored until the operator runs the command
-    again with ``--despite-conflict``."""
+    With a judge configured the directive is checked for meaning first; with none, by wording.
+    A conflict, or a check that could not be made, is shown and nothing is restored until the
+    operator runs the command again with ``--despite-conflict``."""
     from strata import meaning_check
     from strata.forgetting import RestoreNeedsConfirmation, RestoreRefused
     from strata.operator import operator_restore_directive
@@ -3608,6 +3608,8 @@ def cmd_operator_restore_directive(args: argparse.Namespace) -> int:
         except (RestoreRefused, ValueError, KeyError) as exc:
             print(str(exc), file=sys.stderr)
             return 1
+        if done.warning:
+            print(f"Warning: {done.warning}")
         if done.label:
             print(f"This restore was {done.label}.")
         print(

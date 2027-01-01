@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 
 from strata import app, memory_settings
-from strata.change_events import structure_conflict_lines
+from strata.change_events import label_unchecked, structure_conflict_lines
 from strata.fleet_changes import apply_as_operator, parse_change
-from strata.perspective import change_event_dict, compose_perspective
+from strata.perspective import change_event_dict, compose_perspective, label_for_operator
 from strata.settings import get_settings
 from strata.summary_store import Directive, ScopeSummary, SummaryStore
 from tests.test_fleet_changes import _world
@@ -237,12 +237,24 @@ def test_a_1_26_fleet_with_no_judge_shows_the_pair_as_before_labelled(tmp_path: 
     world.store._conn.commit()
 
     (annotation,) = world.annotations()
+    assert [annotation] == world.payload()["conflict_lines"]  # as 1.26 wrote it
     assert annotation.startswith("Own directive c_loose0 conflicts")
-    assert annotation.endswith(f"({NOT_CHECKED})")
+    assert NOT_CHECKED not in annotation
     notice = world.store.get_contribution(world.event.contribution_id)
-    assert "c_loose0 conflicts" in notice.content
-    (line,) = world.operator_lines()
-    assert NOT_CHECKED in line
+    assert "c_loose0 conflicts" in notice.content and NOT_CHECKED not in notice.content
+    composed = compose_perspective(
+        "g_a1",
+        fleet=world.fleet,
+        summary_store=world.summaries,
+        change_event_reader=lambda s: world.store.list_change_events(scope_id=s),
+    )
+    label_for_operator(composed, "g_a1", world.store.list_change_events(scope_id="g_a1"))
+    own = next(x for x in composed["layers"] if x["relation"] == "self")
+    (shown,) = [d["annotation"] for d in own["summary"]["directives"] if d.get("annotation")]
+    assert shown == f"{annotation} ({NOT_CHECKED})"
+    row = {"kind": world.event.kind, "payload": world.payload()}
+    (line,) = label_unchecked(row, world.operator_lines())  # the fleet changes view
+    assert line == f"{annotation} ({NOT_CHECKED})"
     assert app.drain_is_noop("g_a1", **world.kw()) is False  # the 1.26 notice is still owed
     app.drain_scope("g_a1", scope_manager=None, summary_max_words=500, **world.kw())
     assert "judged" not in world.payload()["conflicts"][0]

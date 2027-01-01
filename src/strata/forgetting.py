@@ -354,6 +354,7 @@ class Restoration:
     change_ids: list[str]
     held: bool = False
     label: str | None = None  # 1.27: "not checked for meaning"
+    warning: str | None = None  # 1.27: the wording conflict the operator restored despite
 
 
 @dataclass(frozen=True)
@@ -740,6 +741,14 @@ def _inherited_conflict_for(
 ) -> str | None:
     """The reason *directive* conflicts with an inherited directive, or ``None``: the same
     mechanical check an addition meets (:func:`strata.scope_manager.inherited_conflict`)."""
+    found = _wording_conflict(directive, scope_id, fleet, summary_store)
+    return None if found is None else found[0]
+
+
+def _wording_conflict(
+    directive: Directive, scope_id: str, fleet: FleetConfig, summary_store: SummaryStore
+) -> tuple[str, dict] | None:
+    """The wording check's refusal and the pair it is about, or ``None``."""
     from strata.operator import operator_memory_binding  # noqa: PLC0415
     from strata.perspective import ancestor_directives  # noqa: PLC0415
     from strata.scope_manager import (  # noqa: PLC0415
@@ -755,8 +764,14 @@ def _inherited_conflict_for(
     hit = _first_inherited_conflict(directive.content, inherited)
     if hit is None:
         return None
-    inherited_id, origin, _reason = hit
-    return "Restore refused: " + _inherited_hold_note(inherited_id, origin)
+    inherited_id, origin, reason = hit
+    pair = {
+        "inherited_id": inherited_id,
+        "inherited_scope": origin,
+        "inherited_text": next(text for found, _, text in inherited if found == inherited_id),
+        "reason": reason,
+    }
+    return "Restore refused: " + _inherited_hold_note(inherited_id, origin), pair
 
 
 # -- the date-lapse sweep ------------------------------------------------------------------

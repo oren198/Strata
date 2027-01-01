@@ -448,7 +448,11 @@ def _operator_layer(attachment_scope_id: str, directives: list[dict]) -> dict:
 
 
 def _annotate_conflicts(
-    summary: dict, events: Sequence[_ChangeEventLike], inherited_ids: set[str]
+    summary: dict,
+    events: Sequence[_ChangeEventLike],
+    inherited_ids: set[str],
+    *,
+    operator_view: bool = False,
 ) -> None:
     """ADR 0014 D8 (a): put ``annotation`` on each own directive with an open conflict.
 
@@ -470,7 +474,7 @@ def _annotate_conflicts(
                     continue
                 if check_on and state == meaning_check.FINE:
                     continue
-                if check_on and state != meaning_check.CONTRADICTS:
+                if operator_view and check_on and state != meaning_check.CONTRADICTS:
                     line = f"{line} ({meaning_check.NOT_CHECKED})"
                 bucket = lines.setdefault(conflict["own_id"], [])
                 if line not in bucket:
@@ -478,6 +482,21 @@ def _annotate_conflicts(
     for directive in summary.get("directives", []):
         if directive["id"] in lines:
             directive["annotation"] = " ".join(lines[directive["id"]])
+
+
+def label_for_operator(composed: dict, scope_id: str, events: Sequence[_ChangeEventLike]) -> None:
+    """Rewrite the annotations of *composed*'s own directives as the operator reads them: a pair
+    no judge looked at says so (1.27, #331). An agent's read never gets this, and what the read
+    measures and estimates is the agent's, so call it after those."""
+    inherited_ids: set[str] = set()
+    for layer in composed["layers"]:
+        if layer["relation"] == "ancestor":
+            inherited_ids.update(d["id"] for d in layer["directives"])
+        elif layer["relation"] == "operator":
+            inherited_ids.update(d["id"] for d in layer["operator_memory"]["directives"])
+    for layer in composed["layers"]:
+        if layer["relation"] == "self" and layer["scope_id"] == scope_id:
+            _annotate_conflicts(layer["summary"], events, inherited_ids, operator_view=True)
 
 
 def summary_for_scope(scope_id: str, *, summary_store: SummaryStore) -> dict:
