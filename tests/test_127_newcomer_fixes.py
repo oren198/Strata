@@ -280,3 +280,22 @@ def test_allowed_hosts_counts_as_changed_only_with_a_host(
     rows = {r["key"]: r for r in httpx.get(f"{served.base}/settings").json()["settings"]}
     shown = rows["[console] allowed_hosts"]
     assert {k: shown[k] for k in row} == row
+
+
+# -- the notes table says what "Sent" counts --
+
+
+@needs_node
+def test_the_notes_table_says_sent_includes_the_engines_refresh_jobs(
+    served: SimpleNamespace,
+) -> None:
+    out = _open(
+        served.base,
+        """
+        await page.click(page.button("Health"));
+        const section = '[data-section="notes-table"]';
+        await page.until(() => page.all(`${section} table`).length === 1, "notes table");
+        return { text: page.text(section) };
+        """,
+    )
+    assert "Sent includes the engine's refresh jobs." in out["text"]
