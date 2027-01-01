@@ -159,31 +159,26 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded, version
     load();
   }
 
+  const counts = (n) => (
+    `${n.scopes} scope${n.scopes === 1 ? "" : "s"}, ${n.edges} edge${n.edges === 1 ? "" : "s"}`
+  );
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: 1 }}>
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-        <div>
-          {!embedded && <h1 className="at-h1" style={{ marginBottom: 2 }}>Edit fleet</h1>}
-          <div style={{ color: "var(--at-muted)", fontSize: 13, fontFamily: "var(--font-mono)" }}>
-            {path || "fleet.yaml"}
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button className="at-btn at-btn-secondary at-btn-sm" onClick={handleReload} disabled={busy || loading}>
-            <Icon name="refresh-cw" size={12} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+    <div className="fleet-edit">
+      {!embedded && <DS.PageHeader title="Edit fleet" />}
+      <div className="fleet-edit-bar">
+        <div className="fleet-edit-path">{path || "fleet.yaml"}</div>
+        <div className="ds-actions">
+          <button type="button" className="ds-btn" onClick={handleReload} disabled={busy || loading}>
+            <Icon name="refresh-cw" size={12} />
             Reload file
           </button>
-          <button className="at-btn at-btn-secondary at-btn-sm" onClick={handleValidate} disabled={busy || loading}>
-            <Icon name="check-circle" size={12} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+          <button type="button" className="ds-btn" onClick={handleValidate} disabled={busy || loading}>
+            <Icon name="check-circle" size={12} />
             Validate
           </button>
-          <button
-            className="at-btn at-btn-sm"
-            onClick={handleSave}
-            disabled={busy || loading || !dirty}
-            style={{ background: "var(--at-primary)", color: "#fff" }}
-          >
-            <Icon name="save" size={12} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+          <button type="button" className="ds-btn ds-btn-primary" onClick={handleSave} disabled={busy || loading || !dirty}>
+            <Icon name="save" size={12} />
             Save
           </button>
         </div>
@@ -193,53 +188,25 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded, version
         {underneath && !conflict && (
           <p className="ds-tone-bad" role="alert">The fleet file has changed underneath. Your edit is kept; "Reload file" drops it.</p>
         )}
-      {conflict && (
-        <div style={{
-          fontSize: 13, color: "var(--at-bear)",
-          background: "var(--at-bg)", border: "1px solid var(--at-rule)",
-          borderRadius: 8, padding: "10px 12px",
-          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
-        }}>
-          <span>{conflict.detail}</span>
-          <button className="at-btn at-btn-secondary at-btn-sm" onClick={handleReload}>Reload file</button>
-        </div>
-      )}
-
-      {validation && !validation.ok && (
-        <div style={{
-          fontSize: 13, color: "var(--at-bear)",
-          background: "var(--at-bg)", border: "1px solid var(--at-rule)",
-          borderRadius: 8, padding: "10px 12px", whiteSpace: "pre-wrap",
-        }}>
-          {validation.detail}
-        </div>
-      )}
-
-      {validation && validation.ok && (
-        <div style={{
-          fontSize: 13, color: "var(--at-ink)",
-          background: "var(--at-bg)", border: "1px solid var(--at-rule)",
-          borderRadius: 8, padding: "10px 12px",
-        }}>
-          This fleet is valid — {validation.scopes} scope{validation.scopes === 1 ? "" : "s"}, {validation.edges} edge{validation.edges === 1 ? "" : "s"}.
-        </div>
-      )}
-
+        {conflict && (
+          <div className="ds-tone-bad">
+            <DS.MessageBar>
+              {conflict.detail}{" "}
+              <button type="button" className="ds-btn" onClick={handleReload}>Reload file</button>
+            </DS.MessageBar>
+          </div>
+        )}
+        {validation && !validation.ok && (
+          <div className="ds-tone-bad"><DS.MessageBar>{validation.detail}</DS.MessageBar></div>
+        )}
+        {validation && validation.ok && (
+          <div className="fleet-edit-note">This fleet is valid — {counts(validation)}.</div>
+        )}
       </div>
 
-      {loading && (
-        <div style={{ color: "var(--at-muted)", fontSize: 13 }}>Loading fleet.yaml…</div>
-      )}
+      {loading && <DS.Loading />}
 
-      {loadError && (
-        <div style={{
-          fontSize: 13, color: "var(--at-bear)",
-          background: "var(--at-bg)", border: "1px solid var(--at-rule)",
-          borderRadius: 8, padding: "10px 12px",
-        }}>
-          Could not load fleet.yaml: {loadError}
-        </div>
-      )}
+      {loadError && <DS.MessageBar title="Could not load fleet.yaml:">{loadError}</DS.MessageBar>}
 
       {!loading && !loadError && (
         <textarea
@@ -247,32 +214,17 @@ function FleetEditView({ onFleetSaved, onDirtyChange, onFlash, embedded, version
           value={yaml}
           onChange={handleChange}
           spellCheck={false}
-          style={{
-            flex: 1, minHeight: 360, width: "100%", resize: "vertical",
-            fontFamily: "var(--font-mono)", fontSize: 13, lineHeight: 1.5,
-            padding: 14, whiteSpace: "pre", tabSize: 2,
-            background: "var(--at-bg)", color: "var(--at-ink)",
-            border: "1px solid var(--at-rule)", borderRadius: 10,
-          }}
         />
       )}
 
       {saveResult && (
-        <div style={{
-          fontSize: 13, color: "var(--at-ink)",
-          background: "var(--at-bg)", border: "1px solid var(--at-rule)",
-          borderRadius: 8, padding: "10px 12px",
-        }}>
-          Saved — {saveResult.scopes} scope{saveResult.scopes === 1 ? "" : "s"}, {saveResult.edges} edge{saveResult.edges === 1 ? "" : "s"}.
+        <div className="fleet-edit-note">
+          Saved — {counts(saveResult)}.
           This Console updates now. {saveResult.note}
         </div>
       )}
 
-      {dirty && !saveResult && (
-        <div style={{ fontSize: 12, color: "var(--at-muted)" }}>
-          Unsaved changes.
-        </div>
-      )}
+      {dirty && !saveResult && <div className="ds-muted">Unsaved changes.</div>}
     </div>
   );
 }

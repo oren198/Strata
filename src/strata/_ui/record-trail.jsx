@@ -5,38 +5,37 @@
 // what was refused. UI-only — this view's fetch never runs on the
 // contribute/judge path.
 //
-// Layout: accordion rows, one open at a time. Retirements are left out —
-// this page renders one scope's contribution record only.
+// Words only: scope-record.jsx draws the rows.
 // ─────────────────────────────────────────────────────────────────────
 
 const DECISION_META = {
-  accept_as_directive: { label: "Accepted as directive", chipClass: "at-pill at-pill-ok", icon: "check-circle" },
-  accept_as_context: { label: "Accepted as context", chipClass: "at-pill", icon: "check-circle" },
-  decline: { label: "Declined", chipClass: "at-pill at-pill-bear", icon: "x-circle" },
+  accept_as_directive: { label: "Accepted as directive" },
+  accept_as_context: { label: "Accepted as context" },
+  decline: { label: "Declined" },
 };
 
-const FALLBACK_META = { label: "Awaiting judgment", chipClass: "at-pill", icon: "clock" };
+const FALLBACK_META = { label: "Awaiting judgment" };
 
-const JUDGE_FAILED_META = { label: "Judgment failed", chipClass: "at-pill at-pill-warn", icon: "alert-triangle" };
+const JUDGE_FAILED_META = { label: "Judgment failed" };
 
 // ADR 0014 pin 4: a manager-refresh contribution still awaiting its refresh's
 // judgment is NOT a judge outage — it is an input change that has not been
 // processed yet. Same "clock" family as FALLBACK_META (nothing has failed),
 // distinct label so it never reads as an ordinary stuck judgment.
-const REFRESH_PENDING_META = { label: "Refresh pending", chipClass: "at-pill", icon: "clock" };
+const REFRESH_PENDING_META = { label: "Refresh pending" };
 
-// Issue #196: an engine note (state "note", from is_engine_note) is the
+// An engine note (state "note", from is_engine_note, issue 196) is the
 // engine's own record that a change notice could not be delivered. It is
 // not awaiting a judgment.
-const ENGINE_NOTE_META = { label: "Engine note", chipClass: "at-pill", icon: "info" };
+const ENGINE_NOTE_META = { label: "Engine note" };
 
 // An unjudged note its scope or the operator closed. It is not waiting for anything.
-const DISMISSED_META = { label: "Closed unjudged", chipClass: "at-pill", icon: "info" };
+const DISMISSED_META = { label: "Closed unjudged" };
 
-// Pure — decides the plain-language label, chip class, and icon for one
+// Pure — decides the plain-language label for one
 // contribution's state. The single place these words are decided.
 // `attempts` is accepted for signature parity with the judge_failed
-// sentence builder below but does not affect the chip itself. `subject` is
+// sentence builder below but does not affect the label itself. `subject` is
 // the contribution's own `subject` field (ADR 0014 pin 4): a
 // "manager-refresh" contribution still without a verdict is refresh-pending,
 // never plain "Awaiting judgment" — an operator scanning this list for

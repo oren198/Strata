@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────
-// Strata · small shared atoms. Icon, Field, Button-likes.
+// Strata · small shared atoms: the icon and the toast. Components are in ds.jsx.
 // ─────────────────────────────────────────────────────────────────────
 
 const ICON_SVG_CACHE = new Map();
@@ -43,120 +43,17 @@ function Icon({ name, size = 16, style = {}, className = "" }) {
   );
 }
 
-function IconBtn({ name, label, onClick, danger, style }) {
-  const [hover, setHover] = React.useState(false);
-  return (
-    <button
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        width: 30, height: 30,
-        display: "inline-flex", alignItems: "center", justifyContent: "center",
-        background: hover ? (danger ? "rgba(200,54,42,0.10)" : "var(--at-highlight)") : "transparent",
-        border: "1px solid " + (hover ? (danger ? "rgba(200,54,42,0.25)" : "var(--at-rule)") : "transparent"),
-        color: danger ? "var(--at-bear)" : "var(--at-ink-soft)",
-        borderRadius: 6, cursor: "pointer",
-        transition: "background 120ms, border-color 120ms",
-        ...style,
-      }}
-    >
-      <Icon name={name} size={14} />
-    </button>
-  );
-}
-
 function Toast({ text, onDone }) {
   React.useEffect(() => {
     const id = setTimeout(onDone, 2400);
     return () => clearTimeout(id);
   }, [text, onDone]);
   return (
-    <div style={{
-      position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)",
-      background: "var(--at-primary)", color: "#fff",
-      padding: "10px 16px", borderRadius: 10,
-      boxShadow: "var(--at-shadow-pop)",
-      fontSize: 13, fontWeight: 500,
-      display: "flex", alignItems: "center", gap: 10,
-      zIndex: 1000,
-      animation: "strata-toast-in 200ms ease-out",
-    }}>
+    <div className="strata-toast">
       <Icon name="check" size={14} />
       {text}
     </div>
   );
 }
 
-// Lightweight modal shell.
-function Modal({ open, onClose, title, children, footer, width = 520 }) {
-  if (!open) return null;
-  return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed", inset: 0,
-        background: "rgba(14, 17, 22, 0.42)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        padding: 20, zIndex: 500,
-        animation: "strata-fade-in 140ms ease-out",
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "var(--at-surface)",
-          border: "1px solid var(--at-rule)",
-          borderRadius: 14,
-          boxShadow: "var(--at-shadow-pop)",
-          width: "100%", maxWidth: width,
-          maxHeight: "88vh", display: "flex", flexDirection: "column",
-          overflow: "hidden",
-        }}
-      >
-        <div style={{
-          padding: "16px 18px",
-          borderBottom: "1px solid var(--at-rule)",
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-        }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--at-ink)" }}>{title}</div>
-          <IconBtn name="x" label="Close" onClick={onClose} />
-        </div>
-        <div style={{ padding: 18, overflowY: "auto", flex: 1 }}>{children}</div>
-        {footer && (
-          <div style={{
-            padding: "12px 18px",
-            borderTop: "1px solid var(--at-rule)",
-            display: "flex", justifyContent: "flex-end", gap: 10,
-            background: "var(--at-bg)",
-          }}>
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Confirm({ open, title, message, confirmLabel = "Delete", danger = true, onConfirm, onCancel }) {
-  return (
-    <Modal
-      open={open} onClose={onCancel} title={title} width={420}
-      footer={<>
-        <button className="at-btn at-btn-secondary at-btn-sm" onClick={onCancel}>Cancel</button>
-        <button
-          className="at-btn at-btn-sm"
-          onClick={onConfirm}
-          style={{ background: danger ? "var(--at-bear)" : "var(--at-primary)", color: "#fff" }}
-        >{confirmLabel}</button>
-      </>}
-    >
-      <div style={{ fontSize: 14, color: "var(--at-ink-soft)", lineHeight: 1.5 }}>{message}</div>
-    </Modal>
-  );
-}
-
-Object.assign(window, { Icon, IconBtn, Toast, Modal, Confirm });
-// Re-export now that it's defined.
+Object.assign(window, { Icon, Toast });
