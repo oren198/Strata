@@ -63,6 +63,8 @@ def test_an_invalid_judge_max_tokens_falls_back_to_the_default(tmp_path: Path) -
 # -- T10: a report of following a rule (#262, #284) ---------------------------------------------
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
+@pytest.mark.weaker_cases("follows")
 @pytest.mark.parametrize(
     "relation",
     ["follows", "tightens", "unrelated", "departed", "loosens", "carves_exception", None],

@@ -43,6 +43,7 @@ from strata import install
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "weaker_cases(*ids): cases that use no_weaker_claim")
     config.addinivalue_line(
         "markers",
         "real_machine: opt this test out of the autouse harness/CODEX_HOME isolation guard "
@@ -138,6 +139,52 @@ def relation_stub(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
 
 
 @pytest.fixture
+def no_weaker_claim(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answers #321's new question, ``compare_rule_strength``, with "no weakness claimed".
+
+    For tests written before that question whose scripted judge cannot answer it: without an
+    answer the note waits, and the test's own point is never reached. Only that question is
+    stubbed; every other call reaches the test's own judge. ``weaker_cases`` names the parameter
+    cases that need it, so the other cases keep the real path. Not autouse, on purpose."""
+    marker = request.node.get_closest_marker("weaker_cases")
+    if marker is not None and request.node.callspec.id not in marker.args:
+        return
+    from strata import scope_manager  # noqa: PLC0415
+
+    monkeypatch.setattr(
+        scope_manager.ScopeManager, "_compare_strength", lambda self, note, rule: (False, None)
+    )
+
+
+@pytest.fixture
 def batches_on(monkeypatch: pytest.MonkeyPatch) -> None:
     """#317: batches are off in 1.26; this reaches the batch path, which stays for #144."""
     monkeypatch.setattr("strata.app.BATCHES_ENABLED", True)
+
+
+@pytest.fixture
+def set_aside_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#322: switched on, the set-aside check asks the judge one more question for each admitted
+    context note. It ships off by default; this pins it ``off`` in this process for tests written
+    before it, whose judge stubs or call counts have no room for that question. Not autouse."""
+    from strata import set_aside  # noqa: PLC0415
+
+    monkeypatch.setattr(set_aside, "mode", lambda config_path: set_aside.OFF)
+
+
+@pytest.fixture
+def set_aside_off_child(set_aside_off, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``set_aside_off``, and the same in a Python process the test starts, through a
+    ``sitecustomize`` on its ``PYTHONPATH``. Only for the upgrade tests that need it."""
+    child = tmp_path / "_set_aside_off"
+    child.mkdir()
+    (child / "sitecustomize.py").write_text(
+        "try:\n"
+        "    from strata import set_aside\n"
+        "except ImportError:  # a release that has no check\n"
+        "    pass\n"
+        "else:\n"
+        "    set_aside.mode = lambda config_path: set_aside.OFF\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(child), prepend=os.pathsep)

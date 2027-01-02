@@ -54,6 +54,7 @@ import sqlite3
 import sys
 import threading
 import time
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -62,6 +63,7 @@ from typing import Any, Literal
 import yaml
 from mcp.server.elicitation import AcceptedElicitation, CancelledElicitation, DeclinedElicitation
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.lowlevel.server import request_ctx
 from mcp.server.session import ServerSession
 from mcp.shared.message import ServerMessageMetadata
 from mcp.types import (
@@ -79,14 +81,17 @@ from mcp.types import (
 from pydantic import BaseModel, Field
 from pydantic_core import to_json
 
+from strata import __version__ as _strata_version
 from strata import alerts as _alerts
 from strata import binding_persist
+from strata import meaning_check as _meaning_check
 from strata import memory_settings as _memory_settings
 from strata import metrics as _metrics
 from strata import notices as _notices
 from strata import pending as _pending
 from strata import perspective_view as _perspective_view
 from strata import review_pass as _review_pass
+from strata.agent_apps import APPS
 from strata.fleet_config import FleetConfig, FleetConfigError, Scope
 from strata.fleet_reload import FleetReloader
 from strata.locks import configure_lock_dir
@@ -126,6 +131,7 @@ from strata.session_state import (
     SessionStateStore,
     classify_harness,
     compute_nudge,
+    meta_session_id,
     resolve_agent_session_id,
     session_id_is_auto,
     sessions_dir_for,
@@ -366,9 +372,24 @@ def _strict_now() -> bool:
 
 def _persist_binding() -> None:
     """Keep the binding the user just confirmed, so a reconnect restores it (best effort)."""
-    if _HARNESS_TOKEN and _sessions_dir and _AGENT_SCOPE and not _UNRESOLVED:
+    token = _HARNESS_TOKEN
+    # A server that several sessions share (it has seen session ids on tool calls) may run
+    # with an explicit session id (`strata launch`), where nothing used to be persisted: a
+    # reconnect would then return to the launch scope and nobody would be told. Persist it
+    # too, under the harness process's token. A server one session owns (no ids seen) keeps
+    # the old behaviour.
+    if not token and _SESSIONS_NAMED and not session_id_is_auto():
+        token = binding_persist.harness_token()
+    if token and _sessions_dir and _AGENT_SCOPE and not _UNRESOLVED:
         binding_persist.write_binding(
-            _sessions_dir, _AGENT_SESSION_ID, _HARNESS_TOKEN, _AGENT_SCOPE, _AGENT_SKILL
+            _sessions_dir,
+            _AGENT_SESSION_ID,
+            token,
+            _AGENT_SCOPE,
+            _AGENT_SKILL,
+            rebound_from=(
+                _REBINDS[-1] if _REBINDS and _SESSIONS_NAMED and _rebind_still_owed() else None
+            ),
         )
 
 
@@ -379,14 +400,19 @@ def _restore_persisted_binding(fleet: FleetConfig | None) -> None:
     ``_resolve_bind``, a config-class failure blocks it, and a binding that no longer holds
     leaves the session NOT bound with the reason, never on a stale scope."""
     global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
-    global _RESTORED_NOTICE, _RESTORED_SCOPE
-    if not _HARNESS_TOKEN or not _sessions_dir:
+    global _RESTORED_NOTICE, _RESTORED_SCOPE, _SESSIONS_NAMED, _REBINDS_RESTORED
+    token = _HARNESS_TOKEN
+    # Only a shared server writes a binding under an explicit id (see _persist_binding), so
+    # for a server one session owns there is nothing to find here.
+    if not token and not session_id_is_auto():
+        token = binding_persist.harness_token()
+    if not token or not _sessions_dir:
         return
     binding_persist.delete_stale(_sessions_dir)
     result = binding_persist.restore_binding(
         _sessions_dir,
         _AGENT_SESSION_ID,
-        _HARNESS_TOKEN,
+        token,
         lambda scope, skill: (
             _resolve_bind(fleet, scope, skill)
             if fleet is not None
@@ -395,6 +421,12 @@ def _restore_persisted_binding(fleet: FleetConfig | None) -> None:
         config_errors=_STARTUP_ERRORS_CONFIG,
     )
     if result.status == "restored":
+        if result.rebound_from is not None:
+            # #301: the rebind outlives the reconnect. Who has confirmed it does not,
+            # so every session is asked, the one that made it too.
+            _REBINDS.append(result.rebound_from)
+            _REBINDS_RESTORED = len(_REBINDS)
+            _SESSIONS_NAMED = True  # it is only kept for a server that sessions share
         _AGENT_SCOPE = result.scope_id
         _AGENT_SKILL = result.skill
         _STARTUP_ERRORS_BINDING = []
@@ -425,6 +457,49 @@ def _take_restored_notice(result: dict) -> dict:
     return result
 
 
+def _session_id() -> str:
+    """The session the request in flight belongs to.
+
+    :data:`_AGENT_SESSION_ID`, unless the client is an app that names its session
+    on each tool call (``session_id_source="tool-meta"``, #301): OpenCode runs one
+    MCP server for every session in a directory, so the process's own id would
+    merge them. Outside a request (or with no usable ``_meta`` id) it is the
+    process's id, as before.
+    """
+    try:
+        meta = request_ctx.get().meta
+    except LookupError:
+        return _AGENT_SESSION_ID
+    return meta_session_id(meta, _HARNESS) or _AGENT_SESSION_ID
+
+
+def _names_sessions_per_call() -> bool:
+    """Whether the connected client names its session on each tool call (:func:`_session_id`)."""
+    app = APPS.get(_HARNESS or "")
+    return app is not None and app.session_id_source == "tool-meta" and session_id_is_auto()
+
+
+#: The sessions this process has recorded a connect for, when the client names
+#: them per call: each is recorded on its first tool call.
+_CONNECTED_SESSIONS: set[str] = set()
+
+
+def _record_connect_of(session_id: str) -> None:
+    """Record *session_id*'s connect (the write-back denominator); see :func:`_record_connect`."""
+    if _session_store is None or not _sessions_dir:
+        return
+    try:
+        _session_store.record_connect(
+            session_id,
+            harness=_HARNESS,
+            pid=os.getpid(),
+            strict=_strict_now(),
+            harness_token=_HARNESS_TOKEN,
+        )
+    except OSError as exc:  # pragma: no cover - defensive; disk failure only
+        _logger.warning("failed to record connect for session %r: %s", session_id, exc)
+
+
 def _record_connect(session: object) -> None:
     """Record this session's connect — the write-back denominator (M2).
 
@@ -432,6 +507,10 @@ def _record_connect(session: object) -> None:
     any tool call, so a session that then does nothing is still counted. Reads
     the harness from the session's own ``initialize`` params. Best-effort like
     every session-state write: never fails the connection.
+
+    A client that names its session on each tool call (OpenCode, #301) gets no
+    record here: the process serves many of its sessions, and each is recorded
+    on its first tool call instead (:func:`_record_tool_call`).
     """
     global _HARNESS  # noqa: PLW0603
     try:
@@ -440,32 +519,31 @@ def _record_connect(session: object) -> None:
     except Exception:  # noqa: BLE001 - no client info: unknown, never a guess
         name = None
     _HARNESS = classify_harness(name)
-    if _session_store is None or not _sessions_dir:
+    if _names_sessions_per_call():
         return
-    try:
-        _session_store.record_connect(
-            _AGENT_SESSION_ID,
-            harness=_HARNESS,
-            pid=os.getpid(),
-            strict=_strict_now(),
-            harness_token=_HARNESS_TOKEN,
-        )
-    except OSError as exc:  # pragma: no cover - defensive; disk failure only
-        _logger.warning("failed to record connect for session %r: %s", _AGENT_SESSION_ID, exc)
+    _record_connect_of(_AGENT_SESSION_ID)
 
 
-def _record_tool_call() -> None:
+def _record_tool_call(meta: object = None) -> None:
     """Count one strata tool call for this session (best effort, M3b).
 
     The strict Stop hook's second block fires only if the agent made no strata
     call after the first, so every ``tools/call`` is counted, whatever it does.
+    *meta* is the call's ``_meta``: with a client that names its session there,
+    the call counts for that session, and its first call records its connect.
     """
+    session_id = _AGENT_SESSION_ID
+    if _names_sessions_per_call():
+        session_id = meta_session_id(meta, _HARNESS) or _AGENT_SESSION_ID
+        if session_id not in _CONNECTED_SESSIONS:
+            _CONNECTED_SESSIONS.add(session_id)
+            _record_connect_of(session_id)
     if _session_store is None or not _sessions_dir:
         return
     try:
-        _session_store.record_tool_call(_AGENT_SESSION_ID)
+        _session_store.record_tool_call(session_id)
     except Exception as exc:  # noqa: BLE001 - never fail the call over a counter
-        _logger.warning("failed to count tool call for session %r: %s", _AGENT_SESSION_ID, exc)
+        _logger.warning("failed to count tool call for session %r: %s", session_id, exc)
 
 
 def _record_end() -> None:
@@ -562,7 +640,7 @@ def _install_connect_hook(server: FastMCP) -> bool:
             _record_connect(session)
         request = getattr(getattr(message, "request", None), "root", None)
         if isinstance(request, CallToolRequest):
-            _record_tool_call()
+            _record_tool_call(getattr(request.params, "meta", None))
         return await original(message, session, *args, **kwargs)
 
     lowlevel._handle_message = handle_message  # noqa: SLF001
@@ -633,10 +711,10 @@ def _record_read(scope_id: str, *, fleet: FleetConfig | None = None) -> None:
     watermark = None if fleet is None else _perspective_watermark_for(scope_id, fleet=fleet)
     try:
         _session_store.record_read(
-            _AGENT_SESSION_ID, scope_id, harness=_client_harness(), watermark=watermark
+            _session_id(), scope_id, harness=_client_harness(), watermark=watermark
         )
     except OSError as exc:  # pragma: no cover - defensive; disk failure only
-        _logger.warning("failed to record read receipt for session %r: %s", _AGENT_SESSION_ID, exc)
+        _logger.warning("failed to record read receipt for session %r: %s", _session_id(), exc)
 
 
 def _stale_read_scopes() -> list[str]:
@@ -653,7 +731,7 @@ def _stale_read_scopes() -> list[str]:
     """
     if _session_store is None:
         return []
-    state = _session_store.read(_AGENT_SESSION_ID)
+    state = _session_store.read(_session_id())
     if state is None:
         return []
     receipts = state.reads_by_scope
@@ -682,6 +760,120 @@ def _stale_read_scopes() -> list[str]:
     return sorted(stale)
 
 
+# ---------------------------------------------------------------------------
+# The rebind guard (#301). Where several sessions share one Strata server (one
+# that runs per folder, not per session), one session's strata_bind sets the
+# binding for all the others. Each of them that was already there is stopped
+# until it confirms with strata_bind; one first seen afterwards is told once. A
+# server that shares nothing (no call ever named a session), or whose binding
+# comes from its launch config alone, never stops anyone.
+# ---------------------------------------------------------------------------
+
+#: The (scope, skill) that each binding made by a session replaced, oldest
+#: first; (None, None) where the server had no binding.
+_REBINDS: list[tuple[str | None, str | None]] = []
+#: How many of :data:`_REBINDS` were carried over a reconnect.
+_REBINDS_RESTORED: int = 0
+#: The session ids that have made a guarded call to this process.
+_SESSIONS_SEEN: set[str] = set()
+_NO_ID_SEEN = False  # a call with no session id came to a shared server
+#: Session id -> how many of :data:`_REBINDS` it has confirmed. ``""`` is the
+#: one slot shared by all calls that name no session.
+_REBINDS_CONFIRMED: dict[str, int] = {}
+#: Whether any call has named its session: only then can sessions share this server.
+_SESSIONS_NAMED: bool = False
+
+
+def _guarded_caller() -> str | None:
+    """The session the guard sees in the request in flight: its id, ``""`` when
+    the call names none on a server whose sessions do name themselves, else
+    ``None`` (nothing to guard: nothing shows that sessions share this server).
+
+    Read from ``_meta`` even when ``STRATA_AGENT_SESSION_ID`` is set: one explicit
+    id (``strata launch``) can still serve several sessions.
+    """
+    global _SESSIONS_NAMED  # noqa: PLW0603
+    try:
+        meta = request_ctx.get().meta
+    except LookupError:
+        meta = None
+    for harness in APPS:  # every ``_meta`` key known to carry a session id
+        session_id = meta_session_id(meta, harness, env={})
+        if session_id:
+            _SESSIONS_NAMED = True
+            return session_id
+    return "" if _SESSIONS_NAMED else None
+
+
+def _behind_a_rebind(caller: str | None) -> bool:
+    return caller is not None and _REBINDS_CONFIRMED.get(caller, 0) < len(_REBINDS)
+
+
+def _note_bind(
+    caller: str | None, replaced: tuple[str | None, str | None], bound: tuple[str, str | None]
+) -> None:
+    """Keep that *caller* bound the server to *bound*; call under ``_binding_lock``."""
+    changed = replaced != bound
+    if changed:
+        _REBINDS.append(replaced)
+    if caller:
+        _SESSIONS_SEEN.add(caller)
+    # The session that binds knows the binding. A call with no session id that
+    # changes it proves nothing about the next one: it has to confirm too.
+    if caller == "":
+        global _NO_ID_SEEN  # noqa: PLW0603
+        _NO_ID_SEEN = True
+    if caller or (caller == "" and not changed):
+        _REBINDS_CONFIRMED[caller] = len(_REBINDS)
+
+
+def _rebind_still_owed() -> bool:
+    """Whether some session this server has seen (or the no-id slot, once a call with no id
+    came) has not yet confirmed the last rebind. Only then does a reconnect keep the stop."""
+    sessions = set(_SESSIONS_SEEN) | ({""} if _NO_ID_SEEN else set())
+    return any(_REBINDS_CONFIRMED.get(s, 0) < len(_REBINDS) for s in sessions)
+
+
+def _refuse_after_rebind() -> None:
+    """Raise, before the tool does anything, for a session the binding changed under."""
+    global _NO_ID_SEEN  # noqa: PLW0603
+    caller = _guarded_caller()
+    if caller == "":
+        _NO_ID_SEEN = True
+    first_seen = bool(caller) and caller not in _SESSIONS_SEEN
+    if caller:
+        _SESSIONS_SEEN.add(caller)
+    if not _behind_a_rebind(caller):
+        return
+    old_scope, old_skill = _REBINDS[_REBINDS_CONFIRMED.get(caller, 0)]
+    old = "none" if old_scope is None else repr(old_scope)
+    new = repr(_AGENT_SCOPE)
+    if old_scope is not None and old_skill != _AGENT_SKILL:
+        old += f" (skill {old_skill!r})"
+        new += f" (skill {_AGENT_SKILL!r})"
+    unknown = (
+        ""
+        if caller
+        else " This call named no session id, so Strata cannot tell which session it is from."
+    )
+    # A session that appears after the bind never worked under the old scope:
+    # being told is enough. After a reconnect nobody can be told apart.
+    if first_seen and len(_REBINDS) > _REBINDS_RESTORED:
+        _REBINDS_CONFIRMED[caller] = len(_REBINDS)
+        confirm = f"Repeat the call to go on as {_AGENT_SCOPE!r}."
+    else:
+        confirm = (
+            f"To carry on as {_AGENT_SCOPE!r}, call strata_bind(scope_id={_AGENT_SCOPE!r}), "
+            "then repeat the call."
+        )
+    raise RuntimeError(
+        f"STOP: the scope changed from {old} to {new}. Nothing was read or written for "
+        "this call. Several sessions share this Strata server, so a strata_bind in "
+        f"another session changes yours too.{unknown} Tell the user. {confirm} "
+        "Switching to another scope changes it for every session on this server."
+    )
+
+
 def _with_read_signal(fn):  # noqa: ANN001, ANN201
     """Decorator: attach ``perspective_stale`` to a tool's result dict (#234).
 
@@ -699,15 +891,21 @@ def _with_read_signal(fn):  # noqa: ANN001, ANN201
     OTHER scope this session has read current — only #234 §8's self-trigger
     advances S's own receipt, on S's own write.
 
+    Every tool but ``strata_bind`` (the way to confirm) first passes the rebind
+    guard (:func:`_refuse_after_rebind`).
+
     Handles both sync (``strata_list_scopes``) and async tool functions, and
     marks the wrapper with ``_read_signal_wrapped = True`` so
     ``test_234_read_signal.py`` can assert every registered tool carries it —
     completeness enforced by a test, not by remembering to add the decorator.
     """
+    guard = (lambda: None) if fn.__name__ == "strata_bind" else _refuse_after_rebind
+
     if inspect.iscoroutinefunction(fn):
 
         @functools.wraps(fn)
         async def async_wrapper(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+            guard()
             result = await fn(*args, **kwargs)
             if isinstance(result, dict):
                 stale = _stale_read_scopes()
@@ -720,6 +918,7 @@ def _with_read_signal(fn):  # noqa: ANN001, ANN201
 
     @functools.wraps(fn)
     def sync_wrapper(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        guard()
         result = fn(*args, **kwargs)
         if isinstance(result, dict):
             stale = _stale_read_scopes()
@@ -783,10 +982,10 @@ def _record_accepted_contribution(decision: str) -> None:
     if _session_store is None or not verdict_admits(decision):
         return
     try:
-        _session_store.record_contribution(_AGENT_SESSION_ID, harness=_client_harness())
+        _session_store.record_contribution(_session_id(), harness=_client_harness())
     except OSError as exc:  # pragma: no cover - defensive; disk failure only
         _logger.warning(
-            "failed to record contribution counter for session %r: %s", _AGENT_SESSION_ID, exc
+            "failed to record contribution counter for session %r: %s", _session_id(), exc
         )
 
 
@@ -799,9 +998,9 @@ def _record_submitted_contribution() -> None:
     if _session_store is None:
         return
     try:
-        _session_store.record_submission(_AGENT_SESSION_ID, harness=_client_harness())
+        _session_store.record_submission(_session_id(), harness=_client_harness())
     except OSError as exc:  # pragma: no cover - defensive; disk failure only
-        _logger.warning("failed to record submission for session %r: %s", _AGENT_SESSION_ID, exc)
+        _logger.warning("failed to record submission for session %r: %s", _session_id(), exc)
 
 
 def _record_decline() -> SessionState | None:
@@ -818,9 +1017,9 @@ def _record_decline() -> SessionState | None:
     if _session_store is None:
         return None
     try:
-        return _session_store.record_decline(_AGENT_SESSION_ID, harness=_client_harness())
+        return _session_store.record_decline(_session_id(), harness=_client_harness())
     except OSError as exc:  # pragma: no cover - defensive; disk failure only
-        _logger.warning("failed to record decline for session %r: %s", _AGENT_SESSION_ID, exc)
+        _logger.warning("failed to record decline for session %r: %s", _session_id(), exc)
         return None
 
 
@@ -847,7 +1046,7 @@ def _attach_nudge(result: dict, *, context_items: list[dict] | None = None) -> d
     on for reads.
     """
     if _session_store is not None:
-        nudge = compute_nudge(_session_store.read(_AGENT_SESSION_ID), context_items=context_items)
+        nudge = compute_nudge(_session_store.read(_session_id()), context_items=context_items)
         if nudge is not None:
             result["nudge"] = nudge
     return _attach_fleet_notice(result)
@@ -1465,6 +1664,14 @@ def _scope_waives_skill(scope_obj: Scope) -> bool:
     return not (scope_obj.default_skill or scope_obj.permitted_skills)
 
 
+def _skills_to_choose(scope_obj: Scope | None, skill: str | None) -> list[str]:
+    """The permitted skills of *scope_obj* when one of them has to be named: no *skill* was
+    given and the scope has no ``default_skill``. Else empty."""
+    if scope_obj is None or skill or scope_obj.default_skill:
+        return []
+    return list(scope_obj.permitted_skills or [])
+
+
 def _resolve_skill_default(scope_obj: Scope, skill: str | None) -> str | None:
     """Return *skill*, or *scope_obj*'s ``default_skill`` when *skill* is unset.
 
@@ -1712,8 +1919,17 @@ def _validate_binding(
     #    one pass, just classified). binding-class.
     scope_waives_skill = scope_obj is not None and _scope_waives_skill(scope_obj)
     if not resolved_skill and not scope_waives_skill:
+        choices = _skills_to_choose(scope_obj, resolved_skill)
         binding_errors.append(
-            "STRATA_AGENT_SKILL is not set.\n"
+            f"STRATA_AGENT_SKILL is not set, and scope {resolved_scope!r} needs a skill "
+            "(it has no default_skill).\n"
+            f"  Permitted skills for {resolved_scope!r}: {', '.join(choices)}\n"
+            "  Ask the user which of these this session should use, then call "
+            f"strata_bind(scope_id={resolved_scope!r}, skill=<their answer>) — do not pick "
+            "one yourself. (Alternatively the server can be restarted with "
+            "STRATA_AGENT_SKILL set in its environment — read once, at process start.)"
+            if choices
+            else "STRATA_AGENT_SKILL is not set.\n"
             "  Ask the user which scope (and skill, if they have one in mind) this "
             "session should act as, then call strata_bind with their choice — do "
             "not pick one yourself. (Alternatively the server can be restarted "
@@ -1787,12 +2003,14 @@ def _resolve_bind(
             "permitted_skills) but no skill was given.\n"
             "  Pass skill=<one of its permitted skills>, or omit skill only "
             "for an unrestricted scope."
+            f"\n  Permitted skills for {scope_id!r}: "
+            f"{', '.join(scope_obj.permitted_skills or [])}"
         )
 
     return resolved_skill, errors
 
 
-def _unresolved_message(fleet: FleetConfig | None) -> str:
+def _unresolved_message(fleet: FleetConfig | None, refused: Sequence[str] = ()) -> str:
     """Build the error text a memory tool returns while the session is unbound.
 
     Live-replay finding: an agent hit this exact error on its very first
@@ -1821,7 +2039,19 @@ def _unresolved_message(fleet: FleetConfig | None) -> str:
     all_errors = _STARTUP_ERRORS_CONFIG + _STARTUP_ERRORS_BINDING
     scope_ids = [s.id for s in fleet.active_scopes()] if fleet is not None else []
 
-    if _STARTUP_ERRORS_BINDING:
+    scope_obj = fleet.get_scope(_AGENT_SCOPE) if fleet is not None and _AGENT_SCOPE else None
+    skills = _skills_to_choose(scope_obj, _AGENT_SKILL)
+
+    if _STARTUP_ERRORS_BINDING and skills and scope_obj.status == "active":
+        stop_line = (
+            "STOP — do not answer the user's request yet. This project keeps "
+            "shared memory your answer should draw on, but this session is not "
+            f"bound: scope {_AGENT_SCOPE!r} needs a skill and none is set. Ask the "
+            "user now: which skill should this session use? (Permitted: "
+            f"{', '.join(skills)}.) Then call strata_bind(scope_id={_AGENT_SCOPE!r}, "
+            "skill=<their choice>) and retry this read.\n\n"
+        )
+    elif _STARTUP_ERRORS_BINDING:
         scopes_paren = f" (Available: {', '.join(scope_ids)}.)" if scope_ids else ""
         stop_line = (
             "STOP — do not answer the user's request yet. This project keeps "
@@ -1840,6 +2070,12 @@ def _unresolved_message(fleet: FleetConfig | None) -> str:
             "memory access is broken (see the failure below) — no scope choice "
             "fixes this. Tell the user, then fix the file(s) named below and "
             "restart the server.\n\n"
+        )
+
+    if refused:
+        stop_line += (
+            "The answer to the question just put to the user was refused, so nothing "
+            "was bound:\n  " + "\n  ".join(refused) + "\n\n"
         )
 
     header = (
@@ -1896,6 +2132,11 @@ class _ScopePick(BaseModel):
     """Elicitation response schema (Change 2): the scope id the caller picked."""
 
     scope_id: str = Field(description="The scope_id to bind this session to.")
+    skill: str = Field(
+        default="",
+        title="A permitted skill of the scope you pick",
+        description="Leave blank unless asked for one",
+    )
 
 
 class _SwitchConfirm(BaseModel):
@@ -1989,7 +2230,18 @@ def _elicitation_session_if_capable() -> tuple[Context, ServerSession] | None:
         return None
 
 
-async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
+def _scope_choice_line(scope: Scope) -> str:
+    """One scope in the question to the user, with its own skills."""
+    line = f"- {scope.id}: {scope.name}"
+    skills = ", ".join(scope.permitted_skills or [])
+    if not skills:
+        return line
+    if scope.default_skill:
+        return f"{line} (skills: {skills}; default {scope.default_skill})"
+    return f"{line} (needs a skill: {skills})"
+
+
+async def _attempt_elicit_bind(fleet: FleetConfig, refused: list[str]) -> bool:
     """Try once to resolve the unbound session via server-initiated elicitation.
 
     Change 2. Offers the caller a pick of the fleet's active scopes; an
@@ -2013,6 +2265,7 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
     docstring for why a non-accept must never be read as "the user
     declined." Never raises.
     """
+    global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
     global _ELICIT_UNAVAILABLE
 
     if _ELICIT_UNAVAILABLE:
@@ -2027,12 +2280,16 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
         return False
     ctx, session = capable
 
-    listing = "\n".join(f"- {s.id}: {s.name}" for s in sorted(scopes, key=lambda s: s.id))
+    listing = "\n".join(_scope_choice_line(s) for s in sorted(scopes, key=lambda s: s.id))
     message = (
         "This session needs a scope binding to continue — ask the user which "
         "scope it should act as (binding decides whose memory this session "
         "reads and writes). Choices:\n" + listing
     )
+    current = fleet.get_scope(_AGENT_SCOPE) if _AGENT_SCOPE else None
+    skills = _skills_to_choose(current, _AGENT_SKILL)
+    if skills:
+        message += f"\nNo skill is set, and scope {_AGENT_SCOPE!r} needs one."
 
     try:
         result = await _send_elicitation(session, message, _ScopePick, ctx.request_id)
@@ -2057,12 +2314,15 @@ async def _attempt_elicit_bind(fleet: FleetConfig) -> bool:
         return False
 
     picked_scope_id = result.data.scope_id
-    resolved_skill, errors = _resolve_bind(fleet, picked_scope_id, None)
+    typed = result.data.skill.strip() or None
+    resolved_skill, errors = _resolve_bind(fleet, picked_scope_id, typed)
     if errors:
+        refused.extend(errors)
         return False
 
-    global _AGENT_SCOPE, _AGENT_SKILL, _UNRESOLVED, _STARTUP_ERRORS_BINDING
+    caller = _guarded_caller()
     with _binding_lock:
+        _note_bind(caller, (None, None), (picked_scope_id, resolved_skill))
         _AGENT_SCOPE = picked_scope_id
         _AGENT_SKILL = resolved_skill
         _STARTUP_ERRORS_BINDING = []
@@ -2122,10 +2382,12 @@ async def _require_bound_or_elicit() -> None:
     if not _UNRESOLVED:
         return
 
-    if not _STARTUP_ERRORS_CONFIG and fleet is not None and await _attempt_elicit_bind(fleet):
+    refused: list[str] = []
+    ask = not _STARTUP_ERRORS_CONFIG and fleet is not None
+    if ask and await _attempt_elicit_bind(fleet, refused):
         return
 
-    raise RuntimeError(_unresolved_message(fleet))
+    raise RuntimeError(_unresolved_message(fleet, refused))
 
 
 async def _attempt_elicit_switch_confirm(previous_scope_id: str, requested_scope_id: str) -> bool:
@@ -2235,7 +2497,7 @@ def _switch_pending_result(previous_scope_id: str, requested_scope_id: str) -> d
     return {
         "scope_id": _AGENT_SCOPE,
         "skill": _AGENT_SKILL,
-        "session_id": _AGENT_SESSION_ID,
+        "session_id": _session_id(),
         "switch_pending": True,
         "message": (
             f"This session is bound to {previous_scope_id!r}; switching to "
@@ -2268,6 +2530,11 @@ mcp = FastMCP(
     ),
 )
 
+
+# FastMCP takes no version, and left alone it answers `initialize` with the MCP library's.
+# A private attribute of the SDK: guarded by test_the_initialize_answer_names_stratas_version
+# (tests/test_127_small_fixes_cli.py).
+mcp._mcp_server.version = _strata_version
 
 _install_connect_hook(mcp)
 
@@ -2420,6 +2687,14 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
     # target would be circular.
     fleet = _load_fleet()
 
+    # #301: a session the binding changed under confirms it by naming the current
+    # scope. That must not move the skill, which would be another rebind.
+    caller = _guarded_caller()
+    if caller:
+        _SESSIONS_SEEN.add(caller)
+    if skill is None and scope_id == _AGENT_SCOPE and _behind_a_rebind(caller):
+        skill = _AGENT_SKILL
+
     # require_active=True is the shared "archived scopes cannot be bound"
     # rule — the same check startup binding runs (_validate_binding, above),
     # not a parallel reimplementation of it. _resolve_bind is the same
@@ -2523,6 +2798,9 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
         # is cleared below, along with every other successful-bind path.
 
     with _binding_lock:
+        unbound = bool(_STARTUP_ERRORS_BINDING) or not _AGENT_SCOPE
+        replaced = (None, None) if unbound else (_AGENT_SCOPE, _AGENT_SKILL)
+        _note_bind(caller, replaced, (scope_id, resolved_skill))
         _AGENT_SCOPE = scope_id
         _AGENT_SKILL = resolved_skill
         # Clears ONLY the binding-class failures — see the docstring above
@@ -2547,13 +2825,13 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
             f"Switched from {previous_scope_id!r} to {_AGENT_SCOPE!r}"
             f"{f' with skill {_AGENT_SKILL!r}' if _AGENT_SKILL else ''}. "
             f"This session now reads and writes {_AGENT_SCOPE!r}'s memory, not "
-            f"{previous_scope_id!r}'s. Session id unchanged ({_AGENT_SESSION_ID!r})."
+            f"{previous_scope_id!r}'s. Session id unchanged ({_session_id()!r})."
         )
     else:
         message = (
             f"Bound to {_AGENT_SCOPE!r}"
             f"{f' with skill {_AGENT_SKILL!r}' if _AGENT_SKILL else ''}. "
-            f"Session id unchanged ({_AGENT_SESSION_ID!r})."
+            f"Session id unchanged ({_session_id()!r})."
         )
 
     # ADR 0014 D6: the scope this session just bound to is drained here, so
@@ -2566,7 +2844,7 @@ async def strata_bind(scope_id: str, skill: str | None = None, confirm: bool = F
     result = {
         "scope_id": _AGENT_SCOPE,
         "skill": _AGENT_SKILL,
-        "session_id": _AGENT_SESSION_ID,
+        "session_id": _session_id(),
         "message": message,
     }
     if drained:
@@ -2717,7 +2995,7 @@ async def strata_contribute(
     # rebind landing between the two (a future async server, a concurrent
     # request) could authorize against one scope and stamp the contribution
     # as a different one.
-    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _AGENT_SESSION_ID
+    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _session_id()
 
     fleet = _load_fleet()
 
@@ -2849,15 +3127,13 @@ async def strata_contribute(
     if _session_store is not None:
         try:
             _session_store.advance_watermark_if_matched(
-                _AGENT_SESSION_ID,
+                _session_id(),
                 scope_id,
                 expected_before=outcome.watermark_before,
                 new_after=outcome.watermark_after,
             )
         except OSError as exc:  # pragma: no cover - defensive; disk failure only
-            _logger.warning(
-                "failed to advance read receipt for session %r: %s", _AGENT_SESSION_ID, exc
-            )
+            _logger.warning("failed to advance read receipt for session %r: %s", _session_id(), exc)
 
     result = {
         "contribution_id": outcome.contribution_id,
@@ -2907,7 +3183,7 @@ async def strata_dismiss_pending(item_id: str, reason: str) -> dict:
             that is already handled, or a kind this tool does not handle.
     """
     await _require_bound_or_elicit()
-    agent_scope, agent_session_id = _AGENT_SCOPE, _AGENT_SESSION_ID
+    agent_scope, agent_session_id = _AGENT_SCOPE, _session_id()
     try:
         return _pending.dismiss_pending(
             _record_store,
@@ -2954,7 +3230,7 @@ def _bound_actor() -> ContributorRef:
     agent_scope, agent_skill, agent_session_id = (
         _AGENT_SCOPE,
         _AGENT_SKILL,
-        _AGENT_SESSION_ID,
+        _session_id(),
     )
     return ContributorRef(
         scope_id=agent_scope,
@@ -3037,11 +3313,13 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
     and bytes.
 
     Only the scope that issued the directive may restore it (a session bound to it, or the
-    operator through the CLI). The same mechanical checks an addition meets apply, the
-    inherited-conflict check included: a conflict refuses, with the reason, and nothing is
-    written. A directive that was superseded is not restored (act on its superseder). The
-    readers the retirement told get a ``directive_restored`` notice. This tool takes no scope
-    and no actor: both come from the session binding.
+    operator through the CLI). With a judge configured, the directive is checked for meaning
+    against what the scope inherits now: one that would set an inherited directive aside, or
+    that cannot be checked, is held for the operator at every level. With no judge (or
+    ``[judge] restore_meaning_check = 0``) the wording check refuses a conflict, with the
+    reason, and nothing is written. A directive that was superseded is not restored (act on its
+    superseder). The readers the retirement told get a ``directive_restored`` notice. This tool
+    takes no scope and no actor: both come from the session binding.
 
     Under ``supervised`` / ``manual`` automation (or ``human_review``) the restore WAITS for the
     operator: the answer is ``restored: false``, ``held: true`` and a ``request_id``, and the
@@ -3074,10 +3352,22 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
             fleet=fleet,
             record_store=_record_store,
             summary_store=_summary_store,
+            judge=_meaning_check.restore_judge(_settings, _build_scope_manager),
         )
     except (RestoreNotAuthority, RestoreNeedsOperator, RestoreRefused, ValueError) as exc:
         raise RuntimeError(str(exc)) from exc
+    # #331: with no judge the agent reads 1.26; "not checked for meaning" is for operator views
+    shown = done.label if done.label != _meaning_check.NOT_CHECKED else None
+    checked = {"meaning_check": shown} if shown else {}
     if getattr(done, "held", False):
+        stopped = done.label not in (None, _meaning_check.NOT_CHECKED)
+        cause = (
+            f"This restore {done.label}, so it waits for the operator"
+            if done.conflict
+            else f"This restore was {done.label}, so it waits for the operator"
+            if stopped
+            else f"Under {done.level} a restore waits for the operator"
+        )
         return {
             "directive_id": done.directive_id,
             "scope_id": done.scope_id,
@@ -3085,16 +3375,18 @@ async def strata_restore_directive(directive_id: str, reason: str) -> dict:
             "held": True,
             "request_id": done.request_id,
             "message": (
-                f"Under {done.level} a restore waits for the operator: request {done.request_id} "
+                f"{cause}: request {done.request_id} "
                 f"{'is already waiting' if done.already_waiting else 'is filed'}. "
                 f"{done.directive_id} stays retired until it is approved."
             ),
+            **checked,
         }
     return {
         "directive_id": done.directive_id,
         "scope_id": done.scope_id,
         "restored": True,
         "message": f"{done.directive_id} is restored; the readers its retirement told are told.",
+        **checked,
     }
 
 
@@ -3219,7 +3511,7 @@ async def strata_rejudge(contribution_id: str) -> dict:
         _AGENT_SCOPE,
         contribution.scope_id,
         agent_skill=_AGENT_SKILL,
-        agent_session_id=_AGENT_SESSION_ID,
+        agent_session_id=_session_id(),
     )
 
     from strata.app import JudgeUnavailable, rejudge_contribution  # noqa: PLC0415
@@ -3260,15 +3552,13 @@ async def strata_rejudge(contribution_id: str) -> dict:
     if _session_store is not None:
         try:
             _session_store.advance_watermark_if_matched(
-                _AGENT_SESSION_ID,
+                _session_id(),
                 contribution.scope_id,
                 expected_before=outcome.watermark_before,
                 new_after=outcome.watermark_after,
             )
         except OSError as exc:  # pragma: no cover - defensive; disk failure only
-            _logger.warning(
-                "failed to advance read receipt for session %r: %s", _AGENT_SESSION_ID, exc
-            )
+            _logger.warning("failed to advance read receipt for session %r: %s", _session_id(), exc)
 
     return _attach_fleet_notice(
         {
@@ -3343,12 +3633,14 @@ async def strata_publish(
     would exercise authority you do not hold; upward influence remains
     contribution + ratification, unaffected by this channel.
 
-    Every publish call must carry at least one ANCHOR: either the id of a
-    directive currently in this scope's summary, or a free-form subject
-    string. Anchors are validated STRUCTURALLY, before judging — zero
-    anchors, or an anchor explicitly tagged ``directive:<id>`` naming an id
-    not currently in this scope's summary, is refused outright (an error,
-    not a scope-manager decline; nothing is recorded).
+    Every publish call must carry at least one ANCHOR. Three kinds are
+    checked before judging: the id of a directive that binds your scope (its
+    own or an ancestor's), and the id (``c_...``) or the subject of an
+    accepted note still in your scope's summary. Any other string is a free
+    label: it is not checked, and the judge is told so. Zero anchors, a
+    ``directive:<id>`` that does not bind your scope, or a ``c_...`` id that
+    names nothing, is refused outright with the usable anchors (an error, not
+    a scope-manager decline; nothing is recorded).
 
     Args:
         content: The outward wording, published verbatim if accepted — never
@@ -3356,8 +3648,8 @@ async def strata_publish(
         kind: ``'directive'`` or ``'context'`` as this content stands in your
             OWN scope's memory. Purely informative to readers — every
             published item is non-binding to them regardless (ADR 0007 D1).
-        anchors: At least one anchor — a directive id from this scope's
-            current summary, or a subject string.
+        anchors: At least one anchor — a directive id, an accepted note's id or
+            subject, or a free label.
         subject: Optional short label.
         relay_source_scope_id: ADR 0013 D4 (republication) — set this
             together with *relay_source_item_id* when *content* relays an
@@ -3392,7 +3684,7 @@ async def strata_publish(
 
     # Snapshot the binding ONCE — see strata_contribute for why (authorize
     # and stamp must use the identical value, never two separate global reads).
-    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _AGENT_SESSION_ID
+    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _session_id()
 
     fleet = _load_fleet()
 
@@ -3479,7 +3771,7 @@ async def strata_withdraw(item_id: str) -> dict:
     await _require_bound_or_elicit()
 
     # Snapshot the binding ONCE — see strata_contribute for why.
-    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _AGENT_SESSION_ID
+    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _session_id()
 
     fleet = _load_fleet()
 
@@ -3564,7 +3856,7 @@ async def strata_restore(item_id: str, reason: str | None = None) -> dict:
     """
     await _require_bound_or_elicit()
 
-    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _AGENT_SESSION_ID
+    agent_scope, agent_skill, agent_session_id = _AGENT_SCOPE, _AGENT_SKILL, _session_id()
 
     fleet = _load_fleet()
 
@@ -3737,7 +4029,7 @@ _FULL_READ_SERVED: set[tuple[str, str]] = set()
 def _delta_or_full(full: dict, scope_id: str, since_version: int | None) -> dict:
     """Serve *full* as asked: untouched without ``since_version``; a delta when the session holds a
     full view and a snapshot of that version exists; else the full view with ``delta: false``."""
-    key = (_AGENT_SESSION_ID, scope_id)
+    key = (_session_id(), scope_id)
     if since_version is None:
         _FULL_READ_SERVED.add(key)
         return full
@@ -3762,7 +4054,7 @@ def _delta_or_full(full: dict, scope_id: str, since_version: int | None) -> dict
                     _metrics.MetricEvent(
                         _metrics.DELTA_READ_SERVED,
                         scope_id=scope_id,
-                        session_id=_AGENT_SESSION_ID,
+                        session_id=_session_id(),
                         detail={"base_version": since_version, "version": served["version"]},
                     )
                 ],
@@ -3941,7 +4233,7 @@ async def strata_read_perspective(
         _record_store,
         perspective,
         scope_id=scope_id,
-        session_id=_AGENT_SESSION_ID,
+        session_id=_session_id(),
         config_path=_memory_settings.project_config_path(),
     )
     # Issue #197: a self-notice — the scope's own retraction — is composed
@@ -3961,7 +4253,7 @@ async def strata_read_perspective(
             _record_store,
             perspective,
             scope_id=scope_id,
-            session_id=_AGENT_SESSION_ID,
+            session_id=_session_id(),
             config_path=_memory_settings.project_config_path(),
         )
     # What the drain could NOT bring up to date (ADR 0014 D6). Present only
@@ -3987,7 +4279,7 @@ async def strata_read_perspective(
         block = _pending.build_pending(
             _record_store,
             scope_id,
-            session_id=_AGENT_SESSION_ID,
+            session_id=_session_id(),
             config_path=_memory_settings.project_config_path(),
             directive_content=_pending.self_directive_content(result),
         )
@@ -4354,7 +4646,7 @@ async def strata_session_stats() -> dict:
     await _require_bound_or_elicit()
 
     if _session_store is not None:
-        state = _session_store.read(_AGENT_SESSION_ID)
+        state = _session_store.read(_session_id())
         if state is not None:
             stats = state.model_dump()
             nudge = compute_nudge(state)
@@ -4362,7 +4654,7 @@ async def strata_session_stats() -> dict:
                 stats["nudge"] = nudge
             return stats
     return {
-        "session_id": _AGENT_SESSION_ID,
+        "session_id": _session_id(),
         "reads": 0,
         "contributions": 0,
         "declines": 0,
@@ -4411,14 +4703,14 @@ async def strata_session_closeout(reason: str) -> dict:
     """
     await _require_bound_or_elicit()
 
-    _logger.info("session %r closeout: %s", _AGENT_SESSION_ID, reason)
+    _logger.info("session %r closeout: %s", _session_id(), reason)
     state = _record_decline()
     if state is not None:
         return state.model_dump()
     # Store unavailable or the write failed (best-effort, like the read
     # receipts): report zeroed counters rather than failing the closeout.
     return {
-        "session_id": _AGENT_SESSION_ID,
+        "session_id": _session_id(),
         "reads": 0,
         "contributions": 0,
         "declines": 0,

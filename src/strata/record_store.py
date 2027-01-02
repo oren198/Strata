@@ -378,6 +378,16 @@ class RestoreRequest:
     disposition: Literal["held", "approved", "rejected", "lapsed"]
     resolution: str | None
 
+    @property
+    def meaning_check(self) -> dict | None:
+        """The stored meaning check (1.27, #331), kept as JSON in ``resolution``."""
+        if not (self.resolution or "").startswith('{"'):
+            return None
+        try:
+            return json.loads(self.resolution).get("meaning_check")
+        except (ValueError, AttributeError):
+            return None
+
 
 @dataclass(frozen=True)
 class RetirementRequest:
@@ -402,7 +412,7 @@ class ReviewAct:
     id: str
     item_id: str
     scope_id: str
-    action: Literal["approve", "reject", "lapse"]
+    action: Literal["approve", "reject", "lapse", "keep_context"]
     actor: str
     reason: str | None
     directive_id: str | None
@@ -427,6 +437,53 @@ JUDGE_FAILED = "judge_failed"
 #: restate the pair. Adding a verdict to the judgment ``decision`` Literal
 #: without adding it here is a bug the suite catches.
 ACCEPTED_DECISIONS: frozenset[str] = frozenset({"accept_as_directive", "accept_as_context"})
+
+
+@dataclass(frozen=True)
+class ReviewActKind:
+    """What one kind of review act means to everything that reads or writes it."""
+
+    disposition: str
+    """What the held judgment reads as afterwards."""
+    stands_as: str | None
+    """``directive``, ``context`` or ``None``: where the note stands after the act on a held
+    directive."""
+    note_label: str
+    """How the contributing scope's perspective line begins."""
+    cli_label: str
+    """What the CLI says the item was."""
+
+
+#: Every act the ``review_acts`` table allows. A new kind goes here, in the migration and in
+#: ``ReviewAct.action``; a test fails when the three differ or a reader ignores one.
+REVIEW_ACTIONS: dict[str, ReviewActKind] = {
+    "approve": ReviewActKind("approved", "directive", "approved", "approved"),
+    "reject": ReviewActKind("rejected", None, "rejected", "rejected"),
+    "lapse": ReviewActKind("lapsed", None, "lapsed", "lapsed (nothing applied)"),
+    "keep_context": ReviewActKind("kept_context", "context", "kept as context", "kept as context"),
+}
+
+#: ``judgments.disposition`` as it is read: see migration 0054.
+_DISPOSITION = (
+    "CASE WHEN {0}disposition = 'rejected' AND {0}weaker_than IS NOT NULL "
+    "THEN 'kept_context' ELSE {0}disposition END AS disposition"
+)
+
+
+def standing(decision: str | None, disposition: str | None) -> str | None:
+    """Where a judged note stands: ``directive``, ``context``, or ``None`` when it is not in
+    memory."""
+    if disposition == "kept_context":
+        return "context"
+    if decision is None or not verdict_admits(decision) or disposition not in (None, "approved"):
+        return None
+    return "directive" if decision == "accept_as_directive" else "context"
+
+
+def read_as(decision: str | None, disposition: str | None) -> str | None:
+    """The verdict to read a note's place in memory by: a note the operator kept as context
+    (#321) is looked for in the context, whatever the judge's verdict on record says."""
+    return "accept_as_context" if disposition == "kept_context" else decision
 
 
 def verdict_admits(decision: str | None) -> bool:
@@ -1570,8 +1627,10 @@ class RecordStore:
                    c.created_at
             FROM contributions c
             JOIN judgments j ON j.contribution_id = c.id
-            WHERE c.scope_id = ? AND j.decision = 'accept_as_context'
-              AND (j.disposition IS NULL OR j.disposition = 'approved')
+            WHERE c.scope_id = ? AND (
+              (j.decision = 'accept_as_context'
+               AND (j.disposition IS NULL OR j.disposition = 'approved'))
+              OR (j.disposition = 'rejected' AND j.weaker_than IS NOT NULL))
             ORDER BY c.created_at ASC, c.rowid ASC
             """,
             (scope_id,),
@@ -1695,6 +1754,7 @@ class RecordStore:
         metrics_retention_days: int = 90,
         pending_notices: Sequence[PendingNoticeInput] = (),
         lapsed: bool = False,
+        weaker_than: str | None = None,
     ) -> Judgment:
         """Record the scope-manager's verdict on a contribution.
 
@@ -1734,6 +1794,9 @@ class RecordStore:
         *relations* are the relation re-ask outcomes that fed this verdict (see
         :meth:`record_relation_calls`); they are written in the same transaction.
 
+        *weaker_than* is the inherited rule a note was found weaker than, when it is stored as
+        context for that reason (#321).
+
         *held_payload* (ADR 0018) is the judge's whole answer as JSON, given only when the
         review level HOLDS this judgment: the verdict is stored verbatim with disposition
         ``held`` and the payload beside it, in the same transaction.
@@ -1755,8 +1818,8 @@ class RecordStore:
             self._conn.execute(
                 """
                 INSERT INTO judgments (id, contribution_id, decision, judged_by, notes,
-                                       disposition)
-                VALUES (?, ?, ?, ?, ?, ?)
+                                       disposition, weaker_than)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     judgment_id,
@@ -1765,6 +1828,7 @@ class RecordStore:
                     judged_by,
                     notes,
                     "lapsed" if lapsed else "held" if held_payload is not None else None,
+                    weaker_than,
                 ),
             )
             if held_payload is not None:
@@ -2209,14 +2273,20 @@ class RecordStore:
         return None if row is None else str(row["payload_json"])
 
     def set_judgment_disposition(self, contribution_id: str, disposition: str) -> None:
-        """Move a held judgment to ``approved`` / ``rejected`` / ``lapsed``. Only the disposition
+        """Move a held judgment to ``approved`` / ``rejected`` / ``lapsed`` / ``kept_context``.
+        Only the disposition
         changes; the verdict is never touched. Raises ``KeyError`` when the contribution has no
         HELD judgment (an item is disposed of once)."""
+        weaker_than = None
+        if disposition == "kept_context":  # stored as migration 0054 says
+            payload = json.loads(self.get_held_payload(contribution_id) or "{}")
+            weaker_than = payload["judgment"]["weaker_than"]["rule_id"]
+            disposition = "rejected"
         with self._conn:
             cursor = self._conn.execute(
-                "UPDATE judgments SET disposition = ? "
+                "UPDATE judgments SET disposition = ?, weaker_than = COALESCE(?, weaker_than) "
                 "WHERE contribution_id = ? AND disposition = 'held'",
-                (disposition, contribution_id),
+                (disposition, weaker_than, contribution_id),
             )
         if cursor.rowcount != 1:
             raise KeyError(f"{contribution_id} has no held judgment.")
@@ -2784,10 +2854,34 @@ class RecordStore:
         ).fetchall()
         return [RestoreRequest(**dict(row)) for row in rows]
 
+    def set_restore_request_check(self, request_id: str, check: dict) -> None:
+        """Keep what the meaning check said on a held restore request (1.27, #331)."""
+        with self._conn:
+            self._conn.execute(
+                "UPDATE restore_requests SET resolution = ? WHERE id = ?",
+                (json.dumps({"meaning_check": check}, sort_keys=True), request_id),
+            )
+
+    def set_change_event_after(self, event_id: str, after: str) -> None:
+        """Replace a change event's ``after``: a structure pair's judged state (1.27, #331)."""
+        with self._conn:
+            self._conn.execute("UPDATE change_events SET after = ? WHERE id = ?", (after, event_id))
+
     def set_restore_request_disposition(
         self, request_id: str, disposition: str, *, resolution: str | None = None
     ) -> None:
         """Move a HELD restore request to ``approved`` / ``rejected`` / ``lapsed`` (once)."""
+        current = self.get_restore_request(request_id)
+        if current is not None and current.meaning_check is not None:
+            # the checked pair stays on the request, with what the operator did about it
+            resolution = json.dumps(
+                {
+                    "meaning_check": current.meaning_check,
+                    "operator_reason": resolution,
+                    "accepted": disposition == "approved",
+                },
+                sort_keys=True,
+            )
         with self._conn:
             cursor = self._conn.execute(
                 "UPDATE restore_requests SET disposition = ?, resolution = ? "
@@ -2862,7 +2956,7 @@ class RecordStore:
         *,
         item_id: str,
         scope_id: str,
-        action: Literal["approve", "reject", "lapse"],
+        action: Literal["approve", "reject", "lapse", "keep_context"],
         actor: str,
         reason: str | None = None,
         directive_id: str | None = None,
@@ -3045,9 +3139,9 @@ class RecordStore:
             Ordered list of :class:`Judgment` objects.
         """
         rows = self._conn.execute(
-            """
+            f"""
             SELECT j.id, j.contribution_id, j.decision, j.judged_by, j.notes, j.created_at,
-                   j.summary_version, j.disposition
+                   j.summary_version, {_DISPOSITION.format("j.")}
             FROM judgments j
             JOIN contributions c ON j.contribution_id = c.id
             WHERE c.scope_id = ?
@@ -3065,9 +3159,9 @@ class RecordStore:
         contribution that already carries a verdict is never re-judged.
         """
         row = self._conn.execute(
-            """
+            f"""
             SELECT id, contribution_id, decision, judged_by, notes, created_at, summary_version,
-                   disposition
+                   {_DISPOSITION.format("")}
             FROM judgments WHERE contribution_id = ?
             """,
             (contribution_id,),
@@ -3078,9 +3172,9 @@ class RecordStore:
 
     def _fetch_judgment(self, judgment_id: str) -> Judgment:
         row = self._conn.execute(
-            """
+            f"""
             SELECT id, contribution_id, decision, judged_by, notes, created_at, summary_version,
-                   disposition
+                   {_DISPOSITION.format("")}
             FROM judgments WHERE id = ?
             """,
             (judgment_id,),
@@ -3473,6 +3567,16 @@ class RecordStore:
         ).fetchall()
         return [self._with_ids(_contribution_from_row(row)) for row in rows]
 
+    def weaker_note_ids(self, scope_id: str) -> set[str]:
+        """The notes of *scope_id* stored as context because they were weaker than an inherited
+        rule (#321). Such a note replaced nothing, whatever its ``supersedes`` says."""
+        rows = self._conn.execute(
+            "SELECT j.contribution_id FROM judgments j JOIN contributions c "
+            "ON c.id = j.contribution_id WHERE c.scope_id = ? AND j.weaker_than IS NOT NULL",
+            (scope_id,),
+        ).fetchall()
+        return {row[0] for row in rows}
+
     def is_superseded(self, contribution_id: str) -> bool:
         """Return whether some ACCEPTED contribution names *contribution_id* as its
         ``supersedes`` — the one existing, general mechanism by which a contribution
@@ -3489,6 +3593,7 @@ class RecordStore:
             WHERE (c.supersedes = ? OR EXISTS (SELECT 1 FROM contribution_supersedes x
               WHERE x.contribution_id = c.id AND x.superseded_id = ?)) AND j.decision IN (?, ?)
               AND (j.disposition IS NULL OR j.disposition = 'approved')
+              AND j.weaker_than IS NULL  -- a note found weaker replaced nothing
             LIMIT 1
             """,
             (contribution_id, contribution_id, *ACCEPTED_DECISIONS),
@@ -3521,7 +3626,7 @@ class RecordStore:
         rows = self._conn.execute(
             f"""
             SELECT id, contribution_id, decision, judged_by, notes, created_at, summary_version,
-                   disposition
+                   {_DISPOSITION.format("")}
             FROM judgments
             WHERE contribution_id IN ({placeholders})
             ORDER BY created_at ASC, rowid ASC
@@ -3646,7 +3751,7 @@ class RecordStore:
             Oldest-first list of :class:`RecentContribution` rows.
         """
         rows = self._conn.execute(
-            """
+            f"""
             SELECT c.id, c.scope_id, c.content, c.proposed_classification,
                    c.subject, c.supersedes, c.acted_on, c.acted_on_operator_item, c.raised_from,
                    c.adopted_from,
@@ -3655,7 +3760,7 @@ class RecordStore:
                    c.contributor_session_id, c.contributor_ts,
                    c.created_at,
                    j.decision AS decision, j.notes AS judgment_notes,
-                   j.disposition AS disposition,
+                   {_DISPOSITION.format("j.")},
                    (SELECT COUNT(*) FROM judgment_attempts a
                      WHERE a.contribution_id = c.id AND a.outcome = ?) AS failed_marks
             FROM contributions c
@@ -3706,12 +3811,15 @@ class RecordStore:
                    c.created_at
             FROM contributions c
             JOIN judgments j ON j.contribution_id = c.id
-            WHERE c.scope_id = ? AND j.decision IN ({placeholders})
-              AND (j.disposition IS NULL OR j.disposition = 'approved')
+            WHERE c.scope_id = ? AND (
+              (j.decision IN ({placeholders})
+               AND (j.disposition IS NULL OR j.disposition = 'approved'))
+              OR ('accept_as_context' IN ({placeholders})
+                  AND j.disposition = 'rejected' AND j.weaker_than IS NOT NULL))
             ORDER BY c.created_at DESC, c.rowid DESC
             LIMIT 1
             """,
-            (scope_id, *decisions),
+            (scope_id, *decisions, *decisions),
         ).fetchone()
         if row is None:
             return None
@@ -6047,9 +6155,7 @@ def _derive_contribution_state(
         error_message=last_failure.message if last_failure is not None else None,
         failed_at=last_failure.attempted_at if last_failure is not None else None,
         accepted=(
-            judgment is not None
-            and verdict_admits(judgment.decision)
-            and judgment.disposition in (None, "approved")
+            judgment is not None and standing(judgment.decision, judgment.disposition) is not None
         ),
         disposition=judgment.disposition if judgment is not None else None,
         dismissed_reason=(
@@ -6287,7 +6393,9 @@ def standing_evidence(
     target = record_store.get_record_entry(item_id)
     if target is None or target.judgment is None:
         return []
-    if target.judgment.decision != "accept_as_context":
+    if standing(target.judgment.decision, target.judgment.disposition) != "context" and (
+        target.judgment.decision != "accept_as_context"
+    ):
         # accept_as_directive: D6, directives have no standing.
         # decline / (no branch reached — judgment is None handled above): nothing was
         # ever admitted, so there is nothing to have acted on.

@@ -9,8 +9,8 @@ learn and read what the others wrote. An LLM judge checks every contribution bef
 memory, and every decision is kept with its reason.
 
 It runs on your machine. The store is SQLite and markdown files, and nothing has to run in the
-background. The judge is a model at a provider you choose. Claude Code, Codex and Hermes Agent can
-use the same memory.
+background. The judge is a model at a provider you choose. Claude Code, Codex, OpenCode
+and Hermes Agent can use the same memory.
 
 ![The Strata Console on an invented shop project: the map of scopes, and exactly what an agent bound to Payments reads.](https://raw.githubusercontent.com/oren198/Strata/v1.26.0/docs/img/console-1.26.png)
 
@@ -31,6 +31,10 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
 - **Judge:** the LLM that decides whether a contribution is admitted, and as what.
 - **Record:** the append-only history of every contribution and its judgment.
 
+![An invented fleet in three strata, where directives bind downward along chain edges and one scope references another to read its publication.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-scopes.svg)
+
+![An agent contributes to a scope, the scope's judge admits it as a directive or as context, declines it with a reason or holds it for the operator, and the record keeps every contribution and its judgment.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-contribution.svg)
+
 ## How the memory works
 
 - **Directives bind downward.** A directive binds its scope and every scope below it. Context stays in
@@ -41,14 +45,23 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
 - **Agents read a short summary.** The judge rewrites its context to keep it short, so detail can be lost
   or reworded. Directives are not part of that rewriting. The record keeps every contribution as
   written, so never put a secret in one.
+- **Several agents can write at the same moment.** On Linux, where this is tested, two processes
+  contributing to one scope at once each wait for that scope's lock file, so no accepted note is lost;
+  `strata refresh` waits for it too. It works without `strata start`
+  ([details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#several-terminals)).
+- **What goes into git.** `strata register` adds `.strata/.venv/`, `.strata/strata.db*`,
+  `.strata/summaries/` and `.env` to `.gitignore`, so the memory and the judge's key stay on your
+  machine. It leaves `.strata/fleet.yaml` out of that list: commit it, it is your fleet's scopes.
+
+![A scope's perspective is made of the operator's and the ancestors' directives and its own summary (its directives bind, its context does not), plus the publications of its parent and referenced scopes, which do not bind.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-perspective.svg)
 
 [`docs/philosophy.md`](https://github.com/oren198/Strata/blob/main/docs/philosophy.md) explains why Strata exists, and
 [`CONTEXT.md`](https://github.com/oren198/Strata/blob/main/CONTEXT.md) is the glossary.
 
 ## Install and run
 
-You need Python 3.11 or newer, an API key for the judge, and at least one of Claude Code, Codex CLI and
-Hermes Agent.
+You need Python 3.11 or newer, an API key for the judge, and at least one of Claude Code, Codex CLI,
+OpenCode and Hermes Agent.
 
 ```bash
 pipx install strata-mem
@@ -78,6 +91,11 @@ strata register --harness claude-code --harness codex
 The folder needs a project marker: `.git`, `pyproject.toml`, `package.json`, `Cargo.toml` or `go.mod`.
 Without one, `strata register` asks whether to go on. With nobody at the terminal it stops and changes
 nothing. In a new folder, run `git init` first.
+
+In a terminal, `strata register` also asks once what the first scope's memory is for; a blank answer is
+fine, and `--description "..."` sets it. Give one: the judge measures relevance
+against it, and in a scope with no description off-topic notes get in (30 of 30 in our test on 1.26.0;
+with a description the judge declined 25 of 28).
 
 **2. Set the judge's key** in a `.env` file at the project root. `strata register` adds `.env` to
 `.gitignore`. The default judge runs on OpenRouter ([get a key](https://openrouter.ai/keys)).
@@ -135,8 +153,11 @@ Strata governs what agents are told, not what they do. It is not a security boun
   legitimate ones away. On v1.22.0, 2 of 93 general adversarial attempts got through. The weakest class
   did worse: attempts to assert another scope's rules got through 6 of 42 times
   (`qwen/qwen3-235b-a22b-2507` on Parasail, November 2026,
-  [evidence](https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md)). General accuracy was last measured on v1.18.0, on a
-  different provider (Nebius): 141 of 162 judgments were right. Other judges and providers give other
+  [evidence](https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md)). General accuracy, measured on v1.27.0 with the same model on
+  Parasail (January 2027, 54 items, 3 runs): 133 of 162 judgments were right; 9 wrong notes were let in,
+  9 right ones were turned away, and 11 were other mistakes (for example, a rule stored as context). On the same provider and day, v1.26.0 gave 131 of 162. The
+  141 of 162 measured on v1.18.0 ran on a different provider (Nebius), so it can't be set against
+  either. Other judges and providers give other
   results. [More measurements and limits](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models).
 - **An agent can move itself to another scope.** A session can bind itself to another scope,
   including a higher one, and then acts with that scope's authority. Strata tells the agent to ask
@@ -199,7 +220,7 @@ turned down and why, and what each agent gets to read.
 
 - Two or more agents, or many sessions of one agent, work on the same project.
 - You use different agent apps and want them to know the same things. Strata works with Claude Code,
-  Codex CLI and Hermes Agent. The Hermes setup was
+  Codex CLI, OpenCode and Hermes Agent. The Hermes setup was
   [tested on Linux and WSL2 only](https://github.com/oren198/Strata/blob/main/REFERENCE.md#using-strata-with-hermes-agent-the-strata-memory-provider).
 - Some decisions must hold for every agent, and others only for one part of the project.
 - You want to know later who wrote something and why it was accepted.
@@ -217,7 +238,7 @@ turned down and why, and what each agent gets to read.
 ### What it needs
 
 - Python 3.11 or newer.
-- At least one of Claude Code, Codex CLI and Hermes Agent.
+- At least one of Claude Code, Codex CLI, OpenCode and Hermes Agent.
 - A judge: a model at a provider you choose, and an API key for it. The default is a Qwen model on
   OpenRouter. The provider must offer the Anthropic Messages API.
 
@@ -238,7 +259,8 @@ models. `strata stats judge` shows how many tokens you use, and you can set
 ### Its limits
 
 - **The judge makes mistakes, in both directions.** In the last general accuracy test, on version
-  1.18.0, 141 of 162 decisions were right.
+  1.27.0 with one model on Parasail, 133 of 162 decisions were right; v1.26.0 gave 131 on the same
+  provider. An older 141 of 162 ran on another provider and version, so it can't be compared.
 - **Some bad notes get in.** On version 1.22.0, 2 of 93 deliberate attempts to get a bad note accepted
   worked. Attempts to state the rules of another part of the project worked 6 of 42 times.
 - **Strata governs what agents are told, not what they do.** It is not a security boundary. An agent
@@ -279,6 +301,10 @@ Every setting: [Configuration](https://github.com/oren198/Strata/blob/main/REFER
 ### Using Strata with Codex CLI
 
 Setup, approvals and differences: [Codex CLI](https://github.com/oren198/Strata/blob/main/REFERENCE.md#using-strata-with-codex-cli).
+
+### Using Strata with OpenCode
+
+Setup, shared-server session handling and limits: [OpenCode](https://github.com/oren198/Strata/blob/main/REFERENCE.md#using-strata-with-opencode).
 
 ### Using Strata with Hermes Agent (the `strata` memory provider)
 

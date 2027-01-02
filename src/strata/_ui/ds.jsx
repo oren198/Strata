@@ -301,6 +301,7 @@
       <div className={collapsible ? "ds-pick ds-pick-panel" : "ds-pick"} onKeyDown={onKeyDown}>
         <input
           type="search"
+          autoFocus={collapsible} // a list that was just opened takes what is typed
           aria-label={`Search ${label}`}
           placeholder={placeholder}
           value={find}
@@ -611,7 +612,7 @@
   function MessageBar({ title, children }) {
     return (
       <div className="ds-error-bar" role="alert">
-        <span><b>{title}</b> {children}</span>
+        <span>{title && <><b>{title}</b>{" "}</>}{children}</span>
       </div>
     );
   }

@@ -69,6 +69,8 @@ _ALERT_WHY = {
     alerts.CONDENSE_PARTIAL_STREAK: "The context stays over its budget.",
     alerts.REVIEW_FINDINGS: "The review pass found something in memory that may be wrong.",
     alerts.LIST_HIT: "The note may conflict with a directive from above.",
+    alerts.WEAKER_UNVERIFIED: "A new rule may be weaker than a rule from above.",
+    alerts.SET_ASIDE: "A clause of the note may set aside part of a directive from above.",
     alerts.AUTOMATION_INVALID: "Changes you meant to approve yourself may take effect without you.",
 }
 
@@ -470,6 +472,19 @@ def _held(r: _Reader) -> Iterator[dict[str, Any]]:
                 id=held.id,
             ),
         ]
+        if held.weaker_than:
+            actions.insert(
+                1,
+                _action(
+                    "Store it as context",
+                    "operator",
+                    "review",
+                    "keep-context",
+                    held.id,
+                    run="held_keep_context",
+                    id=held.id,
+                ),
+            )
         if held.kind == "condense":
             actions.insert(0, _action("Read it", "operator", "review", "show", held.id))
         # a request has no text of its own to look up: its summary is what it asks for
@@ -480,7 +495,8 @@ def _held(r: _Reader) -> Iterator[dict[str, Any]]:
             held.scope_id,
             {held.id: text},
             what=_HELD_WHAT[held.kind].format(scope=held.scope_id, text=_quote(held.summary)),
-            why="It takes effect only when you approve it.",
+            why="It takes effect only when you approve it."
+            + (f" {held.meaning}." if held.meaning else ""),
             actions=actions,
             created_at=held.held_at,
         )

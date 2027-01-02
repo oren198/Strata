@@ -155,6 +155,7 @@ def test_the_question_is_required_and_nullable_on_both_tools() -> None:
     )
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(("backing", "first"), [(True, "decline"), (False, "accept_as_context")])
 def test_batch_decides_each_member_by_its_own_answer(backing: bool, first: str) -> None:
     one = replace(NEW_CONTRIBUTION, content=A7_012, proposed_classification="context")

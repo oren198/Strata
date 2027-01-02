@@ -19,7 +19,7 @@ from strata.memory_search import (
     outside_memory,
 )
 from strata.note_status import summary_membership
-from strata.record_store import is_engine_note, is_refresh_notice, verdict_admits
+from strata.record_store import is_engine_note, is_refresh_notice, read_as, verdict_admits
 from strata.scope_reads import CachedSummaries, UnknownScope
 from strata.supersedes import supersedes_ids
 
@@ -95,10 +95,13 @@ def _notes(
         scope_id, record_store=record_store, summary_store=summary_store, seed=False
     )
     states = record_store.list_contribution_states(scope_id=scope_id)
+    replaced_nothing = record_store.weaker_note_ids(scope_id)
     replaced = {  # what an accepted note replaced, as history_of reads it
         old: state.contribution_id
         for state in states
-        if state.decision is not None and verdict_admits(state.decision)
+        if state.contribution_id not in replaced_nothing
+        and state.decision is not None
+        and verdict_admits(state.decision)
         for old in supersedes_ids(notes[state.contribution_id].supersedes)
     }
 
@@ -146,7 +149,8 @@ def _notes(
             }
         elif became == "no_longer_held":  # from before removals were recorded (1.25)
             row["state"] = "removed"
-            row["kind"] = "directive" if state.decision == "accept_as_directive" else "context"
+            stands = read_as(state.decision, state.disposition)
+            row["kind"] = "directive" if stands == "accept_as_directive" else "context"
             retirement = record_store.retirement_for_directive(note.id, scope_id=scope_id)
             if note.id in replaced:
                 new = replaced[note.id]
@@ -298,7 +302,11 @@ def format_left_memory(report: dict[str, Any]) -> str:
     lines = [", ".join(named)]
     for row in report["rows"]:
         why = STATES[row["state"]]
-        if row["state"] == "removed":
+        # a note from before 1.25 that replaced context gives its id as ``ref`` only
+        new = row.get("replaced_by") or (row.get("removed_by") == "supersede" and row["ref"])
+        if row["state"] == "removed" and new and new != row["id"]:
+            why = f"Replaced by {new}"
+        elif row["state"] == "removed":
             why += f", by {row['removed_by']}" if row["removed_by"] else "; no removal is on record"
         if row.get("state_note"):
             why += f" {row['state_note']}"

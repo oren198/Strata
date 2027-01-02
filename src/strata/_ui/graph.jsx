@@ -21,7 +21,9 @@
 
   // ── What each scope holds ──────────────────────────────────────────
   // GET /scopes has no counts, so each scope's summary is read once, a few at a time, and kept for as
-  // long as the page is open. It is read again only when /staleness names a newer version.
+  // long as the page is open. It is read again only when /staleness names a newer version. These
+  // reads and /staleness wait for the "Needs you" count, so that they don't slow it down, but not for
+  // long (app.jsx).
   const READS_AT_ONCE = 4;
   const summaries = new Map(); // id → { summary, version, failed, wanted }
   const queue = [];
@@ -66,32 +68,35 @@
     return (summary.context || "").split("\n").filter((line) => line.trim()).length;
   }
 
-  function useHoldings(scopes, learned) {
+  function useHoldings(scopes, learned, countRead) {
     const [, redraw] = React.useReducer((n) => n + 1, 0);
     React.useEffect(() => {
       listeners.add(redraw);
       return () => listeners.delete(redraw);
     }, []);
     React.useEffect(() => {
+      if (!countRead) return;
       for (const scope of scopes) {
         const row = learned && learned[scope.id];
         read(scope.id, { version: row ? row.summary_version : undefined });
       }
-    }, [scopes, learned]);
+    }, [scopes, learned, countRead]);
     const out = {};
     for (const scope of scopes) {
       const { summary, failed } = summaries.get(scope.id) || {};
       out[scope.id] = summary
-        ? { summary, directives: summary.directives.length, notes: noteCount(summary) }
+        // those the operator set at this scope are its own too, and are not in its summary
+        ? { summary, directives: summary.directives.length + (scope.operator_directives_here || 0), notes: noteCount(summary) }
         : { failed };
     }
     return out;
   }
 
   // ── When each scope last learned ───────────────────────────────────
-  function useLearned() {
+  function useLearned(countRead) {
     const [state, setState] = React.useState({ byId: null, error: null });
     React.useEffect(() => {
+      if (!countRead) return;
       let cancelled = false, timer = null;
       async function refresh() {
         try {
@@ -106,7 +111,7 @@
       }
       refresh();
       return () => { cancelled = true; clearTimeout(timer); };
-    }, []);
+    }, [countRead]);
     return state;
   }
 
@@ -222,12 +227,20 @@
   }
 
   // light: "here" | "near" | "dim" while the graph points out some scopes, and nothing otherwise.
-  function Scope({ node, plan, place, scope, lens, held, row, need, chosen, light, describedBy, handlers }) {
+  function Scope({ state, node, plan, place, scope, lens, held, row, need, chosen, light, describedBy, handlers }) {
     const total = (held.directives || 0) + (held.notes || 0);
     const warm = warmth(row);
     const activity = lens === "activity";
     const parts = underParts(lens, held, row);
     const bare = activity ? !!row && !row.last_accepted_contribution_at : !!held.summary && total === 0;
+    const SS = window.SCOPE_SETTINGS;
+    const hasAuto = SS && SS.hasAutomationData(state);
+    const fleetMode = hasAuto ? SS.fleetModeOf(state) : null;
+    const modeInfo = hasAuto ? SS.scopeAutomationOf(scope, state) : null;
+    const differs = hasAuto && modeInfo.value !== fleetMode;
+    const cmp = hasAuto ? SS.modeCompareTag(modeInfo.value, modeInfo.source, fleetMode) : "";
+    const modeText = hasAuto ? `automation mode ${modeInfo.value}${differs ? `, own mode, ${cmp}` : ""}` : "";
+    const useModeOutline = hasAuto && !activity;
     let y = node.inside ? node.r + 6 : node.r + 5;
     const line = (step) => { y += step; return y - step * 0.25; };
     return (
@@ -235,16 +248,18 @@
         className={`graph-node${chosen ? " graph-chosen" : ""}${light ? ` graph-${light}` : ""}`}
         transform={`translate(${place.x},${place.y})`}
         data-scope={scope.id}
+        data-mode={hasAuto ? modeInfo.value : undefined}
         role="button" tabIndex={0}
-        aria-label={`${scope.name}, ${plan.lanes[node.lane].name}: ${parts.join(", ")}${need ? `, ${need} ${need === 1 ? "needs" : "need"} you` : ""}`}
+        aria-label={`${scope.name}, ${plan.lanes[node.lane].name}${hasAuto ? `, ${modeText}` : ""}: ${parts.join(", ")}${need ? `, ${need} ${need === 1 ? "needs" : "need"} you` : ""}`}
         aria-describedby={describedBy}
         {...handlers}
       >
+        {hasAuto && <title>{`${scope.name}: ${modeText}`}</title>}
         <circle className="graph-focus" r={node.r + 5} />
         <circle className="graph-behind" r={node.r} />
         <circle
-          className={`graph-circle${bare ? " graph-bare" : ""}`}
-          r={node.r} fill={scope.color} stroke={scope.color}
+          className={`graph-circle${bare ? " graph-bare" : ""}${useModeOutline ? ` graph-mode-${modeInfo.value}` : ""}`}
+          r={node.r} fill={scope.color} stroke={useModeOutline ? undefined : scope.color}
           fillOpacity={activity ? 0.55 * warm : bare ? 0.04 : 0.2}
           strokeOpacity={activity ? 0.3 + 0.7 * warm : 1}
         />
@@ -256,6 +271,9 @@
         {plan.under(parts).map((text, i) => (
           <text key={`u${i}`} className="graph-under" fontSize={plan.subSize} y={line(plan.subStep)}>{text}</text>
         ))}
+        {differs && (
+          <text className="graph-own-mode" fontSize={plan.subSize} y={line(plan.subStep)}>{`own mode: ${modeInfo.value}`}</text>
+        )}
         {need > 0 && (
           <g className="graph-needs" transform={`translate(${node.r * 0.72},${-node.r * 0.72})`} aria-hidden="true">
             <circle r="9" />
@@ -303,6 +321,9 @@
           </ul>
         )}
         {directives.length > PREVIEWED && <p className="ds-muted">and {directives.length - PREVIEWED} more</p>}
+        {scope.operator_directives_here > 0 && (
+          <p className="ds-muted">{scope.operator_directives_here} set here by you, the operator</p>
+        )}
       </div>
     );
   }
@@ -454,7 +475,7 @@
             ))}
             {plan.nodes.map((n) => places[n.id] && byId[n.id] && (
               <Scope
-                key={n.id} node={n} plan={plan} place={places[n.id]} scope={byId[n.id]} lens={lens}
+                key={n.id} state={state} node={n} plan={plan} place={places[n.id]} scope={byId[n.id]} lens={lens}
                 held={holdings[n.id]} row={learned && learned[n.id]} need={needs[n.id] || 0}
                 chosen={selectedId === n.id} light={light(n.id)}
                 describedBy={shown === n.id ? tip : undefined} handlers={handlers(n.id)}
@@ -487,7 +508,15 @@
   }
 
   // What the drawing means. Each lens has its own first sentence, and so has what is pointed out.
-  function Key({ lens, bound, found }) {
+  function ModeSwatch({ mode }) {
+    return (
+      <svg className="graph-mode-swatch" viewBox="-13 -13 26 26" aria-hidden="true">
+        <circle r="10" fill="none" className={`graph-mode-${mode}`} />
+      </svg>
+    );
+  }
+
+  function Key({ lens, bound, found, hasAuto }) {
     return (
       <div className="graph-key">
         {bound && <p>Lit: the scopes this directive binds.</p>}
@@ -507,7 +536,21 @@
             })}
             Dashed: never learned.
           </p>
-        ) : <p>Bigger circle: holds more. Dashed: holds nothing yet.</p>}
+        ) : (
+          <React.Fragment>
+            {hasAuto && (
+              <p className="graph-mode-legend">
+                {window.SCOPE_SETTINGS.AUTOMATION_MODES.map((m) => (
+                  <span className="graph-key-item" key={m.id}>
+                    <ModeSwatch mode={m.id} /> {m.label}
+                  </span>
+                ))}
+                <span>Outline: automation mode.</span>
+              </p>
+            )}
+            <p>Bigger circle: holds more. Dashed: holds nothing yet.</p>
+          </React.Fragment>
+        )}
         <p>
           Arrow: directives flow down. Dotted arrow: a publication and who reads it. Drag to rearrange,
           click to open.
@@ -523,6 +566,9 @@
       const held = holdings[id];
       return held.summary ? held[what] : held.failed ? "could not be read" : "…";
     };
+    const SS = window.SCOPE_SETTINGS;
+    const hasAuto = SS && SS.hasAutomationData(state);
+    const fleetMode = hasAuto ? SS.fleetModeOf(state) : null;
     const columns = [
       {
         key: "name", label: "Scope", render: (row) => (
@@ -530,19 +576,41 @@
         ),
       },
       { key: "layer", label: "Layer" },
+      ...(hasAuto ? [
+        {
+          key: "automation_mode", label: "Automation mode", render: (row) => (
+            <React.Fragment>
+              {row.automation_mode}
+              {row.automation_compare && (
+                <React.Fragment> <span className="scope-setting-tag">{row.automation_compare}</span></React.Fragment>
+              )}
+            </React.Fragment>
+          ),
+        },
+        { key: "automation_from", label: "From" },
+      ] : []),
       { key: "directives", label: "Directives" },
       { key: "notes", label: "Notes" },
       { key: "learned", label: "Last learned" },
       { key: "needs", label: "Needs you" },
     ];
-    const rows = tree(state.scopes, state.edges).map(({ scope, depth }) => ({
-      id: scope.id, name: scope.name, color: scope.color, depth,
-      layer: lane[scope.stratum_id],
-      directives: count(scope.id, "directives"),
-      notes: count(scope.id, "notes"),
-      learned: learnedText(learned && learned[scope.id], learnedLoading),
-      needs: needs[scope.id] ? formatNumber(needs[scope.id]) : "",
-    }));
+    const rows = tree(state.scopes, state.edges).map(({ scope, depth }) => {
+      const auto = hasAuto ? SS.scopeAutomationOf(scope, state) : null;
+      const differs = hasAuto && auto.value !== fleetMode;
+      return {
+        id: scope.id, name: scope.name, color: scope.color, depth,
+        layer: lane[scope.stratum_id],
+        ...(hasAuto ? {
+          automation_mode: auto.value,
+          automation_compare: differs ? SS.modeCompareTag(auto.value, auto.source, fleetMode) : "",
+          automation_from: SS.automationSourceLabel(auto.source),
+        } : {}),
+        directives: count(scope.id, "directives"),
+        notes: count(scope.id, "notes"),
+        learned: learnedText(learned && learned[scope.id], learnedLoading),
+        needs: needs[scope.id] ? formatNumber(needs[scope.id]) : "",
+      };
+    });
     return <DS.Table columns={columns} rows={rows} onRow={(row) => onSelect(row.id)} />;
   }
 
@@ -572,7 +640,7 @@
   // leads here always starts from the plain graph, or from the scope the link names (`start`),
   // at the part it names (`startPart`, as `part` below).
   // query: what is typed in the top bar's search box. needs: how many entries wait for you, by scope.
-  function GraphPage({ state, needs = {}, start, startPart, query, onQuery, onOption, onScopeChange, onAddScope, onEditFleet, onFlash, onHistory }) {
+  function GraphPage({ state, needs = {}, start, startPart, query, onQuery, onOption, onScopeChange, onAddScope, onEditFleet, onFlash, onRefreshFleet, onHistory, countRead = true }) {
     const [view, setView] = React.useState("graph");
     const [lens, setLens] = React.useState("knowledge");
     const [layout, setLayout] = React.useState(false);
@@ -580,8 +648,8 @@
     const [bound, setBound] = React.useState(null); // the scopes the open directive binds
     const side = React.useRef(null);
     const card = React.useRef(null);
-    const { byId: learned, error } = useLearned();
-    const holdings = useHoldings(state.scopes, learned);
+    const { byId: learned, error } = useLearned(countRead);
+    const holdings = useHoldings(state.scopes, learned, countRead);
     const found = useSearch(state, query);
     const selectedId = opened && opened.id;
     const selected = state.scopes.find((s) => s.id === selectedId);
@@ -637,6 +705,7 @@
     const emptyProject = allRead && state.scopes.every((s) => holdings[s.id].directives === 0 && holdings[s.id].notes === 0);
     const lights = bound ? { here: new Set(bound), near: new Set(), chain: true } : searchLights(found);
     const open = !!selected || !!found;
+    const hasAuto = window.SCOPE_SETTINGS && window.SCOPE_SETTINGS.hasAutomationData(state);
     return (
       <React.Fragment>
         {error && !state.error && (
@@ -660,6 +729,11 @@
                 {plural(state.strata.length, "layer")} · {plural(state.scopes.length, "scope")} · {plural(state.edges.length, "connection")}
               </span>
             </div>
+            {hasAuto && (
+              <div className="graph-automation-bar" data-testid="fleet-automation-bar">
+                Fleet automation mode: <window.SCOPE_SETTINGS.FleetAutomationLine state={state} onScope={choose} />.
+              </div>
+            )}
             {view === "graph" && layout && (
               <div className="graph-layout">
                 <Slider label="Repulsion" value={state.options.graph_charge} min={300} max={1800} step={50} onChange={(v) => onOption("graph_charge", v)} />
@@ -674,7 +748,7 @@
             {view === "graph" ? (
               <React.Fragment>
                 <Graph state={state} needs={needs} lens={lens} holdings={holdings} learned={learned} selectedId={selectedId} lights={lights} onSelect={choose} />
-                <Key lens={lens} bound={bound} found={found} />
+                <Key lens={lens} bound={bound} found={found} hasAuto={hasAuto} />
               </React.Fragment>
             ) : <ScopeList state={state} needs={needs} holdings={holdings} learned={learned} learnedLoading={learned === null && !error} onSelect={choose} />}
           </section>
@@ -685,7 +759,7 @@
                 state={state} scope={selected} held={holdings[selected.id]} start={opened.part}
                 version={learned && learned[selected.id] ? learned[selected.id].summary_version : undefined}
                 onScope={openScope} onClose={closeScope} onBound={setBound}
-                onEditFleet={onEditFleet} onFlash={onFlash} onHistory={onHistory} onChanged={(id) => read(id, { first: true, again: true })}
+                onEditFleet={onEditFleet} onFlash={onFlash} onRefreshFleet={onRefreshFleet} onHistory={onHistory} onChanged={(id) => read(id, { first: true, again: true })}
               />
             </div>
           ) : found && (
@@ -700,3 +774,4 @@
 
   window.GraphPage = GraphPage;
 })();
+

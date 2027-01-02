@@ -647,11 +647,20 @@ def test_item7_list_shows_loading_and_needs_you_column(
             base=srv.base,
         )
 
-    assert out["headers"] == ["Scope", "Layer", "Directives", "Notes", "Last learned", "Needs you"]
-    assert out["deptRowBefore"][4] == "Loading…"
-    assert out["deptRowBefore"][5] == "2"
-    assert out["orgRowBefore"][5] == ""
-    assert out["deptRowAfter"][4] == "never"
+    assert out["headers"] == [
+        "Scope",
+        "Layer",
+        "Automation mode",
+        "From",
+        "Directives",
+        "Notes",
+        "Last learned",
+        "Needs you",
+    ]
+    assert out["deptRowBefore"][6] == "Loading…"
+    assert out["deptRowBefore"][7] == "2"
+    assert out["orgRowBefore"][7] == ""
+    assert out["deptRowAfter"][6] == "never"
 
 
 # ── Item 8 (S5): 40-scope Graph scroll cue + 'Add a scope' button ────────────────────────────────

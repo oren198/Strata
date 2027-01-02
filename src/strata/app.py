@@ -99,7 +99,7 @@ import secrets
 import sqlite3
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping, Sequence
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, closing, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -108,7 +108,7 @@ from typing import Any, Literal
 import anthropic
 import yaml
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_serializer
 from starlette.concurrency import run_in_threadpool
@@ -121,10 +121,13 @@ from strata import (
     history,
     left_memory,
     list_hit,
+    meaning_check,
     memory_search,
     perspective_view,
     relations,
+    review_pass_view,
     scope_reads,
+    set_aside,
     skill_edit,
 )
 from strata import alerts as _alerts
@@ -149,6 +152,8 @@ from strata.config_write import (
     copy_from_environment,
     normalise_key,
     set_setting,
+    set_settings,
+    switch_write,
     unset_setting,
 )
 from strata.console_marks import TOKEN_VERIFIED_KEY
@@ -208,6 +213,7 @@ from strata.perspective import (
     ancestor_directives,
     compose_perspective,
     dropped_context_contribution_ids,
+    label_for_operator,
     perspective_watermark,
     present_context_contributions,
 )
@@ -235,6 +241,7 @@ from strata.record_store import (
     RecordStore,
     engine_note_rejudge_message,
     is_engine_note,
+    read_as,
     standing_evidence,
     verdict_admits,
 )
@@ -251,7 +258,11 @@ from strata.scope_manager import (
     ScopeManagerJudgment,
     _apply_batch_amendment,
     append_member_line,
+    demoted_batch_to_context,
+    demoted_to_context,
     is_held_note,
+    marked_line,
+    set_aside_label,
     strip_record_only_notes,
 )
 from strata.scope_settings import summary_budget
@@ -353,6 +364,28 @@ class SkillSave(SkillText):
     base_hash: str
 
 
+class ReviewPassRun(BaseModel):
+    """The body of ``POST /review-pass/run``. Without ``confirm`` it only says what would run."""
+
+    no_judge: bool = False
+    confirm: bool = False
+
+
+class ReviewPassSettings(BaseModel):
+    """The body of ``POST /review-pass/settings``: what is left out stays as it is."""
+
+    enabled: bool | None = None
+    every: int | None = None
+    max_judge_calls: int | None = None
+    alert_review_findings: bool | None = None
+
+
+class ReviewFindingDismiss(BaseModel):
+    """The body of ``POST /review-pass/findings/{id}/dismiss``."""
+
+    reason: str
+
+
 class SettingChange(BaseModel):
     """The body of ``POST /settings``."""
 
@@ -400,6 +433,11 @@ def get_anthropic_client(
 ) -> anthropic.Anthropic:
     """Return an :class:`anthropic.Anthropic` client using the configured judge key/base URL."""
     return settings.build_judge_client()
+
+
+def get_restore_judge(settings: Settings = Depends(get_settings)) -> Any:
+    """What an operator restore is checked with (:func:`strata.meaning_check.restore_judge`)."""
+    return meaning_check.restore_judge(settings)
 
 
 def get_scope_manager(
@@ -609,6 +647,13 @@ class SupersedeDirectiveRequest(BaseModel):
         return v
 
 
+class RestoreDirectiveRequest(BaseModel):
+    """Operator restore in person; ``despite_conflict`` is the confirmation of a warning."""
+
+    reason: str | None = None
+    despite_conflict: bool = False
+
+
 class RetireDirectiveRequest(BaseModel):
     """Operator retirement in person (ADR 0008 D4) — no replacement memory enters."""
 
@@ -627,6 +672,23 @@ class DismissCandidateRequest(BaseModel):
         if not value.strip():
             raise ValueError("A dismissal needs a reason.")
         return value
+
+
+async def _refuse_actor_fields(request: Request) -> None:
+    """400 when an operator-only write names an actor, as the fleet routes refuse it. The
+    operator is the only actor on the local HTTP API; it is never a field of the request."""
+    message = "This is an operator action. A request cannot act as a scope."
+    if names_an_actor(request.query_params.keys()):
+        raise HTTPException(status_code=400, detail=message)
+    raw = await request.body()
+    if not raw.strip():
+        return
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return  # the body model answers a malformed body, as before
+    if isinstance(data, dict) and names_an_actor(data.keys()):
+        raise HTTPException(status_code=400, detail=message)
 
 
 class SettleAttentionRequest(BaseModel):
@@ -873,17 +935,24 @@ class _AnyJudge:
     def condense(self, **kwargs: Any) -> Any:
         return self._call("condense", kwargs)
 
+    #: optional inputs an older judge object never asked for (1.25 B2; #322 ``automation``)
+    _OPTIONAL = ("context_lines", "automation")
+
     def _call(self, name: str, kwargs: dict) -> Any:
         method = getattr(self._judge, name)
-        if "context_lines" in kwargs and not _takes_kwarg(method, "context_lines"):
-            del kwargs["context_lines"]
-        try:
-            return method(**kwargs)
-        except TypeError as exc:
-            if "context_lines" not in kwargs or "'context_lines'" not in str(exc):
-                raise
-            del kwargs["context_lines"]
-            return method(**kwargs)
+        for key in self._OPTIONAL:
+            if key in kwargs and not _takes_kwarg(method, key):
+                del kwargs[key]
+        while True:
+            try:
+                return method(**kwargs)
+            except TypeError as exc:
+                key = next(
+                    (k for k in self._OPTIONAL if k in kwargs and f"'{k}'" in str(exc)), None
+                )
+                if key is None:
+                    raise
+                del kwargs[key]
 
 
 def _context_item_facts(
@@ -2147,6 +2216,8 @@ def _judge_and_record(
     # pending with the named class.
     condense_failure: CondenseFailed | None = None
     condense_ran = False
+    # What the stored summary holds before this contribution touches it (the condense included).
+    content_before = _summary_content(summary_store.read(scope.id))
     try:
         condense_ran = (
             _condense_first(
@@ -2195,7 +2266,8 @@ def _judge_and_record(
             "should have rejected this contribution at the write boundary"
         )
         acted_on_target = ActedOnTarget(
-            contribution=entry.contribution, decision=entry.judgment.decision
+            contribution=entry.contribution,
+            decision=read_as(entry.judgment.decision, entry.judgment.disposition),
         )
     elif contribution.acted_on_operator_item is not None and contribution.raised_from is None:
         # ADR 0017 P5: an OPERATOR directive target. validate_acted_on already
@@ -2279,6 +2351,10 @@ def _judge_and_record(
     adopted_proposal = _resolve_adopted_proposal(contribution, record_store=record_store)
     if adopted_proposal is not None:
         judge_kwargs["adopted_proposal"] = adopted_proposal
+    # #322: the scope's level decides the set-aside check's inconclusive zone. Same discipline:
+    # the kwarg appears only at a level that holds (a judge given none reads it as auto).
+    if fleet.effective_automation(scope.id) != "auto":
+        judge_kwargs["automation"] = fleet.effective_automation(scope.id)
     if condense_failure is None and not condense_ran:
         _reset_call_log(scope_manager)
     try:
@@ -2307,6 +2383,16 @@ def _judge_and_record(
             hop=hop,
             **judge_kwargs,
         )
+        # #321: below ``manual`` a verified weaker note is stored as context, never as a rule
+        level = fleet.effective_automation(scope.id)
+        weaker = getattr(judgment, "weaker_than", None)
+        if weaker and weaker["quote_verified"] and level != "manual":
+            judgment = demoted_to_context(
+                judgment,
+                scope=scope,
+                contribution=contribution,
+                current_summary=inputs.current_summary,
+            )
         _check_context_write(
             judgment,
             scope=scope,
@@ -2381,17 +2467,31 @@ def _judge_and_record(
             held=fleet.effective_automation(scope.id) != "auto",
             config_path=getattr(scope_manager, "config_path", None),
         )
+    if isinstance(judgment, ScopeManagerJudgment):
+        # #322: a mark, or a decline at auto (outside the non-decline guard)
+        set_aside.alert(
+            record_store,
+            scope.id,
+            contribution.id,
+            (judgment.inherited_relation,),
+            config_path=getattr(scope_manager, "config_path", None),
+        )
 
     # ADR 0018 (#126): a review scope HOLDS a judgment that would change its directives. This is
     # the one seam on the single path: after the judge and every engine guard (the position gate,
     # the inherited-conflict check, the R2 guard), before any amendment, so nothing below runs for
     # a held item. The verdict is recorded verbatim with disposition `held`, and the judge's whole
     # answer rides beside it so an approval can apply exactly those ops later.
-    level = fleet.effective_automation(scope.id)
+    weaker = getattr(judgment, "weaker_than", None)
+    if weaker and not weaker["quote_verified"] and level != "manual":
+        _alert_unverified(record_store, scope.id, contribution.id, weaker, scope_manager)
     if (level != "auto" and review_holds(judgment, level)) or (
         judgment.decision != "decline"
         and level != "auto"
-        and relations.flagged(judgment.inherited_relation, judgment.directive_relation)
+        and (
+            relations.flagged(judgment.inherited_relation, judgment.directive_relation)
+            or set_aside.is_held(judgment.inherited_relation)
+        )
     ):
         record_store.record_judgment(
             contribution_id=contribution.id,
@@ -2401,8 +2501,9 @@ def _judge_and_record(
             relations=_relation_rows(
                 scope_manager, judgment.inherited_relation, judgment.directive_relation
             ),
+            weaker_than=_demoted_rule(judgment),
             held_payload=encode_held(
-                judgment.model_dump_json(),
+                _held_json(judgment),
                 inputs.current_summary.version if inputs.current_summary is not None else 0,
             ),
             directive_proposals=_proposal_inputs(judgment, contribution.id),
@@ -2542,6 +2643,7 @@ def _judge_and_record(
             # the engine dropped (ADR 0011 D1) — the record shows what applied.
             notes=judgment.record_notes,
             claim_event=claim_event,
+            weaker_than=_demoted_rule(judgment),
             relations=_relation_rows(
                 scope_manager, judgment.inherited_relation, judgment.directive_relation
             ),
@@ -2644,7 +2746,7 @@ def _judge_and_record(
             ),
             withdraw_correcting_claim_id=(claim_event.item_id if same_scope_correction else None),
         )
-        summary_updated = True
+        summary_updated = _summary_content(summary_store.read(scope.id)) != content_before
 
     # #234 §8: the POST-write watermark, same lock, whether or not this
     # judgment actually wrote anything (a decline is itself "nothing else
@@ -2660,6 +2762,12 @@ def _judge_and_record(
         watermark_before=watermark_before,
         watermark_after=watermark_after,
     )
+
+
+def _summary_content(summary: ScopeSummary | None) -> tuple[list[Directive], str]:
+    """What a scope summary holds, without the stamps every write moves (``version``,
+    ``updated_at``, ``condensed``). No summary yet holds nothing."""
+    return ([], "") if summary is None else (summary.directives, summary.context)
 
 
 def _write_amendment(
@@ -2778,7 +2886,11 @@ def _write_amendment(
         scope.id, judgment.new_summary.model_copy(update={"condensed": condensed})
     )
     _metrics.check_directive_size(
-        record_store, scope.id, written, config_path=_memory_settings.project_config_path()
+        record_store,
+        scope.id,
+        written,
+        config_path=_memory_settings.project_config_path(),
+        scope=scope,
     )
     _record_context_rows(
         record_store,
@@ -3278,7 +3390,11 @@ def _emit_context_supersession_self_notices(
             # A superseded DIRECTIVE is announced by the directive-set diff; only
             # a claim that lived in context has nothing else speaking for it.
             target_judgment = record_store.get_judgment(target_id)
-            if target_judgment is not None and target_judgment.decision == "accept_as_directive":
+            if (
+                target_judgment is not None
+                and read_as(target_judgment.decision, target_judgment.disposition)
+                == "accept_as_directive"
+            ):
                 continue
             _emit_self_notice(
                 record_store,
@@ -3541,6 +3657,7 @@ def _judge_batch_and_record(
     # 1.24 slice 2c: condense first (see _judge_and_record). A failure fails every member below.
     condense_failure: CondenseFailed | None = None
     condense_ran = False
+    content_before = _summary_content(summary_store.read(scope.id))
     try:
         condense_ran = (
             _condense_first(
@@ -3606,6 +3723,8 @@ def _judge_batch_and_record(
     }
     if adopted_proposals:
         batch_judge_kwargs["adopted_proposals"] = adopted_proposals
+    if fleet.effective_automation(scope.id) != "auto":
+        batch_judge_kwargs["automation"] = fleet.effective_automation(scope.id)  # #322
 
     if condense_failure is None and not condense_ran:
         _reset_call_log(scope_manager)
@@ -3632,7 +3751,21 @@ def _judge_batch_and_record(
             hop=hop,
             **batch_judge_kwargs,
         )
+        demoted: set[str] = set()
         if not batch.judge_singly:
+            demoted = {
+                cid
+                for cid, w in getattr(batch, "weaker_than", {}).items()
+                if w["quote_verified"] and fleet.effective_automation(scope.id) != "manual"
+            }
+            if demoted:
+                batch = demoted_batch_to_context(
+                    batch,
+                    demoted,
+                    scope=scope,
+                    contributions={c.id: c for c in contributions},
+                    current_summary=inputs.current_summary,
+                )
             _check_context_write(
                 batch,
                 scope=scope,
@@ -3705,26 +3838,40 @@ def _judge_batch_and_record(
     # ADR 0018 (#126): at level 1 a member whose verdict reads as binding, or who owns an op
     # that changes the directives, is HELD for the operator: its verdict is recorded verbatim
     # with its own ops beside it, and the batch's one amendment is rebuilt without those ops.
+    if fleet.effective_automation(scope.id) != "manual":
+        for cid, w in batch.weaker_than.items():
+            if not w["quote_verified"]:
+                _alert_unverified(record_store, scope.id, cid, w, scope_manager)
     held_ids = _batch_held_member_ids(batch, fleet.effective_automation(scope.id))
     listed = (
-        _batch_list_held_ids(batch) if fleet.effective_automation(scope.id) != "auto" else set()
+        _batch_list_held_ids(batch) | _batch_set_aside_held_ids(batch)
+        if fleet.effective_automation(scope.id) != "auto"
+        else set()
     )
     held_ids |= listed
     _file_removal_proposals(batch, scope_id=scope.id, record_store=record_store)
     for verdict in batch.verdicts:
+        own = tuple(
+            o
+            for o in (*batch.inherited_relations, *batch.directive_relations)
+            if o.get("contribution_id") == verdict.contribution_id
+        )
         if verdict.decision != "decline":
             list_hit.flag(
                 record_store,
                 scope.id,
                 verdict.contribution_id,
-                tuple(
-                    o
-                    for o in (*batch.inherited_relations, *batch.directive_relations)
-                    if o.get("contribution_id") == verdict.contribution_id
-                ),
+                own,
                 held=fleet.effective_automation(scope.id) != "auto",
                 config_path=getattr(scope_manager, "config_path", None),
             )
+        set_aside.alert(
+            record_store,
+            scope.id,
+            verdict.contribution_id,
+            own,
+            config_path=getattr(scope_manager, "config_path", None),
+        )
 
     # One judgment row per verdict, against its own contribution id, in
     # arrival order — the record's shape does not know this was a batch.
@@ -3741,6 +3888,9 @@ def _judge_batch_and_record(
             ),
             contribution_id=verdict.contribution_id,
             decision=verdict.decision,
+            weaker_than=batch.weaker_than[verdict.contribution_id]["rule_id"]
+            if verdict.contribution_id in demoted
+            else None,
             judged_by="scope-manager",
             notes=batch.record_notes_for(verdict.contribution_id),
             relations=_relation_rows(
@@ -3838,7 +3988,7 @@ def _judge_batch_and_record(
                 batch_refresh_correction.after if batch_refresh_correction is not None else None
             ),
         )
-        summary_updated = True
+        summary_updated = _summary_content(summary_store.read(scope.id)) != content_before
 
     # #234 §8: the POST-write watermark, same lock — one value for the
     # whole batch, same as watermark_before, since every member here shares
@@ -3908,6 +4058,59 @@ def _batch_list_held_ids(batch: ScopeManagerBatchJudgment) -> set[str]:
     }
 
 
+def _demoted_rule(judgment: ScopeManagerJudgment) -> str | None:
+    """The inherited rule a note was stored as context under (#321), else ``None``."""
+    weaker = getattr(judgment, "weaker_than", None)
+    if weaker and weaker["quote_verified"] and judgment.decision == "accept_as_context":
+        return weaker["rule_id"]
+    return None
+
+
+def _held_json(judgment: ScopeManagerJudgment) -> str:
+    """A held judge answer as stored; ``weaker_than`` appears only when the note has one."""
+    empty = None if getattr(judgment, "weaker_than", None) else {"weaker_than"}
+    return judgment.model_dump_json(exclude=empty)
+
+
+def _alert_unverified(
+    record_store: RecordStore,
+    scope_id: str,
+    item_id: str,
+    weaker: Mapping[str, Any],
+    scope_manager: object,
+) -> None:
+    """#321: the judge said weaker and could not show the words: the note is stored as a rule, as
+    in 1.26, and the operator is told. Nothing is held."""
+    _alerts.on_weaker_unverified(
+        record_store,
+        scope_id,
+        item_id,
+        weaker["rule_id"],
+        config_path=getattr(scope_manager, "config_path", None),
+    )
+
+
+def _append_line_for(context: str, member: Contribution, outcome: dict | None) -> str:
+    """*context* plus *member*'s line: under its set-aside mark when the check marked it (#322),
+    else the attributed "observed" line."""
+    marked = set_aside_label(outcome) if outcome is not None else None
+    if marked is None:
+        return append_member_line(context, member)
+    line = marked_line(member.content, marked)
+    return f"{context.rstrip()}\n{line}" if context.strip() else line
+
+
+def _batch_set_aside_held_ids(batch: ScopeManagerBatchJudgment) -> set[str]:
+    """The accepted members the set-aside check holds for the operator (#322). The batch's one
+    context was rebuilt without them."""
+    accepted = {v.contribution_id for v in batch.verdicts if v.decision != "decline"}
+    return {
+        o["contribution_id"]
+        for o in batch.inherited_relations
+        if set_aside.is_held(o) and o["contribution_id"] in accepted
+    }
+
+
 def _held_member_payload(
     batch: ScopeManagerBatchJudgment, verdict: BatchVerdict, summary_version: int
 ) -> str:
@@ -3921,6 +4124,7 @@ def _held_member_payload(
     held = ScopeManagerJudgment(
         decision=verdict.decision,
         reasoning=verdict.reasoning,
+        weaker_than=batch.weaker_than.get(verdict.contribution_id),
         directive_ops=ops,
         new_context=None,
         new_summary=batch.new_summary if ops else None,
@@ -3941,7 +4145,7 @@ def _held_member_payload(
             None,
         ),
     )
-    return encode_held(held.model_dump_json(), summary_version)
+    return encode_held(_held_json(held), summary_version)
 
 
 def _batch_without_held(
@@ -3964,10 +4168,14 @@ def _batch_without_held(
         # the batch's one context was written with the held note in it: rebuild it from the
         # previous context plus each kept context member's own line
         by_id = {c.id: c for c in contributions}
+        outcomes = {o.get("contribution_id"): o for o in batch.inherited_relations}
         context = current_summary.context if current_summary is not None else ""
         for v in kept_verdicts:
             if v.decision == "accept_as_context":
-                context = append_member_line(context, by_id[v.contribution_id])
+                # a kept member's engine label (a departure, a set-aside mark) stays on its line
+                context = _append_line_for(
+                    context, by_id[v.contribution_id], outcomes.get(v.contribution_id)
+                )
         update["new_context"] = context
         batch = batch.model_copy(update={"new_context": context, "context_plan": None})
         update["context_plan"] = None
@@ -4398,6 +4606,13 @@ def _drain_batch(
                 window_verbatim_tail=window_verbatim_tail,
                 recency_window_size=recency_window_size,
             )
+            _confirm_wording_pairs(
+                scope.id,
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_manager=scope_manager,
+            )
     except Exception as exc:  # noqa: BLE001 — the drain broke, not the judge
         # Not a judge failure (those come back as results): the drain itself
         # failed — a store error, a bug. The waiters still get their own
@@ -4514,7 +4729,7 @@ def rejudge_contribution(
                 reasoning=strip_record_only_notes(existing.notes or ""),
                 summary_updated=False,
             )
-        return _judge_and_record(
+        outcome = _judge_and_record(
             contribution=contribution,
             scope=scope,
             stratum=stratum,
@@ -4526,6 +4741,14 @@ def rejudge_contribution(
             window_verbatim_tail=window_verbatim_tail,
             recency_window_size=recency_window_size,
         )
+        _confirm_wording_pairs(
+            scope.id,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            scope_manager=scope_manager,
+        )
+        return outcome
 
 
 # ---------------------------------------------------------------------------
@@ -4575,6 +4798,31 @@ class DrainOutcome:
     processed_events: list[ChangeEvent] = field(default_factory=list)
 
 
+def _confirm_wording_pairs(
+    scope_id: str,
+    *,
+    fleet: FleetConfig,
+    record_store: RecordStore,
+    summary_store: SummaryStore,
+    scope_manager: ScopeManager,
+) -> None:
+    """1.27 (#331): a judge run of *scope_id* also judges a bounded number of its unjudged
+    wording pairs. The caller holds the scope lock. Never fails the run."""
+    try:
+        limit = meaning_check.confirm_max()
+        if limit > 0:
+            meaning_check.confirm_structure_conflicts(
+                scope_id,
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                judge=scope_manager,
+                limit=limit,
+            )
+    except Exception:  # noqa: BLE001 — the pairs stay unjudged and are tried again
+        _logger.warning("wording pairs of %s were not confirmed", scope_id, exc_info=True)
+
+
 def drain_is_noop(
     scope_id: str,
     *,
@@ -4607,6 +4855,15 @@ def drain_is_noop(
     if fleet.get_scope(scope_id) is None:
         return False
     if record_store.list_change_events(scope_id=scope_id, unprocessed_only=True):
+        return False
+    # 1.27 (#331): a wording pair still to be confirmed (a failed one is tried again)
+    if (
+        meaning_check.only_confirmed()
+        and meaning_check.confirm_max() > 0
+        and meaning_check.has_open_pairs(
+            scope_id, fleet=fleet, record_store=record_store, summary_store=summary_store
+        )
+    ):
         return False
     # ADR 0015 D5's migration has to be reachable from a READ, or it never
     # runs where it is needed most: a scope carrying spliced copies with an
@@ -4701,6 +4958,7 @@ def _unsplice_legacy_copies(
         scope.id,
         summary_store.write(scope.id, current.model_copy(update={"directives": kept})),
         config_path=_memory_settings.project_config_path(),
+        scope=scope,
     )
 
     # The record says what moved and why. Stamped processed at birth (ADR 0014
@@ -4924,6 +5182,15 @@ def drain_scope(
             record_store=record_store,
             summary_store=summary_store,
         )
+
+        if scope_manager is not None:
+            _confirm_wording_pairs(
+                scope.id,
+                fleet=fleet,
+                record_store=record_store,
+                summary_store=summary_store,
+                scope_manager=scope_manager,
+            )
 
         if scope_manager is None or not events:
             # Nothing to judge: a keyless server, or a scope over settled
@@ -5461,28 +5728,38 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         path = _memory_settings.project_config_path()
         return {"config_path": None if path is None else str(path), "settings": view_settings()}
 
-    @application.post("/settings")
-    def post_setting(body: SettingChange) -> dict:
+    @application.post("/settings", dependencies=[Depends(_refuse_actor_fields)])
+    def post_setting(body: SettingChange, paths: StoragePaths = Depends(get_storage_paths)) -> dict:
         """Set, unset or copy from the environment one setting in the project's config file, by
         the engine functions ``strata config`` uses. Read-only settings are refused."""
         key = normalise_key(body.key)
         # looked up before writing, so a refusal leaves the file as it was
         if all(r["key"] != key for r in view_settings()):
             raise HTTPException(status_code=400, detail=f"There is no setting {key!r}.")
+        guard = (
+            switch_write(lambda: closing(RecordStore(paths.db_path)))
+            if key == _review_pass.SWITCH_KEY
+            else nullcontext()
+        )
         try:
-            if body.action == "set":
-                if body.value is None:
-                    raise ConfigWriteError("set needs a value.")
-                set_setting(key, body.value)
-            elif body.action == "unset":
-                unset_setting(key)
-            else:
-                copy_from_environment(key)
+            with guard as switch:
+                if body.action == "set":
+                    if body.value is None:
+                        raise ConfigWriteError("set needs a value.")
+                    set_setting(key, body.value)
+                elif body.action == "unset":
+                    unset_setting(key)
+                else:
+                    copy_from_environment(key)
         except ConfigWriteError as exc:
             raise HTTPException(status_code=400, detail=exc.message) from exc
         get_settings.cache_clear()
         row = next(r for r in view_settings() if r["key"] == key)
-        return {"setting": row, "restart": row["restart"]}
+        answer = {"setting": row, "restart": row["restart"]}
+        if switch is not None and switch.unrecorded:
+            _logger.warning("%s was saved with no act on record: %s", key, switch.unrecorded)
+            answer["recorded"] = False
+        return answer
 
     @application.post("/fleet/validate")
     def validate_fleet(body: FleetYamlBody, request: Request) -> dict:
@@ -5609,15 +5886,13 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
             "backup": result.backup,
         }
 
-    async def _refuse_scoped_fleet_actor(request: Request) -> None:
+    async def _refuse_scoped_fleet_actor(
+        request: Request,
+        why: str = "Fleet apply is operator-only. A request cannot propose or approve as a scope.",
+    ) -> None:
         """400 when the request tries to act as a scope. The operator is the only actor."""
         if names_an_actor(request.query_params.keys()):
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "Fleet apply is operator-only. A request cannot propose or approve as a scope."
-                ),
-            )
+            raise HTTPException(status_code=400, detail=why)
         raw = await request.body()
         if not raw.strip():
             return
@@ -5626,12 +5901,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=400, detail="Request body is not valid JSON.") from exc
         if isinstance(data, dict) and names_an_actor(data.keys()):
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "Fleet apply is operator-only. A request cannot propose or approve as a scope."
-                ),
-            )
+            raise HTTPException(status_code=400, detail=why)
 
     def _raise_fleet_change(exc: FleetChangeError) -> None:
         status = 422
@@ -5787,6 +6057,167 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     # held item across scopes. There is no write route for review; approve and reject are CLI only.
     # -----------------------------------------------------------------------
 
+    # -----------------------------------------------------------------------
+    # The review pass (#319). The writes are the operator's: no actor field.
+    # -----------------------------------------------------------------------
+
+    _REVIEW_OPERATOR_ONLY = "The review pass is operator-only. A request cannot act as a scope."
+
+    @application.get("/review-pass")
+    def get_review_pass(record_store: RecordStore = Depends(get_record_store)) -> dict:
+        """On or off, the settings, the pass running now, the last one and the next one."""
+        return review_pass_view.status(
+            record_store, config_path=_memory_settings.project_config_path()
+        )
+
+    @application.get("/review-pass/passes")
+    def get_review_passes(
+        limit: int = Query(5, ge=1, le=100),
+        before: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+    ) -> dict:
+        """The passes, newest first."""
+        try:
+            return review_pass_view.passes(
+                record_store,
+                limit=limit,
+                before=before,
+                config_path=_memory_settings.project_config_path(),
+            )
+        except review_pass_view.UnknownCursor as exc:
+            raise HTTPException(status_code=422, detail=f"No pass {before!r}.") from exc
+
+    @application.get("/review-pass/findings")
+    def get_review_findings(
+        state: Literal["all", "open", "acted", "dismissed", "suppressed"] = "all",
+        kind: str = "all",
+        pass_id: str | None = Query(None, alias="pass"),
+        limit: int = Query(10, ge=1, le=100),
+        before: str | None = None,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+        fleet: FleetConfig = Depends(get_fleet_config),
+    ) -> dict:
+        """The findings, newest first, with the count of each state and of each kind."""
+        if kind != "all" and kind not in review_pass_view.REPORT_KINDS:
+            raise HTTPException(status_code=422, detail=f"There is no kind {kind!r}.")
+        texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+        try:
+            return review_pass_view.findings_page(
+                record_store,
+                texts,
+                state=state,
+                kind=kind,
+                pass_id=pass_id,
+                limit=limit,
+                before=before,
+            )
+        except review_pass_view.UnknownCursor as exc:
+            raise HTTPException(status_code=422, detail=f"No finding {before!r}.") from exc
+
+    @application.post("/review-pass/run")
+    async def post_review_pass_run(
+        body: ReviewPassRun,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        fleet: FleetConfig = Depends(get_fleet_config),
+        settings: Settings = Depends(get_settings),
+    ) -> dict:
+        """With ``confirm``, start a pass as ``strata review-pass`` does, in its own process.
+        Without it, only the judge calls to expect: nothing is written."""
+        await _refuse_scoped_fleet_actor(request, _REVIEW_OPERATOR_ONLY)
+        config_path = _memory_settings.project_config_path()
+        cap = _memory_settings.read(config_path, _memory_settings.REVIEW_PASS_MAX_JUDGE_CALLS)
+        total = len(fleet.scopes)
+        judged = 0 if body.no_judge else min(total, cap or total)
+        expected = {
+            "expected_calls": judged,
+            "scopes": total,
+            "scopes_skipped": 0 if body.no_judge else total - judged,
+            "max_judge_calls": cap,
+            "no_judge": body.no_judge,
+        }
+        if not body.confirm:
+            return {"started": False, **expected}
+        if not body.no_judge:
+            try:  # found out here, not by a process nobody reads, which would hold the lock
+                settings.build_judge_client()
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(status_code=400, detail=f"No judge: {exc}") from exc
+        pass_id = _review_pass.claim_pass(record_store, trigger="manual", config_path=config_path)
+        if pass_id is None:
+            raise HTTPException(status_code=409, detail="A review pass is already running.")
+        try:
+            _review_pass.spawn_detached(pass_id, trigger="manual", no_judge=body.no_judge)
+        except Exception as exc:  # noqa: BLE001
+            why = f"could not start: {type(exc).__name__}: {exc}"
+            _review_pass.finish_pass(record_store, pass_id, error=why, stopped_early=True)
+            raise HTTPException(status_code=500, detail=why) from exc
+        return {"started": True, "pass_id": pass_id, **expected}
+
+    @application.post("/review-pass/settings")
+    async def post_review_pass_settings(
+        body: ReviewPassSettings,
+        request: Request,
+        paths: StoragePaths = Depends(get_storage_paths),
+    ) -> dict:
+        """Save the review pass's settings in one write. Turning it on or off records the act;
+        where the store can't record it, the settings are saved and ``recorded`` is false."""
+        await _refuse_scoped_fleet_actor(request, _REVIEW_OPERATOR_ONLY)
+        keys = {
+            "enabled": _review_pass.SWITCH_KEY,
+            "every": "[review_pass] every",
+            "max_judge_calls": "[review_pass] max_judge_calls",
+            "alert_review_findings": "[alerts] alert_review_findings",
+        }
+        values = {
+            keys[name]: str(value).lower()
+            for name, value in body.model_dump(exclude_none=True).items()
+        }
+        if not values:
+            raise HTTPException(status_code=400, detail="There is nothing to save.")
+        try:
+            with switch_write(lambda: closing(RecordStore(paths.db_path))) as switch:
+                set_settings(values)
+        except ConfigWriteError as exc:
+            raise HTTPException(status_code=400, detail=exc.message) from exc
+        get_settings.cache_clear()
+        unrecorded = {}
+        if switch.unrecorded:
+            _logger.warning("review pass switch saved with no act on record: %s", switch.unrecorded)
+            unrecorded = {"recorded": False}
+        try:
+            with closing(RecordStore(paths.db_path)) as record_store:
+                status = review_pass_view.status(
+                    record_store, config_path=_memory_settings.project_config_path()
+                )
+        except (sqlite3.Error, OSError):  # saved; there is no status to give
+            return unrecorded or {"saved": True}
+        return {**status, **unrecorded}
+
+    @application.post("/review-pass/findings/{finding_id}/dismiss")
+    async def post_review_finding_dismiss(
+        finding_id: str,
+        body: ReviewFindingDismiss,
+        request: Request,
+        record_store: RecordStore = Depends(get_record_store),
+        summary_store: SummaryStore = Depends(get_summary_store),
+        fleet: FleetConfig = Depends(get_fleet_config),
+    ) -> dict:
+        """Dismiss an open finding with a reason: the same report Needs you shows."""
+        await _refuse_scoped_fleet_actor(request, _REVIEW_OPERATOR_ONLY)
+        texts = ItemTexts(record_store=record_store, summary_store=summary_store, fleet=fleet)
+        found = {f["id"]: f for f in review_pass_view.findings(record_store, texts)}
+        if finding_id not in found:
+            raise HTTPException(status_code=404, detail=f"No finding {finding_id!r}.")
+        if not body.reason.strip():
+            raise HTTPException(status_code=400, detail="This needs a reason.")
+        if found[finding_id]["state"] != "open" or not _review_pass.dismiss_report(
+            record_store, finding_id, reason=body.reason, texts=texts
+        ):
+            raise HTTPException(status_code=409, detail="This finding is no longer open.")
+        return {"done": True}
+
     @application.get("/attention")
     def get_attention(
         request: Request,
@@ -5814,7 +6245,7 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         except attention.UnknownScope as exc:
             raise HTTPException(status_code=404, detail="Scope not found") from exc
 
-    @application.post("/attention/{item_id}/settle")
+    @application.post("/attention/{item_id}/settle", dependencies=[Depends(_refuse_actor_fields)])
     def settle_attention(
         item_id: str,
         body: SettleAttentionRequest,
@@ -6101,6 +6532,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                     "content": item.summary,
                     "label": "held for the operator",
                     "requester": item.requester,
+                    **({"weaker_than": item.weaker_than} if item.weaker_than else {}),
+                    **({"meaning_check": item.meaning} if item.meaning else {}),
                 }
                 for item in listing.items
             ],
@@ -6178,6 +6611,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
                 fleet=request.app.state.fleet_reloader.get(),
                 record_store=record_store,
                 summary_store=summary_store,
+                # with the meaning check the operator can always go on after a warning
+                wording=not meaning_check.enabled(),
             )
         }
 
@@ -6185,14 +6620,18 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
     def restore_retired_directive(
         scope_id: str,
         directive_id: str,
-        body: RetireDirectiveRequest,
+        body: RestoreDirectiveRequest,
         request: Request,
         record_store: RecordStore = Depends(get_record_store),
         summary_store: SummaryStore = Depends(get_summary_store),
-    ) -> dict:
+        judge: Any = Depends(get_restore_judge),
+    ) -> Any:
         """Operator restore, in person: the Console's door of ``strata operator restore``.
         :func:`strata.forgetting.restore_locked` takes the scope lock and checks everything."""
-        from strata.forgetting import RestoreRefused  # noqa: PLC0415
+        from strata.forgetting import (  # noqa: PLC0415
+            RestoreNeedsConfirmation,
+            RestoreRefused,
+        )
         from strata.operator import operator_restore_directive  # noqa: PLC0415
 
         _reject_operator_stratum_id(directive_id)
@@ -6200,19 +6639,34 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
         if fleet.get_scope(scope_id) is None:
             raise HTTPException(status_code=404, detail=f"Scope not found: {scope_id!r}")
         try:
-            operator_restore_directive(
+            restored = operator_restore_directive(
                 scope_id,
                 directive_id,
                 body.reason or "",
                 fleet=fleet,
                 record_store=record_store,
                 summary_store=summary_store,
+                judge=judge,
+                despite_conflict=body.despite_conflict,
+            )
+        except RestoreNeedsConfirmation as exc:
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "detail": str(exc),
+                    "needs_confirmation": True,
+                    "meaning_check": exc.check,
+                },
             )
         except RestoreRefused as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {"scope_id": scope_id, "directive_id": directive_id}
+        return {
+            "scope_id": scope_id,
+            "directive_id": directive_id,
+            **({"meaning_check": restored.label} if restored.label else {}),
+        }
 
     @application.post("/operator/retirement-candidates/{candidate_id}/dismiss")
     def post_dismiss_operator_candidate(
@@ -6456,6 +6910,8 @@ def create_app(*, settings: Settings | None = None) -> FastAPI:
 
         composed["token_estimate_total"] = total
         composed["token_estimate_method"] = perspective_view.METHOD
+        # after the sizes and estimates, which measure what an agent reads
+        label_for_operator(composed, scope_id, record_store.list_change_events(scope_id=scope_id))
         # A conflicting own directive's ``annotation`` is written by the core
         # onto the self layer (perspective.py). This route does not compute one.
         # Slice 3: the same pending block the MCP read returns, first, and the flagged marks. The

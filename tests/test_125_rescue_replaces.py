@@ -100,6 +100,7 @@ def _judge(parent: str, note: str, relation: str, directive_relation: str):  # n
     return judgment, calls
 
 
+@pytest.mark.usefixtures("no_weaker_claim")
 @pytest.mark.parametrize("item", list(TIGHTENINGS))
 def test_a_tightening_is_rescued_though_the_decline_names_the_rule_in_replaces(item: str) -> None:
     judgment, calls = _judge(*TIGHTENINGS[item], "tightens", "tightens")

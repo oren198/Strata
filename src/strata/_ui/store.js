@@ -112,6 +112,8 @@
       scopes: [],
       memories: [],
       edges: [],
+      automation: null,
+      automation_line: null,
     };
   }
 
@@ -147,6 +149,8 @@
         to: e.to_scope_id,
         kind: e.kind, // "chain" (child to parent) or "reference" (reader to publisher)
       })),
+      automation: data.automation || null,
+      automation_line: data.automation_line || null,
     };
   }
 
@@ -265,7 +269,11 @@
       body: JSON.stringify(payload),
     });
     const data = await resp.json().catch(() => null);
-    if (!resp.ok) throw new Error(reasonOf(data) || `Request failed (${resp.status})`);
+    if (!resp.ok) {
+      const err = new Error(reasonOf(data) || `Request failed (${resp.status})`);
+      err.status = resp.status;
+      throw err;
+    }
     return data;
   }
 
@@ -296,12 +304,20 @@
     return resp.json(); // { directives: [...] }
   }
 
-  async function restoreDirective(scope_id, directive_id, { reason }) {
+  // A restore the meaning check stops answers 409 with needs_confirmation: that answer is
+  // returned, not thrown, and the operator's yes is sent as despite_conflict.
+  async function restoreDirective(scope_id, directive_id, { reason, despiteConflict }) {
     const base = getApiBase();
-    return _post(
-      `${base}/operator/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/restore`,
-      { reason },
-    );
+    const url = `${base}/operator/scopes/${encodeURIComponent(scope_id)}/directives/${encodeURIComponent(directive_id)}/restore`;
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(despiteConflict ? { reason, despite_conflict: true } : { reason }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (resp.status === 409 && data && data.needs_confirmation) return data;
+    if (!resp.ok) throw new Error(reasonOf(data) || `Request failed (${resp.status})`);
+    return data;
   }
 
   // ADR 0017 P5: operator_evidence rows attached at a scope's own operator
@@ -434,6 +450,15 @@
     return _post(`${base}/fleet/changes/${encodeURIComponent(change_id)}/reject`, {});
   }
 
+  async function applyFleetSetting(scope_id, key, value) {
+    const base = getApiBase();
+    return _post(`${base}/fleet/apply`, {
+      change_type: "set_setting",
+      payload: { scope_id, key, value },
+    });
+  }
+
+
   // "Keep withdrawn": acknowledge the withdrawal without restoring it.
   async function acknowledgeCorrectionWithdrawal(scope_id, item_id) {
     const base = getApiBase();
@@ -495,6 +520,7 @@
     fetchFleetActs,
     applyFleetChange,
     rejectFleetChange,
+    applyFleetSetting,
     stratumIndex,
     edgeAllowed,
     loadPrefs,
@@ -503,3 +529,4 @@
     REFRESH_INTERVAL_MS,
   };
 })();
+

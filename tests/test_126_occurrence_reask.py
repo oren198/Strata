@@ -184,6 +184,7 @@ def test_a_second_quote_not_in_the_note_keeps_the_decline(path: str, second: lis
     assert len(run.relation_calls) == 2
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(
     ("relation", "verdict"),
     [("follows", "admit"), ("departed", "decline_unspecific")],

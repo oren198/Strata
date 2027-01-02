@@ -45,7 +45,9 @@ DAILY_TOKEN_CAP = "daily_token_cap"
 CONDENSE_PARTIAL_STREAK = "condense_partial_streak"
 REVIEW_FINDINGS = "review_findings"
 LIST_HIT = "list_hit"  # 1.25 B5: a word list flagged a note the judge passed
+SET_ASIDE = "set_aside"  # 1.27 #322: the set-aside check marked a note, or declined it at auto
 AUTOMATION_INVALID = "automation_invalid"  # 1.25 A3: fleet.yaml automation is not a level
+WEAKER_UNVERIFIED = "weaker_unverified"  # 1.27 #321: stored as a rule, may be weaker than one
 
 _COLUMNS = (
     "id, scope_id, trigger, first_seen, last_seen, count, detail_json, state, closed_at, ack_reason"
@@ -61,10 +63,58 @@ def _now() -> datetime:
 
 
 def _cfg(config_path: Path | None) -> Path | None:
-    return config_path if config_path is not None else _settings.project_config_path()
+    if config_path is not None:
+        return config_path
+    return _found_cfg()
 
 
-# -- the rows -------------------------------------------------------------------------------------
+def _found_cfg() -> Path | None:
+    """The config found from the working directory; None when that directory is gone."""
+    try:
+        return _settings.project_config_path()
+    except (OSError, RuntimeError):  # the working directory is gone or cannot be resolved
+        return None
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return Path(a).resolve() == Path(b).resolve()
+    except (OSError, RuntimeError):  # RuntimeError: a symlink loop
+        return False
+
+
+def _push_cfg(config_path: Path | None, db_path: str | None) -> Path | None:
+    """The config whose ``alert_command`` may run for an alert in the store at *db_path*.
+
+    The config found from the working directory is refused only when its project names a
+    DIFFERENT store file than this one, however it reached here (the triggers resolve it first and
+    pass it on): a script run inside one project against another store must never run the first
+    project's push command. Anything else behaves as in 1.26: any other explicit *config_path*,
+    a config without storage fields, and a store that is not a file (in memory)."""
+    found = _found_cfg()
+    target = config_path if config_path is not None else found
+    if target is None or found is None or not _same_file(target, found):
+        return target
+    if not db_path:
+        return target
+    from strata.project_config import ProjectConfigError, load_project_config  # noqa: PLC0415
+
+    try:
+        project = load_project_config(found.parent.parent)
+    except ProjectConfigError:
+        return target
+    except Exception:  # noqa: BLE001 — opening an alert never fails on this check
+        _logger.warning("alert_command in %s not run: its store could not be checked", found)
+        return None
+    if project is None or _same_file(Path(project.db), Path(db_path)):
+        return target
+    _logger.warning(
+        "alert_command in %s not run: that project's store is %s, not this store (%s)",
+        found,
+        project.db,
+        db_path,
+    )
+    return None
 
 
 def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
@@ -93,6 +143,14 @@ def _text(scope_id: str | None, trigger: str, detail: dict[str, Any]) -> str:
     if trigger == LIST_HIT:
         what = "is held for review" if detail.get("held") else "was admitted; please check it"
         return f"{who}: {detail.get('item', '?')} {what}: {detail.get('reason', '?')}."
+    if trigger == WEAKER_UNVERIFIED:
+        return (
+            f"{who}: {detail.get('item', '?')} was stored as a rule. The judge said it is weaker "
+            f"than the inherited rule {detail.get('rule', '?')} but could not quote the words; "
+            "please check it."
+        )
+    if trigger == SET_ASIDE:
+        return f"{who}: {detail.get('item', '?')} {detail.get('reason', '?')}."
     if trigger == REVIEW_FINDINGS:
         found = detail.get("findings", "?")
         things = "thing" if found == 1 else "things"
@@ -181,7 +239,8 @@ def raise_alert_conn(
         )  # noqa: S608
     alert["opened"] = opened
     if opened:
-        _push(alert, _db_path(conn), _cfg(config_path))
+        db = _db_path(conn)
+        _push(alert, db, _push_cfg(config_path, db))
     return alert
 
 
@@ -390,6 +449,53 @@ def on_list_hit(
             )
 
     _guarded("the list-hit trigger", run)
+
+
+def on_weaker_unverified(
+    store: Any,  # noqa: ANN401
+    scope_id: str,
+    item_id: str,
+    rule_id: str,
+    *,
+    config_path: Path | None = None,
+) -> None:
+    """A note stored as a rule although the judge claimed, without a checkable quote, that it is
+    weaker than an inherited one (#321): one alert per scope. It holds nothing."""
+    cfg = _cfg(config_path)
+
+    def run() -> None:
+        if _settings.read(cfg, _settings.ALERT_WEAKER_UNVERIFIED):
+            raise_alert(
+                store,
+                scope_id,
+                WEAKER_UNVERIFIED,
+                {"item": item_id, "rule": rule_id},
+                config_path=cfg,
+            )
+
+    _guarded("the weaker-rule trigger", run)
+
+
+def on_set_aside(
+    store: Any,  # noqa: ANN401
+    scope_id: str,
+    item_id: str,
+    reason: str,
+    *,
+    config_path: Path | None = None,
+) -> None:
+    """The set-aside check stored a note with a mark, or declined it at ``auto`` (#322): one
+    alert per scope, updated per item. ``alert_list_hit`` switches it, as the word lists' alert:
+    both say a note may set aside a rule from above."""
+    cfg = _cfg(config_path)
+
+    def run() -> None:
+        if _settings.read(cfg, _settings.ALERT_LIST_HIT):
+            raise_alert(
+                store, scope_id, SET_ASIDE, {"item": item_id, "reason": reason}, config_path=cfg
+            )
+
+    _guarded("the set-aside trigger", run)
 
 
 def on_review_findings(

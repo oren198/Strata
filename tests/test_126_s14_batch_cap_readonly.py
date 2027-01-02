@@ -11,7 +11,7 @@ from strata.settings import Settings, get_settings
 from tests.test_126_settings_engine import _cli, _client, _rows, project  # noqa: F401
 from tests.test_126_settings_page import _page
 
-NOTICE = "No effect in 1.26: every note is judged on its own."
+NOTICE = "No effect: every note is judged on its own."
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")

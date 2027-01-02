@@ -59,14 +59,15 @@ This module is the library home for the publication channel, mirroring
 
 Every publish act carries **at least one anchor** (ADR 0007 D1) — the
 provenance link obligations 2/3/7 (published ⊆ believed, trust flows home,
-accountable) hang off: either a directive id currently present in the
-publisher's own summary, or a subject string. Anchors are stored
+accountable) hang off: a directive id that binds the publisher, the id or
+subject of an accepted note still in its summary (#326), or a free label. Anchors are stored
 prefix-tagged (``directive:<id>`` / ``subject:<text>``) so propagation can
 tell them apart without re-parsing prose. Anchor validity is a STRUCTURAL
 check, enforced in code BEFORE judging (mirrors the ADR 0006 D1
-error-not-decline rule for structurally-refused writes): zero anchors, or a
-``directive:`` anchor naming an id that is not in the current summary, is an
-error — nothing gets recorded — not a scope-manager decline.
+error-not-decline rule for structurally-refused writes): zero anchors, a
+``directive:`` anchor naming an id that does not bind the scope, or an id-shaped
+anchor that names no directive and no note, is an error — nothing gets
+recorded — not a scope-manager decline. A free label is not checked.
 
 **D5 trust routing (N/A — nothing further to build in V1).** ADR 0007 D5's
 "trust flows home" obligation is structural, not a feature: the anchor
@@ -84,11 +85,13 @@ retirement, ratification.
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
 import re
-from collections.abc import Collection, Sequence
+import threading
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -96,7 +99,7 @@ from typing import TYPE_CHECKING, Literal
 
 import yaml
 
-from strata import list_hit
+from strata import list_hit, set_aside
 from strata.change_events import CLAIM_CORRECTED, emit_restore_notice, new_change_id
 from strata.change_events import emit as emit_change_event
 from strata.locks import scope_lock
@@ -104,6 +107,7 @@ from strata.record_store import (
     JUDGE_FAILED,
     ClaimCarrierCheck,
     ClaimCorrection,
+    Contribution,
     ContributorRef,
     PublicationAct,
     RecordStore,
@@ -488,7 +492,10 @@ def _tag_anchor(raw: str, *, valid_directive_ids: Collection[str]) -> str:
 
 
 def _validate_anchors(
-    tagged_anchors: Sequence[str], *, valid_directive_ids: Collection[str]
+    tagged_anchors: Sequence[str],
+    *,
+    valid_directive_ids: Collection[str],
+    notes: Sequence[Contribution] = (),
 ) -> None:
     """Structurally validate *tagged_anchors* — raises :class:`ValueError`, never a decline.
 
@@ -519,8 +526,117 @@ def _validate_anchors(
                 raise ValueError(
                     f"Anchor references directive {directive_id!r}, which does not currently "
                     "bind this scope — a publish act can only anchor to a directive the scope "
-                    "holds itself or inherits from an ancestor (ADR 0007 D1, ADR 0015 D3)."
+                    "holds itself or inherits from an ancestor (ADR 0007 D1, ADR 0015 D3). "
+                    f"{_usable_anchors(valid_directive_ids, notes)}"
                 )
+
+
+@dataclass(frozen=True)
+class AnchoredNote:
+    """An accepted note still in the scope's memory that a ``subject:`` anchor names (#326)."""
+
+    anchor: str
+    note_id: str
+    subject: str | None
+    content: str
+
+
+#: The shape of a contribution id (:func:`strata.record_store._new_contribution_id`): an anchor
+#: of this shape names a record entry, never a free label.
+_CONTRIBUTION_ID_RE = re.compile(r"c_[0-9a-f]{16}")
+
+
+def _present_notes(scope_id: str, *, context: str, record_store: RecordStore) -> list[Contribution]:
+    """The accepted notes of *scope_id* that are still in *context*: their text verbatim, or
+    named by the stored lineage of exactly this text (a note the judge rewrote)."""
+    # Deferred import: see _binding_directive_ids.
+    from strata.lineage import context_hash  # noqa: PLC0415
+    from strata.perspective import present_context_contributions  # noqa: PLC0415
+
+    notes = record_store.list_accepted_context_contributions(scope_id=scope_id)
+    present = {note.id for note in present_context_contributions(context, notes)}
+    for entry in record_store.context_lineage_for(scope_id, context_hash(context)) or []:
+        present.update(entry.sources)
+    return [note for note in notes if note.id in present]
+
+
+def _anchored_notes(
+    tagged_anchors: Sequence[str],
+    *,
+    notes: Sequence[Contribution],
+    valid_directive_ids: Collection[str],
+) -> list[AnchoredNote]:
+    """Resolve each ``subject:`` anchor against *notes*, by id or by subject (#326).
+
+    An anchor that matches nothing is a free label and passes, unless it has the shape of an
+    id: that one is refused with :class:`ValueError` before anything is recorded or judged.
+    """
+    matched: list[AnchoredNote] = []
+    for anchor in tagged_anchors:
+        if not anchor.startswith(_SUBJECT_ANCHOR_PREFIX):
+            continue
+        name = collapse(anchor[len(_SUBJECT_ANCHOR_PREFIX) :])
+        hits = [n for n in notes if name in (n.id, collapse(n.subject))]
+        matched.extend(AnchoredNote(anchor, n.id, n.subject, n.content) for n in hits)
+        if not hits and _CONTRIBUTION_ID_RE.fullmatch(name or ""):
+            raise ValueError(
+                f"Anchor {name!r} names no directive that binds this scope and no accepted "
+                f"note in its summary. {_usable_anchors(valid_directive_ids, notes)}"
+            )
+    return matched
+
+
+def _usable_anchors(directive_ids: Collection[str], notes: Sequence[Contribution]) -> str:
+    subjects = sorted({s for n in notes if (s := collapse(n.subject))})
+    return (
+        f"Usable anchors: directive ids [{', '.join(sorted(directive_ids))}]; "
+        f"note ids [{', '.join(n.id for n in notes)}]; "
+        f"note subjects [{', '.join(subjects)}]."
+    )
+
+
+_warned_anchored_notes_unsupported = False
+_anchored_notes_warning_lock = threading.Lock()
+
+
+def _accepts_anchored_notes(judge_publication: Callable[..., object]) -> bool:
+    """Whether *judge_publication* takes the ``anchored_notes`` keyword (#326).
+
+    A caller's own scope-manager may have a fixed signature from before the keyword
+    existed. Decided from the signature, never by catching ``TypeError``. A signature
+    that cannot be inspected counts as accepting. Known limit: a ``MagicMock(wraps=old)``
+    reports ``**kwargs``, so it looks accepting although what it wraps is not.
+    """
+    try:
+        parameters = inspect.signature(judge_publication).parameters
+    except (ValueError, TypeError):
+        return True
+    named = parameters.get("anchored_notes")
+    by_name = (inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    return (named is not None and named.kind in by_name) or any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()
+    )
+
+
+def _anchored_notes_kwargs(
+    judge_publication: Callable[..., object], anchored: list[AnchoredNote]
+) -> dict[str, list[AnchoredNote]]:
+    """The extra keywords for *judge_publication*. One that takes ``anchored_notes`` always
+    gets it, empty when no anchor names a note. One that does not gets nothing, with one
+    warning per process if notes were dropped."""
+    global _warned_anchored_notes_unsupported
+    if _accepts_anchored_notes(judge_publication):
+        return {"anchored_notes": anchored}
+    if anchored:
+        with _anchored_notes_warning_lock:
+            if not _warned_anchored_notes_unsupported:
+                _warned_anchored_notes_unsupported = True
+                _logger.warning(
+                    "The scope-manager in use does not accept anchored_notes, so the notes "
+                    "a publication's anchors name were not shown to the judge; update it to "
+                    "accept that keyword."
+                )
+    return {}
 
 
 def _is_directive_only_anchor_set(anchors: Sequence[str]) -> bool:
@@ -597,6 +713,18 @@ def _relation_rows(check) -> list[dict]:  # noqa: ANN001
     ]
 
 
+def _alert_set_aside(record_store, scope_id: str, item_id: str, check, manager) -> None:  # noqa: ANN001
+    """#322: a publication the set-aside check marked, or refused at ``auto``, raises its alert."""
+    if check is not None:
+        set_aside.alert(
+            record_store,
+            scope_id,
+            item_id,
+            (check.inherited_relation,),
+            config_path=getattr(manager, "config_path", None),
+        )
+
+
 def _flag_list_hit(record_store, scope_id: str, item_id: str, check, manager) -> None:  # noqa: ANN001
     """A published item a word list flagged: publications have no held queue, so it is flagged
     and alerted at every level."""
@@ -630,6 +758,46 @@ def _origin_label(
     return None
 
 
+def _accepts(method: object, name: str) -> bool:
+    """Whether *method* takes the keyword *name* (a named parameter or ``**kwargs``)."""
+    import inspect  # noqa: PLC0415
+
+    try:
+        params = inspect.signature(method).parameters  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
+def _operator_accepted(check, content: str, scope_id: str, summary_store, record_store):  # noqa: ANN001, ANN202
+    """*check* turned to an accept with the operator's mark when the operator accepted the same
+    text as a note of *scope_id* for the same rule (#322); else *check* unchanged."""
+    from strata.review import operator_accepted_set_aside  # noqa: PLC0415
+    from strata.scope_manager import PublicationExceptionCheck, split_departure_label  # noqa: PLC0415
+
+    if record_store is None:
+        return check
+    body = split_departure_label(content)[1]
+    current = summary_store.read(scope_id)
+    label = operator_accepted_set_aside(
+        record_store,
+        scope_id,
+        check.inherited_relation["inherited_id"],
+        body,
+        current.context if current is not None else "",
+    )
+    if label is None:
+        return check
+    return PublicationExceptionCheck(
+        "accept",
+        f"{label}{body.strip()}",
+        label=label,
+        inherited_relation=check.inherited_relation,
+        relation_call=check.relation_call,
+        relation_extras=check.relation_extras,
+    )
+
+
 def _apply_exception_check(
     judgment,  # noqa: ANN001 — a PublicationJudgment
     *,
@@ -643,13 +811,13 @@ def _apply_exception_check(
     operator_memory,  # noqa: ANN001
     relay_origin_scope_id: str | None,
     relay_label: str | None,
+    record_store: RecordStore | None = None,
 ):  # noqa: ANN202
     """Run #243's check on an accepted item. Returns ``(check or None, judgment)``: the judgment
     is unchanged on accept (plus the label marker and the relay's conflict note) and becomes a
     ``decline`` carrying the engine's note when refused, so the record shows the judge's own
     verdict beside the engine's refusal."""
     from strata.perspective import ancestor_directives as _ancestors  # noqa: PLC0415
-    from strata.scope_manager import departure_marker  # noqa: PLC0415
 
     inherited = _ancestors(scope_id, fleet=fleet, summary_store=summary_store)
     if not any(directives for _scope, directives in inherited) and not any(
@@ -659,6 +827,14 @@ def _apply_exception_check(
     # A security check: called directly on the scope-manager, never behind a feature test.
     # A scope-manager (or wrapper) that does not provide it raises here, and the item is
     # not published; there is no skip, noted or silent.
+    level = fleet.effective_automation(scope_id)
+    # #322: the scope's level decides the set-aside check's inconclusive zone; the keyword is
+    # given only at a level that holds, and only to a check that takes it
+    more = (
+        {"automation": level}
+        if level != "auto" and _accepts(scope_manager.check_publication_exception, "automation")
+        else {}
+    )
     check = scope_manager.check_publication_exception(
         scope=scope,
         content=content,
@@ -667,6 +843,7 @@ def _apply_exception_check(
         operator_memory=operator_memory,
         relay_origin_scope_id=relay_origin_scope_id,
         relay_label=relay_label,
+        **more,
     )
     from strata.scope_manager import PublicationExceptionCheck  # noqa: PLC0415
 
@@ -675,16 +852,20 @@ def _apply_exception_check(
             "check_publication_exception returned "
             f"{type(check).__name__}, not a PublicationExceptionCheck; the item is not published."
         )
+    if check.decision == "refuse" and set_aside.is_held(check.inherited_relation):
+        # #322: publications have no hold. The text publishes only when the operator already
+        # accepted the same text as a note for the same rule: then with that mark.
+        check = _operator_accepted(check, content, scope_id, summary_store, record_store)
     if check.decision == "refuse":
         reasoning = f"{judgment.reasoning} (the judge accepted) {check.note}"
         return check, judgment.model_copy(update={"decision": "decline", "reasoning": reasoning})
     extras: list[str] = []
     if check.label is not None:
-        from strata.scope_manager import _DEPARTURE_LABEL_RE  # noqa: PLC0415
+        from strata.scope_manager import label_marker  # noqa: PLC0415
 
-        match = _DEPARTURE_LABEL_RE.match(check.label)
-        if match:
-            extras.append(departure_marker(match.group(1), match.group(2)))
+        marker = label_marker(check.label)
+        if marker:
+            extras.append(marker)
     if check.conflict_note:
         extras.append(check.conflict_note)
     if extras:
@@ -745,9 +926,10 @@ def propose_publish(
             publisher's own memory* — purely informative to readers; every
             published item is non-binding regardless (ADR 0007 D1).
         subject: Optional short label.
-        anchors: Raw anchor strings — either a directive id currently in
-            this scope's summary, or free-form subject text. Tagged
-            internally (:func:`_tag_anchor`) before storage and validation.
+        anchors: Raw anchor strings — a directive id that binds the scope, an
+            accepted note's id or subject, or a free label. Tagged internally
+            (:func:`_tag_anchor`) before storage and validation; the notes they
+            name are resolved by :func:`_anchored_notes` and quoted to the judge.
         proposer: Provenance of the proposing agent.
         relay_source_scope_id: ADR 0013 D4 (republication) — when this
             publish RELAYS an item *scope_id* received in another scope's
@@ -839,7 +1021,13 @@ def propose_publish(
         # ADR 0015 D3: an inherited directive binds, so its id anchors too.
         binding_ids = _binding_directive_ids(scope_id, fleet=fleet, summary_store=summary_store)
         tagged_anchors = [_tag_anchor(a, valid_directive_ids=binding_ids) for a in anchors]
-        _validate_anchors(tagged_anchors, valid_directive_ids=binding_ids)
+        notes = _present_notes(
+            scope_id,
+            context=current_summary.context if current_summary is not None else "",
+            record_store=record_store,
+        )
+        _validate_anchors(tagged_anchors, valid_directive_ids=binding_ids, notes=notes)
+        anchored = _anchored_notes(tagged_anchors, notes=notes, valid_directive_ids=binding_ids)
 
         act = record_store.append_publication_act(
             scope_id=scope_id,
@@ -888,6 +1076,7 @@ def propose_publish(
                 relay_origin_scope_id=origin_scope_id,
                 relay_via_scope_id=relay_scope_id,
                 publication_max_words=publication_max_words,
+                **_anchored_notes_kwargs(scope_manager.judge_publication, anchored),
             )
         except Exception as exc:
             # Record the failure as an event against the act — never as a
@@ -921,6 +1110,7 @@ def propose_publish(
                     relay_label=_origin_label(
                         relay_source_scope_id, relay_source_item_id, summary_store=summary_store
                     ),
+                    record_store=record_store,
                 )
             except Exception as exc:
                 record_store.record_publication_judgment_attempt(
@@ -940,6 +1130,7 @@ def propose_publish(
             reasoning=judgment.reasoning,
             relations=_relation_rows(exception_check),
         )
+        _alert_set_aside(record_store, scope_id, act.id, exception_check, scope_manager)
         if judgment.decision == "accept":
             _flag_list_hit(record_store, scope_id, act.id, exception_check, scope_manager)
 
@@ -1696,6 +1887,7 @@ def propose_restore(
                     operator_memory=operator_memory,
                     relay_origin_scope_id=restore_item.origin_scope_id,
                     relay_label=None,
+                    record_store=record_store,
                 )
             except Exception as exc:
                 record_store.record_publication_judgment_attempt(
@@ -1715,6 +1907,7 @@ def propose_restore(
             reasoning=judgment.reasoning,
             relations=_relation_rows(exception_check),
         )
+        _alert_set_aside(record_store, scope_id, act.id, exception_check, scope_manager)
         if judgment.decision == "accept":
             _flag_list_hit(record_store, scope_id, act.id, exception_check, scope_manager)
 
@@ -3368,6 +3561,7 @@ def bootstrap_publication(
                     operator_memory=boot_operator_memory,
                     relay_origin_scope_id=None,
                     relay_label=None,
+                    record_store=record_store,
                 )
             except Exception as exc:
                 record_store.record_publication_judgment_attempt(
@@ -3398,6 +3592,7 @@ def bootstrap_publication(
                 relations=_relation_rows(boot_check),
             )
             _flag_list_hit(record_store, scope_id, act.id, boot_check, scope_manager)
+            _alert_set_aside(record_store, scope_id, act.id, boot_check, scope_manager)
             recorded.append(
                 PublishedItem(
                     id=act.id,

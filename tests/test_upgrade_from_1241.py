@@ -469,6 +469,7 @@ def test_a_held_retire_is_rejected_and_the_rule_still_binds(store: Store) -> Non
     assert IDS["held_request_to_reject"] not in _held(store, "g_ovens")
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("name", ["judge_failed", "never_judged"])
 def test_a_contribution_that_never_got_a_verdict_gets_one(store: Store, name: str) -> None:
     text = store.rs.get_contribution(IDS[name]).content
@@ -481,6 +482,7 @@ def test_a_contribution_that_never_got_a_verdict_gets_one(store: Store, name: st
     assert store.context("g_shop") == f"{old}\n{text}"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_held_condense_is_approved_and_the_waiting_note_is_judged(store: Store) -> None:
     store.judge.say(_adds("Recipe card 9 is missing."))
     done = review.approve_held_condense(
@@ -492,6 +494,7 @@ def test_a_held_condense_is_approved_and_the_waiting_note_is_judged(store: Store
     assert _held(store, "g_recipes") == set()
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_held_condense_is_rejected_and_the_waiting_note_is_judged(store: Store) -> None:
     old = store.context("g_recipes")
     store.judge.say(_adds("Recipe card 9 is missing."))
@@ -708,6 +711,7 @@ def test_a_new_failure_on_an_operator_item_joins_the_old_evidence(store: Store) 
     assert {e.operator_item_id for e in evidence} == {IDS["op_superseding"]}
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_correction_of_an_old_claim_marks_its_old_outcomes(store: Store) -> None:
     """Superseding an old claim after the upgrade is seen by the outcome 1.24.1 recorded."""
     target = IDS["claim_held"]
@@ -721,6 +725,7 @@ def test_a_correction_of_an_old_claim_marks_its_old_outcomes(store: Store) -> No
 # -- the first write after the upgrade -------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_first_write_keeps_the_old_context_and_says_where_it_came_from(store: Store) -> None:
     """The new tables start empty and fill from the old files: a line whose sources 1.24.1 stored
     keeps them, any other says ``unknown``, never a guess."""

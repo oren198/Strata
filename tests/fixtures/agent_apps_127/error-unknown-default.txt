@@ -1,0 +1,4 @@
+exit 2
+--- stdout
+--- stderr
+Unknown harness 'nope'. Valid harnesses: claude-code, codex, opencode

@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import replace
 from unittest.mock import MagicMock
 
+import pytest
+
 from strata.judge_usage import call_kind_from_request
 from strata.scope_manager import (
     ADMIT_ALREADY_HELD_NOTE,
@@ -121,6 +123,7 @@ def test_1_the_o3_013_shape_is_admitted_by_the_engine_from_the_cited_decline():
 # -- 2. empty twice -------------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_2_an_empty_admit_twice_is_the_engines_decline_with_nothing_stored():
     judgment, client, manager = _judge(_answer(), _answer(), content="A fresh note.")
     assert len(client.judge_calls) == 2
@@ -141,6 +144,7 @@ def test_2_an_empty_admit_twice_is_the_engines_decline_with_nothing_stored():
 # -- 3 and 4. mechanical already held -------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_3_text_already_in_the_context_stands_with_the_line_quoted_and_no_reask():
     judgment, client, manager = _judge(_answer(), content=HELD_TEXT)
     assert len(client.judge_calls) == 1
@@ -161,6 +165,7 @@ def test_4_text_equal_to_a_current_directive_stands_with_its_id_and_no_reask():
 # -- 5 and 6. the judge's already_held -----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_5_a_verified_already_held_keeps_the_admit_with_the_note_and_the_judge_counter():
     judgment, client, manager = _judge(
         _answer(), _answer(already_held=HELD_TEXT), content="Friday deploys are frozen, noted."
@@ -172,6 +177,7 @@ def test_5_a_verified_already_held_keeps_the_admit_with_the_note_and_the_judge_c
     assert judgment.already_held == HELD_TEXT
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_6_an_unverified_already_held_is_the_engine_decline():
     for claim in ("op_does_not_exist", "A line that is nowhere in this context at all."):
         judgment, client, _manager = _judge(
@@ -190,6 +196,7 @@ def test_6_an_unverified_already_held_is_the_engine_decline():
 # -- 7, 8, 9. the re-ask's answers ---------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_7_the_reask_declining_keeps_its_own_reason_byte_for_byte():
     reason = "  Out of scope for this scope.  "
     judgment, client, _m = _judge(
@@ -199,6 +206,7 @@ def test_7_the_reask_declining_keeps_its_own_reason_byte_for_byte():
     assert judgment.decision == "decline" and judgment.reasoning == reason
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_8_a_context_admit_with_no_new_context_is_reasked_and_a_stored_answer_stands():
     judgment, client, manager = _judge(
         _answer(), _answer(context="Existing context. A fresh note."), content="A fresh note."
@@ -267,6 +275,7 @@ def test_10_batch_a_member_with_nothing_stored_gets_a_note_and_a_counter_not_a_r
     assert manager.admit_counts["admit_nothing_stored_reask"] == 0
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_10b_batch_a_context_member_is_stored_by_the_shared_rewrite_and_counted():
     a, b = replace(NEW_CONTRIBUTION), replace(SECOND_CONTRIBUTION)
     first = _verdicts(a, b, context="Existing context.\nAlpha fresh note.\nBeta fresh note.")
@@ -301,6 +310,7 @@ def test_11b_an_admit_whose_change_an_engine_gate_withheld_by_name_is_not_reaske
 # -- 12. normal admits are untouched --------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_12_normal_admits_cost_no_extra_call():
     appended, c1, m1 = _judge(
         _answer("accept_as_directive", ops=[{"op": "append"}]),

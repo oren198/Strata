@@ -3058,6 +3058,7 @@ def _retire_input(directive_id: str, *, reasoning: str = "retiring") -> dict:
     }
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_invalid_id_triggers_one_corrective_listing_the_valid_ids() -> None:
     """The corrective names the offending op and every id the judge may name."""
     mock_client = MagicMock()
@@ -3236,6 +3237,7 @@ def test_already_retired_id_named_twice_is_invalid() -> None:
     assert judgment.dropped_ops == [f"retire({EXISTING_DIRECTIVE.id})"]
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_overflow_retry_may_retire_to_fit() -> None:
     """The overflow corrective's lever works: the retry retires and the summary fits."""
     long_context = " ".join(f"word{i}" for i in range(40))
@@ -3406,6 +3408,7 @@ def _judge_with_operator_memory(
     )
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_unattributed_echo_triggers_one_corrective_naming_the_operator_directive() -> None:
     """O3: reasoning cites the operator directive, admitted text does not — one re-ask."""
     mock_client = MagicMock()
@@ -3438,6 +3441,7 @@ def test_unattributed_echo_triggers_one_corrective_naming_the_operator_directive
     assert judgment.new_summary.context == ATTRIBUTED_CONTEXT
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_unattributed_echo_corrective_failure_keeps_the_first_judgment() -> None:
     """Keep-first: a retry that cannot be had never costs the contribution its verdict."""
     mock_client = MagicMock()
@@ -3454,6 +3458,7 @@ def test_unattributed_echo_corrective_failure_keeps_the_first_judgment() -> None
     assert judgment.new_summary.context == UNATTRIBUTED_CONTEXT
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_unattributed_echo_corrective_may_not_flip_the_verdict() -> None:
     """An attribution re-ask corrects text only: a retry changing the decision is discarded."""
     mock_client = MagicMock()
@@ -3470,6 +3475,7 @@ def test_unattributed_echo_corrective_may_not_flip_the_verdict() -> None:
     assert judgment.new_summary.context == UNATTRIBUTED_CONTEXT
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_attributed_echo_makes_exactly_one_call() -> None:
     """The attribution is already in the authored text — nothing to correct."""
     manager, mock_client = _make_manager(_echo_input(context=ATTRIBUTED_CONTEXT))
@@ -3515,6 +3521,7 @@ def test_decline_citing_an_operator_directive_gets_no_corrective() -> None:
     assert judgment.new_summary is None
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_no_operator_memory_rendered_gets_no_corrective() -> None:
     """Nothing was rendered, so an id-shaped string in the reasoning proves nothing."""
     manager, mock_client = _make_manager(_echo_input(context=UNATTRIBUTED_CONTEXT))
@@ -3565,6 +3572,7 @@ def test_appended_contribution_bytes_carrying_the_attribution_get_no_corrective(
     assert judgment.new_summary.directives[-1].content == attributed_contribution.content
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_attribution_corrective_rewrite_is_still_budget_checked() -> None:
     """Ordering: the attribution re-ask runs first, so its rewrite can still overflow."""
     over_budget_context = ATTRIBUTED_CONTEXT + " " + " ".join(f"word{i}" for i in range(40))
@@ -5227,6 +5235,7 @@ def _judge_context_supersession(mock_client: MagicMock) -> ScopeManagerJudgment:
     )
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_resurrected_context_claim_triggers_one_corrective_naming_the_rule() -> None:
     """The replaced claim is back in `new_context` — exactly one re-ask, then the clean text."""
     mock_client = MagicMock()
@@ -5289,6 +5298,7 @@ def test_resurrected_directive_claim_triggers_the_same_corrective() -> None:
     assert judgment.new_summary.context == _CLEAN_CONTEXT
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_retire_op_target_is_checked_the_same_way() -> None:
     """A retraction leaks identically; `retire` is covered by the same backstop."""
     retiring = {
@@ -5318,6 +5328,7 @@ def test_retire_op_target_is_checked_the_same_way() -> None:
     assert judgment.new_summary.context == _CLEAN_CONTEXT
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_second_answer_still_carrying_the_claim_drops_the_context_and_keeps_the_ops() -> None:
     """Exactly two calls, then the rewrite goes and the removal stands."""
     carrying = _context_supersession_input(
@@ -5372,6 +5383,7 @@ def test_dropping_the_context_keeps_the_supersede_and_append_ops() -> None:
     assert NEW_CONTRIBUTION.id in summary_ids
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_clean_first_answer_makes_exactly_one_call() -> None:
     """Vacuous-pass guard: a supersession whose context is clean is not re-asked."""
     manager, mock_client = _make_manager(_context_supersession_input(_CLEAN_CONTEXT))
@@ -5390,6 +5402,7 @@ def test_clean_first_answer_makes_exactly_one_call() -> None:
     assert judgment.new_summary.context == _CLEAN_CONTEXT
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_paraphrase_of_a_superseded_claim_is_not_re_asked() -> None:
     """Documented limit: the backstop is verbatim-only; paraphrase is prompt-only (#199)."""
     paraphrase = "An older note about how the team writes code no longer applies."
@@ -5409,6 +5422,7 @@ def test_paraphrase_of_a_superseded_claim_is_not_re_asked() -> None:
     assert judgment.new_summary.context == paraphrase
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_whitespace_and_case_differences_do_not_evade_the_backstop() -> None:
     """Re-wrapping or re-casing a pasted claim is still the same claim."""
     remangled = _SUPERSEDED_CONTEXT_CONTENT.upper().replace(" ", "\n  ")
@@ -5425,6 +5439,7 @@ def test_whitespace_and_case_differences_do_not_evade_the_backstop() -> None:
     assert judgment.new_summary.context == _CLEAN_CONTEXT
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_superseded_claim_corrective_failure_drops_the_context() -> None:
     """Keep-first would keep the resurrected claim, so an unusable retry drops instead."""
     mock_client = MagicMock()
@@ -5441,6 +5456,7 @@ def test_superseded_claim_corrective_failure_drops_the_context() -> None:
     assert judgment.new_context is None
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_superseded_claim_corrective_may_not_flip_the_verdict() -> None:
     """Text-only, like the attribution re-ask: a decision change is discarded whole."""
     mock_client = MagicMock()
@@ -5458,6 +5474,7 @@ def test_superseded_claim_corrective_may_not_flip_the_verdict() -> None:
     assert judgment.new_context is None
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_supersedes_target_outside_the_window_is_not_checked() -> None:
     """Best-effort: with no content to compare, nothing is asserted about the rewrite."""
     context = f"Carrying on: {_SUPERSEDED_CONTEXT_CONTENT}"
@@ -5573,6 +5590,7 @@ def test_declining_an_observation_leaves_its_reasoning_as_the_only_record() -> N
     assert judgment.record_notes == f"[decline] {reasoning}"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_budget_rewrite_may_not_resurrect_the_superseded_claim() -> None:
     """Ordering: the overflow re-ask runs last, so its rewrite gets the drop re-applied (#199).
 

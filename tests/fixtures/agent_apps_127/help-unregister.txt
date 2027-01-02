@@ -1,0 +1,42 @@
+exit 0
+--- stdout
+usage: strata unregister [-h] [--dry-run] [--purge-data]
+                         [--harness {claude-code,codex,opencode}]
+                         [path]
+
+Reverse the wiring `strata register` added, honouring the strict-additive
+contract in reverse: each artifact is removed only when it still byte-matches
+what register wrote. Artifacts you have since edited (the .gitignore block,
+the mcpServers.strata entry, a vendored skill) are reported and left in place.
+Your project's memory under .strata/ (fleet.yaml, DB, summaries, config.toml)
+is left untouched unless you pass --purge-data. With no --harness flag, every
+harness that is actually wired is reversed (see --harness); a harness named
+explicitly but not wired just prints a skip line. Exit code: 0 on success
+including nothing-to-do; 1 when something you asked to remove was left in
+place because it had been edited, so scripts can detect the partial case.
+
+positional arguments:
+  path                  Project root directory (default: current working
+                        directory).
+
+options:
+  -h, --help            show this help message and exit
+  --dry-run             Show every action in the same format without writing
+                        anything.
+  --purge-data          Also delete the .strata/ workspace (fleet.yaml, DB,
+                        summaries, config.toml). Off by default — that data is
+                        memory, not wiring. Combine with --dry-run to preview
+                        what would be purged.
+  --harness {claude-code,codex,opencode}
+                        Harness to reverse (repeatable). Default: every
+                        harness that is actually WIRED in this project (not
+                        every harness installed on this machine — see `strata
+                        register`'s default) — a harness named explicitly but
+                        not wired just prints a skip line. 'codex' removes the
+                        [mcp_servers.strata] table and freshness Stop-hook
+                        block from the Codex CLI's config.toml instead of
+                        .mcp.json — only when they still byte-match what
+                        `strata register --harness codex` wrote. 'opencode'
+                        does the same for opencode.json's mcp.servers.strata
+                        entry and .opencode/plugins/strata/.
+--- stderr

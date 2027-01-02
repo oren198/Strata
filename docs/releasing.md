@@ -15,7 +15,9 @@ has an owner. The operator's steps are approvals on GitHub; nobody uploads to Py
    limits. Built from `CHANGELOG.md`'s "Unreleased" section, which is cleared
    once the release ships. The repository ruleset requires an approving
    review; the operator approves, then the PR is merged.
-4. **Tag.** A lightweight tag `vX.Y.Z` on main's merge commit, then push it.
+4. **Wait for CI on `main`, then tag.** After the merge, wait for the CI run on main's merge
+   commit to finish green (`gh run list --branch main --limit 3`); the PR's CI is not enough.
+   Then put a lightweight tag `vX.Y.Z` on that commit and push it.
 5. **GitHub Release** for the tag, marked Latest, with the same factual notes.
    Link only to public pages.
 6. **Publish is triggered by the Release.** Publishing the Release starts
@@ -26,8 +28,11 @@ has an owner. The operator's steps are approvals on GitHub; nobody uploads to Py
    the Release, check that the run exists and tell the operator it's waiting:
    `gh run list --workflow publish.yml --limit 3`.
 7. **Verify on PyPI** once the run succeeds: `pipx install strata-mem==X.Y.Z`
-   from a clean `HOME`, then `strata --version` prints `X.Y.Z`.
-8. **Sync branches.** Fast-forward `dev` (and the version branch, if kept) to `main`.
+   from a clean `HOME`, then `strata --version` prints `X.Y.Z`. Then republish `server.json`
+   to the MCP registry with `mcp-publisher publish`; it needs the operator's login.
+8. **Close what shipped, and sync branches.** Compare every open issue in the version's
+   milestone with its "Done when": close the shipped ones with a link to the release, and move
+   the rest to a later milestone. Fast-forward `dev` (and the version branch, if kept) to `main`.
 
 9. **Lint the merged tree, not only the suite.** CI runs `ruff check src tests` and
    `ruff format --check src tests` over the whole tree; a branch that is clean on its own can
@@ -59,3 +64,12 @@ has an owner. The operator's steps are approvals on GitHub; nobody uploads to Py
    hand-typed — so a new keyword is caught there automatically; it exists as a checklist
    line because the derivation only covers call sites in THIS repo, not an out-of-repo judge,
    which item 12's evals-side sweep is what actually exercises.
+
+## Before the release PR: review the docs
+
+After steps 1 and 2 and before step 3, **an agent that has not worked on the version reviews the
+docs.** It builds the docs site and reads it against the version's `CHANGELOG.md` section, and
+checks three things: every user-visible change is described, nothing describes removed behaviour,
+and every number on the "Is Strata right for you?" page is one the docs state elsewhere. It reports
+its findings before the PR is opened. Give it [the prompt](release-docs-review.md), with `X.Y.Z`
+filled in.

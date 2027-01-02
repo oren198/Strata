@@ -143,6 +143,7 @@ def test_a_habit_beside_a_normative_word_is_still_refused(path: str) -> None:
 NOW = "The stock is at minus seventy."
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("relation", ["follows", "tightens", "unrelated"])
 def test_the_event_checks_apply_to_a_departure_only(path: str, relation: str) -> None:
     run = Run(path, NOW, [[_row("c_cold01", relation, NOW)]])
@@ -150,6 +151,7 @@ def test_the_event_checks_apply_to_a_departure_only(path: str, relation: str) ->
     assert len(run.relation_calls) == 1
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize("relation", ["follows", "tightens", "unrelated"])
 def test_a_reasked_quote_for_no_departure_need_only_be_in_the_note(
     path: str, relation: str
@@ -166,6 +168,7 @@ def test_a_departure_beside_a_followed_rule_is_still_checked(path: str) -> None:
     assert run.outcome["verdict"] == "decline_unspecific"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(
     ("relation", "second"),
     [("departed", ALLOWED_THEN), ("follows", NOW)],

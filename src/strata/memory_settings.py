@@ -19,6 +19,7 @@ settings table lists every one (a test keeps the table and :data:`REGISTRY` in s
 from __future__ import annotations
 
 import logging
+import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,6 +66,31 @@ def find_config(start: Path | None = None, *, stop_at: Path | None = None) -> Pa
         if current.parent == current or (stop is not None and current == stop):
             return None
         current = current.parent
+
+
+def resolve_env_file(project_root: Path | None = None) -> Path:
+    """The one place that decides which ``.env`` is read: the working folder's, except that the
+    registered project root's is read when the working folder has none and the environment sets
+    nothing the judge takes a key, token or address from.
+
+    *project_root* names a project (``register``, ``doctor``); a working folder that isn't in that
+    project is ignored. By default it is the project the working folder is in. The path returned
+    may not exist.
+    """
+    cwd = Path.cwd()
+    config = find_config(cwd)
+    cwd_root = None if config is None else config.parents[1]
+    if project_root is not None and project_root.resolve() != cwd_root:
+        return project_root / ".env"
+    local = cwd / ".env"
+    if cwd_root is None or local.is_file():
+        return local
+    from strata.file_settings import (
+        environment_names_a_judge,  # noqa: PLC0415 — it imports this module
+    )
+
+    root_env = cwd_root / ".env"
+    return root_env if root_env.is_file() and not environment_names_a_judge(os.environ) else local
 
 
 #: path -> ((mtime_ns, size), parsed table). One entry per config file.
@@ -126,6 +152,14 @@ def _valid(spec: SettingSpec, value: Any) -> bool:  # noqa: ANN401
     return isinstance(value, str) and (spec.choices is None or value in spec.choices)
 
 
+def is_set(config_path: Path | None, spec: SettingSpec) -> bool:
+    """Whether *config_path* gives *spec* a value that is accepted."""
+    if config_path is None:
+        return False
+    section = _table(Path(config_path)).get(spec.section)
+    return isinstance(section, dict) and spec.name in section and _valid(spec, section[spec.name])
+
+
 def read(config_path: Path | None, spec: SettingSpec) -> Any:  # noqa: ANN401
     """The value of *spec* in *config_path*, or its default."""
     if config_path is None:
@@ -167,6 +201,11 @@ DIRECTIVE_WARN_WORDS = register(
 DIRECTIVE_ALERT_WORDS = register(
     SettingSpec("directive_alert_words", "memory", 400, "int", minimum=1)
 )
+#: #331: judge a restore, and a structure change's wording pairs, for meaning. 0 is 1.26.
+RESTORE_MEANING_CHECK = register(SettingSpec("restore_meaning_check", "judge", 1, "int", minimum=0))
+STRUCTURE_CONFIRM_MAX = register(
+    SettingSpec("structure_confirm_max", "judge", 10, "int", minimum=0)
+)
 #: Flag a context line naming a scope its source notes do not (#282). 0 is off.
 SUMMARY_SCOPE_CHECK = register(SettingSpec("summary_scope_check", "memory", 1, "int", minimum=0))
 ALERT_OLDEST_LISTED = register(SettingSpec("alert_oldest_listed", "memory", 5, "int", minimum=0))
@@ -195,6 +234,11 @@ DUPLICATE_REASK = register(SettingSpec("duplicate_reask", "judge", 1, "int", min
 
 #: A past-tense polarity flip the judge reads as following the rule is not held (#284). 0 is off.
 FOLLOW_REPORT_ADMIT = register(SettingSpec("follow_report_admit", "judge", 1, "int", minimum=0))
+#: A directive the judge reads as tightening or following an inherited rule is compared with it
+#: once more, so a weaker restatement is not stored as a rule (#321). 0 is off.
+WEAKER_TIGHTENING_CHECK = register(
+    SettingSpec("weaker_tightening_check", "judge", 1, "int", minimum=0)
+)
 #: The share of an operator rule's content words at which an uncited note is a near copy of it.
 NEAR_COPY_THRESHOLD = register(
     SettingSpec("near_copy_threshold", "judge", 0.8, "float", minimum=0.1, maximum=1.0)
@@ -326,6 +370,7 @@ REVIEW_PASS_STUCK_AFTER_MINUTES = register(
 )
 ALERT_REVIEW_FINDINGS = register(SettingSpec("alert_review_findings", "alerts", True, "bool"))
 ALERT_LIST_HIT = register(SettingSpec("alert_list_hit", "alerts", True, "bool"))
+ALERT_WEAKER_UNVERIFIED = register(SettingSpec("alert_weaker_unverified", "alerts", True, "bool"))
 
 # -- slice 5: the digest ----------------------------------------------------------------------
 

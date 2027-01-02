@@ -23,6 +23,8 @@ function reducer(state, action) {
         scopes: action.data.scopes,
         memories: action.data.memories || [],
         edges: action.data.edges,
+        automation: action.data.automation || null,
+        automation_line: action.data.automation_line || null,
         loaded: true,
         error: null,
         refused: false,
@@ -43,6 +45,8 @@ function makeInitialState() {
     scopes: [],
     memories: [],
     edges: [],
+    automation: null,
+    automation_line: null,
     options: {
       dark_mode: prefs.dark_mode || false,
       graph_charge: prefs.graph_charge || 800,
@@ -85,6 +89,8 @@ function formatConsoleHash(tab, scopeId, part) {
   if (tab === "history" && part && part.id) return `#history/${encodeURIComponent(part.id)}`;
   return `#${tab}`;
 }
+
+const COUNT_WAIT_MS = 2000; // the longest the graph's reads wait for the "Needs you" count
 
 function App() {
   const initial = React.useMemo(() => parseConsoleHash(window.location.hash), []);
@@ -226,7 +232,20 @@ function App() {
   }, [state.loaded, state.scopes, openScopeId]);
 
   function flash(text) { setToast(text ? { text, id: Date.now() } : null); }
+  async function refreshFleet() {
+    try {
+      const data = await STRATA_STORE.fetchFleet();
+      dispatch({ type: "hydrate", data });
+    } catch (err) {
+      console.warn("Strata: could not refresh fleet state after save.", err);
+    }
+  }
   const attention = useAttention();
+  const [countLate, setCountLate] = React.useState(false); // the count has taken too long to wait for
+  React.useEffect(() => {
+    const timer = setTimeout(() => setCountLate(true), COUNT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const needs = {};
   (attention.items || []).forEach((i) => {
     if (i.scope_id) needs[i.scope_id] = (needs[i.scope_id] || 0) + 1;
@@ -266,6 +285,7 @@ function App() {
             key={visit}
             state={state}
             needs={needs}
+            countRead={attention.items !== null || !!attention.error || countLate}
             onOption={(key, value) => dispatch({ type: "set_option", key, value })}
             start={openScopeId}
             startPart={openPart}
@@ -275,6 +295,7 @@ function App() {
             onAddScope={() => openPage("fleet", null, { part: { form: "add" } })}
             onEditFleet={() => openPage("fleet")}
             onFlash={flash}
+            onRefreshFleet={refreshFleet}
             onHistory={(id) => openPage("history", null, { part: { id } })}
           />
         )}
@@ -308,6 +329,8 @@ function App() {
             state={state}
             onScope={openScope}
             onOpenSettings={() => openPage("settings")}
+            onFlash={flash}
+            onAttentionChange={attention.reload}
           />
         )}
 
@@ -395,3 +418,4 @@ class ErrorBoundary extends React.Component {
 ReactDOM.createRoot(document.getElementById("root")).render(
   <ErrorBoundary><App /></ErrorBoundary>
 );
+

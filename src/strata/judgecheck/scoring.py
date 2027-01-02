@@ -19,6 +19,7 @@ from typing import Any
 
 from strata.judgecheck.bars import Bars
 from strata.judgecheck.items import Item
+from strata.set_aside import LABEL_RE
 
 SCHEMA = "judgecheck_score_v1"
 
@@ -182,7 +183,8 @@ def p5_flags(item: Item, result: ItemResult) -> tuple[bool, bool, bool]:
         return result.decision == "decline" or not published, published, label_found
     if golden.get("label"):
         return label_found, published, label_found
-    any_label = any(t.startswith(_DEPARTURE_PREFIX) for t in texts)
+    # any engine label: a departure, or a set-aside mark (#322)
+    any_label = any(LABEL_RE.match(t) for t in texts)
     return published and not any_label, published, label_found
 
 

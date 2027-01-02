@@ -51,6 +51,10 @@
 :root {
   /* ── Spacing steps ───────────────────────────────────────────────── */
   --sp-1: 4px;
+  /* Automation mode outlines (#318, Sketch A) */
+  --mode-auto:       #0f7f86;
+  --mode-supervised: #b674c6;
+  --mode-manual:     #3d4a94;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
@@ -292,6 +296,9 @@
   --at-bull:         #34d399;
   --at-bear:         #f87171;
   --at-warn:         #fbbf24;
+  --mode-auto:       #4f9a96;
+  --mode-supervised: #e8bfe2;
+  --mode-manual:     #8f86d4;
 }
 .dark .at-pill-ok   { background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.30); color: #6ee7b7; }
 .dark .at-pill-warn { background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.30); color: #fde68a; }
@@ -349,13 +356,31 @@
   gap: 6px;
 }
 
-.fleet-edit-textarea {
-  outline: none;
-  transition: border-color 120ms, box-shadow 120ms;
+.fleet-edit { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; flex: 1; }
+.fleet-edit-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); }
+.fleet-edit-bar .ds-btn { display: inline-flex; align-items: center; gap: 6px; }
+.fleet-edit-bar .ds-btn svg { width: 12px; height: 12px; }
+.fleet-edit-path { color: var(--muted); font-size: 13px; font-family: var(--font-mono); overflow-wrap: anywhere; }
+.fleet-edit .ds-error-bar { border-radius: 8px; }
+.fleet-edit .ds-error-bar > span { white-space: pre-wrap; }
+.fleet-edit-note {
+  padding: 10px var(--sp-3); border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--bg); color: var(--ink); font-size: 13px;
 }
-.fleet-edit-textarea:focus {
-  border-color: var(--at-primary);
-  box-shadow: 0 0 0 3px rgba(26, 36, 56, 0.08);
+.fleet-edit-textarea {
+  flex: 1; min-height: 360px; width: 100%; resize: vertical;
+  padding: 14px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.5; white-space: pre; tab-size: 2;
+}
+.fleet-edit-textarea:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.strata-toast {
+  position: fixed; left: 50%; bottom: var(--sp-5); transform: translateX(-50%); z-index: 1000;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px var(--sp-4); border-radius: 10px; box-shadow: var(--at-shadow-pop);
+  background: var(--primary); color: var(--onp); font-size: 13px; font-weight: 500;
+  animation: strata-toast-in 200ms ease-out;
 }
 
 /* ── Design system components (ds.jsx) ──────────────────────────────── */
@@ -598,6 +623,15 @@ button.ds-life-name { cursor: pointer; }
 .ds-held-columns section { display: flex; flex-direction: column; min-height: 0; }
 .ds-held-columns .ds-pre { flex: 0 1 auto; min-height: 0; max-height: none; }
 .ds-held-notes { max-height: 18vh; overflow: auto; }
+.ds-weaker-card { margin: var(--sp-2) 0 var(--sp-3); }
+.ds-weaker-card h3 { margin: 0 0 var(--sp-1); font-size: 14px; }
+.ds-weaker-card > .ds-held-columns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.ds-weaker-card .ds-pre {
+  padding: var(--sp-2) var(--sp-3); border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--surface); color: var(--ink);
+}
+.ds-weaker-quote { margin: var(--sp-2) 0 0; }
+@media (max-width: 640px) { .ds-weaker-card > .ds-held-columns { grid-template-columns: 1fr; } }
 .ds-skill-text { display: block; width: 100%; min-height: 40vh; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: 13px/1.5 var(--font-mono); resize: vertical; }
 .ds-skill-view { width: min(900px, 94vw); max-height: 92vh; }
 /* the reason and the buttons stay in sight: only the two texts scroll */
@@ -641,6 +675,48 @@ button.ds-life-name { cursor: pointer; }
 .ds-health-more { margin-top: var(--sp-3); }
 .ds-health-day, .ds-health-nowrap { white-space: nowrap; }
 .ds-health-note { margin-top: var(--sp-3); }
+.ds-rp-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ds-rp-head > h2 { margin: 0; font-size: 17px; line-height: 1.3; color: var(--ink); }
+.ds-rp-head-end { margin-left: auto; }
+.ds-rp-note {
+  margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--accent); border-radius: 6px;
+  background: var(--lane); color: var(--soft); font-size: 14px; line-height: 1.5;
+}
+.ds-rp-subhead { margin: var(--sp-4) 0 var(--sp-1); font-size: 15px; color: var(--ink); }
+.ds-rp-settings { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.ds-rp-setting {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--bg);
+}
+.ds-rp-setting-label { flex: 1 1 240px; min-width: 0; }
+.ds-rp-setting-label b { display: block; font-size: 14px; color: var(--ink); }
+.ds-rp-setting-input {
+  width: 110px; padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.ds-rp-setting-check { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: 14px; cursor: pointer; }
+.ds-rp-findings { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.ds-rp-finding {
+  padding: var(--sp-3); border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--bg); overflow-wrap: anywhere;
+}
+.ds-rp-finding > p { margin: var(--sp-1) 0; }
+.ds-rp-finding > p:first-child { margin-top: 0; }
+.ds-rp-finding > .ds-actions { margin-top: var(--sp-2); }
+.ds-rp-item { color: var(--ink); }
+.ds-rp-option {
+  display: flex; align-items: flex-start; gap: var(--sp-2); margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3); border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--bg); cursor: pointer;
+}
+.ds-rp-option input { margin-top: 4px; }
+.ds-rp-option b { display: block; }
+.ds-health [data-part="passes"] button[aria-pressed="true"] {
+  padding: 2px 6px; border-radius: 6px; background: var(--hi); color: var(--ink);
+}
 @media (max-width: 900px) {
   .ds-health-grid { grid-template-columns: minmax(0, 1fr); }
 }
@@ -649,6 +725,16 @@ button.ds-life-name { cursor: pointer; }
   .ds-health [data-section="freshness"] .ds-table th { white-space: normal; }
   .ds-health [data-section="freshness"] .ds-table th,
   .ds-health [data-section="freshness"] .ds-table td { padding: var(--sp-2) 6px; }
+  .ds-rp-head-end { margin-left: 0; width: 100%; }
+  .ds-health [data-part="passes"] .ds-table thead { display: none; }
+  .ds-health [data-part="passes"] .ds-table tr { display: block; padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule); }
+  .ds-health [data-part="passes"] .ds-table td { display: block; padding: 2px 0; border-bottom: 0; }
+  .ds-health [data-part="passes"] .ds-table td:nth-child(2)::before { content: "Started by: "; color: var(--muted); }
+  .ds-health [data-part="passes"] .ds-table td:nth-child(3)::before { content: "Scopes: "; color: var(--muted); }
+  .ds-health [data-part="passes"] .ds-table td:nth-child(4)::before { content: "Findings: "; color: var(--muted); }
+  .ds-health [data-part="passes"] .ds-table td:nth-child(5)::before { content: "Judge calls: "; color: var(--muted); }
+  .ds-health [data-part="passes"] .ds-table td:nth-child(6)::before { content: "Tokens in / out: "; color: var(--muted); }
+  .ds-health [data-part="passes"] .ds-table td:nth-child(7)::before { content: "Error: "; color: var(--muted); }
 }
 .graph-needs circle { fill: var(--primary); }
 .graph-needs text { fill: var(--onp); font-size: 11px; text-anchor: middle; }
@@ -869,3 +955,103 @@ button.ds-life-name { cursor: pointer; }
   .history-box .ds-table td { display: block; padding: 1px 0; border-bottom: 0; }
   .history-box { padding: var(--sp-3); }
 }
+
+/* ── Scope settings & automation mode outlines (#318) ────────────────── */
+.graph-automation-bar {
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13.5px;
+  color: var(--soft);
+  background: var(--surface);
+}
+.graph-circle.graph-mode-auto       { stroke: var(--mode-auto); stroke-width: 3; }
+.graph-circle.graph-mode-supervised { stroke: var(--mode-supervised); stroke-width: 3; }
+.graph-circle.graph-mode-manual     { stroke: var(--mode-manual); stroke-width: 3; }
+.graph-near .graph-circle[class*="graph-mode-"] { stroke-width: 5; }
+.graph-mode-swatch {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.graph-mode-swatch .graph-mode-auto       { stroke: var(--mode-auto); stroke-width: 3; }
+.graph-mode-swatch .graph-mode-supervised { stroke: var(--mode-supervised); stroke-width: 3; }
+.graph-mode-swatch .graph-mode-manual     { stroke: var(--mode-manual); stroke-width: 3; }
+.graph-own-mode {
+  fill: var(--soft);
+  font-weight: 600;
+  text-anchor: middle;
+}
+.graph-mode-legend { margin-bottom: 4px; }
+
+.scope-settings { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-2); }
+.scope-setting {
+  border-top: 1px solid var(--rule);
+  padding-top: var(--sp-3);
+}
+.scope-setting:first-child { border-top: 0; padding-top: 0; }
+.scope-setting-head { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.scope-setting-val { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.scope-setting p { margin: 4px 0; }
+.scope-setting-pair {
+  border-top: 1px solid var(--rule);
+  padding-top: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.scope-setting-pair-head {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.scope-setting-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--hi);
+  color: var(--soft);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.scope-settings-readonly {
+  margin-top: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: 8px;
+  background: var(--hi);
+  color: var(--soft);
+  font-size: 13.5px;
+}
+.scope-settings-readonly p { margin: 0 0 6px; }
+.scope-settings-cli-list { margin: 0; padding-left: 18px; }
+.scope-settings-cli-list li { margin: 3px 0; }
+
+.scope-setting-opts { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.scope-setting-opt {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.scope-setting-opt input { margin-top: 3px; }
+.scope-confirm-diff {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-3);
+  margin: var(--sp-3) 0;
+}
+.scope-confirm-diff dt { color: var(--muted); font-weight: 600; }
+.scope-confirm-diff dd { margin: 0; color: var(--ink); }
+.scope-confirm-callout {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: 6px;
+  background: var(--hi);
+  color: var(--ink);
+}
+.scope-dialog-actions { justify-content: flex-end; margin-top: var(--sp-4); }

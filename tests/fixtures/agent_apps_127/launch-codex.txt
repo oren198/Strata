@@ -1,0 +1,4 @@
+exit 1
+--- stdout
+--- stderr
+Codex launch is not wired yet: Codex hands its MCP server only the [mcp_servers.strata.env] table from its own config, not your shell's environment, so there is nothing for `strata launch` to export (see README, 'Using Strata with Codex CLI'). Start codex directly; its identity comes from that table.

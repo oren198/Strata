@@ -1,0 +1,149 @@
+$ strata register --diff --harness codex
+exit 0
+--- stdout
+strata register --diff  (dry-run, no writes)
+Project root: <TMP>/project
+  [would create/update]  .strata
+  [would create/update]  .strata/fleet.yaml
+  [would create/update]  .strata/config.toml
+  [would create/update]  .gitignore
+
+== codex ==
+  [would create/update]  <TMP>/home/.codex/config.toml
+  Codex sandbox config cannot deny a path inside a writable workspace (sandbox_workspace_write has no such key; permission profiles can deny one but are ignored while sandbox_mode is set), so none is seeded. Outside a harness that enforces a deny, scoping is discipline, not security.
+  [would create/update]  AGENTS.md
+
+  Codex config: the env values under [mcp_servers.strata.env] in <TMP>/home/.codex/config.toml
+  can stay empty — the fleet has one scope ('g_root') and the engine auto-binds to
+  it. Fill them in only once the fleet grows past one scope. Leave STRATA_AGENT_SESSION_ID blank.
+  Codex asks you to trust the Stop hook once ("Hooks need review" — choose "Trust all and continue");
+  see README "Using Strata with Codex CLI".
+--- stderr
+$ strata register --yes --harness codex
+exit 0
+--- stdout
+strata register
+Project root: <TMP>/project
+  created: .strata
+  seeded: .strata/fleet.yaml
+  wrote: .strata/config.toml
+  set freshness strict = true in: .strata/config.toml
+  recorded the registering install (<VERSION>) in: .strata/config.toml
+  appended Strata block to: .gitignore
+
+== codex ==
+  merged strata into: <TMP>/home/.codex/config.toml
+  merged freshness Stop hook into: <TMP>/home/.codex/config.toml
+  Codex sandbox config cannot deny a path inside a writable workspace (sandbox_workspace_write has no such key; permission profiles can deny one but are ignored while sandbox_mode is set), so none is seeded. Outside a harness that enforces a deny, scoping is discipline, not security.
+  merged strata into: AGENTS.md
+
+  Codex config: the env values under [mcp_servers.strata.env] in <TMP>/home/.codex/config.toml
+  can stay empty — the fleet has one scope ('g_root') and the engine auto-binds to
+  it. Fill them in only once the fleet grows past one scope. Leave STRATA_AGENT_SESSION_ID blank.
+  Codex asks you to trust the Stop hook once ("Hooks need review" — choose "Trust all and continue");
+  see README "Using Strata with Codex CLI".
+
+Done. Next steps:
+  1. Edit .strata/fleet.yaml for your team's structure
+
+  2. You're ready — open your harness; this session binds to 'g_root' automatically.
+     Export STRATA_AGENT_SCOPE only when the fleet grows past one scope.
+
+  3. Open Codex CLI in this directory: codex (env values in <TMP>/home/.codex/config.toml can stay empty for now)
+
+judge key: not set — add JUDGE_API_KEY=... to .env in this project (or export it) when ready; contributions wait unjudged until then. The default judge is qwen/qwen3-235b-a22b-2507 on OpenRouter, so that key must be an OpenRouter key; to judge with Anthropic instead, set ANTHROPIC_API_KEY.
+--- stderr
+$ strata register --diff --harness codex
+exit 0
+--- stdout
+strata register --diff  (dry-run, no writes)
+Project root: <TMP>/project
+  [unchanged]  .strata/fleet.yaml
+  [unchanged]  .strata/config.toml
+  [unchanged]  .gitignore
+
+== codex ==
+  [unchanged]  <TMP>/home/.codex/config.toml
+    (an [mcp_servers.strata] table already exists in Codex's config — left untouched)
+    (a Strata Stop-hook block already exists in Codex's config — left as-is)
+  Codex sandbox config cannot deny a path inside a writable workspace (sandbox_workspace_write has no such key; permission profiles can deny one but are ignored while sandbox_mode is set), so none is seeded. Outside a harness that enforces a deny, scoping is discipline, not security.
+  [unchanged]  AGENTS.md
+
+  Codex config: the env values under [mcp_servers.strata.env] in <TMP>/home/.codex/config.toml
+  can stay empty — the fleet has one scope ('g_root') and the engine auto-binds to
+  it. Fill them in only once the fleet grows past one scope. Leave STRATA_AGENT_SESSION_ID blank.
+  Codex asks you to trust the Stop hook once ("Hooks need review" — choose "Trust all and continue");
+  see README "Using Strata with Codex CLI".
+--- stderr
+$ strata unregister --dry-run --harness codex
+exit 0
+--- stdout
+strata unregister --dry-run  (no writes)
+Project root: <TMP>/project
+
+  ✓ .gitignore: would remove managed Strata block (file now empty — left in place; register's authorship is not detectable)
+
+== codex ==
+  ✓ <TMP>/home/.codex/config.toml: would remove [mcp_servers.strata] table
+  ✓ <TMP>/home/.codex/config.toml: would remove freshness Stop-hook block
+  ✓ <TMP>/project/AGENTS.md: would remove the Strata block
+  ✓ .strata/: left in place — memory, not wiring (config, fleet.yaml, DB, summaries; pass --purge-data to remove)
+
+Dry run complete — nothing was changed.
+--- stderr
+$ strata unregister --dry-run
+exit 0
+--- stdout
+strata unregister --dry-run  (no writes)
+Project root: <TMP>/project
+
+  ✓ .gitignore: would remove managed Strata block (file now empty — left in place; register's authorship is not detectable)
+
+== codex ==
+  ✓ <TMP>/home/.codex/config.toml: would remove [mcp_servers.strata] table
+  ✓ <TMP>/home/.codex/config.toml: would remove freshness Stop-hook block
+  ✓ <TMP>/project/AGENTS.md: would remove the Strata block
+  ✓ .strata/: left in place — memory, not wiring (config, fleet.yaml, DB, summaries; pass --purge-data to remove)
+
+Dry run complete — nothing was changed.
+--- stderr
+$ strata unregister --harness codex
+exit 0
+--- stdout
+strata unregister
+Project root: <TMP>/project
+
+  ✓ .gitignore: removed managed Strata block (file now empty — left in place; register's authorship is not detectable)
+
+== codex ==
+  ✓ <TMP>/home/.codex/config.toml: removed [mcp_servers.strata] table
+  ✓ <TMP>/home/.codex/config.toml: removed freshness Stop-hook block
+  ✓ <TMP>/project/AGENTS.md: removed the Strata block
+  ✓ .strata/: left in place — memory, not wiring (config, fleet.yaml, DB, summaries; pass --purge-data to remove)
+
+Done.
+--- stderr
+$ strata register --diff --bootstrap-venv --harness codex
+exit 0
+--- stdout
+strata register --diff  (dry-run, no writes)
+Project root: <TMP>/project
+  [unchanged]  .strata/fleet.yaml
+  [unchanged]  .strata/config.toml
+  [would create/update]  .gitignore
+
+== codex ==
+  [would create/update]  <TMP>/home/.codex/config.toml
+  Codex sandbox config cannot deny a path inside a writable workspace (sandbox_workspace_write has no such key; permission profiles can deny one but are ignored while sandbox_mode is set), so none is seeded. Outside a harness that enforces a deny, scoping is discipline, not security.
+  [would create/update]  AGENTS.md
+
+  Codex config: the env values under [mcp_servers.strata.env] in <TMP>/home/.codex/config.toml
+  can stay empty — the fleet has one scope ('g_root') and the engine auto-binds to
+  it. Fill them in only once the fleet grows past one scope. Leave STRATA_AGENT_SESSION_ID blank.
+  Codex asks you to trust the Stop hook once ("Hooks need review" — choose "Trust all and continue");
+  see README "Using Strata with Codex CLI".
+
+  --bootstrap-venv: codex has no venv-wiring equivalent yet — skipping that step for codex only (not the rest of --bootstrap-venv). It only wires .mcp.json for
+  Claude Code; install strata normally (pipx/pip) so `strata-mcp` and `strata` are on PATH for
+  the Codex config register wrote.
+--- stderr

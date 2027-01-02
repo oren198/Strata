@@ -1,0 +1,6 @@
+{
+  "name": "strata-writeback",
+  "private": true,
+  "type": "module",
+  "description": "Strata write-back reminder for OpenCode, managed by `strata register` (#301)."
+}

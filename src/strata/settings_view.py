@@ -41,6 +41,9 @@ _group(
     ("[judge] first_quote_checks", "Check the first answer's quotes"),
     ("[judge] duplicate_reask", "Ask again when a repeat names a note not in memory"),
     ("[judge] follow_report_admit", "Keep a past report that follows a rule"),
+    ("[judge] weaker_tightening_check", "Check that a tighter rule is not weaker than yours"),
+    ("[judge] restore_meaning_check", "Check a restored rule for meaning"),
+    ("[judge] structure_confirm_max", "Conflicts after a structure change judged per run"),
     ("[judge] near_copy_threshold", "How alike a note and your directive must be to be a copy"),
 )
 _group(
@@ -86,8 +89,9 @@ _group(
     ("[alerts] alert_condense_partial_streak", "Partial shortenings in a row"),
     ("[alerts] alert_context_loss_hold", "A rewrite was held"),
     ("[alerts] alert_daily_token_cap", "The daily token limit was reached"),
-    ("[alerts] alert_review_findings", "A review found problems"),
+    ("[alerts] alert_review_findings", "Alert me when a pass finds problems"),
     ("[alerts] alert_list_hit", "An accepted note looks like an exception"),
+    ("[alerts] alert_weaker_unverified", "A new rule may be weaker than one above it"),
     ("[alerts] undelivered_notice_hours", "A removal notice not yet delivered after", "hours"),
     ("[alerts] decline_run_count", "Declines in a row from one sender"),
     ("[alerts] decline_run_hours", "…counted within", "hours"),
@@ -100,8 +104,8 @@ _group(
 _group(
     "Review pass",
     ("[review_pass] enabled", "Review the memory regularly"),
-    ("[review_pass] every", "Review after this many decisions"),
-    ("[review_pass] max_judge_calls", "Most judge calls in one review (0 is no limit)"),
+    ("[review_pass] every", "Review after this many judge decisions"),
+    ("[review_pass] max_judge_calls", "Most judge calls in one pass (0 is no limit)"),
     ("[review_pass] stuck_after_minutes", "Report a note never tried after", "minutes"),
     ("[review_pass] lock_stale_minutes", "Treat a review as stopped after", "minutes"),
 )
@@ -149,7 +153,7 @@ for _key in (
 for _key in ("[console] require_token", "[console] accept_network_risk"):
     READ_ONLY[_key] = "edit .strata/config.toml for this one, or pass the flag to strata start"
 READ_ONLY["[console] allowed_hosts"] = "pass --allowed-host to strata start"
-READ_ONLY["[judge] batch_cap"] = "No effect in 1.26: every note is judged on its own."
+READ_ONLY["[judge] batch_cap"] = "No effect: every note is judged on its own."
 _RESTART_AT_START = ("[console] require_token", "[console] accept_network_risk")
 
 
@@ -193,6 +197,8 @@ def view() -> list[dict[str, Any]]:
     }
     out = config_report.rows()
     hosts = os.environ.get("STRATA_CONSOLE_ALLOWED_HOSTS")
+    if hosts == "[]":  # `strata start` passes the list on even when no host was given
+        hosts = None
     out.append(
         {
             "key": "[console] allowed_hosts",

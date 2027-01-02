@@ -142,22 +142,31 @@
     const removals = useRead(() => STRATA_STORE.fetchRemovals(scope.id), [scope.id, news]);
     const candidates = useRead(() => STRATA_STORE.fetchScopeCandidates(scope.id), [scope.id, news]);
     const restores = useRestores(scope.id, [news]);
+    // What the operator set at this scope is its own, and comes with what its agents read.
+    const here = scope.operator_directives_here || 0;
+    const read = useRead(() => (here ? STRATA_STORE.fetchPerspective(scope.id) : Promise.resolve(null)), [scope.id, news, here]);
+    const yours = ((read.body && read.body.layers) || [])
+      .filter((layer) => layer.relation === "operator" && layer.scope_id === scope.id)
+      .flatMap((layer) => layer.operator_memory.directives)
+      .map((d) => ({ id: d.id, subject: d.subject, text: d.content, ends: d.ends, by_operator: true }));
     const directives = knowledge.body ? items(knowledge.body.directives) : [];
-    const above = scope.counts && scope.counts.inherited_directives.total;
+    const above = scope.counts && scope.counts.inherited_directives.total - here;
     const open = (d) => onDirective({ id: d.id, subject: d.subject, text: d.text, scopeId: scope.id });
     return (
       <React.Fragment>
         <Part read={knowledge} what="what this scope holds">
           {(body) => {
             const context = items(body.context);
-            if (directives.length + context.length === 0) {
+            const held = directives.length + here;
+            if (held + context.length === 0) {
               return <p>Holds nothing of its own yet. A scope learns only what its agents send it.</p>;
             }
             return (
               <React.Fragment>
-                <DS.Section title="Directives" count={directives.length}>
-                  {directives.length === 0 ? null : (
-                    <Long items={body.directives.flatMap((group) => group.items.map((d) => ({ ...d, subject: group.subject })))}>
+                <DS.Section title="Directives" count={held}>
+                  {read.error && <DS.MessageBar title="Could not read the directives you set here.">{read.error}</DS.MessageBar>}
+                  {held === 0 ? null : (
+                    <Long items={[...yours, ...body.directives.flatMap((group) => group.items.map((d) => ({ ...d, subject: group.subject })))]}>
                       {(d) => (
                         <DirectiveRow key={d.id} subject={d.subject} text={d.text} onOpen={() => open(d)}>
                           {(d.ends || d.by_operator) && (

@@ -67,6 +67,7 @@ def test_a_decline_that_also_says_the_note_replaces_a_rule_stands() -> None:
     assert UNBACKED not in judgment.protocol_notes
 
 
+@pytest.mark.usefixtures("set_aside_off")
 @pytest.mark.parametrize(
     ("backing", "expected"), [(False, "decline"), (True, "decline"), (None, "decline")]
 )

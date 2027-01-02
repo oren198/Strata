@@ -47,7 +47,7 @@ except ImportError:  # pragma: no cover — Windows has no fcntl
 import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
-from strata.scope_settings import OVERRIDABLE
+from strata.scope_settings import AUTOMATION_LEVELS, OVERRIDABLE, own_automation, warn_ignored
 
 # ---------------------------------------------------------------------------
 # Error
@@ -489,8 +489,8 @@ class EntitlementView:
 
 _logger = logging.getLogger(__name__)
 
-#: The fleet automation levels, loosest to strictest (ADR 0020 D8).
-AUTOMATION_LEVELS = ("auto", "supervised", "manual")
+# The fleet automation levels (ADR 0020 D8), AUTOMATION_LEVELS, live with the scope settings
+# since #318; callers still import them from this module.
 
 
 class FleetConfig(BaseModel):
@@ -538,12 +538,47 @@ class FleetConfig(BaseModel):
         )
         return "auto"
 
-    def effective_automation(self, scope_id: str) -> str:
-        """The scope's effective level: the STRICTER of the fleet's ``automation`` and the scope's
-        own ``human_review`` (1 means ``manual``)."""
+    def scope_automation(self, scope_id: str) -> tuple[str, str]:
+        """``(mode, source)`` for the scope: the one place that says what is held there (#318).
+
+        On one scope its own ``settings.automation`` decides (source ``scope``), looser or
+        stricter than the fleet. Without one, ``human_review: 1`` means ``manual`` exactly as in
+        1.26 (source ``human_review``: the stricter of it and the fleet is always ``manual``).
+        Otherwise the fleet's ``automation`` applies (``fleet``), or the built-in ``auto`` when
+        fleet.yaml sets none (``default``)."""
         scope = self.get_scope(scope_id)
-        own = "manual" if scope is not None and scope.human_review >= 1 else "auto"
-        return max(self.automation, own, key=AUTOMATION_LEVELS.index)
+        if scope is not None:
+            own = own_automation(scope)
+            if own is not None:
+                return own, "scope"
+            if scope.human_review >= 1:
+                return "manual", "human_review"
+        return self.automation, "fleet" if "automation" in self.model_fields_set else "default"
+
+    def effective_automation(self, scope_id: str) -> str:
+        """The scope's effective level, as :meth:`scope_automation` gives it. Without a scope
+        ``automation`` this is the STRICTER of the fleet's ``automation`` and the scope's own
+        ``human_review`` (1 means ``manual``), as in 1.26."""
+        return self.scope_automation(scope_id)[0]
+
+    def automation_exceptions(self) -> list[tuple[str, str]]:
+        """``(scope id, mode)`` for each active scope whose mode is not the fleet's."""
+        found = []
+        for scope in self.active_scopes():
+            mode = self.effective_automation(scope.id)
+            if mode != self.automation:
+                found.append((scope.id, mode))
+        return found
+
+    def automation_line(self) -> str:
+        """The fleet's mode, never alone when scopes differ: ``manual, except 2 scopes (g_a:
+        auto, g_b: supervised)``."""
+        found = self.automation_exceptions()
+        if not found:
+            return self.automation
+        count = f"{len(found)} scope" + ("" if len(found) == 1 else "s")
+        listed = ", ".join(f"{scope_id}: {mode}" for scope_id, mode in found)
+        return f"{self.automation}, except {count} ({listed})"
 
     # File path and lock are set by ``load``; not part of the schema.
     _path: Path | None = None
@@ -583,6 +618,8 @@ class FleetConfig(BaseModel):
             raise _schema_error_to_fleet_config_error(exc, raw) from exc
         _validate(config)
         _canonicalize(config)
+        for scope in config.scopes:  # a value that is ignored is said when the file loads
+            warn_ignored(scope)
         object.__setattr__(config, "_path", path)
         object.__setattr__(config, "_lock", threading.Lock())
         return config

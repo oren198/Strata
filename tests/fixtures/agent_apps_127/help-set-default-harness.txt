@@ -1,0 +1,16 @@
+exit 0
+--- stdout
+usage: strata set-default-harness [-h] NAME [path]
+
+Write default_harness under [launch] in .strata/config.toml, so `strata
+launch` knows which harness to start without a --harness flag every time.
+Requires a registered workspace (`strata register` first).
+
+positional arguments:
+  NAME        Harness to make the default. One of: claude-code, codex,
+              opencode.
+  path        Project root directory (default: current working directory).
+
+options:
+  -h, --help  show this help message and exit
+--- stderr

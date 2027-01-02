@@ -59,9 +59,10 @@
   const REVIEW = {
     held: ", and held for your review", approved: ", and approved by you after it was held",
     rejected: ", then rejected by you while it was held", lapsed: ", then lapsed while it was held",
+    kept_context: ", then kept as context by you while it was held",
   };
   const ACTS = {
-    held_approve: "You approved it", held_reject: "You rejected it", rejudge: "You had it judged again",
+    held_approve: "You approved it", held_reject: "You rejected it", held_keep_context: "You kept it as context", rejudge: "You had it judged again",
     settle: "You marked it as handled", retire_directive: "You retired it", replace_directive: "You replaced it",
     use_sent_text: "You put the text back as it was sent", publish_back: "You published it again",
   };
@@ -148,7 +149,7 @@
   // { sentence, tone }: whether the last text of a chain is in memory now, when that can be said.
   function nowOf({ history, entry }) {
     const judged = history.steps.find((step) => step.step === "judged");
-    const admitted = judged && judged.decision !== "decline" && [null, undefined, "approved"].includes(judged.disposition);
+    const admitted = judged && judged.decision !== "decline" && [null, undefined, "approved", "kept_context"].includes(judged.disposition);
     if (admitted) {
       if (history.in_summary === null) return { sentence: `${NOT_KNOWN}.`, tone: "warn" };
       return history.in_summary ? { sentence: "It is in memory now.", tone: "ok" } : null;

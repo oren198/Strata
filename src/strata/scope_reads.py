@@ -15,9 +15,9 @@ from strata.condense import words_of
 from strata.fingerprints import by_operator
 from strata.operator import OPERATOR_PROVENANCE_SCOPE, read_operator_layer
 from strata.perspective import compose_perspective
-from strata.record_store import UNKNOWN_SOURCE, ContextLine
+from strata.record_store import UNKNOWN_SOURCE, ContextLine, read_as
 from strata.scope_manager import IMPLIED_PURPOSE_MIN_WORDS, suggest_description
-from strata.scope_settings import scope_setting
+from strata.scope_settings import memory_value, scope_setting
 from strata.session_state import last_learned_at, sessions_reading
 from strata.single_line import collapse
 
@@ -277,7 +277,8 @@ def _on_record(directive_id: str, record_store: RecordStore) -> tuple[str, bool]
     """``(scope, by the operator)`` of a directive that no perspective carries now."""
     judgment = record_store.get_judgment(directive_id)
     note = record_store.get_contribution(directive_id)
-    if note is not None and judgment is not None and judgment.decision == "accept_as_directive":
+    stands = None if judgment is None else read_as(judgment.decision, judgment.disposition)
+    if note is not None and stands == "accept_as_directive":
         return note.scope_id, note.contributor.scope_id == OPERATOR_PROVENANCE_SCOPE
     act = record_store.get_operator_act(directive_id)
     if act is not None and act.kind == "directive" and act.content is not None:
@@ -300,6 +301,16 @@ def format_binds(report: dict[str, Any]) -> str:
 
 
 # -- the numbers beside each scope --------------------------------------------------------------
+
+
+def _operator_directives_here(scope_id: str, fleet: FleetConfig, summaries: CachedSummaries) -> int:
+    """The directives the operator set at *scope_id* itself. ``counts`` has them among the
+    inherited ones, with those from above."""
+    return sum(
+        len(_directives_in(layer))
+        for layer in _binding_layers(scope_id, fleet, summaries)
+        if layer["relation"] == "operator" and layer["scope_id"] == scope_id
+    )
 
 
 def _counts(
@@ -331,8 +342,21 @@ def _counts(
     }
 
 
+#: Settings a scope may override whose fleet-wide value is in ``.strata/config.toml`` (#318).
+_SCOPE_MEMORY_KEYS = (
+    "directive_warn_words",
+    "directive_alert_words",
+    "candidate_age_days",
+    "candidate_disuse_days",
+)
+
+
 def _description_fields(
-    scope: Scope, summaries: CachedSummaries, settings: Settings
+    scope: Scope,
+    summaries: CachedSummaries,
+    settings: Settings,
+    fleet: FleetConfig,
+    config_path: Path | None,
 ) -> dict[str, Any]:
     """A scope's Console row plus, only when the scope has no description of its own, a
     report-only suggestion from its own memory."""
@@ -350,7 +374,14 @@ def _description_fields(
         settings.summary_max_words,
         fleet_set="summary_max_words" in settings.model_fields_set,
     )
-    row["effective_settings"] = {"summary_max_words": {"value": value, "source": source}}
+    mode, mode_source = fleet.scope_automation(scope.id)
+    row["effective_settings"] = {
+        "summary_max_words": {"value": value, "source": source},
+        "automation": {"value": mode, "source": mode_source},
+    }
+    for key in _SCOPE_MEMORY_KEYS:
+        own, where = memory_value(scope, key, config_path)
+        row["effective_settings"][key] = {"value": own, "source": where}
     return row
 
 
@@ -369,7 +400,8 @@ def scopes_report(
     ``strata scopes --json`` prints them. Each scope has its ``counts``: its own directives, the
     ones it inherits (from the operator, and from its ancestors), the words of its context, when
     it last learned something, and how many sessions read it in the last
-    ``[console] read_window_days`` days."""
+    ``[console] read_window_days`` days. ``operator_directives_here`` is how many of the
+    operator's directives were set at that scope itself."""
     active = fleet.active_scopes()
     active_ids = {s.id for s in active}
     summaries = CachedSummaries(summary_store)
@@ -380,8 +412,9 @@ def scopes_report(
         "strata": [s.model_dump() for s in fleet.strata],
         "scopes": [
             {
-                **_description_fields(scope, summaries, settings),
+                **_description_fields(scope, summaries, settings, fleet, config_path),
                 "counts": _counts(scope, fleet, summaries, record_store, states, window_days, now),
+                "operator_directives_here": _operator_directives_here(scope.id, fleet, summaries),
             }
             for scope in active
         ],
@@ -395,4 +428,5 @@ def scopes_report(
         ],
         "fleet_file_warning": fleet_file_warning,
         "automation": fleet.automation,
+        "automation_line": fleet.automation_line(),
     }

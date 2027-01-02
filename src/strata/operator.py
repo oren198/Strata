@@ -1053,7 +1053,7 @@ def operator_supersede(
         )
         written = summary_store.write(scope_id, to_write)
         record_store.stamp_summary_version([contribution.id], version=written.version)
-        _check_size(record_store, scope_id, written)
+        _check_size(record_store, scope_id, written, fleet=fleet)
 
         # ADR 0007 D3 mechanical propagation: the superseded directive's id
         # just vanished from the summary — withdraw any published item
@@ -1153,7 +1153,7 @@ def operator_retire(
         to_write = current_summary.model_copy(
             update={"directives": new_directives, "updated_at": ts}
         )
-        _check_size(record_store, scope_id, summary_store.write(scope_id, to_write))
+        _check_size(record_store, scope_id, summary_store.write(scope_id, to_write), fleet=fleet)
 
         # ADR 0007 D3 mechanical propagation: same as operator_supersede's —
         # withdraw any published item anchored only to the retired directive.
@@ -1235,16 +1235,22 @@ def operator_clear_end(
                 }
             ),
         )
-        _check_size(record_store, scope_id, written)
+        _check_size(record_store, scope_id, written, fleet=fleet)
     return note.id
 
 
-def _check_size(record_store: RecordStore, scope_id: str, written: ScopeSummary) -> None:
+def _check_size(
+    record_store: RecordStore, scope_id: str, written: ScopeSummary, *, fleet: FleetConfig
+) -> None:
     """The own-directive size alerts after an operator write (slice 2); never raises."""
     from strata import memory_settings, metrics  # noqa: PLC0415
 
     metrics.check_directive_size(
-        record_store, scope_id, written, config_path=memory_settings.project_config_path()
+        record_store,
+        scope_id,
+        written,
+        config_path=memory_settings.project_config_path(),
+        scope=fleet.get_scope(scope_id),
     )
 
 
@@ -1256,16 +1262,70 @@ def operator_restore_directive(
     fleet: FleetConfig,
     record_store: RecordStore,
     summary_store: SummaryStore,
+    judge=None,  # noqa: ANN001 — strata.meaning_check.restore_judge's answer
+    despite_conflict: bool = False,
 ):  # noqa: ANN201
     """Restore a retired directive of *scope_id*, in person (slice 4). The operator's door of
     :func:`strata.forgetting.restore_directive`: same id and bytes, the same mechanical checks,
-    a ``directive_restored`` notice to the retirement's audience."""
-    from strata.forgetting import RestoreRefused, restore_locked  # noqa: PLC0415
+    a ``directive_restored`` notice to the retirement's audience.
+
+    With a *judge*, a restore that would set an inherited directive aside, or that cannot be
+    checked, raises :class:`~strata.forgetting.RestoreNeedsConfirmation`; with none (and the
+    check on) the 1.26 wording check does, naming the pair. *despite_conflict* is the operator
+    going ahead."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    from strata import meaning_check  # noqa: PLC0415
+    from strata.forgetting import (  # noqa: PLC0415
+        RestoreNeedsConfirmation,
+        RestoreRefused,
+        _meaning_check,
+        _restorable,
+        _wording_conflict,
+        restore_locked,
+    )
 
     retirement = record_store.retirement_for_directive(directive_id, scope_id=scope_id)
     if retirement is None:
         raise RestoreRefused(f"No retirement on record for {directive_id!r} in {scope_id!r}.")
-    return restore_locked(
+    check = _meaning_check(
+        scope_id,
+        directive_id,
+        reason,
+        judge,
+        fleet=fleet,
+        record_store=record_store,
+        summary_store=summary_store,
+    )
+    stopped = check is not None and check.status != meaning_check.FINE
+    if stopped and not despite_conflict:
+        raise RestoreNeedsConfirmation(
+            check.as_dict(),
+            f"{directive_id} was not restored yet: {meaning_check.describe(check.as_dict())}.",
+        )
+    wording = check is None
+    accepted = check.as_dict() if stopped else None
+    warning = None
+    unchecked = judge is None and meaning_check.enabled()
+    if unchecked:
+        # every other refusal first: only a wording conflict is the operator's to override
+        _, _, directive = _restorable(
+            scope_id,
+            directive_id,
+            fleet=fleet,
+            record_store=record_store,
+            summary_store=summary_store,
+            wording=False,
+        )
+        found = _wording_conflict(directive, scope_id, fleet, summary_store)
+        if found is not None:
+            refusal, pair = found
+            hit = meaning_check.MeaningCheck(meaning_check.CONFLICT, conflict=pair).as_dict()
+            warning = f"By wording, it {meaning_check.describe(hit)}."
+            if not despite_conflict:
+                raise RestoreNeedsConfirmation(hit, f"{refusal} {warning}")
+            wording, accepted = False, hit
+    restored = restore_locked(
         scope_id,
         directive_id,
         reason,
@@ -1273,4 +1333,8 @@ def operator_restore_directive(
         fleet=fleet,
         record_store=record_store,
         summary_store=summary_store,
+        wording=wording,
+        accepted=accepted,
     )
+    label = meaning_check.NOT_CHECKED if unchecked else None
+    return replace(restored, label=label, warning=warning)

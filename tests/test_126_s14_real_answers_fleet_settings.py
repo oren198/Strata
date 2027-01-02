@@ -24,7 +24,7 @@ from tests.test_console_graph_shell import _node
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
-NOTICE = "No effect in 1.26: every note is judged on its own."
+NOTICE = "No effect: every note is judged on its own."
 
 
 @pytest.fixture

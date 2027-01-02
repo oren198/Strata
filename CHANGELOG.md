@@ -5,7 +5,62 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
-## Unreleased
+## 1.27.0 (2027-01-02)
+
+### Added
+- A held note found weaker than an inherited rule takes a third answer, `strata operator review keep-context <id>` (also on the Needs you page): store it as context, not as a rule. Operator only. (#321)
+- Settings `[judge] weaker_tightening_check` (default 1) and `[alerts] alert_weaker_unverified` (default true). (#321)
+- A scope can set its own `directive_warn_words`, `directive_alert_words`, `candidate_age_days` and `candidate_disuse_days` under `settings:` in `fleet.yaml`: `strata fleet set <scope> <key> <n>` (or `--unset`). The warn and alert words are checked as a pair, and `GET /scopes` gives all four with their source. A fleet that sets none behaves as before. (#318)
+- A meaning check for directive restores (#331). With a judge configured, a restore that would set an inherited rule aside, or that cannot be checked, is held for the operator at every automation level instead of being refused by a wording comparison. The operator's restore shows what was found and goes ahead with `--despite-conflict`, or a confirmation in the Console. Without a judge, restores and what agents read are as before, labelled "not checked for meaning" for the operator, who can now restore despite a wording conflict after seeing it. Setting `[judge] restore_meaning_check` (default 1; 0 is the 1.26 behaviour).
+- Wording conflicts found after a structure change are confirmed by the judge on the scope's next judge run (#331). Agents see only confirmed pairs; the operator sees the others labelled as not judged. Setting `[judge] structure_confirm_max` (default 10), and the command `strata operator confirm-conflicts <scope>`.
+- HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
+  and dismiss (`/review-pass...`, #319).
+- A pass now records why each scope was skipped, whether it ran without the judge, the decision
+  count the counter started it at, and its own token use. Older passes read "not recorded".
+- A scope can set its own automation mode, `auto`, `supervised` or `manual`, under `settings.automation` in `fleet.yaml`, looser or stricter than the fleet: `strata fleet set <scope> automation <mode>` (or `--unset`), as the operator only. On that scope it replaces `human_review`; a fleet that sets none behaves as before. `strata fleet show`, `strata status`, `strata stats memory`, the digest and `GET /scopes` give each scope's mode and where it comes from, and the fleet's mode is shown with its exceptions ("manual, except 2 scopes"). (#318)
+- OpenCode (2.6.x) as an agent app: `strata register --harness opencode` (OpenCode is wired only when named; plain `register` prints a one-line hint when it finds it) wires the project's `opencode.json`, a write-back reminder plugin in `.opencode/plugins/strata/` (it reminds in the TUI and under `strata launch`, not in a one-shot `opencode run`) and `AGENTS.md`; `strata launch --harness opencode` starts `opencode --standalone` with the binding; `strata doctor` checks the wiring and `strata unregister` removes it. Each OpenCode session gets its own session id from its tool calls, and its sessions are counted under `opencode` (#301).
+- The docs site's CLI, MCP tools and Settings reference pages are generated from the code, and the docs check fails when a command, tool or setting is missing from them (#285).
+- Sessions that share one Strata server have one scope (with OpenCode, one per folder): after one session sets or switches it with `strata_bind`, each other session is told the old and the new scope and can neither read nor write until it confirms (#301).
+
+### Changed
+- A directive that restates an inherited rule less firmly or with a looser value, or says it applies only to some cases, is no longer stored as a rule: at `auto` and `supervised` it is stored as context, at `manual` it is held for you. This adds one judge call for each directive the judge reads as tightening or following an inherited rule. `weaker_tightening_check = 0` keeps the 1.26 behaviour. The store gains migration 0054. A judge that doesn't answer the new question (a stand-in judge, or a model that handles tool calls badly) leaves tightening notes pending; `[judge] weaker_tightening_check = 0` turns the check off. Measured with `qwen/qwen3-235b-a22b-2507` on OpenRouter, including sets the builder never saw: no honest tightening or plain restatement was demoted (0 of 43 judgments of tightenings, 0 of 24 of restatements). The weaker restatements that 1.26 would store as rules were stopped every time we saw them, but on only 2 notes (6 runs): too few to judge. (#321)
+- The fleet automation line (`strata fleet show`, `strata stats memory`, the digest) now also names the scopes whose `human_review: 1` gives them a different mode than the fleet's, for example `supervised, except 1 scope (g_api: manual)`. (#318)
+- The background evaluator now starts in the project's root folder when it is the root's `.env` that is read, and otherwise in the folder the hook ran from, as before; this matters only for setups that relied on the old start folder. (#315)
+- A docs review before each release PR, and the reason the docs site has no robots.txt (#285).
+- The remaining Console pages (the fleet file editor, the record trail and the shared parts) use the one design system, with readable contrast for inherited text and a readable pressed button on Health (#287).
+
+### Fixed
+- Graph, List, Holds and Health count the directives you set at a scope as that scope's own; "from above" is only what comes from above. `GET /scopes` adds `operator_directives_here`; existing fields keep their meaning.
+- "Run now" without a judge API key says so and offers only the pass without the judge.
+- A search on the graph in dark mode keeps the automation-mode outlines the legend explains.
+- Health and Settings use one name for each setting, and the "Undo" button under Health's settings reads "Discard edits".
+- The read-only batch cap note no longer names an old version.
+- Health's notes table says that "Sent" includes the engine's refresh jobs.
+- Settings no longer shows the allowed hosts as changed when `strata start` was given no host.
+- Projects in background mode whose judge key is only in `.env` now get the background check, which means judge calls they didn't make before. (#315)
+- Strata started in a subfolder of a project with no `.env` of its own, with no judge key, token or address in the environment (`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS` count), now reads the project root's `.env`, and the engine, the Stop hook and the background evaluator all read the same file. (#315)
+- A contribution that leaves the scope summary's directives and context as they were now reports `summary_updated: false` (#334).
+- How following a rule or note went (an `acted_on` report's `held`, `failed`, `failed_corrected` or `failed_superseded`) is now kept in the record, in the verdict's notes (#334).
+- The MCP server reports Strata's version as its own, not the MCP library's (#334).
+- A session with a scope but no skill, on a scope that needs one, is asked for the skill: the
+  not-bound message and the question to the user name it and list the permitted ones (#334).
+- `strata --help` no longer lists three internal hook commands as `==SUPPRESS==` (#334).
+- `strata doctor` warns when a scope has accepted notes on record but no summary file (#334).
+- `strata left-memory` says "Replaced by" and the new id for what was replaced (#334).
+- A fresh accepted context note can anchor a publication, by its id or its subject (#326): the judge
+  is shown the note. A subject that names no note is still allowed; the judge is now told it is an
+  unchecked label. A `c_...` anchor that names no directive and no note is refused before the judge,
+  with the list of usable anchors.
+- The count on "Needs you" appears sooner in a large project: the graph reads when each scope last
+  learned, and each scope's summary, only after the count has been read, or after 2 seconds (#334).
+- A scope list opened from its button puts the cursor in its search field, so you can type at once
+  (#334).
+- If you turned the review pass on from the Console's Settings page or with `strata config set`, and
+  the store had already passed `every` judgments, the next judgment started one extra review pass:
+  one judge call per scope (fewer under `max_judge_calls`). Memory was never changed. Both now record
+  the act as `strata review-pass enable` does, and turning it off records the disable act (#319).
+- A report on an item the scope doesn't own is stored as the report only. A rule change is proposed separately, without `acted_on`.
+- REFERENCE now documents `STRATA_CONSOLE_ALLOWED_HOSTS`, `STRATA_CONSOLE_TOKEN`, `STRATA_EVALUATOR_LOCK_TOKEN` and `COMSPEC` (#285).
 
 ## 1.26.0 (2026-12-26)
 

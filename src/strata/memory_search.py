@@ -14,7 +14,7 @@ from strata.note_status import SummaryMembership, summary_membership
 from strata.operator import read_operator_layer
 from strata.perspective import compose_perspective
 from strata.publication import read_publication
-from strata.record_store import is_engine_note, is_refresh_notice
+from strata.record_store import is_engine_note, is_refresh_notice, read_as
 from strata.scope_manager import ADMIT_ALREADY_HELD_NOTE
 from strata.scope_reads import CachedSummaries, UnknownScope, knowledge, newest_note_at
 
@@ -214,7 +214,9 @@ def outside_memory(state: ContributionState | None, membership: SummaryMembershi
         return state.disposition
     if not state.accepted or state.decision is None:
         return "declined"
-    in_summary = membership.in_summary(state.contribution_id, state.decision)
+    in_summary = membership.in_summary(
+        state.contribution_id, read_as(state.decision, state.disposition)
+    )
     if in_summary is None:
         return "not_known"  # accepted, and the record can't say whether a line rests on it
     return None if in_summary else "no_longer_held"

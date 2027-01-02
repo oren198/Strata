@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from strata.judgecheck import load_set, score
 from strata.judgecheck.runner import RELATION_CALL_KINDS, JudgeSpec, run
 from tests.judgecheck_mock import GoldenClient, status_error
@@ -47,6 +49,7 @@ def _relation_item_ids(n: int = 3) -> set[str]:
     return set(seen[:n])
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_clean_run_reports_relation_calls_and_no_errors() -> None:
     op = _score(GoldenClient(ITEMS)).operational
     assert op["relation_calls"] > 0 and op["relation_calls"] < op["calls"]
@@ -60,6 +63,7 @@ def test_relation_reask_failures_are_counted_apart_from_main_call_errors() -> No
     assert op["main_call_errors"] == 0
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_failed_main_call_is_a_main_call_error_not_a_relation_error() -> None:
     target = next(i.id for i in ITEMS if i.suite == "refinement")
     op = _score(GoldenClient(ITEMS, raise_status={target: 503})).operational

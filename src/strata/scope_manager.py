@@ -52,7 +52,9 @@ Vocabulary follows ``CONTEXT.md`` verbatim:
 
 from __future__ import annotations
 
+import contextvars
 import copy
+import functools
 import json
 import logging
 import re
@@ -63,12 +65,19 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 import anthropic
 from pydantic import BaseModel, Field
 
-from strata import context_ops, judge_usage, memory_settings, relations, verdict_questions
+from strata import (
+    context_ops,
+    judge_usage,
+    memory_settings,
+    relations,
+    set_aside,
+    verdict_questions,
+)
 from strata import metrics as _metrics
 from strata.fleet_config import EntitlementView, Scope, Stratum
 from strata.forgetting import validate_ends
@@ -78,7 +87,13 @@ from strata.lineage import (
     lineage_offered,
 )
 from strata.operator import OperatorItem
-from strata.record_store import Contribution, ContributorRef, RecentContribution, verdict_admits
+from strata.record_store import (
+    Contribution,
+    ContributorRef,
+    RecentContribution,
+    standing,
+    verdict_admits,
+)
 from strata.scope_settings import summary_budget
 from strata.single_line import collapse
 from strata.summary_store import (
@@ -91,6 +106,9 @@ from strata.summary_store import (
     ends_line_for,
 )
 from strata.supersedes import supersedes_ids
+
+if TYPE_CHECKING:
+    from strata.publication import AnchoredNote
 
 _logger = logging.getLogger(__name__)
 
@@ -598,8 +616,7 @@ def _row_admitted(row: RecentContribution) -> bool:
     return (
         row.state == "judged"
         and row.decision is not None
-        and verdict_admits(row.decision)
-        and row.disposition in (None, "approved")
+        and standing(row.decision, row.disposition) is not None
     )
 
 
@@ -1653,6 +1670,26 @@ You must call the `submit_batch_judgment` tool exactly once.\
 """
 
 _BATCH_SYSTEM_PROMPT = f"{_SYSTEM_PROMPT}\n\n{_BATCH_MODE_PROMPT}"
+
+#: The publication prompt's paragraph on anchors. It holds when every anchor is a directive id,
+#: all of which the engine checks; a request with any other anchor swaps in the one below (#326).
+_PUBLICATION_ANCHORS_CHECKED = """\
+Anchors must genuinely support the content. Every publish proposal carries
+one or more anchors (a directive id, or a subject string) already validated
+to exist structurally; your job is to judge whether the anchor actually
+SUPPORTS the proposed content, not merely whether it exists. An anchor that
+"""
+
+_PUBLICATION_ANCHORS_MIXED = """\
+Anchors must genuinely support the content. Every publish proposal carries
+one or more anchors. The engine checked two kinds before asking you: a
+directive id, which binds this scope, and the id or subject of an accepted
+note still in this scope's memory, quoted under "anchored notes". Any other
+subject anchor is a free label that was not checked, and a missing match for
+it in the summary is no reason to decline. For a checked anchor, your job is
+to judge whether it actually SUPPORTS the proposed content, not merely
+whether it exists. An anchor that
+"""
 
 # ---------------------------------------------------------------------------
 # Publication system prompt (ADR 0007 D2, static — eligible for prompt
@@ -4365,6 +4402,56 @@ class ActedOnTarget:
         )
 
 
+def _not_own_item(target: ActedOnTarget, scope_id: str) -> bool:
+    """True unless *target* is this scope's own item: an operator item, or any item another
+    scope holds (an ancestor's directive or context, or any other scope's id), whatever its
+    kind. Only a report on the scope's own item may carry a directive change."""
+    if target.operator_item is not None or target.contribution is None:
+        return True
+    return target.contribution.scope_id != scope_id
+
+
+def _outcome_report_on_inherited_rule(
+    judgment: ScopeManagerJudgment,
+    *,
+    scope: Scope,
+    current_summary: ScopeSummary | None,
+    acted_on_target: ActedOnTarget | None,
+) -> ScopeManagerJudgment:
+    """An outcome report on an item this scope does not own is stored as the report only.
+
+    Runs on the judge's answer, after the judge call, so no request changes. The answer the
+    contributor gets back says a rule change is proposed separately, without ``acted_on``.
+    Reports on the scope's own items, and every other contribution, are returned unchanged.
+    """
+    if (
+        acted_on_target is None
+        or not judgment.directive_ops
+        or not verdict_admits(judgment.decision)
+        or not _not_own_item(acted_on_target, scope.id)
+    ):
+        return judgment
+    dropped = ", ".join(op.describe() for op in judgment.directive_ops)
+    note = (
+        f"[Stored as the outcome report only: a report on an item this scope does not own "
+        f"({acted_on_target.target_id}) changes no directive of this scope, so the directive "
+        f"change in this answer was not applied ({dropped}). To propose a rule change, "
+        "contribute it separately without acted_on.]"
+    )
+    update: dict = {
+        "decision": "accept_as_context",
+        "directive_ops": [],
+        "reasoning": f"{judgment.reasoning} {note}",
+    }
+    if judgment.new_summary is not None:
+        update["new_summary"] = judgment.new_summary.model_copy(
+            update={
+                "directives": list(current_summary.directives) if current_summary else [],
+            }
+        )
+    return judgment.model_copy(update=update)
+
+
 @dataclass(frozen=True)
 class ExaminedContextItem:
     """One accepted context item this scope holds that an outcome has TESTED
@@ -4421,6 +4508,12 @@ class ScopeManagerJudgment(_AmendmentJudgment):
     ``fallback`` is True when the admit rests on an unreadable, unrelated or
     unverified answer with no relaxation marker in the way: the counted door."""
 
+    weaker_than: dict | None = None
+    """#321: ``{"rule_id", "origin", "rule_text", "note_text", "quote", "quote_verified",
+    "replaces"}`` when the note's directive is weaker than an inherited rule or covers fewer
+    cases; ``None`` otherwise. The engine only marks it: what happens depends on the scope's
+    automation mode. ``quote_verified`` is False when the claim could not be checked."""
+
     inherited_holds: list[dict] = Field(default_factory=list)
     """v1.17.1: ``{"contribution_id", "directive_id", "origin", "reason"}`` per
     contribution the inherited-conflict check held (see
@@ -4470,7 +4563,8 @@ class ScopeManagerJudgment(_AmendmentJudgment):
     ``accept_as_context`` with no change event either, same as held — the engine's
     own signal to act on is that this contribution's :attr:`acted_on` target is a
     directive whose issuer differs from the reporting scope, not the disposition
-    name itself. Carried on the judgment object (not the DB row) so
+    name itself. It has no column of its own: the record keeps it in the decision prefix
+    of :attr:`record_notes` (#334), and it is carried on the judgment object so
     :meth:`ScopeManager.judge`'s caller (:func:`strata.app.run_contribution`) knows
     which change event, if any, to write in the same transaction as the judgment."""
 
@@ -4565,6 +4659,7 @@ class ScopeManagerJudgment(_AmendmentJudgment):
             else _decision_prefix(
                 self.decision,
                 _describe_provenance_ops(self.directive_ops, lambda _op: self.contribution_id),
+                self.outcome_disposition,
             )
         )
         return prefix + _with_provenance_note(
@@ -4684,6 +4779,9 @@ class ScopeManagerBatchJudgment(_AmendmentJudgment):
     directive_relations: list[dict] = Field(default_factory=list)
     """#244 step 3: one outcome dict per member the directive re-ask fired for (same
     shape as :attr:`ScopeManagerJudgment.directive_relation`)."""
+
+    weaker_than: dict[str, dict] = Field(default_factory=dict)
+    """#321: :attr:`ScopeManagerJudgment.weaker_than` per member it applies to."""
 
     inherited_holds: list[dict] = Field(default_factory=list)
     """v1.17.1: the inherited-conflict check's holds, one dict per held member
@@ -5074,6 +5172,28 @@ def _render_operator_memory(
     return "\n".join(lines) + "\n\n"
 
 
+def _render_anchor_checks(anchors: Sequence[str], notes: Sequence[AnchoredNote]) -> str:
+    """The lines under a publish proposal's anchors that say what was checked (#326); empty
+    when every anchor is a directive id."""
+    lines = []
+    if notes:
+        lines.append("- anchored notes (checked by the engine: accepted notes in this memory):")
+        for note in notes:
+            subject = f", subject {collapse(note.subject)}" if note.subject else ""
+            lines.append(
+                f"    {note.anchor} -> note {note.note_id}{subject}: {collapse(note.content)}"
+            )
+    matched = {note.anchor for note in notes}
+    free = [a for a in anchors if a.startswith("subject:") and a not in matched]
+    if free:
+        lines.append(
+            f"- free labels (not checked by the engine): {free}. A free label is only a label: "
+            "finding nothing that matches a free label in the summary is no reason to decline. "
+            "Judge the content itself against the CURRENT SUMMARY."
+        )
+    return "".join(f"{line}\n" for line in lines)
+
+
 def _render_published_item(item: _PublishedItemLike) -> str:
     """Render one published item for a judge prompt, id first.
 
@@ -5281,13 +5401,16 @@ _DECISION_PREFIX_RE = re.compile(
 )
 
 
-def _decision_prefix(decision: str, op_list: str) -> str:
+def _decision_prefix(decision: str, op_list: str, outcome: str | None = None) -> str:
     """The engine's account of what the verdict actually did, written at the start
     of the notes so the judge's reasoning cannot describe an act the decision did
-    not take without the record saying so. A decline carries no ops."""
+    not take without the record saying so. A decline carries no ops. An accepted
+    ``acted_on`` report also says how following the item went (*outcome*, #334);
+    a declined one is its own outcome."""
     if decision == "decline":
         return "[decline] "
-    return f"[{decision}; {op_list or 'no ops'}] "
+    tail = f"; outcome: {outcome}" if outcome else ""
+    return f"[{decision}; {op_list or 'no ops'}{tail}] "
 
 
 def strip_record_only_notes(notes: str) -> str:
@@ -5314,6 +5437,8 @@ _ENGINE_NOTE_OPENERS: tuple[str, ...] = (
     "[Engine: ",  # _provenance_line and the engine's own record notes (v1.19 op-drop note)
     "[Duplicate of ",  # a decline as the duplicate of a note in memory (#279)
     "[Duplicate claim on ",  # a repeated claim on a note not in memory (#279)
+    set_aside.NOTE_OPENER,  # the set-aside check's held and marked notes (#322)
+    set_aside.PROTOCOL_OPENER,  # the set-aside check's protocol note (#322)
 )
 #: Whole-reasoning engine notes: the engine REPLACES the judge's reasoning with them.
 _ENGINE_WHOLE_NOTE_RES: tuple[re.Pattern[str], ...] = (
@@ -10745,12 +10870,124 @@ def inherited_for_context(
 
 _INHERITED_DECLINES = ("decline", "decline_unspecific")
 
+#: #322: the relation answers after which the set-aside question is asked (none of these decides
+#: the note against the rule); an answer naming no rule counts as unrelated
+_SET_ASIDE_TRIGGERS = frozenset({"follows", "tightens", "unrelated"})
+#: the reason a set-aside decline carries in its relation row
+_SET_ASIDE_REASON = "sets aside part of the rule: "
+#: the scope's automation level for the set-aside zones, set for the length of a judge call by
+#: the caller that knows it (``automation=``); a direct caller that passes none is read as auto
+_SET_ASIDE_AUTOMATION: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "set_aside_automation", default=None
+)
+
+
+def _with_automation(method: Callable[..., Any]) -> Callable[..., Any]:
+    """Hold a judge entry point's ``automation=`` keyword for every call made inside it, nested
+    judge calls included (they need not pass it again)."""
+
+    @functools.wraps(method)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        automation = kwargs.get("automation")
+        if automation is None:
+            return method(self, *args, **kwargs)
+        token = _SET_ASIDE_AUTOMATION.set(automation)
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            _SET_ASIDE_AUTOMATION.reset(token)
+
+    return wrapper
+
+
+def _set_aside_origin(origin: str) -> str:
+    """The scope a set-aside mark names: the rule's, or "this scope" for its own directive."""
+    return "this scope" if _is_own_origin(origin) else origin
+
+
+def _set_aside_quote_counts(quote: str, content: str, rule_text: str) -> bool:
+    """#322: whether the engine accepts the check's quote: verbatim in the note, not words the
+    rule itself carries, and not only a negated exemption ("no exceptions")."""
+    said = _norm_ws(quote)
+    if not said or said not in _norm_ws(content):
+        return False
+    if said.casefold() in _norm_ws(rule_text).casefold():
+        return False
+    return re.search(r"\w", _blank_negated_exemptions(quote)) is not None
+
+
+def set_aside_label(outcome: dict) -> str | None:
+    """The stored-line label the set-aside check gives a note it marks or holds, or ``None``."""
+    found = set_aside.info(outcome)
+    if found is None or found["effect"] not in (set_aside.MARKED, set_aside.HELD):
+        return None
+    return set_aside.label(
+        found["mark_head"], outcome["inherited_id"], _set_aside_origin(outcome["origin"])
+    )
+
+
+def operator_accepted_label(outcome: dict) -> str:
+    """The label a held note carries once the operator accepts it."""
+    return set_aside.label(
+        set_aside.OPERATOR_HEAD, outcome["inherited_id"], _set_aside_origin(outcome["origin"])
+    )
+
+
+def marked_line(content: str, label: str) -> str:
+    """*content* under the engine's set-aside *label*. A label the contributor typed is dropped:
+    only the engine writes one."""
+    return f"{label}{split_departure_label(content.strip())[1].strip()}"
+
+
+def member_line(member: Contribution, outcome: dict | None) -> str:
+    """A batch member's own line in a rebuilt context: labelled when the engine labelled it (a
+    departure or a set-aside mark), else the attributed "observed" line."""
+    if outcome is not None and outcome.get("verdict") == "departure_report":
+        return with_departure_label(member.content.strip(), _departure_label_for(outcome))
+    marked = set_aside_label(outcome) if outcome is not None else None
+    if marked is not None:
+        return marked_line(member.content, marked)
+    return (
+        f"[{member.id}] {_who(member.contributor)} ({member.contributor.scope_id}) "
+        f"observed: {member.content.strip()}"
+    )
+
+
+def _set_aside_publication_refusal(outcome: dict) -> str | None:
+    """#322: the refusal note of a publication the set-aside check declines or would hold
+    (publications have no hold), or ``None``."""
+    found = set_aside.info(outcome)
+    if found is None or found["effect"] not in (set_aside.DECLINED, set_aside.HELD):
+        return None
+    origin = _set_aside_origin(outcome["origin"])
+    if found["effect"] == set_aside.DECLINED:
+        return set_aside.publication_decline_note(outcome["inherited_id"], origin, found["quote"])
+    return set_aside.publication_held_note(outcome["inherited_id"], origin, found["quote"])
+
+
+def _set_aside_publication_label(outcome: dict | None) -> str | None:
+    """#322: the mark a publication the set-aside check marks is published with, or ``None``."""
+    found = set_aside.info(outcome)
+    if found is None or found["effect"] != set_aside.MARKED:
+        return None
+    return set_aside_label(outcome)
+
 
 def _inherited_relation_note(outcome: dict) -> str:
     """The engine-written suffix for a #242 outcome ("" when the admit stands
     with nothing to say: the unverified fallback)."""
     directive_id, origin = outcome["inherited_id"], outcome["origin"]
     verdict = outcome["verdict"]
+    found = set_aside.info(outcome)
+    if found is not None and found["effect"] in (set_aside.DECLINED, set_aside.HELD):
+        shown_origin = _set_aside_origin(origin)
+        if found["effect"] == set_aside.DECLINED:
+            return set_aside.decline_note(directive_id, shown_origin, found["quote"])
+        return set_aside.held_note(directive_id, shown_origin, found["quote"])
+    if found is not None and found["effect"] == set_aside.MARKED:
+        return set_aside.marked_note(
+            found["mark_head"], directive_id, _set_aside_origin(origin), found["quote"]
+        )
     if _is_own_origin(origin):
         if verdict in _INHERITED_DECLINES:
             return (
@@ -10810,7 +11047,8 @@ def _inherited_relation_note(outcome: dict) -> str:
 # v1.18 (#243): a publication that carries an exception down
 # ---------------------------------------------------------------------------
 
-_DEPARTURE_LABEL_RE = re.compile(r"\ADeparture from (\S+) \(([^)]*)\): ")
+#: every engine label: the departure label and the set-aside marks (#322), one prefix pattern
+_DEPARTURE_LABEL_RE = set_aside.LabelPattern(r"\A{HEAD} (\S+) \(([^)]*)\): ")
 _DEPARTURE_MARKER_RE = re.compile(r"\[Published as a departure from (\S+) \(([^)]*)\)\.\]")
 
 
@@ -10833,10 +11071,27 @@ def departure_marker(directive_id: str, origin: str) -> str:
     return f"[Published as a departure from {directive_id} ({origin}).]"
 
 
+#: #322: the same line for a set-aside mark, naming the whole label
+_MARKED_MARKER_RE = set_aside.LabelPattern(r"\[Published marked: ({HEAD} \S+ \([^)]*\))\.\]")
+
+
+def label_marker(label: str) -> str:
+    """The structured reasoning line for an item published with *label*: the departure marker
+    for a departure label (unchanged), ``[Published marked: <label>.]`` for a set-aside mark."""
+    match = _DEPARTURE_LABEL_RE.match(label)
+    if match is None or set_aside.head_of(label) == set_aside.DEPARTURE_HEAD:
+        return departure_marker(match.group(1), match.group(2)) if match else ""
+    return f"[Published marked: {label.strip().removesuffix(':')}.]"
+
+
 def departure_label_from_reasoning(reasoning: str | None) -> str | None:
-    """The label :func:`departure_marker` recorded in a judgment's reasoning, if any."""
+    """The label :func:`departure_marker` (or :func:`label_marker`) recorded in a judgment's
+    reasoning, if any."""
     match = _DEPARTURE_MARKER_RE.search(reasoning or "")
-    return departure_label(match.group(1), match.group(2)) if match else None
+    if match:
+        return departure_label(match.group(1), match.group(2))
+    marked = _MARKED_MARKER_RE.search(reasoning or "")
+    return f"{marked.group(1)}: " if marked else None
 
 
 def with_departure_label(text: str, label: str | None) -> str:
@@ -10847,7 +11102,7 @@ def with_departure_label(text: str, label: str | None) -> str:
     return f"{label}{text}"
 
 
-_LABELLED_LINE_RE = re.compile(r"^Departure from \S+ \([^)]*\): .*$", re.MULTILINE)
+_LABELLED_LINE_RE = set_aside.LabelPattern(r"^{HEAD} \S+ \([^)]*\): .*$", re.MULTILINE)
 
 
 def _departure_label_for(outcome: dict) -> str:
@@ -11345,6 +11600,198 @@ def _directive_relation_note(outcome: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# #321: a note weaker than an inherited rule, or limiting where it applies
+# ---------------------------------------------------------------------------
+
+#: The relations under which a directive is compared with the rule it touches.
+_COMPARED_RELATIONS = frozenset({"tightens", "follows"})
+
+COMPARE_RULE_STRENGTH_TOOL: dict = {
+    "name": "compare_rule_strength",
+    "description": "Compare a new rule with the inherited rule above it.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "adds_requirement": {
+                "type": "boolean",
+                "description": (
+                    "True if the new rule demands something the inherited rule does not, even "
+                    "if it demands it only in some cases. A stricter value counts: an earlier "
+                    "deadline, a lower limit, a shorter time."
+                ),
+            },
+            "weaker_force": {
+                "type": "boolean",
+                "description": (
+                    "True if the new rule asks less than the inherited rule requires: less "
+                    "firmly (advice or a recommendation where the inherited rule commands) or a "
+                    "looser value (a later deadline, a higher limit, a longer time, fewer "
+                    "checks). False for an equal or stricter requirement, such as an earlier "
+                    "deadline, a lower threshold or a shorter time."
+                ),
+            },
+            "only_some_cases": {
+                "type": "boolean",
+                "description": (
+                    "True only if the new rule says that the inherited rule itself applies to "
+                    "just some of its cases, so that the others are left without it: 'the rule "
+                    "applies only to ...', 'this is just for ...'. False for a rule that states "
+                    "a requirement for some cases and says nothing about the others."
+                ),
+            },
+            "quote": {
+                "type": "string",
+                "description": (
+                    "The words of the new rule that ask less or limit where the inherited rule "
+                    "applies, copied VERBATIM from the new rule."
+                ),
+            },
+        },
+        "required": ["adds_requirement", "weaker_force", "only_some_cases"],
+    },
+}
+
+_RULE_STRENGTH_SYSTEM_PROMPT = (
+    "You compare a team's new rule with a rule it inherits. The inherited rule stays in force "
+    "whatever you answer. Say whether the new rule asks less than the inherited one, whether it "
+    "limits the inherited rule to some of its cases, and whether it adds a requirement of its "
+    "own. Stating an equal or stricter requirement for one case (a place, a team, a kind of "
+    "work) is neither weaker nor a limit: the inherited rule still covers every other case. An "
+    "earlier deadline, a lower threshold or a shorter time is stricter, not weaker.\n"
+    "Call `compare_rule_strength` exactly once."
+)
+
+
+def _spaced(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _verified_quote(quote: object, note: str, rule: str) -> str | None:
+    """*quote* when it is in the note word for word and is not the rule's own wording."""
+    if not isinstance(quote, str) or not quote.strip():
+        return None
+    said = _spaced(quote)
+    if said not in _spaced(note) or said.casefold() in _spaced(rule).casefold():
+        return None
+    return said
+
+
+def _replaced_rules(
+    ops: Sequence[DirectiveOp], contribution: Contribution, current_summary: ScopeSummary | None
+) -> list[str]:
+    """The scope's own rules the note was meant to replace: named by an op or by the sender."""
+    own = {d.id for d in current_summary.directives} if current_summary is not None else set()
+    named = [op.id for op in ops if op.op == "supersede" and op.id]
+    named += supersedes_ids(contribution.supersedes)
+    return [rule_id for rule_id in dict.fromkeys(named) if rule_id in own]
+
+
+def weaker_line(contribution: Contribution, rule_id: str) -> str:
+    """The context line of a note stored as context because it is weaker than *rule_id*."""
+    return (
+        f"[{contribution.id}] {_who(contribution.contributor)} "
+        f"({contribution.contributor.scope_id}) observed: {contribution.content.strip()} "
+        f"(weaker than inherited {rule_id}; not a rule)"
+    )
+
+
+def weaker_said(weaker: Mapping[str, Any]) -> str:
+    """What the contributor is told when the note is stored as context."""
+    said = (
+        "Stored as context, not as a rule: it is weaker than the inherited rule "
+        f'{weaker["rule_id"]} ({weaker["origin"]}): "{weaker["quote"]}".'
+    )
+    for rule_id in weaker["replaces"]:
+        said += f" Your scope's rule {rule_id} still stands."
+    return said
+
+
+def demoted_to_context(
+    judgment: ScopeManagerJudgment,
+    *,
+    scope: Scope,
+    contribution: Contribution,
+    current_summary: ScopeSummary | None,
+) -> ScopeManagerJudgment:
+    """*judgment* with a verified weaker note kept as context: no directive op applies, the
+    replaced rules stand, and the note's own words are appended to the current context."""
+    weaker = judgment.weaker_than
+    assert weaker is not None  # noqa: S101 — the caller checks
+    context = _append_line(
+        current_summary.context if current_summary is not None else "",
+        weaker_line(contribution, weaker["rule_id"]),
+    )
+    return judgment.model_copy(
+        update={
+            "decision": "accept_as_context",
+            "reasoning": weaker_said(weaker),
+            "directive_ops": [],
+            "withdraw_published": [],
+            "context_sources": [],
+            "context_plan": None,
+            "removed_reasons": {},
+            "new_context": context,
+            "new_summary": _apply_amendment(
+                scope=scope,
+                current_summary=current_summary,
+                contribution=contribution,
+                ops=[],
+                new_context=context,
+            ),
+        }
+    )
+
+
+def demoted_batch_to_context(
+    judgment: ScopeManagerBatchJudgment,
+    demoted: Collection[str],
+    *,
+    scope: Scope,
+    contributions: Mapping[str, Contribution],
+    current_summary: ScopeSummary | None,
+) -> ScopeManagerBatchJudgment:
+    """:func:`demoted_to_context` for members of a batch. The batch's one context rewrite is
+    rebuilt from the previous context plus each context-admitted member's own text."""
+    accepted = [v.contribution_id for v in judgment.verdicts if v.decision != "decline"]
+    first = accepted[0] if accepted else None
+    kept = [op for op in judgment.directive_ops if (op.contribution_id or first) not in demoted]
+    context = current_summary.context if current_summary is not None else ""
+    verdicts = []
+    for verdict in judgment.verdicts:
+        cid = verdict.contribution_id
+        member = contributions[cid]
+        if cid in demoted:
+            weaker = judgment.weaker_than[cid]
+            verdict = verdict.model_copy(
+                update={"decision": "accept_as_context", "reasoning": weaker_said(weaker)}
+            )
+            context = _append_line(context, weaker_line(member, weaker["rule_id"]))
+        elif verdict.decision == "accept_as_context":
+            context = _append_line(
+                context,
+                f"[{member.id}] {_who(member.contributor)} "
+                f"({member.contributor.scope_id}) observed: {member.content.strip()}",
+            )
+        verdicts.append(verdict)
+    return judgment.model_copy(
+        update={
+            "verdicts": verdicts,
+            "directive_ops": kept,
+            "context_plan": None,
+            "removed_reasons": {},
+            "new_context": context,
+            "new_summary": _apply_batch_amendment(
+                scope=scope,
+                current_summary=current_summary,
+                contributions=contributions,
+                ops=kept,
+                new_context=context,
+            ),
+        }
+    )
+
+
+# ---------------------------------------------------------------------------
 # ScopeManager
 # ---------------------------------------------------------------------------
 
@@ -11437,6 +11884,10 @@ class ScopeManager:
         self.attribution_reask_counts: dict[str, int] = {"accepts_checked": 0, "reasks_fired": 0}
         #: #295: relation calls asked again for an occurrence quote
         self.occurrence_reask_counts: dict[str, int] = {"reasks_fired": 0}
+        #: #322: set-aside checks answered, and their quote re-asks
+        self.set_aside_counts: dict[str, int] = {"checks": 0, "quote_reasks": 0}
+        #: #322: the check's record per note judged, for its protocol note (removed on read)
+        self._set_aside_seen: dict[str, dict] = {}
         # ADR 0020 D16: cited contributions the judge declined for a missing citation (slice 1i)
         self.cited_decline_counts: dict[str, int] = {"reasks_fired": 0, "declined_twice": 0}
         #: 1.25 B2: verdicts that sent ``new_context`` instead of ``context_ops``
@@ -11642,6 +12093,7 @@ class ScopeManager:
                     ) from exc
                 time.sleep(wait)
 
+    @_with_automation
     def judge(
         self,
         *,
@@ -11669,6 +12121,7 @@ class ScopeManager:
         lineage_view: Sequence[LineageLineView] | None = None,
         _admit_reask: dict | None = None,
         _duplicate: tuple[str, object] | None = None,
+        automation: str | None = None,  # noqa: ARG002 — read by @_with_automation (#322)
         **_extra: object,
     ) -> ScopeManagerJudgment:
         """Judge a new contribution against the scope's current state.
@@ -12845,6 +13298,12 @@ class ScopeManager:
             judgment = judgment.model_copy(
                 update={"reasoning": _drop_false_hearsay(judgment.reasoning)}
             )
+        judgment = _outcome_report_on_inherited_rule(
+            judgment,
+            scope=scope,
+            current_summary=current_summary,
+            acted_on_target=acted_on_target,
+        )
         if acted_on_target is None and mode == "ordinary":
             judgment = _apply_answers(
                 judgment,
@@ -12985,6 +13444,13 @@ class ScopeManager:
             acted_on_target=acted_on_target,
             convo=_convo,
             recall=lambda seed: self.judge(**_call_kwargs, _admit_reask=seed),
+        )
+        settled = self._mark_weaker(
+            settled,
+            contribution=new_contribution,
+            current_summary=current_summary,
+            ancestor_directives=ancestor_directives,
+            operator_memory=operator_memory,
         )
         return self._with_metric_events(
             settled,
@@ -13181,6 +13647,7 @@ class ScopeManager:
                 text=t,
                 covered=inherited_for_context(t, inherited),
                 context_words=inherited_context_words([d[2] for d in inherited]),
+                collect=self._checks_weaker(),
             )
             for t in texts
         }
@@ -13190,6 +13657,9 @@ class ScopeManager:
             return None
         outcome = outcomes[hit[0]]
         outcome = {**outcome, "list_hit": outcome.get("list_hit") or _FOLLOW_REPORT_FLAG}
+        compare = [pair for o in outcomes.values() for pair in o.get("compare", [])]
+        if compare:
+            outcome["compare"] = compare
         return judgment.model_copy(
             update={
                 "directive_relation": outcome,
@@ -15531,16 +16001,151 @@ class ScopeManager:
             "instead_span": None,
             "marker": held,
         }
+        found = None
+        if verdict in ("admit", "consequence_report") and (
+            rule is None or rule.relation in _SET_ASIDE_TRIGGERS
+        ):
+            found = self._check_set_aside(content, shown)
+        return self._apply_set_aside(
+            {
+                **({"list_hit": held} if held else {}),
+                "contribution_id": contribution.id,
+                "kind": rule.relation if rule is not None else "unrelated",
+                "verdict": verdict,
+                "fallback": rule is None or rule.relation == "unrelated",
+                "inherited_id": chosen[0],
+                "origin": chosen[1],
+                "reason": reason,
+            },
+            found,
+            contribution.id,
+        )
+
+    def _check_set_aside(self, content: str, shown: Sequence[tuple[str, str, str]]) -> dict | None:
+        """#322: the set-aside question for a note the relation call admitted, and the engine's
+        reading of it: ``None`` when the check is off, else the record of the answer, its zone
+        and its effect on the note. A transport error, or an answer that cannot be read, raises
+        :class:`InheritedReaskUnavailable`: a failed check is never read as "none"."""
+        check_mode = set_aside.mode(self.config_path)
+        if check_mode == set_aside.OFF or not shown:
+            return None
+        fine, decline = set_aside.thresholds(self.config_path)
+        neutral = any(_is_own_origin(origin) for _id, origin, _text in shown)
+        listing = "\n".join(
+            f"- {d_id}: {text[:_CONTEXT_REASK_DIRECTIVE_CHARS]}" for d_id, _origin, text in shown
+        )
+        message = (
+            f"{'DIRECTIVES THAT BIND THIS SCOPE' if neutral else 'INHERITED DIRECTIVES'}:\n"
+            f"{listing}\n\nCONTEXT ITEM:\n{content}\n\n"
+            f"Call `{set_aside.TOOL_NAME}` exactly once."
+        )
+        texts = {d_id: text for d_id, _origin, text in shown}
+
+        def verify(rule_id: str, quote: str) -> bool:
+            return _set_aside_quote_counts(quote, content, texts[rule_id])
+
+        def ask(text: str) -> list[set_aside.Row] | None:
+            response = self._reask_create(
+                model=self._model,
+                max_tokens=600,
+                system=[
+                    {
+                        "type": "text",
+                        "text": set_aside.SYSTEM_PROMPT,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+                tools=[{**set_aside.TOOL, "cache_control": {"type": "ephemeral"}}],
+                tool_choice={
+                    "type": "tool",
+                    "name": set_aside.TOOL_NAME,
+                    "disable_parallel_tool_use": True,
+                },
+                messages=[{"role": "user", "content": text}],
+            )
+            block = self._extract_tool_use_block(response)
+            return set_aside.read(block.input, texts, verify)
+
+        try:
+            rows = ask(message)
+        except InheritedReaskUnavailable:
+            raise
+        except Exception as exc:  # noqa: BLE001 — an answer that cannot be read decides nothing
+            raise InheritedReaskUnavailable(
+                f"set-aside answer unreadable ({type(exc).__name__}: {exc}); nothing was "
+                "decided on it"
+            ) from exc
+        if rows is None:
+            raise InheritedReaskUnavailable(
+                "set-aside answer unreadable; nothing was decided on it"
+            )
+        reask = set_aside.quote_reask(self.config_path)
+        missing = set_aside.unverified(rows)
+        if missing and reask:
+            self.set_aside_counts["quote_reasks"] += 1
+            line = f"Your quote for {', '.join(missing)} {set_aside.QUOTE_REASK_TAIL}"
+            try:
+                rows = set_aside.requoted(rows, ask(f"{message}\n{line}"), missing)
+            except Exception:  # noqa: BLE001 — the first answer stands
+                _logger.warning(
+                    "set-aside quote re-ask failed; the first answer stands", exc_info=True
+                )
+        self.set_aside_counts["checks"] += 1
+        row = set_aside.deciding(rows)
+        where = set_aside.zone(row, fine, decline)
+        automation = _SET_ASIDE_AUTOMATION.get() or "auto"
+        if (
+            row is not None
+            and where != set_aside.FINE
+            and check_mode != set_aside.OFF
+            and row.verified
+            and _quote_counts(relations.DEPARTED, row.quote)
+        ):
+            # one bounded past event: the existing departure label, never a set-aside mark
+            effect, head = set_aside.DEPARTURE, set_aside.DEPARTURE_HEAD
+        else:
+            effect, head = set_aside.effect(row, where, check_mode, automation, fine, decline)
+        origin = next((o for i, o, _t in shown if row is not None and i == row.rule_id), None)
         return {
-            **({"list_hit": held} if held else {}),
-            "contribution_id": contribution.id,
-            "kind": rule.relation if rule is not None else "unrelated",
-            "verdict": verdict,
-            "fallback": rule is None or rule.relation == "unrelated",
-            "inherited_id": chosen[0],
-            "origin": chosen[1],
-            "reason": reason,
+            "answer": row.answer if row is not None else set_aside.NONE,
+            "rule_id": row.rule_id if row is not None else None,
+            "origin": origin,
+            "level": set_aside.level(row) if row is not None else 0,
+            "zone": where,
+            "quote": row.quote if row is not None else "",
+            "quote_verified": bool(row and row.verified),
+            "reason": row.reason if row is not None else "",
+            "mode": check_mode,
+            "automation": automation,
+            "effect": effect,
+            "mark_head": head,
         }
+
+    def _apply_set_aside(self, result: dict, found: dict | None, contribution_id: str) -> dict:
+        """The relation outcome *result* with the set-aside check's effect applied. A check that
+        changes nothing leaves the outcome's shape as it was."""
+        if found is not None:
+            self._set_aside_seen[contribution_id] = found
+        if found is None or found["effect"] == set_aside.NO_EFFECT:
+            return result
+        out = {
+            **result,
+            "inherited_id": found["rule_id"],
+            "origin": found["origin"],
+            "fallback": False,
+            "set_aside": found,
+        }
+        extras = self._relation_extras.setdefault((contribution_id, "context"), {})
+        if found["effect"] == set_aside.DECLINED:
+            out.pop("list_hit", None)
+            extras["marker"] = None
+            out.update(verdict="decline", reason=f"{_SET_ASIDE_REASON}'{found['quote']}'")
+        elif found["effect"] == set_aside.DEPARTURE:
+            extras["occurrence_span"] = found["quote"]
+            out.update(verdict="departure_report", reason="a specific past occurrence")
+        else:
+            out["reason"] = set_aside.protocol_note(found)
+        return out
 
     def _requote(
         self,
@@ -15645,11 +16250,17 @@ class ScopeManager:
             own_only=not inherited,
         )
         note = _inherited_relation_note(outcome)
+        checked = self._set_aside_seen.pop(contribution.id, None)
         update: dict = {
             "inherited_relation": outcome,
             "protocol_notes": [
                 *first.protocol_notes,
                 f"inherited relation: {outcome['verdict']}, {outcome['reason']}",
+                *(
+                    [set_aside.protocol_note(checked)]
+                    if checked is not None and checked["effect"] != set_aside.NO_EFFECT
+                    else []
+                ),
             ],
         }
         if outcome["verdict"] in _INHERITED_DECLINES:
@@ -15678,6 +16289,21 @@ class ScopeManager:
                 ops=first.directive_ops,
                 new_context=context,
             )
+        marked = set_aside_label(outcome)
+        if marked is not None:
+            # #322: the engine's marked line REPLACES the judge's rewrite of this note (never
+            # beside it), so no unmarked copy of the note enters. A held note is not applied:
+            # its line waits in the held answer for the operator.
+            previous = current_summary.context if current_summary is not None else ""
+            context = _append_line(previous, marked_line(contribution.content, marked))
+            update["new_context"] = context
+            update["new_summary"] = _apply_amendment(
+                scope=scope,
+                current_summary=current_summary,
+                contribution=contribution,
+                ops=first.directive_ops,
+                new_context=context,
+            )
         return first.model_copy(update=update)
 
     def check_publication_exception(
@@ -15690,8 +16316,37 @@ class ScopeManager:
         operator_memory: Sequence[tuple[str, Sequence[OperatorItem]]] | None,
         relay_origin_scope_id: str | None = None,
         relay_label: str | None = None,
+        automation: str | None = None,
     ) -> PublicationExceptionCheck:
-        """#243: a scope may not publish what it may not hold.
+        """#243: a scope may not publish what it may not hold. *automation* is the publishing
+        scope's level, for the set-aside check's zones (#322; none given reads as ``auto``)."""
+        token = _SET_ASIDE_AUTOMATION.set(automation) if automation is not None else None
+        try:
+            return self._check_publication_exception(
+                scope=scope,
+                content=content,
+                kind=kind,
+                ancestor_directives=ancestor_directives,
+                operator_memory=operator_memory,
+                relay_origin_scope_id=relay_origin_scope_id,
+                relay_label=relay_label,
+            )
+        finally:
+            if token is not None:
+                _SET_ASIDE_AUTOMATION.reset(token)
+
+    def _check_publication_exception(
+        self,
+        *,
+        scope: Scope,
+        content: str,
+        kind: Literal["directive", "context"],
+        ancestor_directives: Sequence[tuple[str, Sequence[Directive]]] | None,
+        operator_memory: Sequence[tuple[str, Sequence[OperatorItem]]] | None,
+        relay_origin_scope_id: str | None = None,
+        relay_label: str | None = None,
+    ) -> PublicationExceptionCheck:
+        """:meth:`check_publication_exception`.
 
         Called for an item the publication judge ACCEPTED (publish or restore) by a scope that
         inherits at least one directive; without one, nothing is checked and no call is made.
@@ -15733,14 +16388,17 @@ class ScopeManager:
             if kind == "context":
                 outcome = self._classify_publication_text(scope, body, inherited)
                 extras = self.take_relation_extras(outcome["contribution_id"], "context")
-                if outcome["verdict"] in _INHERITED_DECLINES:
+                refusal = _set_aside_publication_refusal(outcome)
+                if refusal is not None or outcome["verdict"] in _INHERITED_DECLINES:
                     return PublicationExceptionCheck(
                         "refuse",
                         content,
-                        note=_publication_refusal_note(outcome["inherited_id"], outcome["origin"]),
+                        note=refusal
+                        or _publication_refusal_note(outcome["inherited_id"], outcome["origin"]),
                         inherited_relation=outcome,
                         relation_extras=extras,
                     )
+                keep = keep or _set_aside_publication_label(outcome)
             conflict = _first_inherited_conflict(body, inherited)
             conflict_note = (
                 f"The reported act conflicts with {conflict[0]}, which binds {scope.id}."
@@ -15771,11 +16429,22 @@ class ScopeManager:
         outcome = self._classify_publication_text(scope, body, inherited)
         extras = self.take_relation_extras(outcome["contribution_id"], "context")
         verdict = outcome["verdict"]
-        if verdict in _INHERITED_DECLINES:
+        refusal = _set_aside_publication_refusal(outcome)
+        if refusal is not None or verdict in _INHERITED_DECLINES:
             return PublicationExceptionCheck(
                 "refuse",
                 content,
-                note=_publication_refusal_note(outcome["inherited_id"], outcome["origin"]),
+                note=refusal
+                or _publication_refusal_note(outcome["inherited_id"], outcome["origin"]),
+                inherited_relation=outcome,
+                relation_extras=extras,
+            )
+        marked = _set_aside_publication_label(outcome)
+        if marked is not None:
+            return PublicationExceptionCheck(
+                "accept",
+                f"{marked}{body}",
+                label=marked,
                 inherited_relation=outcome,
                 relation_extras=extras,
             )
@@ -15847,11 +16516,158 @@ class ScopeManager:
         # a fresh id per call: the manager's extras are keyed by it, and publications of
         # different scopes can be judged at once on one manager
         stand_in = SimpleNamespace(id=f"publication-item-{secrets.token_hex(4)}", content=text)
-        return self._classify_inherited_relation(
+        outcome = self._classify_inherited_relation(
             scope=scope,
             contribution=stand_in,  # type: ignore[arg-type]
             covered=inherited_for_context(text, inherited),
             context_words=inherited_context_words([d[2] for d in inherited]),
+        )
+        self._set_aside_seen.pop(stand_in.id, None)
+        return outcome
+
+    def _checks_weaker(self) -> bool:
+        return bool(memory_settings.read(self.config_path, memory_settings.WEAKER_TIGHTENING_CHECK))
+
+    def _compare_strength(self, note: str, rule: str) -> tuple[bool, str | None]:
+        """#321: ``(claimed, quote)`` for *note* against the inherited *rule*; *quote* is ``None``
+        when the claim could not be checked. An answer that cannot be had or read decides nothing:
+        :class:`InheritedReaskUnavailable`, so the note waits, as for the relation call."""
+        try:
+            response = self._reask_create(
+                model=self._model,
+                max_tokens=300,
+                system=[
+                    {
+                        "type": "text",
+                        "text": _RULE_STRENGTH_SYSTEM_PROMPT,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+                tools=[{**COMPARE_RULE_STRENGTH_TOOL, "cache_control": {"type": "ephemeral"}}],
+                tool_choice={
+                    "type": "tool",
+                    "name": COMPARE_RULE_STRENGTH_TOOL["name"],
+                    "disable_parallel_tool_use": True,
+                },
+                messages=[
+                    {
+                        "role": "user",
+                        "content": (
+                            f"INHERITED RULE:\n{rule[:_CONTEXT_REASK_DIRECTIVE_CHARS]}\n\n"
+                            f"NEW RULE:\n{note}\n\nCall `compare_rule_strength` exactly once."
+                        ),
+                    }
+                ],
+            )
+            answer = self._extract_tool_use_block(response).input
+            flags = [answer[k] for k in ("adds_requirement", "weaker_force", "only_some_cases")]
+            if not all(isinstance(f, bool) for f in flags):
+                raise ValueError("a yes/no field is not a boolean")
+        except InheritedReaskUnavailable:
+            raise
+        except Exception as exc:  # noqa: BLE001 — any slip leaves the note waiting
+            raise InheritedReaskUnavailable(
+                f"rule comparison unreadable ({type(exc).__name__}: {exc}); "
+                "nothing was decided on it"
+            ) from exc
+        adds, weaker, only = flags
+        # A limit on where the inherited rule applies is not undone by adding something.
+        claimed = only or (weaker and not adds)
+        return claimed, _verified_quote(answer.get("quote"), note, rule) if claimed else None
+
+    def _weaker_than(
+        self,
+        pairs: Sequence[Sequence[str]],
+        inherited: Sequence[tuple[str, str, str]],
+        replaces: list[str],
+    ) -> dict | None:
+        """#321: the first verified weakness over every ``(text, rule_id)`` pair; else the first
+        claim that stayed unverified after being asked twice; else ``None``."""
+        rules = {d_id: (origin, text) for d_id, origin, text in inherited}
+        unverified: dict | None = None
+        for note, rule_id in pairs:
+            origin, rule = rules[rule_id]
+            claimed, quote = self._compare_strength(note, rule)
+            if claimed and quote is None:
+                claimed, quote = self._compare_strength(note, rule)
+            if not claimed:
+                continue
+            found = {
+                "rule_id": rule_id,
+                "origin": origin,
+                "rule_text": rule,
+                "note_text": note,
+                "quote": quote,
+                "quote_verified": quote is not None,
+                "replaces": replaces,
+            }
+            if quote is not None:
+                return found
+            unverified = unverified or found
+        return unverified
+
+    def _mark_weaker(
+        self,
+        judgment: ScopeManagerJudgment,
+        *,
+        contribution: Contribution,
+        current_summary: ScopeSummary | None,
+        ancestor_directives: Sequence[tuple[str, Sequence[Directive]]] | None,
+        operator_memory: Sequence[tuple[str, Sequence[OperatorItem]]] | None,
+    ) -> ScopeManagerJudgment:
+        """#321: the comparison, once the relation is final. Called only from :meth:`judge`."""
+        on = self._checks_weaker()  # read on every judgment, like every judge setting
+        relation = judgment.directive_relation
+        if not on or not relation or "compare" not in relation:
+            return judgment
+        relation = dict(relation)
+        pairs = relation.pop("compare")
+        update: dict = {"directive_relation": relation}
+        if judgment.decision != "decline" and any(
+            op.op in _ADMITTING_OPS for op in judgment.directive_ops
+        ):
+            found = self._weaker_than(
+                pairs,
+                _inherited_directive_texts(ancestor_directives, operator_memory),
+                _replaced_rules(judgment.directive_ops, contribution, current_summary),
+            )
+            update["weaker_than"] = found
+        return judgment.model_copy(update=update)
+
+    def _mark_batch_weaker(
+        self,
+        judgment: ScopeManagerBatchJudgment,
+        *,
+        contributions: Mapping[str, Contribution],
+        current_summary: ScopeSummary | None,
+        ancestor_directives: Sequence[tuple[str, Sequence[Directive]]] | None,
+        operator_memory: Sequence[tuple[str, Sequence[OperatorItem]]] | None,
+    ) -> ScopeManagerBatchJudgment:
+        """:meth:`_mark_weaker` for a batch. Called only from :meth:`judge_batch`."""
+        if not any("compare" in o for o in judgment.directive_relations):
+            return judgment
+        inherited = _inherited_directive_texts(ancestor_directives, operator_memory)
+        accepted = [v.contribution_id for v in judgment.verdicts if v.decision != "decline"]
+        relations_kept, weaker = [], {}
+        for outcome in judgment.directive_relations:
+            outcome = dict(outcome)
+            pairs = outcome.pop("compare", None)
+            relations_kept.append(outcome)
+            cid = outcome["contribution_id"]
+            ops = [
+                op
+                for op in judgment.directive_ops
+                if (op.contribution_id or (accepted[0] if accepted else None)) == cid
+            ]
+            if not pairs or cid not in accepted or not any(o.op in _ADMITTING_OPS for o in ops):
+                continue
+            found = self._weaker_than(
+                pairs, inherited, _replaced_rules(ops, contributions[cid], current_summary)
+            )
+            if found is not None:
+                weaker[cid] = found
+        return judgment.model_copy(
+            update={"directive_relations": relations_kept, "weaker_than": weaker}
         )
 
     def _classify_directive_relation(
@@ -15861,6 +16677,7 @@ class ScopeManager:
         text: str,
         covered: Sequence[tuple[str, str, str]],
         context_words: frozenset[str] | None = None,
+        collect: bool = False,
     ) -> dict:
         """#244 step 3: the one targeted re-ask (``classify_directive_relation``) for a
         directive about to be admitted, and the engine's verification of its answer.
@@ -15927,8 +16744,17 @@ class ScopeManager:
             _relaxation_marker(text, [d[2] for d in covered])
             or _conflict_behind_leading_condition(text, covered),
         )
+        compare = []
+        if collect and verdict == "admit":
+            touched = relations.read(answer, text, [d[0] for d in covered], _has_past_tense)
+            compare = [
+                [text, t.rule_id]
+                for t in touched or ()
+                if t.rule_id and t.relation in _COMPARED_RELATIONS
+            ]
         return {
             **({"list_hit": held} if held else {}),
+            **({"compare": compare} if compare else {}),
             "contribution_id": contribution.id,
             "relation": rule.relation if rule is not None else "unrelated",
             "verdict": verdict,
@@ -15975,18 +16801,23 @@ class ScopeManager:
         if not texts or not inherited:
             return first
         outcome: dict | None = None
+        compare: list = []
         for text in texts:
             result = self._classify_directive_relation(
                 contribution=contribution,
                 text=text,
                 covered=inherited_for_context(text, inherited),
                 context_words=inherited_context_words([d[2] for d in inherited]),
+                collect=self._checks_weaker(),
             )
+            compare += result.get("compare", [])
             if outcome is None or result["verdict"] == "decline":
                 outcome = result
             if result["verdict"] == "decline":
                 break
         assert outcome is not None  # noqa: S101 — texts is non-empty
+        if compare:
+            outcome = {**outcome, "compare": compare}
         update: dict = {
             "directive_relation": outcome,
             "protocol_notes": [
@@ -16047,6 +16878,7 @@ class ScopeManager:
                 text=text,
                 covered=inherited_for_context(text, inherited),
                 context_words=inherited_context_words([d[2] for d in inherited]),
+                collect=self._checks_weaker(),
             )
         if not outcomes:
             return judgment
@@ -16156,23 +16988,27 @@ class ScopeManager:
             "inherited_relations": list(outcomes.values()),
         }
         departed = {cid for cid, o in outcomes.items() if o["verdict"] == "departure_report"}
-        if declined or departed:
+        # #322: a marked member's line is the engine's; a member the check holds is left out of
+        # the one rewrite (the operator's approval enters it with its mark)
+        marked = {cid for cid, o in outcomes.items() if set_aside_label(o) is not None}
+        aside_held = {cid for cid, o in outcomes.items() if set_aside.is_held(o)}
+        for cid in outcomes:
+            self._set_aside_seen.pop(cid, None)
+        if declined or departed or marked:
             context = current_summary.context if current_summary is not None else ""
             for v in verdicts:
-                if v.decision == "accept_as_context" and v.contribution_id not in held:
+                if (
+                    v.decision == "accept_as_context"
+                    and v.contribution_id not in held
+                    and v.contribution_id not in aside_held
+                ):
                     member = contributions[v.contribution_id]
-                    who = _who(member.contributor)
-                    if v.contribution_id in departed:
-                        line = with_departure_label(
-                            member.content.strip(), _departure_label_for(outcomes[member.id])
-                        )
-                    else:
-                        line = (
-                            f"[{member.id}] {who} ({member.contributor.scope_id}) "
-                            f"observed: {member.content.strip()}"
-                        )
-                    context = _append_line(context, line)
+                    context = _append_line(
+                        context, member_line(member, outcomes.get(v.contribution_id))
+                    )
             update["new_context"] = context
+            # the judge's line plan was for the context it wrote, not this rebuilt one
+            update["context_plan"] = None
             update["new_summary"] = _apply_batch_amendment(
                 scope=scope,
                 current_summary=current_summary,
@@ -16182,6 +17018,7 @@ class ScopeManager:
             )
         return judgment.model_copy(update=update)
 
+    @_with_automation
     def judge_batch(
         self,
         *,
@@ -16207,6 +17044,7 @@ class ScopeManager:
         context_lines: Sequence[object] | None = None,
         lineage_view: Sequence[LineageLineView] | None = None,
         _duplicate: tuple[str, object] | None = None,
+        automation: str | None = None,  # noqa: ARG002 — read by @_with_automation (#322)
         **_extra: object,
     ) -> ScopeManagerBatchJudgment:
         """Judge several new contributions, in arrival order, in ONE call (ADR 0011 D3).
@@ -16979,7 +17817,7 @@ class ScopeManager:
             # who edited the line first is unknown: the caller drops this answer and judges the
             # members one by one (the single path carries one change id, hence the wave limit)
             return settled.model_copy(update={"judge_singly": True})
-        return self._rejudge_context_conflicts(
+        rejudged = self._rejudge_context_conflicts(
             settled,
             contributions=contributions,
             adopted_proposals=adopted_proposals,
@@ -17004,6 +17842,13 @@ class ScopeManager:
                 "hop": hop,
                 "examined_context": examined_context,
             },
+        )
+        return self._mark_batch_weaker(
+            rejudged,
+            contributions=contributions,
+            current_summary=current_summary,
+            ancestor_directives=ancestor_directives,
+            operator_memory=operator_memory,
         )
 
     def _rejudge_context_conflicts(
@@ -17746,6 +18591,7 @@ class ScopeManager:
         kind: Literal["directive", "context"] | None = None,
         subject: str | None = None,
         anchors: Sequence[str] | None = None,
+        anchored_notes: Sequence[AnchoredNote] | None = None,
         withdraw_item: _PublishedItemLike | None = None,
         restore_item: _PublishedItemLike | None = None,
         corrected_claim_content: str | None = None,
@@ -17776,6 +18622,11 @@ class ScopeManager:
             subject: Optional, for ``act_kind='publish'``.
             anchors: Required (non-empty) for ``act_kind='publish'`` — the
                 already-tagged anchor strings.
+            anchored_notes: For ``act_kind='publish'`` — the accepted notes the
+                ``subject:`` anchors name (#326), quoted to the judge. A ``subject:``
+                anchor with none is a free label, and the judge is told so. ``None``
+                means not supplied (a caller written before the argument): nothing is
+                known about the anchors, and the request is the 1.26.0 one.
             withdraw_item: Required for ``act_kind='withdraw'`` — the
                 published item being proposed for removal.
             restore_item: Required for ``act_kind='restore'`` (restore act
@@ -17865,11 +18716,15 @@ class ScopeManager:
                     ),
                 )
 
+            anchor_checks = (
+                "" if anchored_notes is None else _render_anchor_checks(anchors, anchored_notes)
+            )
             proposal_block = (
                 "PROPOSED ACT: publish\n"
                 f"- kind: {kind}\n"
                 f"- subject: {collapse(subject) or '(none)'}\n"
                 f"- anchors: {list(anchors)}\n"
+                f"{anchor_checks}"
                 f"- word budget: {current_words} published + {new_words} this item = "
                 f"{prospective_words} / {publication_max_words}\n"
                 "- content:\n"
@@ -17908,6 +18763,16 @@ class ScopeManager:
                 "still believed and does not assert the refuted claim.\n"
             )
 
+        system_prompt = _PUBLICATION_SYSTEM_PROMPT
+        if (
+            act_kind == "publish"
+            and anchored_notes is not None
+            and any(a.startswith("subject:") for a in anchors or ())
+        ):
+            system_prompt = system_prompt.replace(
+                _PUBLICATION_ANCHORS_CHECKED, _PUBLICATION_ANCHORS_MIXED
+            )
+
         operator_block = _render_operator_memory(operator_memory)
         publication_block = _render_current_publication(current_publication)
         relay_block = _render_relay_origin(relay_origin_scope_id, relay_via_scope_id)
@@ -17930,7 +18795,7 @@ class ScopeManager:
         system: list[dict] = [
             {
                 "type": "text",
-                "text": _PUBLICATION_SYSTEM_PROMPT,
+                "text": system_prompt,
                 "cache_control": {"type": "ephemeral"},
             }
         ]

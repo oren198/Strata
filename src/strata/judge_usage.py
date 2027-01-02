@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from strata import alerts as _alerts
+from strata import set_aside as _set_aside
 
 _logger = logging.getLogger(__name__)
 
@@ -60,6 +61,8 @@ _FIRST_KIND = {
     "classify_inherited_relation": "inherited_relation_recheck",
     "classify_own_directive_relation": "own_directive_relation",
     "classify_directive_relation": "directive_relation_recheck",
+    "compare_rule_strength": "rule_strength_check",
+    "check_set_aside": "set_aside_check",
     "classify_claim_carriers": "carrier_check",
     "submit_publication_judgment": "publication",
     "submit_bootstrap_publication": "bootstrap",
@@ -84,6 +87,8 @@ _CITED_MARK = "Your reasoning cites operator directive"
 OCCURRENCE_REASK_TAIL = (
     "is not in the text. Copy it exactly from the text, or set names_specific_occurrence to false."
 )
+#: The end of the line appended to a set-aside check asked again for its quote (#322).
+SET_ASIDE_REASK_TAIL = _set_aside.QUOTE_REASK_TAIL
 #: The end of the line appended to a judgment asked again over a duplicate claim (#279).
 DUPLICATE_REASK_TAIL = "A duplicate must repeat an admitted row. Judge it on its merits."
 _SCOPE_MARK = "SCOPE: "
@@ -175,6 +180,20 @@ def unbind_usage_db(previous: str | None) -> None:
     _bound_db = previous
 
 
+#: The review pass whose judge calls are being made now (recorded in ``review_pass_usage``).
+_review_pass_id: ContextVar[str | None] = ContextVar("strata_review_pass_id", default=None)
+
+
+@contextlib.contextmanager
+def review_pass_usage(pass_id: str) -> Iterator[None]:
+    """Record the review calls made inside this block as *pass_id*'s own."""
+    token = _review_pass_id.set(pass_id)
+    try:
+        yield
+    finally:
+        _review_pass_id.reset(token)
+
+
 def current_usage_db() -> str | None:
     """The database usage rows are written to, or ``None`` when there is no store yet."""
     if _bound_db and Path(_bound_db).is_file():
@@ -219,6 +238,8 @@ def call_kind_from_request(kwargs: dict[str, Any]) -> str:
         return _FOLLOW_KIND[tool]
     if tool in _RELATION_TOOLS and _last_user_ends(messages, OCCURRENCE_REASK_TAIL):
         return "occurrence_reask"
+    if tool == "check_set_aside" and _last_user_ends(messages, SET_ASIDE_REASK_TAIL):
+        return "set_aside_quote_reask"
     if tool in ("submit_judgment", "submit_batch_judgment") and _last_user_ends(
         messages, DUPLICATE_REASK_TAIL
     ):
@@ -662,9 +683,11 @@ def _insert(
     usage = getattr(response, "usage", None) if response is not None else None
     model = _response_model(response) or _request_model(kwargs)
     provider = _response_provider(response)
+    pass_id = _review_pass_id.get() if kind == "review_pass" else None
     conn = sqlite3.connect(db_path)
     try:
         conn.execute("PRAGMA busy_timeout = 5000")
+        row_id = f"jus_{secrets.token_hex(8)}"
         conn.execute(
             """
             INSERT INTO judge_usage (
@@ -673,7 +696,7 @@ def _insert(
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                f"jus_{secrets.token_hex(8)}",
+                row_id,
                 datetime.now(UTC).strftime(_STAMP),
                 scope_id,
                 kind,
@@ -685,6 +708,10 @@ def _insert(
                 _token_count(usage, "output_tokens"),
             ),
         )
+        if pass_id is not None:
+            conn.execute(
+                "INSERT INTO review_pass_usage (usage_id, pass_id) VALUES (?, ?)", (row_id, pass_id)
+            )
         conn.commit()
     finally:
         conn.close()

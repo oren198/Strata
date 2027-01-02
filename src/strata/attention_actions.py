@@ -80,6 +80,17 @@ def _held_approve(c: Context, a: dict, reason: str, days: int | None) -> None:
     )
 
 
+def _held_keep_context(c: Context, a: dict, reason: str, days: int | None) -> None:
+    review.keep_context(
+        a["id"],
+        operator="operator",
+        fleet=c.fleet,
+        record_store=c.record_store,
+        summary_store=c.summary_store,
+        summary_max_words=c.summary_max_words,
+    )
+
+
 def _held_reject(c: Context, a: dict, reason: str, days: int | None) -> None:
     review.reject(
         a["id"],
@@ -159,6 +170,7 @@ def _retire_item(c: Context, a: dict, reason: str, days: int | None) -> None:
 _RUN: dict[str, Callable[[Context, dict, str, int | None], Any]] = {
     "held_approve": _held_approve,
     "held_reject": _held_reject,
+    "held_keep_context": _held_keep_context,
     "refresh": _refresh,
     "rejudge": _rejudge,
     "settle": _settle,

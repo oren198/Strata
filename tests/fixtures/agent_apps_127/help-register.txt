@@ -1,0 +1,62 @@
+exit 0
+--- stdout
+usage: strata register [-h] [--description TEXT] [--no-strict] [--adopt PATH]
+                       [--fresh] [--yes] [--diff] [--bootstrap-venv]
+                       [--python PYTHON]
+                       [--harness {claude-code,codex,opencode}]
+                       [path]
+
+positional arguments:
+  path                  Project root directory (default: current working
+                        directory).
+
+options:
+  -h, --help            show this help message and exit
+  --description TEXT    What the first scope's memory is for — written to the
+                        seeded fleet.yaml. The judge measures relevance
+                        against it. Without the flag, an interactive run asks
+                        once (blank is fine); a non-interactive run never
+                        asks.
+  --no-strict           Turn off strict Stop-hook enforcement (on by default):
+                        a silent session is no longer blocked once at its end;
+                        a background evaluator drafts a contribution instead.
+  --adopt PATH          Use the existing Strata store at PATH instead of
+                        creating one. Only needed when this project has more
+                        than one store and register cannot tell which is yours
+                        — with a single store it is adopted automatically.
+  --fresh               Create a new, empty store even though this project
+                        already has one. The existing store is left on disk
+                        but stops being the one this project reads and writes.
+  --yes                 Skip the confirmation prompt when the directory has no
+                        project marker (.git, pyproject.toml, package.json,
+                        Cargo.toml, go.mod) and register anyway. Required for
+                        scripts/CI registering a markerless directory on
+                        purpose; has no effect when a marker is already
+                        present.
+  --diff                Read-only mode: show what would differ between current
+                        state and canonical without writing anything. Useful
+                        after `pipx upgrade strata`.
+  --bootstrap-venv      Create .strata/.venv/ with strata installed and update
+                        .mcp.json to use the absolute venv path. Use when pipx
+                        is not available or strata-mcp is not on PATH.
+  --python PYTHON       Path to a Python ≥ 3.11 interpreter used to seed the
+                        bootstrap venv. Only relevant with --bootstrap-venv.
+                        Defaults to the running interpreter when it is itself
+                        ≥ 3.11; otherwise the user must supply this flag
+                        explicitly. Strata cannot create a 3.11 venv from a
+                        3.10 interpreter.
+  --harness {claude-code,codex,opencode}
+                        Harness to wire (repeatable). Default: every harness
+                        detected on this machine (claude-code and/or codex);
+                        if none are detected, claude-code is wired anyway with
+                        a one-line notice. 'codex' merges Strata's
+                        [mcp_servers.strata] table and freshness Stop-hook
+                        block into the Codex CLI's own config.toml instead of
+                        .mcp.json; the Stop-hook wiring is schema-verified
+                        only (see README 'Using Strata with Codex CLI').
+                        'opencode' (wired only when named; a detected OpenCode
+                        gets a one-line hint) merges strata into the project's
+                        opencode.json, copies the write-back plugin into
+                        .opencode/plugins/strata/ and adds the Strata block to
+                        AGENTS.md.
+--- stderr

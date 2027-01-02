@@ -22,7 +22,7 @@ def _tables(db: str) -> set[str]:
 
 def test_0038_applies_on_a_fresh_store_and_twice_is_a_no_op(tmp_path: Path) -> None:
     db = str(tmp_path / "fresh.db")
-    assert run_migrations(db)[-1] == "0052_skill_edits.sql"
+    assert run_migrations(db)[-1] == "0054_keep_context.sql"
     assert _tables(db) >= TABLES and run_migrations(db) == []
 
 
@@ -54,6 +54,8 @@ def test_0038_adds_the_tables_over_a_0037_store_and_keeps_its_rows(tmp_path: Pat
         "0050_fleet_structure_act_details.sql",
         "0051_engine_versions.sql",
         "0052_skill_edits.sql",
+        "0053_review_pass_record.sql",
+        "0054_keep_context.sql",
     ]
     with sqlite3.connect(db) as conn:
         assert conn.execute("SELECT COUNT(*) FROM metrics_events").fetchone()[0] == 1

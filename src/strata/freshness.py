@@ -72,6 +72,7 @@ from strata.single_line import collapse
 
 if TYPE_CHECKING:
     from strata.session_state import SessionState
+    from strata.settings import ResolvedJudge
 
 try:
     import fcntl
@@ -533,7 +534,16 @@ def _default_spawn(session_id: str, transcript_path: str, env: dict[str, str]) -
         stderr=subprocess.DEVNULL,
         start_new_session=True,
         env=env,
+        # Where the hook's .env is, so the evaluator's settings read the same one (#315).
+        cwd=_evaluator_cwd(),
     )
+
+
+def _evaluator_cwd() -> Path | None:
+    """The folder of the ``.env`` in effect, else None: the evaluator stays in the hook's folder.
+    Starting it in the project root otherwise would make the root's ``.env`` its own."""
+    env_file = _memory_settings.resolve_env_file()
+    return env_file.parent if env_file.is_file() else None
 
 
 def run_stop_hook(
@@ -543,6 +553,7 @@ def run_stop_hook(
     out: TextIO | None = None,
     spawn_fn: SpawnFn | None = None,
     now: float | None = None,
+    background: bool = True,
 ) -> int:
     """Run the turn-end Stop hook. Always returns ``0`` (never breaks a session).
 
@@ -571,6 +582,9 @@ def run_stop_hook(
             injected in tests.
         now: Monotonic-ish wall-clock seconds for lock TTL (defaults to
             ``time.time()``); injected in tests.
+        background: ``False`` for a caller with no transcript to hand the evaluator
+            (OpenCode's write-back plugin, #301): default mode then starts no
+            background evaluator. Strict mode is unchanged.
     """
     env = os.environ if env is None else env  # type: ignore[assignment]
     out = sys.stdout if out is None else out
@@ -661,7 +675,7 @@ def run_stop_hook(
             )
         )
 
-    if not write_gate_open:
+    if not write_gate_open or not background:
         return 0
 
     # Write-side: spawn the detached evaluator behind the gate and the
@@ -690,12 +704,28 @@ def run_stop_hook(
     return 0
 
 
+def _resolved_judge(env: dict[str, str]) -> ResolvedJudge:
+    """The judge the hook and its evaluator use.
+
+    For the process environment in a project, this is what the engine's own
+    :class:`~strata.settings.Settings` resolves, ``.env`` included (#315). A mapping
+    a caller passes in is taken as the whole configuration.
+    """
+    from strata.settings import Settings, resolve_judge_from_env  # noqa: PLC0415
+
+    if env is os.environ and resolve_project_root() is not None:
+        return Settings().resolved_judge
+    return resolve_judge_from_env(env)
+
+
 def _has_api_key(env: dict[str, str]) -> bool:
     """Return whether a judge API key is available for the evaluator."""
-    from strata.settings import resolve_judge_credentials  # noqa: PLC0415
-
-    api_key, _base_url = resolve_judge_credentials(env)
-    return bool(api_key)
+    try:
+        return bool(_resolved_judge(env).api_key)
+    except Exception as exc:  # noqa: BLE001 — hook must never raise
+        # The type only: a settings error can quote the value it rejects.
+        _logger.debug("freshness hook: cannot resolve the judge key: %s", type(exc).__name__)
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -886,20 +916,16 @@ def _resolve_draft_fn(env: dict[str, str], draft_fn: DraftFn | None) -> DraftFn:
     # be one that endpoint serves: cheap Haiku on the Anthropic endpoint, otherwise the
     # judge's own model. STRATA_EVALUATOR_MODEL overrides either.
     from strata import file_settings  # noqa: PLC0415
-    from strata.settings import (  # noqa: PLC0415
-        resolve_judge_credentials,
-        resolve_judge_from_env,
-    )
 
-    env = file_settings.overlay_env(env)
-    resolved = resolve_judge_from_env(env)
+    overlaid = file_settings.overlay_env(env)
+    # Settings applies the project file itself; a passed mapping needs it laid over.
+    resolved = _resolved_judge(env if env is os.environ else overlaid)
     default_model = DEFAULT_EVALUATOR_MODEL if resolved.base_url is None else resolved.model
-    model = env.get(EVALUATOR_MODEL_ENV) or default_model
-    api_key, base_url = resolve_judge_credentials(env)
+    model = overlaid.get(EVALUATOR_MODEL_ENV) or default_model
     return functools.partial(
         _default_draft_fn,
-        api_key=api_key,
-        base_url=base_url,
+        api_key=resolved.api_key,
+        base_url=resolved.base_url,
         model=model,
         provider=resolved.provider,
     )

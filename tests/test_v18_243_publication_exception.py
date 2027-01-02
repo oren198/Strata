@@ -208,6 +208,7 @@ def test_an_exception_item_is_refused(world) -> None:  # noqa: ANN001
     assert client.messages.create.call_count == 1
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_consequence_report_publishes_as_is(world) -> None:  # noqa: ANN001
     client = _client(
         _reask(
@@ -234,6 +235,7 @@ def test_a_singular_departure_report_publishes_with_the_engine_label(world) -> N
     assert departure_marker("c_suite", "g_org") in outcome.reasoning
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_publisher_cannot_drop_or_forge_the_label(world) -> None:  # noqa: ANN001
     # a forged label on a consequence report is stripped, never published
     forged = f"Departure from c_other (g_nowhere): {_CONSEQUENCE}"
@@ -259,6 +261,7 @@ def test_a_generalised_departure_is_published_with_its_label(world) -> None:  # 
     assert outcome.decision == "accept"
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_fail_open_fallback_publishes_and_is_counted(world) -> None:  # noqa: ANN001
     client = _client(_reask(kind="unrelated"))
     outcome, _ = _publish(world, "The cafeteria opens at 08:00.", "context", client)
@@ -382,6 +385,7 @@ def test_a_relay_that_generalises_the_report_follows_the_judges_answer(world) ->
     assert _face(world) == []
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_the_relayers_conflict_note_appears_only_when_its_directive_conflicts(world) -> None:  # noqa: ANN001
     fleet, store, summaries = world
     text = "On 3 June release 4.0 was published after only a smoke suite."
@@ -394,6 +398,7 @@ def test_the_relayers_conflict_note_appears_only_when_its_directive_conflicts(wo
     assert "The reported act conflicts with" not in outcome.reasoning
 
 
+@pytest.mark.usefixtures("set_aside_off")
 def test_a_reported_act_that_conflicts_with_a_relayer_directive_adds_the_separate_note(
     world,  # noqa: ANN001
 ) -> None:

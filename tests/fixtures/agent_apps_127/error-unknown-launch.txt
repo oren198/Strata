@@ -1,0 +1,8 @@
+exit 2
+--- stdout
+--- stderr
+usage: strata launch [-h] [--skill SKILL] [--session SESSION] [--skip-refresh]
+                     [--skip-preflight]
+                     [--harness {claude-code,codex,opencode}]
+                     [scope_id]
+strata launch: error: argument --harness: invalid choice: 'nope' (choose from 'claude-code', 'codex', 'opencode')

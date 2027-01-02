@@ -1,9 +1,10 @@
 name: strata
-version: 0.3.4
+version: 0.3.5
 description: "Strata shared, judged memory for a Hermes profile: reads the scope's perspective and writes only through the judged strata_contribute tool."
 author: Strata
 kind: memory
 requires_hermes: ">=0.23.3"
+# STRATA_AGENT_SKILL and STRATA_JUDGE_API_KEY are optional but listed here: Hermes 0.23.3 asks only for `requires_env` entries during install, so moving them would stop users from being asked.
 requires_env:
   - name: STRATA_AGENT_SCOPE
     description: "The Strata scope this profile acts as (for example g_dev)"

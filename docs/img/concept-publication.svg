@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 638" width="600" height="638" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17">
+  <title id="t">Publication between scopes</title>
+  <desc id="d">In an invented fleet, the scope Catalog proposes items from its summary, and its judge accepts or declines each one. Its context stays inside it unless published, and its directives bind the scopes below it either way. Payments, which references Catalog, and Search, a scope directly below Catalog, read the accepted items in their perspective. The items do not bind them, and Catalog is named as their source.</desc>
+  <style>
+    /* Dark: a lighter grey on a dark ground of its own, so it reads on any page behind it. */
+    @media (prefers-color-scheme: dark) {
+      .ground { fill: #0d1117; }
+      [fill="#6e7781"] { fill: #9da7b3; }
+      [stroke="#6e7781"] { stroke: #9da7b3; }
+    }
+  </style>
+  <rect class="ground" width="100%" height="100%" fill="none"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b45309"/></marker>
+  </defs>
+
+  <g fill="none" stroke="#b45309" stroke-width="3">
+    <path d="M300 128V196" marker-end="url(#a)"/>
+    <path d="M300 304V336H148V404" stroke-dasharray="8 6" marker-end="url(#a)"/>
+    <path d="M300 336H452V404" stroke-dasharray="8 6" marker-end="url(#a)"/>
+  </g>
+
+  <g stroke-width="2">
+    <rect x="20" y="4" width="560" height="124" rx="10" fill="#f1f3f5" stroke="#6e7781"/>
+    <rect x="80" y="198" width="440" height="106" rx="10" fill="#fff1d6" stroke="#b45309"/>
+    <rect x="4" y="406" width="290" height="180" rx="10" fill="#f1f3f5" stroke="#6e7781"/>
+    <rect x="306" y="406" width="290" height="180" rx="10" fill="#f1f3f5" stroke="#6e7781"/>
+  </g>
+
+  <g fill="#1f2328" text-anchor="middle">
+    <text x="300" y="36" font-size="20" font-weight="600">Catalog</text>
+    <text x="300" y="64">its summary: directives and context</text>
+    <text x="300" y="88">its context stays inside the scope unless published;</text>
+    <text x="300" y="112">its directives bind the scopes below it either way</text>
+    <text x="300" y="230" font-weight="600">Catalog's publication</text>
+    <text x="300" y="258">the items it chose to show,</text>
+    <text x="300" y="284">each accepted by its judge</text>
+    <g font-weight="600" font-size="20">
+      <text x="149" y="438">Payments</text>
+      <text x="451" y="438">Search</text>
+    </g>
+    <text x="149" y="466">references Catalog</text>
+    <text x="451" y="466">directly below Catalog</text>
+    <text x="149" y="492">reads: "from Catalog"</text>
+    <text x="451" y="492">reads: "from Catalog"</text>
+    <text x="149" y="518" font-weight="700" fill="#8a3f06">does not bind</text>
+    <text x="451" y="518" font-weight="700" fill="#8a3f06">does not bind</text>
+    <text x="451" y="546">Catalog's directives still bind</text>
+    <text x="451" y="570">Search through the chain.</text>
+  </g>
+
+  <g fill="#6e7781">
+    <text x="314" y="158">publish: a judged act</text>
+    <text x="4" y="622">A publication travels one edge, and informs without binding.</text>
+  </g>
+</svg>
