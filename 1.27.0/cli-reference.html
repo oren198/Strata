@@ -1,0 +1,3383 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>CLI reference &#8212; Strata 1.27.0</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=d6006692"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'cli-reference';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.27.0';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="MCP tools" href="mcp-tools.html" />
+    <link rel="prev" title="License" href="reference/license.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.27.0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+<meta name="description" content="Every strata CLI command and option, from the argument parser." />
+<link rel="alternate" type="text/markdown" href="cli-reference.md" />
+<link rel="canonical" href="https://oren198.github.io/Strata/1.27.0/cli-reference.html" />
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.27.0</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="is-strata-right-for-you.html">
+    Is Strata right for you?
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="reference/index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    CLI reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="mcp-tools.html">
+    MCP tools
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="settings.html">
+    Settings
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="security.html">
+    Security Policy
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="is-strata-right-for-you.html">
+    Is Strata right for you?
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="reference/index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    CLI reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="mcp-tools.html">
+    MCP tools
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="settings.html">
+    Settings
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="release-notes/index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">CLI reference</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="cli-reference">
+<h1>CLI reference<a class="headerlink" href="#cli-reference" title="Link to this heading">#</a></h1>
+<p>Every visible <code class="docutils literal notranslate"><span class="pre">strata</span></code> command and option, generated from <code class="docutils literal notranslate"><span class="pre">src/strata/__main__.py</span></code>.</p>
+<section id="strata">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span></code><a class="headerlink" href="#strata" title="Link to this heading">#</a></h2>
+<p>Strata — shared memory for agent fleets.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--version</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show program’s version number and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-start">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code><a class="headerlink" href="#strata-start" title="Link to this heading">#</a></h2>
+<p>Migrate, auto-seed fleet.yaml, and run the backend.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--host</span> <span class="pre">HOST</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--port</span> <span class="pre">PORT</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">8000</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--reload</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Enable uvicorn auto-reload.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--require-token</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Make a random token for this run, print a link that carries it, and require it on every API route. Also settable as require_token under [console] in .strata/config.toml; nothing turns it off except editing that file.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--accept-network-risk</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Shorten the warning for a non-loopback –host to one line. It never hides the warning and changes no check. Also settable under [console] in config.toml.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--allowed-host</span> <span class="pre">NAME</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[]</span></code></p></td>
+<td><p>Accept this Host name as this Console’s own (for example a proxy’s name). Repeatable.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--db</span> <span class="pre">DB</span></code></p></td>
+<td><p>—</p></td>
+<td><p>DB path (default: ./strata.db).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--skip-upgrade-check</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Bypass the V1→V1.2 upgrade guard. Use only after you have already run <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">export-fleet</span></code>, or on a fresh install.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--skip-preflight</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Bypass all preflight prerequisite checks.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-migrate">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">migrate</span></code><a class="headerlink" href="#strata-migrate" title="Link to this heading">#</a></h2>
+<p>Apply pending SQLite migrations.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--db</span> <span class="pre">DB</span></code></p></td>
+<td><p>—</p></td>
+<td><p>DB path (default: ./strata.db).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-bootstrap">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">bootstrap</span></code><a class="headerlink" href="#strata-bootstrap" title="Link to this heading">#</a></h2>
+<p>Validate fleet.yaml (no DB writes).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--config</span> <span class="pre">CONFIG</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Config path (default: ./fleet.yaml).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--db</span> <span class="pre">DB</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Ignored (kept for backward compatibility).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-scopes">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">scopes</span></code><a class="headerlink" href="#strata-scopes" title="Link to this heading">#</a></h2>
+<p>List the fleet’s active scopes.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print what the Console gets, with counts per scope.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-summary">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">summary</span></code><a class="headerlink" href="#strata-summary" title="Link to this heading">#</a></h2>
+<p>Print a scope’s curated summary.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-record">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">record</span></code><a class="headerlink" href="#strata-record" title="Link to this heading">#</a></h2>
+<p>Print a page of a scope’s record (contributions + judgments).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--limit</span> <span class="pre">LIMIT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Contributions per page (default: STRATA_RECORD_PAGE_SIZE).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--before</span> <span class="pre">BEFORE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Cursor: show contributions older than this contribution id.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--swept</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print the scope’s correction withdrawals instead (every withdrawal a correction sweep made, newest first, with its claim/correcting text, how it was withdrawn, and whether it’s been restored).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--admitted-not-in-summary</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Show only admitted contributions that are no longer in the scope’s current summary (judged from the stored lineage, not from the text).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-contribution">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">contribution</span></code><a class="headerlink" href="#strata-contribution" title="Link to this heading">#</a></h2>
+<p>Print one contribution by id: its state, verdict and note status.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">contribution_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>A contribution id (c_…).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print the keys strata_read_contribution returns, as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-attention">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">attention</span></code><a class="headerlink" href="#strata-attention" title="Link to this heading">#</a></h2>
+<p>List what needs you: faults, and decisions that wait for you.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>One scope (default: every scope).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--settled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>List what you marked as handled instead.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-knowledge">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">knowledge</span></code><a class="headerlink" href="#strata-knowledge" title="Link to this heading">#</a></h2>
+<p>What a scope holds, grouped by subject.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The scope id.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-search">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">search</span></code><a class="headerlink" href="#strata-search" title="Link to this heading">#</a></h2>
+<p>Search what scopes hold, what they read from others, and the record.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">text</span></code></p></td>
+<td><p>—</p></td>
+<td><p>What to look for, 2 to 200 characters.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>One scope (default: every scope).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--limit</span> <span class="pre">LIMIT</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">100</span></code></p></td>
+<td><p>How many results each group gives, the newest first (default 100, at most 500).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-binds">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">binds</span></code><a class="headerlink" href="#strata-binds" title="Link to this heading">#</a></h2>
+<p>The scopes that receive a directive.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>A directive’s id (c_…, or op_… for the operator’s).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-perspective">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">perspective</span></code><a class="headerlink" href="#strata-perspective" title="Link to this heading">#</a></h2>
+<p>How big what a scope’s agents read is.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The scope id.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--sizes</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Words, bytes and estimated tokens of each part, and the total. Required.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-removals">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">removals</span></code><a class="headerlink" href="#strata-removals" title="Link to this heading">#</a></h2>
+<p>List what left memory: directives and context lines, with the cause.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>One scope (default: every scope).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--since</span> <span class="pre">SINCE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>From this date, YYYY-MM-DD.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--until</span> <span class="pre">UNTIL</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Up to this date, YYYY-MM-DD.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-left-memory">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">left-memory</span></code><a class="headerlink" href="#strata-left-memory" title="Link to this heading">#</a></h2>
+<p>List what left memory or never got in, newest first, with the cause.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>One scope (default: every scope).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--since</span> <span class="pre">SINCE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>From this date, YYYY-MM-DD.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--until</span> <span class="pre">UNTIL</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Up to this date, YYYY-MM-DD.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--states</span> <span class="pre">STATES</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only these, with commas between: removed, declined, rejected, lapsed, judge_failed, dismissed (default: all).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--limit</span> <span class="pre">LIMIT</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">50</span></code></p></td>
+<td><p>How many to list (default 50, at most 500).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--before</span> <span class="pre">BEFORE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Go on from here: the next_before of the page before.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-history">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">history</span></code><a class="headerlink" href="#strata-history" title="Link to this heading">#</a></h2>
+<p>What happened to one note or directive.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">item_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>A contribution or directive id (c_…).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-scope-starts">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">scope-starts</span></code><a class="headerlink" href="#strata-scope-starts" title="Link to this heading">#</a></h2>
+<p>When each scope started.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-config">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span></code><a class="headerlink" href="#strata-config" title="Link to this heading">#</a></h2>
+<p>The settings in effect.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-config-show">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">show</span></code><a class="headerlink" href="#strata-config-show" title="Link to this heading">#</a></h2>
+<p>Every setting, its value and where it comes from.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-config-get">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">get</span></code><a class="headerlink" href="#strata-config-get" title="Link to this heading">#</a></h2>
+<p>One setting and where it comes from.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">key</span></code></p></td>
+<td><p>—</p></td>
+<td><p>As <code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">show</span></code> names it, or “section.name”.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-config-set">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">set</span></code><a class="headerlink" href="#strata-config-set" title="Link to this heading">#</a></h2>
+<p>Write a setting into .strata/config.toml.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">key</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">value</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--from-environment</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Copy the value the environment or .env gives into the file.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-config-unset">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">unset</span></code><a class="headerlink" href="#strata-config-unset" title="Link to this heading">#</a></h2>
+<p>Take a setting out of the file.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">key</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-status">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">status</span></code><a class="headerlink" href="#strata-status" title="Link to this heading">#</a></h2>
+<p>Show per-scope memory-freshness (read-vs-contribute staleness).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--window-days</span> <span class="pre">WINDOW_DAYS</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Recency window in days for the staleness metric (default: 30).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-stats">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span></code><a class="headerlink" href="#strata-stats" title="Link to this heading">#</a></h2>
+<p>Engine metrics computed from session state.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-stats-writeback">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">writeback</span></code><a class="headerlink" href="#strata-stats-writeback" title="Link to this heading">#</a></h2>
+<p>Write-back rate: sessions with at least one contribution, by harness.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--since</span> <span class="pre">ISO</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only sessions that connected at or after this ISO 8601 date/time.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--include-open</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Also count sessions that have not ended (default: ended sessions only).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--idle-window</span> <span class="pre">DURATION</span></code></p></td>
+<td><p>—</p></td>
+<td><p>A session with no recorded end counts as ended once idle this long (e.g. 30m, 24h, 2d, 90s; default 24h, or STRATA_SESSION_IDLE_WINDOW_SECONDS).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print the report as JSON.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--export</span> <span class="pre">PATH</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Write one JSON line per session ({session_id, harness, outcome, accepted_count}).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-stats-judge">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">judge</span></code><a class="headerlink" href="#strata-stats-judge" title="Link to this heading">#</a></h2>
+<p>Judge calls, tokens, and cost by scope, call kind, and day.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--since</span> <span class="pre">ISO</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only calls at or after this ISO 8601 date or time.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only calls recorded for this scope id.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print the report as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-stats-forgetting">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">forgetting</span></code><a class="headerlink" href="#strata-stats-forgetting" title="Link to this heading">#</a></h2>
+<p>Scope retirements and candidates. Operator items are left out.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only this scope. Omit for every active scope.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print the report as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-stats-memory">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code><a class="headerlink" href="#strata-stats-memory" title="Link to this heading">#</a></h2>
+<p>Memory metrics (counters, rule changes, inherited words) and open size alerts.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--since</span> <span class="pre">DAYS</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">30</span></code></p></td>
+<td><p>Window in days (default: 30).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only this scope. Omit for every scope.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print the report as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-review-pass">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span></code><a class="headerlink" href="#strata-review-pass" title="Link to this heading">#</a></h2>
+<p>Audit the store and report (never deletes); ‘enable’, ‘disable’, ‘status’ switch it.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only this scope (repeatable).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--no-judge</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>SQL checks only: no model call.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print JSON.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--trigger</span> <span class="pre">TRIGGER</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">manual</span></code></p></td>
+<td><p>Choices: <code class="docutils literal notranslate"><span class="pre">manual</span></code>, <code class="docutils literal notranslate"><span class="pre">counter</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-review-pass-enable">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span></code><a class="headerlink" href="#strata-review-pass-enable" title="Link to this heading">#</a></h2>
+<p>Turn the counter trigger on.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--every</span> <span class="pre">EVERY</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Judgments between passes.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-review-pass-disable">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">disable</span></code><a class="headerlink" href="#strata-review-pass-disable" title="Link to this heading">#</a></h2>
+<p>Turn the counter trigger off.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-review-pass-reports">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">reports</span></code><a class="headerlink" href="#strata-review-pass-reports" title="Link to this heading">#</a></h2>
+<p>Handle the reports a pass delivered.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-review-pass-reports-dismiss">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">reports</span> <span class="pre">dismiss</span></code><a class="headerlink" href="#strata-review-pass-reports-dismiss" title="Link to this heading">#</a></h2>
+<p>Close an open report, with a reason.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">report_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Why it is closed. Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-review-pass-status">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">status</span></code><a class="headerlink" href="#strata-review-pass-status" title="Link to this heading">#</a></h2>
+<p>Show the switch and the next trigger point.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-skills">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">skills</span></code><a class="headerlink" href="#strata-skills" title="Link to this heading">#</a></h2>
+<p>Show or edit a skill’s text (operator).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-skills-show">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">skills</span> <span class="pre">show</span></code><a class="headerlink" href="#strata-skills-show" title="Link to this heading">#</a></h2>
+<p>Print a skill file.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-skills-edit">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">skills</span> <span class="pre">edit</span></code><a class="headerlink" href="#strata-skills-edit" title="Link to this heading">#</a></h2>
+<p>Replace a skill file, or make one with –new. The old text is backed up.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--new</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Make a new skill.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--from-file</span> <span class="pre">FROM_FILE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The whole new SKILL.md. Required.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Why; it is recorded. Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-health">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">health</span></code><a class="headerlink" href="#strata-health" title="Link to this heading">#</a></h2>
+<p>Notes, judge use and sessions per UTC day, and since when each scope learned nothing. Reads only.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--since</span> <span class="pre">SINCE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>First day, YYYY-MM-DD (default: 30 days back).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--until</span> <span class="pre">UNTIL</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Last day, YYYY-MM-DD (default: today).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>One scope only.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print what GET /health answers.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--compare-version</span> <span class="pre">COMPARE_VERSION</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Compare before and from when a version was first seen.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--compare-date</span> <span class="pre">COMPARE_DATE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Compare before and from a day, YYYY-MM-DD.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--days</span> <span class="pre">DAYS</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">14</span></code></p></td>
+<td><p>Days on each side of a comparison.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-digest">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">digest</span></code><a class="headerlink" href="#strata-digest" title="Link to this heading">#</a></h2>
+<p>One read-only report for the operator: what changed, what waits, scope health.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--since</span> <span class="pre">SINCE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Start of the window, YYYY-MM-DD (default: digest_days).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print the report as JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-doctor">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code><a class="headerlink" href="#strata-doctor" title="Link to this heading">#</a></h2>
+<p>Diagnose a project’s Strata wiring: config, DB, fleet, install, binding.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-judge-check">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">judge-check</span></code><a class="headerlink" href="#strata-judge-check" title="Link to this heading">#</a></h2>
+<p>Measure the configured judge against the frozen judge-check set. Prints the engine’s cost estimate and asks y/N unless –yes.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--reps</span> <span class="pre">REPS</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">3</span></code></p></td>
+<td><p>Repetitions of each item (default: 3).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--max-usd</span> <span class="pre">MAX_USD</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Stop the run when the next call would pass this many dollars.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--price</span> <span class="pre">PRICE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Input,output[,cache read] dollars per million tokens (for example 0.22,0.88). Wins over the provider listing.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--yes</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Run without asking y/N.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--out</span> <span class="pre">OUT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Also write the JSON report to this path.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--compare</span> <span class="pre">REPORT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Compare this run with a saved report using the strict flags already stored on each per_item. Does not re-grade that report.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span></code><a class="headerlink" href="#strata-operator" title="Link to this heading">#</a></h2>
+<p>Operator stratum: publish/supersede/retire operator memory, or correct a scope’s native memory in person.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-publish">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">publish</span></code><a class="headerlink" href="#strata-operator-publish" title="Link to this heading">#</a></h2>
+<p>Publish a new operator memory item attached at a scope.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--content</span> <span class="pre">CONTENT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Verbatim operator memory text. Required.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--subject</span> <span class="pre">SUBJECT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Optional short subject line.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--until</span> <span class="pre">DATE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>End date, YYYY-MM-DD.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--when</span> <span class="pre">TEXT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Judged end condition.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-supersede">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">supersede</span></code><a class="headerlink" href="#strata-operator-supersede" title="Link to this heading">#</a></h2>
+<p>Supersede an operator item (‘op_’ id) or a scope’s native directive (‘c_’ id) in person.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>An ‘op_…’ operator item id or a ‘c_…’ directive id.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--content</span> <span class="pre">CONTENT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Verbatim replacement content. Required.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--subject</span> <span class="pre">SUBJECT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Optional short subject line.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--until</span> <span class="pre">DATE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>End date, only for an op_ id.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--when</span> <span class="pre">TEXT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Judged end condition, only for an op_ id.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">TEXT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Optional; kept in the history of both ids.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-retire">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">retire</span></code><a class="headerlink" href="#strata-operator-retire" title="Link to this heading">#</a></h2>
+<p>Retire an operator item (‘op_’ id) or a scope’s native directive (‘c_’ id) in person, without replacement.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>An ‘op_…’ operator item id or a ‘c_…’ directive id.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Optional free-text rationale.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-clear-end">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">clear-end</span></code><a class="headerlink" href="#strata-operator-clear-end" title="Link to this heading">#</a></h2>
+<p>Remove a directive’s end condition; the directive stays.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The ‘c_…’ directive id.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-dismiss-note">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">dismiss-note</span></code><a class="headerlink" href="#strata-operator-dismiss-note" title="Link to this heading">#</a></h2>
+<p>Close a note that was never judged. It stays in the record.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">contribution_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-restore-directive">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">restore-directive</span></code><a class="headerlink" href="#strata-operator-restore-directive" title="Link to this heading">#</a></h2>
+<p>Restore a retired directive under its original id and bytes (operator).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">directive_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Why it is restored. Required.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--despite-conflict</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Restore it although the meaning check found a conflict or could not be made.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-confirm-conflicts">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">confirm-conflicts</span></code><a class="headerlink" href="#strata-operator-confirm-conflicts" title="Link to this heading">#</a></h2>
+<p>Have the judge confirm a scope’s unjudged structure-change wording pairs.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-retire-item">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">retire-item</span></code><a class="headerlink" href="#strata-operator-retire-item" title="Link to this heading">#</a></h2>
+<p>Retire an operator item, optionally as a release or a retraction.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>An ‘op_…’ operator item id.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--kind</span> <span class="pre">KIND</span></code></p></td>
+<td><p>—</p></td>
+<td><p>currency (a release) or correction (a retraction). Requires –notice. Choices: <code class="docutils literal notranslate"><span class="pre">currency</span></code>, <code class="docutils literal notranslate"><span class="pre">correction</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--notice</span> <span class="pre">NOTICE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Notice readers get. Requires –kind.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-candidates">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">candidates</span></code><a class="headerlink" href="#strata-operator-candidates" title="Link to this heading">#</a></h2>
+<p>List open candidates on operator items.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">S</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only candidates attached at this scope.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-dismiss-candidate">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">dismiss-candidate</span></code><a class="headerlink" href="#strata-operator-dismiss-candidate" title="Link to this heading">#</a></h2>
+<p>Snooze one operator-item candidate.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The candidate id.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Why it is snoozed. Required.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--days</span> <span class="pre">DAYS</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Snooze length, an integer from 1 to 365. Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-restore">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">restore</span></code><a class="headerlink" href="#strata-operator-restore" title="Link to this heading">#</a></h2>
+<p>Restore a published item a correction sweep wrongly withdrew, under its original id and bytes — unjudged: the operator decides; the Console shows the refuted claim beside the item.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">item_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The ‘pub_…’ id of the withdrawn item to restore.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Optional free-text rationale.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-show">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">show</span></code><a class="headerlink" href="#strata-operator-show" title="Link to this heading">#</a></h2>
+<p>Print operator memory verbatim, plus the health signal.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Attachment scope to show. Omit to show every attachment scope + totals.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-review">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span></code><a class="headerlink" href="#strata-operator-review" title="Link to this heading">#</a></h2>
+<p>Dispose of the directive changes a human-review scope holds.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-review-list">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">list</span></code><a class="headerlink" href="#strata-operator-review-list" title="Link to this heading">#</a></h2>
+<p>Show the held count and the age of the oldest held item.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only this scope’s held items.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-review-show">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">show</span></code><a class="headerlink" href="#strata-operator-review-show" title="Link to this heading">#</a></h2>
+<p>Show a held condense: its proposed text and the notes it dropped.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-review-approve">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">approve</span></code><a class="headerlink" href="#strata-operator-review-approve" title="Link to this heading">#</a></h2>
+<p>Enact a held item (the judge’s ops unchanged, after a mechanical re-check).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>A held contribution id (c_…) or request (rr_…).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-review-keep-context">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">keep-context</span></code><a class="headerlink" href="#strata-operator-review-keep-context" title="Link to this heading">#</a></h2>
+<p>Store a held note found weaker than an inherited rule as context, not as a rule.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-review-reject">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">reject</span></code><a class="headerlink" href="#strata-operator-review-reject" title="Link to this heading">#</a></h2>
+<p>Reject a held item. The reason is recorded and reaches the scope.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-alerts">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">alerts</span></code><a class="headerlink" href="#strata-operator-alerts" title="Link to this heading">#</a></h2>
+<p>List the open alerts, newest first (‘alerts ack <id> –reason TEXT’ acknowledges).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--all</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Include closed and acknowledged.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-alerts-ack">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">alerts</span> <span class="pre">ack</span></code><a class="headerlink" href="#strata-operator-alerts-ack" title="Link to this heading">#</a></h2>
+<p>Acknowledge an open alert, with a reason.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alert_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-attention">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">attention</span></code><a class="headerlink" href="#strata-operator-attention" title="Link to this heading">#</a></h2>
+<p>Mark an entry of ‘strata attention’ as handled.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-attention-settle">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">attention</span> <span class="pre">settle</span></code><a class="headerlink" href="#strata-operator-attention-settle" title="Link to this heading">#</a></h2>
+<p>Take an entry off the list, with a reason. Memory stays as it is.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The id in the command ‘strata attention’ prints.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--reason</span> <span class="pre">REASON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-rejudge">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">rejudge</span></code><a class="headerlink" href="#strata-operator-rejudge" title="Link to this heading">#</a></h2>
+<p>Have a note judged again that has no verdict because the judge failed.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The note’s id (c_…).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-pending">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">pending</span></code><a class="headerlink" href="#strata-operator-pending" title="Link to this heading">#</a></h2>
+<p>List the pending items that escalated (a scope left them open too long).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">SCOPE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only this scope’s items.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Print JSON.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-evidence">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">evidence</span></code><a class="headerlink" href="#strata-operator-evidence" title="Link to this heading">#</a></h2>
+<p>List operator_evidence rows, shown with the directive each concerns.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-evidence-list">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">evidence</span> <span class="pre">list</span></code><a class="headerlink" href="#strata-operator-evidence-list" title="Link to this heading">#</a></h2>
+<p>List operator_evidence rows (default: unseen only).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Attachment scope to filter to. Omit to show every attachment scope.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--all</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Include already-seen evidence, not just unseen.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-operator-evidence-seen">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">evidence</span> <span class="pre">seen</span></code><a class="headerlink" href="#strata-operator-evidence-seen" title="Link to this heading">#</a></h2>
+<p>Mark one evidence row seen — an explicit operator act, never a bare read.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">evidence_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-publication">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">publication</span></code><a class="headerlink" href="#strata-publication" title="Link to this heading">#</a></h2>
+<p>Show a scope’s publication artifact, or bootstrap its initial publication.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-publication-show">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">publication</span> <span class="pre">show</span></code><a class="headerlink" href="#strata-publication-show" title="Link to this heading">#</a></h2>
+<p>Print a scope’s publication artifact verbatim (or every scope that publishes).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Scope whose publication to show. Omit to show every scope that publishes.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-publication-bootstrap">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">publication</span> <span class="pre">bootstrap</span></code><a class="headerlink" href="#strata-publication-bootstrap" title="Link to this heading">#</a></h2>
+<p>Bootstrap a scope’s initial publication from its current summary.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-launch">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code><a class="headerlink" href="#strata-launch" title="Link to this heading">#</a></h2>
+<p>Resolve scope/skill binding and exec claude with STRATA_AGENT_* set.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Target scope ID. Omit to use .strata-role or interactive picker.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--skill</span> <span class="pre">SKILL</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Override resolved skill (must be in permitted_skills when that list is set).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--session</span> <span class="pre">SESSION</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Override auto-generated session ID.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--skip-refresh</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Skip the pre-session manager-refresh step. Use when the API key is unavailable or for debugging.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--skip-preflight</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Bypass all preflight prerequisite checks.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">HARNESS</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Harness to start. Default: the project’s recorded default (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">set-default-harness</span></code>); else the single harness wired in this project, if exactly one is; else claude-code. ‘codex’ currently exits 1 — <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code> cannot bind Codex, whose MCP server does not inherit your shell (see README ‘Using Strata with Codex CLI’). ‘opencode’ runs <code class="docutils literal notranslate"><span class="pre">opencode</span> <span class="pre">--standalone</span></code>, whose private server passes the binding on to its MCP server. Choices: <code class="docutils literal notranslate"><span class="pre">claude-code</span></code>, <code class="docutils literal notranslate"><span class="pre">codex</span></code>, <code class="docutils literal notranslate"><span class="pre">opencode</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-refresh">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">refresh</span></code><a class="headerlink" href="#strata-refresh" title="Link to this heading">#</a></h2>
+<p>Judge a scope’s pending input changes now (normally drained by the MCP server on bind or read).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope</span></code></p></td>
+<td><p>—</p></td>
+<td><p>The scope to refresh. Omit and pass –all to refresh the whole fleet.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--all</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Refresh every active scope, root-first (broader strata before narrower).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-export-fleet">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">export-fleet</span></code><a class="headerlink" href="#strata-export-fleet" title="Link to this heading">#</a></h2>
+<p>Export V1 fleet tables to fleet.yaml for V1.2 upgrade.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--db</span> <span class="pre">DB</span></code></p></td>
+<td><p>—</p></td>
+<td><p>V1 DB path (default: ./strata.db).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--out</span> <span class="pre">OUT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Output fleet.yaml path (default: ./fleet.yaml).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--force</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Overwrite –out if it already exists.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-register">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code><a class="headerlink" href="#strata-register" title="Link to this heading">#</a></h2>
+<p>Idempotent brownfield installer — create .strata/config.toml, seed fleet.yaml, copy skills, merge MCP entry.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--description</span> <span class="pre">TEXT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>What the first scope’s memory is for — written to the seeded fleet.yaml. The judge measures relevance against it. Without the flag, an interactive run asks once (blank is fine); a non-interactive run never asks.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--no-strict</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Turn off strict Stop-hook enforcement (on by default): a silent session is no longer blocked once at its end; a background evaluator drafts a contribution instead.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--adopt</span> <span class="pre">PATH</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Use the existing Strata store at PATH instead of creating one. Only needed when this project has more than one store and register cannot tell which is yours — with a single store it is adopted automatically.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--fresh</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Create a new, empty store even though this project already has one. The existing store is left on disk but stops being the one this project reads and writes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Project root directory (default: current working directory).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--yes</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Skip the confirmation prompt when the directory has no project marker (.git, pyproject.toml, package.json, Cargo.toml, go.mod) and register anyway. Required for scripts/CI registering a markerless directory on purpose; has no effect when a marker is already present.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--diff</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Read-only mode: show what would differ between current state and canonical without writing anything. Useful after <code class="docutils literal notranslate"><span class="pre">pipx</span> <span class="pre">upgrade</span> <span class="pre">strata</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--bootstrap-venv</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Create .strata/.venv/ with strata installed and update .mcp.json to use the absolute venv path. Use when pipx is not available or strata-mcp is not on PATH.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--python</span> <span class="pre">PYTHON</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Path to a Python ≥ 3.11 interpreter used to seed the bootstrap venv. Only relevant with –bootstrap-venv. Defaults to the running interpreter when it is itself ≥ 3.11; otherwise the user must supply this flag explicitly. Strata cannot create a 3.11 venv from a 3.10 interpreter.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">HARNESS</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Harness to wire (repeatable). Default: every harness detected on this machine (claude-code and/or codex); if none are detected, claude-code is wired anyway with a one-line notice. ‘codex’ merges Strata’s [mcp_servers.strata] table and freshness Stop-hook block into the Codex CLI’s own config.toml instead of .mcp.json; the Stop-hook wiring is schema-verified only (see README ‘Using Strata with Codex CLI’). ‘opencode’ (wired only when named; a detected OpenCode gets a one-line hint) merges strata into the project’s opencode.json, copies the write-back plugin into .opencode/plugins/strata/ and adds the Strata block to AGENTS.md. Choices: <code class="docutils literal notranslate"><span class="pre">claude-code</span></code>, <code class="docutils literal notranslate"><span class="pre">codex</span></code>, <code class="docutils literal notranslate"><span class="pre">opencode</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-unregister">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span></code><a class="headerlink" href="#strata-unregister" title="Link to this heading">#</a></h2>
+<p>Reverse the wiring <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> added, honouring the strict-additive contract in reverse: each artifact is removed only when it still byte-matches what register wrote. Artifacts you have since edited (the .gitignore block, the mcpServers.strata entry, a vendored skill) are reported and left in place. Your project’s memory under .strata/ (fleet.yaml, DB, summaries, config.toml) is left untouched unless you pass –purge-data. With no –harness flag, every harness that is actually wired is reversed (see –harness); a harness named explicitly but not wired just prints a skip line. Exit code: 0 on success including nothing-to-do; 1 when something you asked to remove was left in place because it had been edited, so scripts can detect the partial case.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Project root directory (default: current working directory).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--dry-run</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Show every action in the same format without writing anything.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--purge-data</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Also delete the .strata/ workspace (fleet.yaml, DB, summaries, config.toml). Off by default — that data is memory, not wiring. Combine with –dry-run to preview what would be purged.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--harness</span> <span class="pre">HARNESS</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Harness to reverse (repeatable). Default: every harness that is actually WIRED in this project (not every harness installed on this machine — see <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code>’s default) — a harness named explicitly but not wired just prints a skip line. ‘codex’ removes the [mcp_servers.strata] table and freshness Stop-hook block from the Codex CLI’s config.toml instead of .mcp.json — only when they still byte-match what <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span> <span class="pre">--harness</span> <span class="pre">codex</span></code> wrote. ‘opencode’ does the same for opencode.json’s mcp.servers.strata entry and .opencode/plugins/strata/. Choices: <code class="docutils literal notranslate"><span class="pre">claude-code</span></code>, <code class="docutils literal notranslate"><span class="pre">codex</span></code>, <code class="docutils literal notranslate"><span class="pre">opencode</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-set-default-harness">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">set-default-harness</span></code><a class="headerlink" href="#strata-set-default-harness" title="Link to this heading">#</a></h2>
+<p>Write default_harness under [launch] in .strata/config.toml, so <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code> knows which harness to start without a –harness flag every time. Requires a registered workspace (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code> first).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NAME</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Harness to make the default. One of: claude-code, codex, opencode.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Project root directory (default: current working directory).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span></code><a class="headerlink" href="#strata-fleet" title="Link to this heading">#</a></h2>
+<p>Apply or review fleet structure changes (operator).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--db</span> <span class="pre">DB</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Record-store database path.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--fleet</span> <span class="pre">FLEET_PATH</span></code></p></td>
+<td><p>—</p></td>
+<td><p>fleet.yaml path (default: the resolved project fleet).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-pending">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">pending</span></code><a class="headerlink" href="#strata-fleet-pending" title="Link to this heading">#</a></h2>
+<p>List changes waiting for approval.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-apply">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">apply</span></code><a class="headerlink" href="#strata-fleet-apply" title="Link to this heading">#</a></h2>
+<p>Apply a pending change as the operator.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">change_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-reject">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">reject</span></code><a class="headerlink" href="#strata-fleet-reject" title="Link to this heading">#</a></h2>
+<p>Reject a pending change as the operator.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">change_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-add-scope">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">add-scope</span></code><a class="headerlink" href="#strata-fleet-add-scope" title="Link to this heading">#</a></h2>
+<p>Add a scope and its chain edge.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--id</span> <span class="pre">SCOPE_ID</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--name</span> <span class="pre">NAME</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--stratum</span> <span class="pre">STRATUM_ID</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--parent</span> <span class="pre">PARENT_ID</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--description</span> <span class="pre">DESCRIPTION</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--reference</span> <span class="pre">REFERENCE</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Published scope the new scope reads. Repeatable.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-remove-scope">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">remove-scope</span></code><a class="headerlink" href="#strata-fleet-remove-scope" title="Link to this heading">#</a></h2>
+<p>Remove a scope that has no children and no reference edges. Memory is kept.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-reparent">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">reparent</span></code><a class="headerlink" href="#strata-fleet-reparent" title="Link to this heading">#</a></h2>
+<p>Give a scope a new chain parent.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--parent</span> <span class="pre">NEW_PARENT_ID</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-add-edge">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">add-edge</span></code><a class="headerlink" href="#strata-fleet-add-edge" title="Link to this heading">#</a></h2>
+<p>Add a reference edge (FROM reads TO).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">edge_from</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">edge_to</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-remove-edge">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">remove-edge</span></code><a class="headerlink" href="#strata-fleet-remove-edge" title="Link to this heading">#</a></h2>
+<p>Remove a reference edge.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">edge_from</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">edge_to</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-show">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">show</span></code><a class="headerlink" href="#strata-fleet-show" title="Link to this heading">#</a></h2>
+<p>Show the fleet’s automation level and each scope’s effective level.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-set-automation">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set-automation</span></code><a class="headerlink" href="#strata-fleet-set-automation" title="Link to this heading">#</a></h2>
+<p>Set the fleet automation level (auto, supervised, manual).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">level</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Choices: <code class="docutils literal notranslate"><span class="pre">auto</span></code>, <code class="docutils literal notranslate"><span class="pre">supervised</span></code>, <code class="docutils literal notranslate"><span class="pre">manual</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-set">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set</span></code><a class="headerlink" href="#strata-fleet-set" title="Link to this heading">#</a></h2>
+<p>Set a setting for one scope (summary_max_words, automation, directive_warn_words, directive_alert_words, candidate_age_days, candidate_disuse_days).</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">key</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">value</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--unset</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Go back to the fleet-wide value.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-describe">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">describe</span></code><a class="headerlink" href="#strata-fleet-describe" title="Link to this heading">#</a></h2>
+<p>Set a scope’s description.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--description</span> <span class="pre">DESCRIPTION</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-rename">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">rename</span></code><a class="headerlink" href="#strata-fleet-rename" title="Link to this heading">#</a></h2>
+<p>Give a scope another name.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--name</span> <span class="pre">NAME</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Required.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-set-skills">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set-skills</span></code><a class="headerlink" href="#strata-fleet-set-skills" title="Link to this heading">#</a></h2>
+<p>Replace a scope’s skills.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--permitted</span> <span class="pre">PERMITTED</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Comma-separated; left out, any skill is allowed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--default</span> <span class="pre">DEFAULT</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Left out, there is none.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-set-layer">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set-layer</span></code><a class="headerlink" href="#strata-fleet-set-layer" title="Link to this heading">#</a></h2>
+<p>Move a scope to another layer.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stratum_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--name</span> <span class="pre">NAME</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only for a new layer.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--ordinal</span> <span class="pre">ORDINAL</span></code></p></td>
+<td><p>—</p></td>
+<td><p>Only for a new layer.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-skills">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">skills</span></code><a class="headerlink" href="#strata-fleet-skills" title="Link to this heading">#</a></h2>
+<p>List the project’s skills and which scopes use each.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="strata-fleet-reemit">
+<h2><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">reemit</span></code><a class="headerlink" href="#strata-fleet-reemit" title="Link to this heading">#</a></h2>
+<p>Emit change events for one applied structure act (operator). Idempotent.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Option / argument</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-h</span></code>, <code class="docutils literal notranslate"><span class="pre">--help</span></code></p></td>
+<td><p>—</p></td>
+<td><p>show this help message and exit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">act_id</span></code></p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="reference/license.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">License</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="mcp-tools.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">MCP tools</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata"><code class="docutils literal notranslate"><span class="pre">strata</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-start"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-migrate"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">migrate</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-bootstrap"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">bootstrap</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-scopes"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">scopes</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-summary"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">summary</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-record"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">record</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-contribution"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">contribution</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-attention"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">attention</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-knowledge"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">knowledge</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-search"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">search</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-binds"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">binds</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-perspective"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">perspective</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-removals"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">removals</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-left-memory"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">left-memory</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-history"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">history</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-scope-starts"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">scope-starts</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-config"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-config-show"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">show</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-config-get"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">get</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-config-set"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">set</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-config-unset"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">unset</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-status"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">status</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-stats"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-stats-writeback"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">writeback</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-stats-judge"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">judge</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-stats-forgetting"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">forgetting</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-stats-memory"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-review-pass"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-review-pass-enable"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-review-pass-disable"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">disable</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-review-pass-reports"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">reports</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-review-pass-reports-dismiss"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">reports</span> <span class="pre">dismiss</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-review-pass-status"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">status</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-skills"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">skills</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-skills-show"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">skills</span> <span class="pre">show</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-skills-edit"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">skills</span> <span class="pre">edit</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-health"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">health</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-digest"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">digest</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-doctor"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-judge-check"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">judge-check</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-publish"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">publish</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-supersede"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">supersede</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-retire"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">retire</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-clear-end"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">clear-end</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-dismiss-note"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">dismiss-note</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-restore-directive"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">restore-directive</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-confirm-conflicts"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">confirm-conflicts</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-retire-item"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">retire-item</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-candidates"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">candidates</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-dismiss-candidate"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">dismiss-candidate</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-restore"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">restore</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-show"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">show</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-review"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-review-list"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">list</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-review-show"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">show</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-review-approve"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">approve</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-review-keep-context"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">keep-context</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-review-reject"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">reject</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-alerts"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">alerts</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-alerts-ack"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">alerts</span> <span class="pre">ack</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-attention"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">attention</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-attention-settle"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">attention</span> <span class="pre">settle</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-rejudge"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">rejudge</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-pending"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">pending</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-evidence"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">evidence</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-evidence-list"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">evidence</span> <span class="pre">list</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-operator-evidence-seen"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">evidence</span> <span class="pre">seen</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-publication"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">publication</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-publication-show"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">publication</span> <span class="pre">show</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-publication-bootstrap"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">publication</span> <span class="pre">bootstrap</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-launch"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-refresh"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">refresh</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-export-fleet"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">export-fleet</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-register"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-unregister"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-set-default-harness"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">set-default-harness</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-pending"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">pending</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-apply"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">apply</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-reject"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">reject</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-add-scope"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">add-scope</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-remove-scope"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">remove-scope</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-reparent"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">reparent</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-add-edge"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">add-edge</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-remove-edge"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">remove-edge</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-show"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">show</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-set-automation"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set-automation</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-set"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-describe"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">describe</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-rename"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">rename</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-set-skills"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set-skills</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-set-layer"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set-layer</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-skills"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">skills</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strata-fleet-reemit"><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">reemit</span></code></a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

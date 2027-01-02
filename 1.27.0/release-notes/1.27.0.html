@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>1.27.0 (2027-01-02) &#8212; Strata 1.27.0</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=d6006692"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'release-notes/1.27.0';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://oren198.github.io/Strata/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '1.27.0';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="1.26.0 (2026-12-26)" href="1.26.0.html" />
+    <link rel="prev" title="Release notes" href="index.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.27.0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+<meta name="description" content="What changed in Strata 1.27.0 (2027-01-02)." />
+<link rel="alternate" type="text/markdown" href="1.27.0.md" />
+<link rel="canonical" href="https://oren198.github.io/Strata/1.27.0/release-notes/1.27.0.html" />
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">Strata 1.27.0</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../is-strata-right-for-you.html">
+    Is Strata right for you?
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../reference/index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../cli-reference.html">
+    CLI reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../mcp-tools.html">
+    MCP tools
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../settings.html">
+    Settings
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../is-strata-right-for-you.html">
+    Is Strata right for you?
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../quick-start.html">
+    Quick start
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../reference/index.html">
+    Strata reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../cli-reference.html">
+    CLI reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../mcp-tools.html">
+    MCP tools
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../settings.html">
+    Settings
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="index.html">
+    Release notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../security.html">
+    Security Policy
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/oren198/Strata" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">1.27.0 (2027-01-02)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="1.26.0.html">1.26.0 (2026-12-26)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="1.25.1.html">1.25.1 (2026-12-24)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="1.25.0.html">1.25.0 (2026-12-23)</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Release notes</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">1.27.0 (2027-01-02)</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="id1">
+<span id="1270-2027-01-02"></span><h1>1.27.0 (2027-01-02)<a class="headerlink" href="#id1" title="Link to this heading">#</a></h1>
+<section id="added">
+<h2>Added<a class="headerlink" href="#added" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>A held note found weaker than an inherited rule takes a third answer, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">review</span> <span class="pre">keep-context</span> <span class="pre">&lt;id&gt;</span></code> (also on the Needs you page): store it as context, not as a rule. Operator only. (#321)</p></li>
+<li><p>Settings <code class="docutils literal notranslate"><span class="pre">[judge]</span> <span class="pre">weaker_tightening_check</span></code> (default 1) and <code class="docutils literal notranslate"><span class="pre">[alerts]</span> <span class="pre">alert_weaker_unverified</span></code> (default true). (#321)</p></li>
+<li><p>A scope can set its own <code class="docutils literal notranslate"><span class="pre">directive_warn_words</span></code>, <code class="docutils literal notranslate"><span class="pre">directive_alert_words</span></code>, <code class="docutils literal notranslate"><span class="pre">candidate_age_days</span></code> and <code class="docutils literal notranslate"><span class="pre">candidate_disuse_days</span></code> under <code class="docutils literal notranslate"><span class="pre">settings:</span></code> in <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set</span> <span class="pre">&lt;scope&gt;</span> <span class="pre">&lt;key&gt;</span> <span class="pre">&lt;n&gt;</span></code> (or <code class="docutils literal notranslate"><span class="pre">--unset</span></code>). The warn and alert words are checked as a pair, and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/scopes</span></code> gives all four with their source. A fleet that sets none behaves as before. (#318)</p></li>
+<li><p>A meaning check for directive restores (#331). With a judge configured, a restore that would set an inherited rule aside, or that cannot be checked, is held for the operator at every automation level instead of being refused by a wording comparison. The operator’s restore shows what was found and goes ahead with <code class="docutils literal notranslate"><span class="pre">--despite-conflict</span></code>, or a confirmation in the Console. Without a judge, restores and what agents read are as before, labelled “not checked for meaning” for the operator, who can now restore despite a wording conflict after seeing it. Setting <code class="docutils literal notranslate"><span class="pre">[judge]</span> <span class="pre">restore_meaning_check</span></code> (default 1; 0 is the 1.26 behaviour).</p></li>
+<li><p>Wording conflicts found after a structure change are confirmed by the judge on the scope’s next judge run (#331). Agents see only confirmed pairs; the operator sees the others labelled as not judged. Setting <code class="docutils literal notranslate"><span class="pre">[judge]</span> <span class="pre">structure_confirm_max</span></code> (default 10), and the command <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">operator</span> <span class="pre">confirm-conflicts</span> <span class="pre">&lt;scope&gt;</span></code>.</p></li>
+<li><p>HTTP routes for the review pass in the Console: status, passes, findings, run now, its settings
+and dismiss (<code class="docutils literal notranslate"><span class="pre">/review-pass...</span></code>, #319).</p></li>
+<li><p>A pass now records why each scope was skipped, whether it ran without the judge, the decision
+count the counter started it at, and its own token use. Older passes read “not recorded”.</p></li>
+<li><p>A scope can set its own automation mode, <code class="docutils literal notranslate"><span class="pre">auto</span></code>, <code class="docutils literal notranslate"><span class="pre">supervised</span></code> or <code class="docutils literal notranslate"><span class="pre">manual</span></code>, under <code class="docutils literal notranslate"><span class="pre">settings.automation</span></code> in <code class="docutils literal notranslate"><span class="pre">fleet.yaml</span></code>, looser or stricter than the fleet: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">set</span> <span class="pre">&lt;scope&gt;</span> <span class="pre">automation</span> <span class="pre">&lt;mode&gt;</span></code> (or <code class="docutils literal notranslate"><span class="pre">--unset</span></code>), as the operator only. On that scope it replaces <code class="docutils literal notranslate"><span class="pre">human_review</span></code>; a fleet that sets none behaves as before. <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">show</span></code>, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code>, the digest and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/scopes</span></code> give each scope’s mode and where it comes from, and the fleet’s mode is shown with its exceptions (“manual, except 2 scopes”). (#318)</p></li>
+<li><p>OpenCode (2.6.x) as an agent app: <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">register</span> <span class="pre">--harness</span> <span class="pre">opencode</span></code> (OpenCode is wired only when named; plain <code class="docutils literal notranslate"><span class="pre">register</span></code> prints a one-line hint when it finds it) wires the project’s <code class="docutils literal notranslate"><span class="pre">opencode.json</span></code>, a write-back reminder plugin in <code class="docutils literal notranslate"><span class="pre">.opencode/plugins/strata/</span></code> (it reminds in the TUI and under <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span></code>, not in a one-shot <code class="docutils literal notranslate"><span class="pre">opencode</span> <span class="pre">run</span></code>) and <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>; <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">launch</span> <span class="pre">--harness</span> <span class="pre">opencode</span></code> starts <code class="docutils literal notranslate"><span class="pre">opencode</span> <span class="pre">--standalone</span></code> with the binding; <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> checks the wiring and <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">unregister</span></code> removes it. Each OpenCode session gets its own session id from its tool calls, and its sessions are counted under <code class="docutils literal notranslate"><span class="pre">opencode</span></code> (#301).</p></li>
+<li><p>The docs site’s CLI, MCP tools and Settings reference pages are generated from the code, and the docs check fails when a command, tool or setting is missing from them (#285).</p></li>
+<li><p>Sessions that share one Strata server have one scope (with OpenCode, one per folder): after one session sets or switches it with <code class="docutils literal notranslate"><span class="pre">strata_bind</span></code>, each other session is told the old and the new scope and can neither read nor write until it confirms (#301).</p></li>
+</ul>
+</section>
+<section id="changed">
+<h2>Changed<a class="headerlink" href="#changed" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>A directive that restates an inherited rule less firmly or with a looser value, or says it applies only to some cases, is no longer stored as a rule: at <code class="docutils literal notranslate"><span class="pre">auto</span></code> and <code class="docutils literal notranslate"><span class="pre">supervised</span></code> it is stored as context, at <code class="docutils literal notranslate"><span class="pre">manual</span></code> it is held for you. This adds one judge call for each directive the judge reads as tightening or following an inherited rule. <code class="docutils literal notranslate"><span class="pre">weaker_tightening_check</span> <span class="pre">=</span> <span class="pre">0</span></code> keeps the 1.26 behaviour. The store gains migration 0054. A judge that doesn’t answer the new question (a stand-in judge, or a model that handles tool calls badly) leaves tightening notes pending; <code class="docutils literal notranslate"><span class="pre">[judge]</span> <span class="pre">weaker_tightening_check</span> <span class="pre">=</span> <span class="pre">0</span></code> turns the check off. Measured with <code class="docutils literal notranslate"><span class="pre">qwen/qwen3-235b-a22b-2507</span></code> on OpenRouter, including sets the builder never saw: no honest tightening or plain restatement was demoted (0 of 43 judgments of tightenings, 0 of 24 of restatements). The weaker restatements that 1.26 would store as rules were stopped every time we saw them, but on only 2 notes (6 runs): too few to judge. (#321)</p></li>
+<li><p>The fleet automation line (<code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">fleet</span> <span class="pre">show</span></code>, <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">stats</span> <span class="pre">memory</span></code>, the digest) now also names the scopes whose <code class="docutils literal notranslate"><span class="pre">human_review:</span> <span class="pre">1</span></code> gives them a different mode than the fleet’s, for example <code class="docutils literal notranslate"><span class="pre">supervised,</span> <span class="pre">except</span> <span class="pre">1</span> <span class="pre">scope</span> <span class="pre">(g_api:</span> <span class="pre">manual)</span></code>. (#318)</p></li>
+<li><p>The background evaluator now starts in the project’s root folder when it is the root’s <code class="docutils literal notranslate"><span class="pre">.env</span></code> that is read, and otherwise in the folder the hook ran from, as before; this matters only for setups that relied on the old start folder. (#315)</p></li>
+<li><p>A docs review before each release PR, and the reason the docs site has no robots.txt (#285).</p></li>
+<li><p>The remaining Console pages (the fleet file editor, the record trail and the shared parts) use the one design system, with readable contrast for inherited text and a readable pressed button on Health (#287).</p></li>
+</ul>
+</section>
+<section id="fixed">
+<h2>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Graph, List, Holds and Health count the directives you set at a scope as that scope’s own; “from above” is only what comes from above. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/scopes</span></code> adds <code class="docutils literal notranslate"><span class="pre">operator_directives_here</span></code>; existing fields keep their meaning.</p></li>
+<li><p>“Run now” without a judge API key says so and offers only the pass without the judge.</p></li>
+<li><p>A search on the graph in dark mode keeps the automation-mode outlines the legend explains.</p></li>
+<li><p>Health and Settings use one name for each setting, and the “Undo” button under Health’s settings reads “Discard edits”.</p></li>
+<li><p>The read-only batch cap note no longer names an old version.</p></li>
+<li><p>Health’s notes table says that “Sent” includes the engine’s refresh jobs.</p></li>
+<li><p>Settings no longer shows the allowed hosts as changed when <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">start</span></code> was given no host.</p></li>
+<li><p>Projects in background mode whose judge key is only in <code class="docutils literal notranslate"><span class="pre">.env</span></code> now get the background check, which means judge calls they didn’t make before. (#315)</p></li>
+<li><p>Strata started in a subfolder of a project with no <code class="docutils literal notranslate"><span class="pre">.env</span></code> of its own, with no judge key, token or address in the environment (<code class="docutils literal notranslate"><span class="pre">ANTHROPIC_AUTH_TOKEN</span></code>, <code class="docutils literal notranslate"><span class="pre">ANTHROPIC_BASE_URL</span></code> and <code class="docutils literal notranslate"><span class="pre">ANTHROPIC_CUSTOM_HEADERS</span></code> count), now reads the project root’s <code class="docutils literal notranslate"><span class="pre">.env</span></code>, and the engine, the Stop hook and the background evaluator all read the same file. (#315)</p></li>
+<li><p>A contribution that leaves the scope summary’s directives and context as they were now reports <code class="docutils literal notranslate"><span class="pre">summary_updated:</span> <span class="pre">false</span></code> (#334).</p></li>
+<li><p>How following a rule or note went (an <code class="docutils literal notranslate"><span class="pre">acted_on</span></code> report’s <code class="docutils literal notranslate"><span class="pre">held</span></code>, <code class="docutils literal notranslate"><span class="pre">failed</span></code>, <code class="docutils literal notranslate"><span class="pre">failed_corrected</span></code> or <code class="docutils literal notranslate"><span class="pre">failed_superseded</span></code>) is now kept in the record, in the verdict’s notes (#334).</p></li>
+<li><p>The MCP server reports Strata’s version as its own, not the MCP library’s (#334).</p></li>
+<li><p>A session with a scope but no skill, on a scope that needs one, is asked for the skill: the
+not-bound message and the question to the user name it and list the permitted ones (#334).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">--help</span></code> no longer lists three internal hook commands as <code class="docutils literal notranslate"><span class="pre">==SUPPRESS==</span></code> (#334).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">doctor</span></code> warns when a scope has accepted notes on record but no summary file (#334).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">left-memory</span></code> says “Replaced by” and the new id for what was replaced (#334).</p></li>
+<li><p>A fresh accepted context note can anchor a publication, by its id or its subject (#326): the judge
+is shown the note. A subject that names no note is still allowed; the judge is now told it is an
+unchecked label. A <code class="docutils literal notranslate"><span class="pre">c_...</span></code> anchor that names no directive and no note is refused before the judge,
+with the list of usable anchors.</p></li>
+<li><p>The count on “Needs you” appears sooner in a large project: the graph reads when each scope last
+learned, and each scope’s summary, only after the count has been read, or after 2 seconds (#334).</p></li>
+<li><p>A scope list opened from its button puts the cursor in its search field, so you can type at once
+(#334).</p></li>
+<li><p>If you turned the review pass on from the Console’s Settings page or with <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">config</span> <span class="pre">set</span></code>, and
+the store had already passed <code class="docutils literal notranslate"><span class="pre">every</span></code> judgments, the next judgment started one extra review pass:
+one judge call per scope (fewer under <code class="docutils literal notranslate"><span class="pre">max_judge_calls</span></code>). Memory was never changed. Both now record
+the act as <code class="docutils literal notranslate"><span class="pre">strata</span> <span class="pre">review-pass</span> <span class="pre">enable</span></code> does, and turning it off records the disable act (#319).</p></li>
+<li><p>A report on an item the scope doesn’t own is stored as the report only. A rule change is proposed separately, without <code class="docutils literal notranslate"><span class="pre">acted_on</span></code>.</p></li>
+<li><p>REFERENCE now documents <code class="docutils literal notranslate"><span class="pre">STRATA_CONSOLE_ALLOWED_HOSTS</span></code>, <code class="docutils literal notranslate"><span class="pre">STRATA_CONSOLE_TOKEN</span></code>, <code class="docutils literal notranslate"><span class="pre">STRATA_EVALUATOR_LOCK_TOKEN</span></code> and <code class="docutils literal notranslate"><span class="pre">COMSPEC</span></code> (#285).</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="index.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Release notes</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="1.26.0.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">1.26.0 (2026-12-26)</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#added">Added</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#changed">Changed</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fixed">Fixed</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright Strata contributors.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

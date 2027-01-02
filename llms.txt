@@ -2,42 +2,45 @@
 
 > Strata gives AI coding agents on one project a shared memory: what it does, how the memory works and its limits.
 
-These are the docs of Strata 1.26.0. Every address below is a page as plain Markdown; the same address with `.html` instead of `.md` is the page for a browser. All pages in one file: https://oren198.github.io/Strata/1.26.0/llms-full.txt
+These are the docs of Strata 1.27.0. Every address below is a page as plain Markdown; the same address with `.html` instead of `.md` is the page for a browser. All pages in one file: https://oren198.github.io/Strata/1.27.0/llms-full.txt
 
 To install Strata and connect an agent app, follow the Quick start.
 
 ## Start here
 
-- [Strata](https://oren198.github.io/Strata/1.26.0/index.md): Strata gives AI coding agents on one project a shared memory: what it does, how the memory works and its limits.
-- [Is Strata right for you?](https://oren198.github.io/Strata/1.26.0/is-strata-right-for-you.md): What Strata is for, when it helps, when it doesn't, what it needs, what it costs to run and where its limits are.
-- [Quick start](https://oren198.github.io/Strata/1.26.0/quick-start.md): Install Strata, connect Claude Code, Codex or Hermes Agent, set the judge's key and share a first note.
-- [Security Policy](https://oren198.github.io/Strata/1.26.0/security.md): How to report a security problem in Strata privately, and what to keep in mind when assessing one.
+- [Strata](https://oren198.github.io/Strata/1.27.0/index.md): Strata gives AI coding agents on one project a shared memory: what it does, how the memory works and its limits.
+- [Is Strata right for you?](https://oren198.github.io/Strata/1.27.0/is-strata-right-for-you.md): What Strata is for, when it helps, when it doesn't, what it needs, what it costs to run and where its limits are.
+- [Quick start](https://oren198.github.io/Strata/1.27.0/quick-start.md): Install Strata, connect Claude Code, Codex or Hermes Agent, set the judge's key and share a first note.
+- [Security Policy](https://oren198.github.io/Strata/1.27.0/security.md): How to report a security problem in Strata privately, and what to keep in mind when assessing one.
 
 ## Reference
 
-- [Strata reference](https://oren198.github.io/Strata/1.26.0/reference/index.md): The full manual of Strata, one page per section: commands, settings, measurements and limits.
-- [Core concepts](https://oren198.github.io/Strata/1.26.0/reference/core-concepts.md): Fleet, scope, contribution, judge and record, and which files Claude Code is told not to open.
-- [Install and run](https://oren198.github.io/Strata/1.26.0/reference/install-and-run.md): The two commands that install Strata and wire it into a project.
-- [Quick start: two agents, one memory](https://oren198.github.io/Strata/1.26.0/reference/quick-start-two-agents-one-memory.md): The first run step by step, with every prompt Claude Code and Codex show, and a table of fixes.
-- [What the demo shows](https://oren198.github.io/Strata/1.26.0/reference/what-the-demo-shows.md): What one recorded run with Claude Code and Codex showed, with the measurements and known limits behind it.
-- [Adding Strata to an existing project](https://oren198.github.io/Strata/1.26.0/reference/adding-strata-to-an-existing-project.md): What strata register changes in a project, binding a session to a scope, Codex and Hermes Agent, and how to undo it.
-- [More commands](https://oren198.github.io/Strata/1.26.0/reference/more-commands.md): Commands to inspect memory, check the judge, change the fleet and launch a session.
-- [Console](https://oren198.github.io/Strata/1.26.0/reference/console.md): The optional web view of the memory, who can reach it, and the HTTP API.
-- [Human review](https://oren198.github.io/Strata/1.26.0/reference/human-review.md): How to approve directive changes yourself before they bind.
-- [Forgetting](https://oren198.github.io/Strata/1.26.0/reference/forgetting.md): How a directive ends, and who can end it.
-- [Configuration](https://oren198.github.io/Strata/1.26.0/reference/configuration.md): The project's config file, the judge models that were measured, with costs and limits, and every environment variable.
-- [The pending list (1.24.0)](https://oren198.github.io/Strata/1.26.0/reference/the-pending-list-1240.md): What waits for a scope to handle, and how an agent answers or dismisses each item.
-- [Project layout](https://oren198.github.io/Strata/1.26.0/reference/project-layout.md): Which folder of the repository holds what.
-- [Running Strata in Claude Code](https://oren198.github.io/Strata/1.26.0/reference/running-strata-in-claude-code.md): Running the server from a clone of the repository, with a worked example of several sessions.
-- [Developing](https://oren198.github.io/Strata/1.26.0/reference/developing.md): How to set up a development environment and run the tests.
-- [Git workflow](https://oren198.github.io/Strata/1.26.0/reference/git-workflow.md): The branches of the repository and how changes reach a release.
-- [Architecture decisions](https://oren198.github.io/Strata/1.26.0/reference/architecture-decisions.md): The recorded architecture decisions, one line for each.
-- [License](https://oren198.github.io/Strata/1.26.0/reference/license.md): The license Strata is published under.
+- [Strata reference](https://oren198.github.io/Strata/1.27.0/reference/index.md): The full manual of Strata, one page per section: commands, settings, measurements and limits.
+- [Core concepts](https://oren198.github.io/Strata/1.27.0/reference/core-concepts.md): Fleet, scope, contribution, judge and record, and which files Claude Code is told not to open.
+- [Install and run](https://oren198.github.io/Strata/1.27.0/reference/install-and-run.md): The two commands that install Strata and wire it into a project.
+- [Quick start: two agents, one memory](https://oren198.github.io/Strata/1.27.0/reference/quick-start-two-agents-one-memory.md): The first run step by step, with every prompt Claude Code and Codex show, and a table of fixes.
+- [What the demo shows](https://oren198.github.io/Strata/1.27.0/reference/what-the-demo-shows.md): What one recorded run with Claude Code and Codex showed, with the measurements and known limits behind it.
+- [Adding Strata to an existing project](https://oren198.github.io/Strata/1.27.0/reference/adding-strata-to-an-existing-project.md): What strata register changes in a project, binding a session to a scope, Codex and Hermes Agent, and how to undo it.
+- [More commands](https://oren198.github.io/Strata/1.27.0/reference/more-commands.md): Commands to inspect memory, check the judge, change the fleet and launch a session.
+- [Console](https://oren198.github.io/Strata/1.27.0/reference/console.md): The optional web view of the memory, who can reach it, and the HTTP API.
+- [Human review](https://oren198.github.io/Strata/1.27.0/reference/human-review.md): How to approve directive changes yourself before they bind.
+- [Forgetting](https://oren198.github.io/Strata/1.27.0/reference/forgetting.md): How a directive ends, and who can end it.
+- [Configuration](https://oren198.github.io/Strata/1.27.0/reference/configuration.md): The project's config file, the judge models that were measured, with costs and limits, and every environment variable.
+- [The pending list (1.24.0)](https://oren198.github.io/Strata/1.27.0/reference/the-pending-list-1240.md): What waits for a scope to handle, and how an agent answers or dismisses each item.
+- [Project layout](https://oren198.github.io/Strata/1.27.0/reference/project-layout.md): Which folder of the repository holds what.
+- [Running Strata in Claude Code](https://oren198.github.io/Strata/1.27.0/reference/running-strata-in-claude-code.md): Running the server from a clone of the repository, with a worked example of several sessions.
+- [Developing](https://oren198.github.io/Strata/1.27.0/reference/developing.md): How to set up a development environment and run the tests.
+- [Git workflow](https://oren198.github.io/Strata/1.27.0/reference/git-workflow.md): The branches of the repository and how changes reach a release.
+- [Architecture decisions](https://oren198.github.io/Strata/1.27.0/reference/architecture-decisions.md): The recorded architecture decisions, one line for each.
+- [License](https://oren198.github.io/Strata/1.27.0/reference/license.md): The license Strata is published under.
+- [CLI reference](https://oren198.github.io/Strata/1.27.0/cli-reference.md): Every strata CLI command and option, from the argument parser.
+- [MCP tools](https://oren198.github.io/Strata/1.27.0/mcp-tools.md): Every Strata MCP server tool, with its description and parameters.
+- [Settings](https://oren198.github.io/Strata/1.27.0/settings.md): Every Strata operator setting, with its default, file and section.
 
 ## Release notes
 
-- [Release notes](https://oren198.github.io/Strata/1.26.0/release-notes/index.md): What changed in each Strata release from 1.25.0.
-- [Unreleased](https://oren198.github.io/Strata/1.26.0/release-notes/unreleased.md): What the next release of Strata changes.
-- [1.26.0 (2026-12-26)](https://oren198.github.io/Strata/1.26.0/release-notes/1.26.0.md): What changed in Strata 1.26.0 (2026-12-26).
-- [1.25.1 (2026-12-24)](https://oren198.github.io/Strata/1.26.0/release-notes/1.25.1.md): What changed in Strata 1.25.1 (2026-12-24).
-- [1.25.0 (2026-12-23)](https://oren198.github.io/Strata/1.26.0/release-notes/1.25.0.md): What changed in Strata 1.25.0 (2026-12-23).
+- [Release notes](https://oren198.github.io/Strata/1.27.0/release-notes/index.md): What changed in each Strata release from 1.25.0.
+- [1.27.0 (2027-01-02)](https://oren198.github.io/Strata/1.27.0/release-notes/1.27.0.md): What changed in Strata 1.27.0 (2027-01-02).
+- [1.26.0 (2026-12-26)](https://oren198.github.io/Strata/1.27.0/release-notes/1.26.0.md): What changed in Strata 1.26.0 (2026-12-26).
+- [1.25.1 (2026-12-24)](https://oren198.github.io/Strata/1.27.0/release-notes/1.25.1.md): What changed in Strata 1.25.1 (2026-12-24).
+- [1.25.0 (2026-12-23)](https://oren198.github.io/Strata/1.27.0/release-notes/1.25.0.md): What changed in Strata 1.25.0 (2026-12-23).
