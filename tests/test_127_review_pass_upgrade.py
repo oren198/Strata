@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import strata
 from strata.app import create_app
 from strata.console_guard import protect_console
 from strata.migrator import run_migrations
@@ -73,10 +74,16 @@ def test_0053_keeps_every_row_126_wrote(old: str) -> None:
 
     assert applied[0] == NEW and run_migrations(old) == []
     after = _rows(old, columns)
+    # Opening the store registers the running engine: that one row is new, all others stay.
+    at = columns["engine_versions"].index('"version"')
+    current = [r for r in after["engine_versions"] if r[at] == strata.__version__]
+    assert len(current) == 1 and strata.__version__ not in seen_before
+    after["engine_versions"] = [r for r in after["engine_versions"] if r not in current]
     assert {t: r for t, r in after.items() if t != "_migrations"} == {
         t: r for t, r in rows.items() if t != "_migrations"
     }
     seen_after = dict(_rows(old, seen)["engine_versions"])
+    seen_after.pop(strata.__version__)
     assert seen_after.keys() == seen_before.keys()
     assert all(seen_after[v] >= seen_before[v] for v in seen_before)
 

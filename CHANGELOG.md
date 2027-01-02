@@ -5,8 +5,6 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 (`docs/releasing.md`, step 3) — write entries here as work lands, and the
 "Unreleased" section is cleared once a release ships.
 
-## Unreleased
-
 ## 1.27.0 (2027-01-02)
 
 ### Added
