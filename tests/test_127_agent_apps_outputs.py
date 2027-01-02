@@ -105,7 +105,7 @@ _posix_only = pytest.mark.skipif(sys.platform == "win32", reason="captured with 
 
 
 @_posix_only
-@pytest.mark.skipif(sys.version_info >= (3, 13), reason="argparse formats help differently")
+@pytest.mark.skipif(sys.version_info >= (3, 12), reason="the files hold Python 3.11's help format")
 @pytest.mark.parametrize("name", sorted(_HELP))
 def test_help_and_errors_unchanged(name: str, tmp_path: Path) -> None:
     assert capture_help(name, tmp_path) == (_GOLDEN / f"{name}.txt").read_text("utf-8")
