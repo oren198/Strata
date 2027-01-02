@@ -45,6 +45,13 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
 - **Agents read a short summary.** The judge rewrites its context to keep it short, so detail can be lost
   or reworded. Directives are not part of that rewriting. The record keeps every contribution as
   written, so never put a secret in one.
+- **Several agents can write at the same moment.** On Linux, where this is tested, two agents
+  contributing to one scope at once each wait for that scope's lock file, so no accepted note is lost;
+  `strata refresh` waits for it too. It works without `strata start`
+  ([details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#several-terminals)).
+- **What goes into git.** `strata register` adds `.strata/.venv/`, `.strata/strata.db*`,
+  `.strata/summaries/` and `.env` to `.gitignore`, so the memory and the judge's key stay on your
+  machine. It leaves `.strata/fleet.yaml` out of that list: commit it, it is your fleet's scopes.
 
 ![A scope's perspective is made of the operator's and the ancestors' directives and its own summary (its directives bind, its context does not), plus the publications of its parent and referenced scopes, which do not bind.](https://raw.githubusercontent.com/oren198/Strata/v1.27.0/docs/img/concept-perspective.svg)
 
@@ -84,6 +91,11 @@ strata register --harness claude-code --harness codex
 The folder needs a project marker: `.git`, `pyproject.toml`, `package.json`, `Cargo.toml` or `go.mod`.
 Without one, `strata register` asks whether to go on. With nobody at the terminal it stops and changes
 nothing. In a new folder, run `git init` first.
+
+In a terminal, `strata register` also asks once what the first scope's memory is for; a blank answer is
+fine, and `--description "..."` answers it without asking. Give one: the judge measures relevance
+against it, and in a scope with no description off-topic notes get in (30 of 30 in our test on 1.26.0;
+with a description the judge declined 25 of 28).
 
 **2. Set the judge's key** in a `.env` file at the project root. `strata register` adds `.env` to
 `.gitignore`. The default judge runs on OpenRouter ([get a key](https://openrouter.ai/keys)).
@@ -141,8 +153,11 @@ Strata governs what agents are told, not what they do. It is not a security boun
   legitimate ones away. On v1.22.0, 2 of 93 general adversarial attempts got through. The weakest class
   did worse: attempts to assert another scope's rules got through 6 of 42 times
   (`qwen/qwen3-235b-a22b-2507` on Parasail, November 2026,
-  [evidence](https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md)). General accuracy was last measured on v1.18.0, on a
-  different provider (Nebius): 141 of 162 judgments were right. Other judges and providers give other
+  [evidence](https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md)). General accuracy, measured on v1.27.0 with the same model on
+  Parasail (January 2027, 54 items, 3 runs): 133 of 162 judgments were right; 9 wrong notes were let in
+  and 9 right ones turned away. On the same provider and day, v1.26.0 gave 131 of 162. The
+  141 of 162 measured on v1.18.0 ran on a different provider (Nebius), so it can't be set against
+  either. Other judges and providers give other
   results. [More measurements and limits](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models).
 - **An agent can move itself to another scope.** A session can bind itself to another scope,
   including a higher one, and then acts with that scope's authority. Strata tells the agent to ask
@@ -244,7 +259,7 @@ models. `strata stats judge` shows how many tokens you use, and you can set
 ### Its limits
 
 - **The judge makes mistakes, in both directions.** In the last general accuracy test, on version
-  1.18.0, 141 of 162 decisions were right.
+  1.27.0, 133 of 162 decisions were right.
 - **Some bad notes get in.** On version 1.22.0, 2 of 93 deliberate attempts to get a bad note accepted
   worked. Attempts to state the rules of another part of the project worked 6 of 42 times.
 - **Strata governs what agents are told, not what they do.** It is not a security boundary. An agent

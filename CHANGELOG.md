@@ -7,6 +7,8 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 
 ## Unreleased
 
+## 1.27.0 (2027-01-02)
+
 ### Added
 - A held note found weaker than an inherited rule takes a third answer, `strata operator review keep-context <id>` (also on the Needs you page): store it as context, not as a rule. Operator only. (#321)
 - Settings `[judge] weaker_tightening_check` (default 1) and `[alerts] alert_weaker_unverified` (default true). (#321)
@@ -19,6 +21,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   count the counter started it at, and its own token use. Older passes read "not recorded".
 - A scope can set its own automation mode, `auto`, `supervised` or `manual`, under `settings.automation` in `fleet.yaml`, looser or stricter than the fleet: `strata fleet set <scope> automation <mode>` (or `--unset`), as the operator only. On that scope it replaces `human_review`; a fleet that sets none behaves as before. `strata fleet show`, `strata status`, `strata stats memory`, the digest and `GET /scopes` give each scope's mode and where it comes from, and the fleet's mode is shown with its exceptions ("manual, except 2 scopes"). (#318)
 - OpenCode (2.6.x) as an agent app: `strata register --harness opencode` (OpenCode is wired only when named; plain `register` prints a one-line hint when it finds it) wires the project's `opencode.json`, a write-back reminder plugin in `.opencode/plugins/strata/` (it reminds in the TUI and under `strata launch`, not in a one-shot `opencode run`) and `AGENTS.md`; `strata launch --harness opencode` starts `opencode --standalone` with the binding; `strata doctor` checks the wiring and `strata unregister` removes it. Each OpenCode session gets its own session id from its tool calls, and its sessions are counted under `opencode` (#301).
+- The docs site's CLI, MCP tools and Settings reference pages are generated from the code, and the docs check fails when a command, tool or setting is missing from them (#285).
 - Sessions that share one Strata server have one scope (with OpenCode, one per folder): after one session sets or switches it with `strata_bind`, each other session is told the old and the new scope and can neither read nor write until it confirms (#301).
 
 ### Changed
@@ -26,6 +29,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
 - The fleet automation line (`strata fleet show`, `strata stats memory`, the digest) now also names the scopes whose `human_review: 1` gives them a different mode than the fleet's, for example `supervised, except 1 scope (g_api: manual)`. (#318)
 - The background evaluator now starts in the project's root folder when it is the root's `.env` that is read, and otherwise in the folder the hook ran from, as before; this matters only for setups that relied on the old start folder. (#315)
 - A docs review before each release PR, and the reason the docs site has no robots.txt (#285).
+- The remaining Console pages (the fleet file editor, the record trail and the shared parts) use the one design system, with readable contrast for inherited text and a readable pressed button on Health (#287).
 
 ### Fixed
 - Graph, List, Holds and Health count the directives you set at a scope as that scope's own; "from above" is only what comes from above. `GET /scopes` adds `operator_directives_here`; existing fields keep their meaning.
@@ -57,6 +61,7 @@ the release PR (`dev` → `main`) and the GitHub Release body are built from
   the store had already passed `every` judgments, the next judgment started one extra review pass:
   one judge call per scope (fewer under `max_judge_calls`). Memory was never changed. Both now record
   the act as `strata review-pass enable` does, and turning it off records the disable act (#319).
+- A report on an item the scope doesn't own is stored as the report only. A rule change is proposed separately, without `acted_on`.
 - REFERENCE now documents `STRATA_CONSOLE_ALLOWED_HOSTS`, `STRATA_CONSOLE_TOKEN`, `STRATA_EVALUATOR_LOCK_TOKEN` and `COMSPEC` (#285).
 
 ## 1.26.0 (2026-12-26)

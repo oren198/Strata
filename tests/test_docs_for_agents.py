@@ -127,7 +127,7 @@ def test_every_number_on_the_fit_page_is_stated_elsewhere_in_the_docs() -> None:
     reference = (ROOT / "REFERENCE.md").read_text(encoding="utf-8")
     elsewhere = " ".join((readme[:start] + readme[end:] + reference).split())
     figures = re.findall(r"\$?\d+(?:\.\d+)*(?: of (?:the )?\d+)?", page)
-    assert {"141 of 162", "2 of 93", "6 of 42", "$0.0157", "$0.2139"} <= set(figures)
+    assert {"133 of 162", "2 of 93", "6 of 42", "$0.0157", "$0.2139"} <= set(figures)
     for figure in figures:
         assert re.search(rf"(?<![\d.]){re.escape(figure)}(?!\d)", elsewhere), figure
 

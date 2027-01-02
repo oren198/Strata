@@ -70,7 +70,7 @@ def test_the_readme_states_the_limits_itself() -> None:
         "turns some legitimate ones away",
         "On v1.22.0, 2 of 93 general adversarial attempts got through.",
         "attempts to assert another scope's rules got through 6 of 42 times",
-        "last measured on v1.18.0, on a different provider (Nebius): 141 of 162",
+        "133 of 162 judgments were right; 9 wrong notes were let in",
         "A session can bind itself to another scope, including a higher one",
         "Anyone who can reach the Console's port acts as the operator",
         "An agent with a shell can open the files directly, and can act as you, the operator.",

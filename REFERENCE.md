@@ -2193,6 +2193,8 @@ Every contribution is checked by a judge model you choose, and some of Strata's 
 | A child's own tighter rule (e.g. retention 7 days under a 14-day limit) | 32 of 32 kept as a directive |
 | General judgment accuracy | 141 of 162 |
 
+**v1.27.0 general accuracy** — the same 54 items × 3 runs as the v1.18 row above, `qwen/qwen3-235b-a22b-2507` on OpenRouter pinned to Parasail, engine `55d99ec`, 2027-01-02 ([evidence](docs/evidence/v1.27-gate.md)): **133 of 162** (43, 45, 45 per run); 9 wrong notes let in, 9 right notes turned away, 11 other mistakes. v1.26.0 on the same day and provider: 131 of 162. The v1.18 row ran on Nebius, so the two provider numbers are not directly comparable.
+
 This is a new baseline. Alibaba, the provider of earlier qwen measurements, stopped serving this model on OpenRouter on 2026-10-10, so v1.17 numbers aren't directly comparable.
 
 **Six models compared** — 2026-09-20, engine `release/v1.13.0` @ `5f5bf49`, OpenRouter with no provider pinned, one run per suite, so small differences are within noise ([full study](docs/evidence/judge-baseline-2026-09-20.md)). These are older builds and a different provider mix, so don't set them against the v1.18 table above.
@@ -2556,6 +2558,7 @@ patterns into `directive`s that bind everyone below. Watch the state
 evolve in <http://127.0.0.1:8000/> (the Console UI) or run `strata
 summary g_arch` from a fourth terminal.
 
+<a id="several-terminals"></a>
 **Several terminals on one machine are safe, even without the backend
 running.** Every `claude` session above talks to its own `strata-mcp`
 process, and two of those processes — or a process and the optional Console
@@ -2569,6 +2572,13 @@ start or configure: the lock files are created on demand next to your
 `strata.db`, so this holds whether or not `strata start` is running.
 (Windows: `strata-mcp` still serializes concurrent contributions inside one
 process; across processes it does not — see ADR 0012.)
+
+What backs this: two OS processes contributing 20 notes each to one scope lose no accepted note
+(`tests/test_interprocess_locks.py`), and `strata refresh` and the launch refresh wait while another
+process holds the scope's lock (`tests/test_refresh_cross_process_lock.py`); the suite runs on Linux.
+`strata register` writes `.strata/.venv/`, `.strata/strata.db*`, `.strata/summaries/` and `.env` into
+`.gitignore` and never `.strata/fleet.yaml` (`tests/test_register.py::test_fresh_project_updates_gitignore`,
+`tests/test_register_judge_key.py`). Commit `fleet.yaml`; the database and the summaries stay local.
 
 ---
 
