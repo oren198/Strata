@@ -2193,7 +2193,7 @@ Every contribution is checked by a judge model you choose, and some of Strata's 
 | A child's own tighter rule (e.g. retention 7 days under a 14-day limit) | 32 of 32 kept as a directive |
 | General judgment accuracy | 141 of 162 |
 
-**v1.27.0 general accuracy** — the same 54 items × 3 runs as the v1.18 row above, `qwen/qwen3-235b-a22b-2507` on OpenRouter pinned to Parasail, engine `55d99ec`, 2027-01-02 ([evidence](docs/evidence/v1.27-gate.md)): **133 of 162** (43, 45, 45 per run); 9 wrong notes let in, 9 right notes turned away, 11 other mistakes. v1.26.0 on the same day and provider: 131 of 162. The v1.18 row ran on Nebius, so the two provider numbers are not directly comparable.
+**v1.27.0 general accuracy** — the same 54 items × 3 runs as the v1.18 row above, `qwen/qwen3-235b-a22b-2507` on OpenRouter pinned to Parasail, engine `55d99ec`, 2027-01-02 ([evidence](docs/evidence/v1.27-gate.md)): **133 of 162** (43, 45, 45 per run); 9 wrong notes let in, 9 right notes turned away, 11 other mistakes. v1.26.0 on the same day and provider: 131 of 162. The v1.18 row ran on a different version and a different provider (Nebius), so it can't be compared with either.
 
 This is a new baseline. Alibaba, the provider of earlier qwen measurements, stopped serving this model on OpenRouter on 2026-10-10, so v1.17 numbers aren't directly comparable.
 

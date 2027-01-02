@@ -45,7 +45,7 @@ The docs are at <https://oren198.github.io/Strata/>. Agents can start from the p
 - **Agents read a short summary.** The judge rewrites its context to keep it short, so detail can be lost
   or reworded. Directives are not part of that rewriting. The record keeps every contribution as
   written, so never put a secret in one.
-- **Several agents can write at the same moment.** On Linux, where this is tested, two agents
+- **Several agents can write at the same moment.** On Linux, where this is tested, two processes
   contributing to one scope at once each wait for that scope's lock file, so no accepted note is lost;
   `strata refresh` waits for it too. It works without `strata start`
   ([details](https://github.com/oren198/Strata/blob/main/REFERENCE.md#several-terminals)).
@@ -93,7 +93,7 @@ Without one, `strata register` asks whether to go on. With nobody at the termina
 nothing. In a new folder, run `git init` first.
 
 In a terminal, `strata register` also asks once what the first scope's memory is for; a blank answer is
-fine, and `--description "..."` answers it without asking. Give one: the judge measures relevance
+fine, and `--description "..."` sets it. Give one: the judge measures relevance
 against it, and in a scope with no description off-topic notes get in (30 of 30 in our test on 1.26.0;
 with a description the judge declined 25 of 28).
 
@@ -154,8 +154,8 @@ Strata governs what agents are told, not what they do. It is not a security boun
   did worse: attempts to assert another scope's rules got through 6 of 42 times
   (`qwen/qwen3-235b-a22b-2507` on Parasail, November 2026,
   [evidence](https://github.com/oren198/Strata/blob/main/docs/evidence/v1.22-chain.md)). General accuracy, measured on v1.27.0 with the same model on
-  Parasail (January 2027, 54 items, 3 runs): 133 of 162 judgments were right; 9 wrong notes were let in
-  and 9 right ones turned away. On the same provider and day, v1.26.0 gave 131 of 162. The
+  Parasail (January 2027, 54 items, 3 runs): 133 of 162 judgments were right; 9 wrong notes were let in,
+  9 right ones were turned away, and 11 were other mistakes (for example, a rule stored as context). On the same provider and day, v1.26.0 gave 131 of 162. The
   141 of 162 measured on v1.18.0 ran on a different provider (Nebius), so it can't be set against
   either. Other judges and providers give other
   results. [More measurements and limits](https://github.com/oren198/Strata/blob/main/REFERENCE.md#judge-models).
@@ -259,7 +259,8 @@ models. `strata stats judge` shows how many tokens you use, and you can set
 ### Its limits
 
 - **The judge makes mistakes, in both directions.** In the last general accuracy test, on version
-  1.27.0, 133 of 162 decisions were right.
+  1.27.0 with one model on Parasail, 133 of 162 decisions were right; v1.26.0 gave 131 on the same
+  provider. An older 141 of 162 ran on another provider and version, so it can't be compared.
 - **Some bad notes get in.** On version 1.22.0, 2 of 93 deliberate attempts to get a bad note accepted
   worked. Attempts to state the rules of another part of the project worked 6 of 42 times.
 - **Strata governs what agents are told, not what they do.** It is not a security boundary. An agent
